@@ -19,10 +19,10 @@ Each task follows the order Lean statement → Lean definition → Lean proof �
 
 ## 2. Lean kernel types and encodings
 
-- [ ] 2.1 In `Metastrudel/Kernel.lean`, define `Id`, `Timestamp`, `Interval`, `TimeIv`, `Value` (8 primitives with the bounds of `[[kernel-invariants#^malformed]]`), `Term`, `NewElement`, `Element` (`link : Option (Id × Term)`) and `Element.isAtom` / `isLink`, deriving DecidableEq, Repr, BEq and Hashable. Verify `#guard` examples for one Atom and one Link, and for each bound (Dec zero, a 1,048,577-byte Str rejected).
-- [ ] 2.2 Define the total order on `Value` (rank Bool < Int < Dec < Str < Bytes < Time < Duration < Iri) and prove `Value.lt_of_prim_lt` and `Value.ne_of_prim_ne`, annotated `verifies:: [[openspec:kernel#Primitive values]] {level: proof}`. Verify that `lake build` passes with no new `sorry`.
-- [ ] 2.3 In `Metastrudel/Encoding.lean`, implement the identity encoding `metastrudel/v1` (ids, Values, Terms, key entries) and the storage encoding `0x01` (`encodeBytes` / `decodeBytes`) per design D5, and prove `decode_encode_bytes` and `encode_decode_bytes`, annotated `verifies:: [[openspec:kernel#Canonical byte encoding]] {level: proof}`. Verify `#guard` round trips on hand-written edge cases (an open interval, Dec at its bounds, empty Str, invalid UTF-8 rejected).
-- [ ] 2.4 Prove that the shape is enforced by the type (a lemma that `isLink ↔ subject and object present`), annotated `verifies:: [[openspec:kernel#Element shapes]] {level: proof}`. Verify `lake build`.
+- [x] 2.1 In `Metastrudel/Kernel.lean`, define `Id`, `Timestamp`, `Interval`, `TimeIv`, `Value` (8 primitives with the bounds of `[[kernel-invariants#^malformed]]`), `Term`, `NewElement`, `Element` (`link : Option (Id × Term)`) and `Element.isAtom` / `isLink`, deriving DecidableEq, Repr, BEq and Hashable. Verify `#guard` examples for one Atom and one Link, and for each bound (Dec zero, a 1,048,577-byte Str rejected).
+- [x] 2.2 Define the total order on `Value` (rank Bool < Int < Dec < Str < Bytes < Time < Duration < Iri) and prove `Value.lt_of_prim_lt` and `Value.ne_of_prim_ne`, annotated `verifies:: [[openspec:kernel#Primitive values]] {level: proof}`. Verify that `lake build` passes with no new `sorry`.
+- [x] 2.3 In `Metastrudel/Encoding.lean`, implement the identity encoding `metastrudel/v1` (ids, Values, Terms, key entries) and the storage encoding `0x01` (`encodeBytes` / `decodeBytes`) per design D5, and prove `decode_encode_bytes` and `encode_decode_bytes`, annotated `verifies:: [[openspec:kernel#Canonical byte encoding]] {level: proof}`. Verify `#guard` round trips on hand-written edge cases (an open interval, Dec at its bounds, empty Str, invalid UTF-8 rejected).
+- [x] 2.4 Prove that the shape is enforced by the type (a lemma that `isLink ↔ subject and object present`), annotated `verifies:: [[openspec:kernel#Element shapes]] {level: proof}`. Verify `lake build`.
 
 ## 3. Lean identity
 
