@@ -60,6 +60,8 @@ Scopes are not all contexts, so a query's scope is a sum type (`Scope := ctx Id 
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0090](0090-front-end-reference-semantics-by-projection.md) (M7, parked): a front-end's typing triples and `GRAPH` reach only members of the request scope. Amended by [ADR 0091](0091-typing-in-scope-all-is-typing-in-root.md): in scope All, `of` judges typing in Root.
+
 - amends:: [[tg.md/adr/0021-root-context-and-home-integrity]] {since: "2026-12-01", note: "Root is not the global view"}
 - amends:: [[tg.md/adr/0010-negation-is-scoped-absence]] {since: "2026-12-01", note: "the global view is the scope All"}
 - motivated_by:: [[concept-model#Concept model#Scope and absence]] {weight: primary}

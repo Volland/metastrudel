@@ -60,5 +60,7 @@ An atom that is the object of a key link, such as a currency used by Money value
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0055](0055-compaction-horizon.md): only compaction removes versions.
+
 - motivated_by:: [[concept-model#Concept model#Assert and retract]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0008-immutable-elements]] {weight: secondary}

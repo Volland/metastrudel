@@ -110,8 +110,8 @@ Verification: proof (`compact_commit_accepts`, `compact_violations_agree`); diff
 - **THEN** the commit succeeds, where before compaction it fails with a `key-mark` violation
 
 ### Requirement: Compaction is clamped by open views
-While a view is open, compaction SHALL NOT set the horizon past that view's transaction time: the horizon reached SHALL be the least of the requested horizon and the transaction times of all open views, but never less than the store's horizon. A view as of now counts with the transaction time it resolved to.
-Verification: integration (open views at chosen times on every store through the conformance suite). The view registry is store state, outside the Lean model.
+While a view is open, compaction SHALL NOT set the horizon past that view's transaction time: the horizon reached SHALL be the least of the requested horizon and the transaction times of all open views, but never less than the store's horizon. A view as of now counts with the time it resolved to, and a running history scan with its range start.
+Verification: integration (open views and history scans); proof (`Db.clamp_keeps_views`).
 
 #### Scenario: Open historical view holds the horizon back
 - **GIVEN** a view open as of t2 and a last commit at t5
@@ -123,9 +123,28 @@ Verification: integration (open views at chosen times on every store through the
 - **WHEN** the store is asked to compact to t4
 - **THEN** the result reports horizon t4
 
+#### Scenario: Running history scan holds the horizon back
+- **GIVEN** a history scan over the range [t2, t5) whose events have not all been read, and a last commit at t5
+- **WHEN** the store is asked to compact to t4
+- **THEN** the result reports horizon t2, and the history scan returns every event of its range
+
+### Requirement: Opening a view does not race with compaction
+Opening a view SHALL register its transaction time before it checks the horizon. Below the horizon the view SHALL be refused; below the pending horizon of a compaction in progress it SHALL wait for that compaction to end and check again. No interleaving with compaction SHALL let an open view lose a version it can see. History scans SHALL follow the same protocol with their range start (ADR 0055).
+Verification: integration (`loom` and `stateright` models of design D2's protocol; a stress test).
+
+#### Scenario: View opened while compaction reads the registry
+- **GIVEN** a last commit at t5, and a compaction to t4 that has published its pending horizon but not yet read the registry
+- **WHEN** a view as of t2 is opened
+- **THEN** either the compaction sees the view and reaches horizon t2, and the view returns what it returned before compaction, or the view waits and is then refused with a compacted-view error naming t2 and t4
+
+#### Scenario: View above the pending horizon does not wait
+- **GIVEN** a compaction to t3 in progress
+- **WHEN** a view as of t4 is opened
+- **THEN** it opens at once and answers lookups
+
 ### Requirement: Compaction is atomic
-Compaction SHALL take the store's writer: while a write transaction is open it SHALL fail with a write-busy error, and while it runs no write transaction SHALL open. A view SHALL see the store before compaction or after it, never a mix. A failed compaction SHALL leave the horizon and every version as they were.
-Verification: integration (reader-loop and write-busy tests; a `loom` model check on the in-memory store).
+Compaction SHALL take the store's writer: while a write transaction is open it SHALL fail with a write-busy error, and while it runs a write transaction or a second compaction SHALL fail with a write-busy error (only a policy run makes a writer wait). A view SHALL see the store before compaction or after it, never a mix. A failed compaction SHALL leave the horizon and every version as they were.
+Verification: integration (reader-loop and write-busy tests; a `loom` model on the in-memory store).
 
 #### Scenario: Compaction waits for no writer
 - **WHEN** a write transaction is open and compaction is requested
@@ -135,9 +154,13 @@ Verification: integration (reader-loop and write-busy tests; a `loom` model chec
 - **WHEN** a reader opens views as of now and as of the requested horizon repeatedly while compaction runs
 - **THEN** every view returns the same results as before compaction
 
+#### Scenario: Writer during an explicit compaction
+- **WHEN** an explicit compaction is running and a write transaction is requested
+- **THEN** the request fails with a write-busy error, and once the compaction returns a write transaction opens
+
 ### Requirement: Reads report storage faults
-Lookups, scans and the read that commit makes SHALL return either the answer or a store error, never a partial answer, per [[tg.md/adr/0058-store-reads-are-fallible]]. A storage-layer failure SHALL be a storage error naming the operation; undecodable stored bytes SHALL be a corrupt-version error naming the id and transaction start. The in-memory store SHALL return neither.
-Verification: integration (fault injection), because storage faults are I/O, outside the Lean model.
+A lookup, and the read that commit makes, SHALL return the whole answer or a store error, per [[tg.md/adr/0058-store-reads-are-fallible]]. A storage-layer failure SHALL be a storage error naming the operation; stored bytes that fail their checksum, do not decode, or whose content id does not re-hash SHALL be a corrupt-version error naming the id and transaction start. The in-memory store SHALL return neither.
+Verification: integration (fault injection), because storage faults are I/O.
 
 #### Scenario: Faulty read is reported
 - **GIVEN** a durable store whose storage layer fails the next read
@@ -149,14 +172,56 @@ Verification: integration (fault injection), because storage faults are I/O, out
 - **WHEN** alice is looked up
 - **THEN** the lookup returns a corrupt-version error naming alice's id and transaction start
 
+#### Scenario: Flipped bit that still decodes is reported
+- **GIVEN** a durable store in which one bit of the stored bytes of alice's name Link was flipped, and the bytes still decode
+- **WHEN** alice's name Link is looked up
+- **THEN** the lookup returns a corrupt-version error naming the Link's id and transaction start
+
+### Requirement: Scans end at the first fault
+A streaming scan SHALL yield results, then at most one store error, and end. A scan that ends in an error is not a complete scan, and every result it yielded before the error is a result of the pattern scan in its view.
+Verification: integration (fault injection), because storage faults are I/O.
+
+#### Scenario: Fault in the middle of a stream
+- **GIVEN** a durable store whose storage layer fails the read after the third result of a scan for declared type Person
+- **WHEN** the scan is read to its end
+- **THEN** it yields three Persons, then one storage error, then nothing, and the caller can tell that the scan did not complete
+
 ### Requirement: Storage faults stop writes
-A storage fault during a commit or a compaction SHALL make that call fail with a storage error and SHALL put the store in a poisoned state. In that state every later write transaction, commit and compaction SHALL fail with a poisoned error until the store is reopened; views SHALL keep answering from the last successful commit or compaction.
-Verification: integration (fault injection), because the requirement is about I/O failure.
+A storage fault during a commit or a compaction SHALL make that call fail with a storage error saying whether anything was applied: `applied: No` before the call's first sync, else `applied: Unknown`. A fault with `applied: Unknown` SHALL poison the store: every later write transaction, commit and compaction SHALL fail with a poisoned error until reopen. After any fault, every view SHALL return what it returned before the failed call.
+Verification: integration (fault injection).
 
 #### Scenario: Failed sync poisons the store
 - **GIVEN** a durable store whose storage layer fails the next sync
 - **WHEN** a commit is made, and then another write transaction is requested
-- **THEN** the commit fails with a storage error, the request fails with a poisoned error, and a view as of now still opens
+- **THEN** the commit fails with a storage error whose applied state is unknown, the request fails with a poisoned error, and a view as of now still opens
+
+#### Scenario: Views after a fault answer as before
+- **GIVEN** views as of t2 and as of now, open before a commit whose sync fails
+- **WHEN** both views are read after the failed commit, and new views as of t2 and as of now are opened
+- **THEN** every one of them returns what the views returned before the failed commit
+
+### Requirement: Faults before the sync do not poison
+A storage fault with `applied: No`, such as a read fault inside the kernel's read or a disk-full error while writing pages, SHALL NOT poison the store, and the call may be retried. A corrupt-version error SHALL NOT poison the store.
+Verification: integration (fault injection), because the requirement is about I/O failure.
+
+#### Scenario: Disk full before the sync does not poison
+- **GIVEN** a durable store whose storage layer fails the next page write with a disk-full error
+- **WHEN** a commit of alice is made, and then the fault is cleared and the commit is made again
+- **THEN** the first commit fails with a storage error whose applied state is no, the store is not poisoned, and the second commit succeeds
+
+#### Scenario: Disk full during compaction does not poison
+- **GIVEN** a durable store whose storage layer fails the next page write of a compaction with a disk-full error
+- **WHEN** the store is compacted to t3, and then the fault is cleared and the store is compacted to t3 again
+- **THEN** the first compaction fails with a storage error whose applied state is no, the horizon is unchanged, and the second compaction succeeds
+
+### Requirement: Checker errors abort the commit
+A Checker may fail a commit with an error and no violation set (`CheckError`, [[tg.md/adr/0084-check-errors-deterministic-vs-infrastructure]]). The commit SHALL then fail with that error and SHALL NOT apply: nothing is written, and the store is not poisoned.
+Verification: integration (a test checker that returns an error, on every durable store).
+
+#### Scenario: Checker error writes nothing
+- **GIVEN** a durable store and a test checker that fails with an error on any delta
+- **WHEN** a commit of alice is made with that checker, and then the same commit is made with no checker
+- **THEN** the first commit fails with the checker's error and no violation set, alice is not readable, and the second commit succeeds
 
 ## MODIFIED Requirements
 

@@ -48,6 +48,8 @@ Chosen option: "separate-list-per-rule-link".
 
 The names `domain`, `range` and `card` are reused as typing rule ids, as the kernel invariants' cascade example already assumes. No typing rule id equals a kernel rule id, so the JSON format can carry both as plain strings.
 
+**Amendment (review round 3, X-11).** The list in `tg.md/typing-rules.md` is named the **checker rule ids**, grouped by category: category `fast` holds the FastChecker's ids (the typing rule ids, ten from [ADR 0081](0081-refined-value-types.md), which adds `refined-instance`), and category `tx` holds the eight ids M6 adds (`external-shape`, `external-predicate`, `external-fails`, `external-budget`, `external-error`, `external-unavailable`, `ledger-write` and `ledger-scope`), whose violations carry the source of the checker that finds them. No checker rule id equals a kernel rule id or an id of another category. "Typing rule id" means a checker rule id of category `fast`. Non-Violation error codes are not checker rule ids.
+
 ### Consequences
 
 What becomes easier, harder or riskier because of this decision.
@@ -66,7 +68,7 @@ A delta that breaks one Link against three rule Links reports three violations.
 
 <consequence kind="risk">
 
-A later checker (the ElpiChecker at M6) needs its own rule-id list and source name. Reusing `fast` for it would make the two indistinguishable.
+A later checker (the ElpiChecker at M6) needs its own rule-id list and source name. Reusing `fast` for it would make the two indistinguishable. The amendment above gives each checker a category in one list for this reason.
 
 </consequence>
 

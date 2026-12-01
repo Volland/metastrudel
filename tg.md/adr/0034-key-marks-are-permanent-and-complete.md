@@ -60,5 +60,7 @@ A type whose marks were wrong cannot be fixed once it has instances, even retrac
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0056](0056-kernel-judges-retained-history.md): marks are frozen while the type has a retained instance.
+
 - amends:: [[tg.md/adr/0019-key-marks-and-recursive-content-ids]] {since: "2026-12-01", note: "permanent marks, counts, marked links are key links"}
 - motivated_by:: [[concept-model#Concept model#Values]] {weight: primary}

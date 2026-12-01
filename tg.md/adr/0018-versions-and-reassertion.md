@@ -62,6 +62,8 @@ Point lookup and every index carry versions, and a valid-time correction of a we
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0056](0056-kernel-judges-retained-history.md): a new version agrees with every retained earlier version. The `amend-valid` operation is dropped from M3 and M6: no milestone owns it; reopen it by a new change.
+
 - amends:: [[tg.md/adr/0008-immutable-elements]] {since: "2026-12-01", note: "versions per id; valid-time correction keeps the id"}
 - amends:: [[tg.md/adr/0012-content-addressed-ids]] {since: "2026-12-01", note: "re-asserting retracted content creates a version"}
 - motivated_by:: [[concept-model#Concept model#Assert and retract]] {weight: primary}

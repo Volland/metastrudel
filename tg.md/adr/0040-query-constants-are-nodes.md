@@ -56,9 +56,17 @@ A query that touches a type is two hops from it (slot link, then `q:Const`, then
 
 </consequence>
 
+<consequence kind="bad">
+
+`q:target` is a key Link, so an element named by a live stored query is pinned: retracting it fails with `key-stable` until every program that names it is retracted. Recorded by [ADR 0077](0077-query-references-pin-their-targets.md).
+
+</consequence>
+
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Amended by [ADR 0077](0077-query-references-pin-their-targets.md): `q:target` stays a key Link, so an element that a live stored query names cannot be retracted (`key-stable`) until the programs that name it are retracted, and the codec's `retractProgram` computes the Delta that retracts a stored query.
 
 - amends:: [[tg.md/adr/0011-match-and-call]] {since: "2026-12-01", note: "constants in slots and arguments are q:Const nodes"}
 - motivated_by:: [[tg.md/adr/0012-content-addressed-ids]] {weight: primary}

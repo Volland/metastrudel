@@ -68,6 +68,8 @@ A predicate form beyond these five (for example, a Dec scale) needs another prel
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0081](0081-refined-value-types.md): a refined type classifies Values only, and `sub_of` into a refined type needs a subject that refines it. Amended by [ADR 0064](0064-external-predicates-are-prelude-links.md): id 34 is `external`, and a type may refine an atom type with External predicates only.
+
 - amends:: [[tg.md/adr/0031-meta-link-shapes-and-frozen-families]] {since: "2026-12-01", note: "the predicate Link types that refine a type"}
 - motivated_by:: [[tg.md/adr/0005-parameterised-signatures]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0009-closed-primitives]] {weight: secondary}

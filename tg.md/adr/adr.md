@@ -70,4 +70,26 @@ Numbered decision records in MADR form, typed `Decision`. Cite one by its full n
 - [[0066-foreign-graph-concepts-map-onto-elements]] — RDF and property-graph concepts map onto Links, derived typing and scopes
 - [[0067-front-end-answers-are-sets]] — Front-end answers are sets; ordering and slicing are request modifiers; no aggregation
 - [[0068-front-end-values-follow-closed-primitives]] — Front-end literals and comparisons follow the closed primitives, with no promotion
-- [[0069-optional-patterns-compile-to-binding-shapes]] — Optional patterns compile to binding shapes; null never becomes a Value
+- [[0069-optional-patterns-compile-to-binding-shapes]] — Optional patterns compile to presence masks; null never becomes a Value
+- [[0070-verdict-currency-by-frame-digest]] — A Verdict is current while its judging view's frame digest is unchanged, so currency never reads a past view
+- [[0071-of-is-fail-closed-after-m6]] — Typing in queries stays fail-closed for External predicates after M6; queries that need judgments read the Ledger
+- [[0072-base-version-on-disk]] — A database records the base version it was seeded with, and open refuses a different one unless `upgrade_base` runs
+- [[0073-test-vector-format-registry]] — One registry numbers the test-vector formats, and a change that grows the prelude or a shipped vocabulary regenerates the corpora
+- [[0074-budgets-across-engines]] — One Budget across engines, with per-engine step units and nested work charged to its parent
+- [[0075-outcomes-compose-and-faults-end-runs]] — Run outcomes compose, and a store fault ends a run as failed
+- [[0076-safety-is-order-free-and-equality-binds]] — Query safety is order-free, and equality binds a variable
+- [[0077-query-references-pin-their-targets]] — Query references pin their targets, and a stored query is retracted by the codec
+- [[0078-hypothetical-clauses-are-not-rules]] — Hypothetical clauses are `q:HypClause` atoms and never rules of a predicate
+- [[0079-lean-elpi-program-encoding]] — A rule base reaches lean-elpi with the scope as an explicit first argument
+- [[0080-checker-lifetime-per-store]] — The store records each commit's checker, and the FastChecker checks the whole graph after a foreign one
+- [[0081-refined-value-types]] — A refined type classifies Values only, and subtyping cannot bypass its predicates
+- [[0082-card-on-exact-subject-and-domain-narrowing]] — Card intervals conflict only on one exact link type, and a new domain rule may narrow a card check
+- [[0083-commit-mode-guarantee-covers-changed-frames]] — A commit re-judges every commit-mode obligation whose judging view it changes
+- [[0084-check-errors-deterministic-vs-infrastructure]] — Only deterministic reasoning errors are check outcomes; infrastructure faults abort
+- [[0085-crash-model-and-synchronous-durability]] — Durable stores assume a stated crash model and are durable when commit returns
+- [[0086-corruption-detection-and-recovery]] — Version records carry a checksum, and corruption has an offline recovery path
+- [[0087-retention-policy]] — A retention policy compacts a durable store in the background, in bounded batches
+- [[0088-lean-pool-ownership-and-priority]] — metastrudel-lean-sys owns the Lean pool, one worker serves the commit path, and commit checks have an aggregate cap
+- [[0089-front-end-queries-run-unstored]] — Front-end queries run unstored, with private auxiliary predicates
+- [[0090-front-end-reference-semantics-by-projection]] — Front-end reference semantics by projection: one triple per Link, members only
+- [[0091-typing-in-scope-all-is-typing-in-root]] — In scope All, the typing predicate judges in Root

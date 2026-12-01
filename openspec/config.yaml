@@ -24,8 +24,12 @@ context: |
     ADR (`supersedes::` / `amends::`).
   - docs/predesign.md: the architecture and milestones (M0–M7). History
     wherever a spec covers the topic; the plan for milestones with no spec yet.
+    Milestone order: M0 → M1 → M2 → M3 → M5 → M4 → M6 (M7 parked).
   - tg.md/: the typed graph (concept-model, kernel-invariants, constraints).
-    kernel-invariants is the single list of kernel rules and Violation rule ids.
+    kernel-invariants lists the kernel rules and kernel Violation rule ids;
+    tg.md/typing-rules.md lists the checker rule ids (categories `fast`, `tx`).
+    Error codes that are not Violations are listed per capability in its spec,
+    under an 'Error codes' requirement or heading; ADR 0073 lists vector formats.
     Start with `tg search` and `tg ontology`.
 
   FIXED CONSTRAINTS

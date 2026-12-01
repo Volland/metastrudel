@@ -54,11 +54,15 @@ A front-end query means the same as its DSL translation, value for value. The va
 
 `FILTER(?price = 5)` does not match a Dec 5.0, and `ORDER BY` places every Int before every Dec. W3C and TCK tests about promotion are expected deviations.
 
+`!=` (Cypher `<>`) is two-valued on two bound terms: Int 1 `!=` Dec 1.0 is true where SPARQL says false, and two Values of different Primitives are never an error, where SPARQL raises a type error for some literal pairs. It is unknown only when a side is unbound. This is a recorded deviation (`ne-two-valued`).
+
 </consequence>
 
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Cypher literal table (added 2026-12-01, review FE-13). A decimal integer is Int, and a hex or octal integer is rejected with `unsupported-literal`. A number with a fraction and no exponent is Dec. A string in single or double quotes is Str, and `true` / `false` are Bool. `datetime("…")` with one string literal argument that carries a time zone is Time. `duration("…")` with one string literal argument in day-time form is Duration. Bytes and Iri have no Cypher literal; a query that needs them uses SPARQL or the DSL. A `null` literal outside `IS NULL` / `IS NOT NULL` is rejected with `unsupported-literal`.
 
 - motivated_by:: [[tg.md/adr/0009-closed-primitives]] {weight: primary}
 - motivated_by:: [[constraints#Constraints#lean-elpi literal set]] {weight: secondary, note: "no float for Dec"}

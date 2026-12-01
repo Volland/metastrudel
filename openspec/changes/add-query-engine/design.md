@@ -37,7 +37,7 @@ External rules the design must respect, each a `Constraint` with what it binds:
 
 ## Decisions
 
-### D1. Lean: one engine form, a Prop semantics and an executable `eval` (`Eval.lean`)
+### D1. Lean: one engine form, a Prop semantics and an executable `eval` (`Eval.lean`, `Plan.lean`)
 
 The engine form is independent of M2's AST; `Eval.ofDecoded` converts one clause of M2's `Query.Program` and refuses what M3 does not run: a Call of a comparison builtin becomes `cmp`, a `q:Within` becomes `scoped`, a `q:Not` becomes `not`, and `q.here` becomes the run's scope; disjunction, `pi`, `sigma`, `=>`, cut, arithmetic builtins and compound or λ-terms are refused with `unsupported-goal`. Spec modules use only total definitions.
 
@@ -55,7 +55,7 @@ inductive CmpOp | eq | ne | lt | le
 inductive Goal
   | match (m : Match)
   | cmp (op : CmpOp) (a b : Slot)
-  | not (body : List Goal)
+  | not (locals : List Var) (body : List Goal)                  -- locals: the variables that occur only in body, filled by `annotate`
   | scoped (s : Slot) (body : List Goal)
   | call (pred : Id) (args : List Slot)                         -- refused in M3, filled in M4
 structure Query where
@@ -65,17 +65,22 @@ abbrev Answer := List (Var × Term)                              -- sorted by Va
 abbrev Interp := Id → List Term → Prop
 ```
 
+M4 makes `Interp` scope-indexed (`Scope → Id → List Term → Prop`, add-reasoning's `query` delta, "Calls have a scope-indexed interpretation"); a `call` is then read in the scope of the innermost `M |- …` around it.
+
+`Query.annotate` fills the `locals` of every negation: the variables of its body that occur nowhere else in the query (answer variables included). `Eval.ofDecoded` returns an annotated query, and `Annotated q` (every `locals` is exactly that set) is a hypothesis of every law below; `annotate_annotated` proves it for `annotate`.
+
 The meaning is a Prop over the view `V := view g a` and a substitution `σ : Var → Option Term`:
 
 - `SatMatch V s σ m`: some `e ∈ V` with `inScope V s e.id` (the kernel's `memberB`, [[openspec:kernel#Membership]]) and every slot agreeing with its field (`Slot.agrees σ (Term.ref e.id)`, and so on; a Value never agrees with an id field; an Atom never agrees with a filled subject or object slot; with `closure`, `PS.descends V e.type t`).
-- `SatGoal I V s σ`: by cases. `not body` holds iff `¬ ∃ σ' ⊇ σ, SatAll I V s σ' body`. `scoped (.term (.ref m)) body` is `SatAll I V (.ctx m) σ body`; a scope slot that is a Value has no members. `call p args` is `I p (args.map σ)`.
+- `SatGoal I V s σ`: by cases. `not locals body` holds iff `¬ ∃ σ', (∀ v ∉ locals, σ' v = σ v) ∧ SatAll I V s σ' body`: only the local variables are re-chosen, so a value σ gives a local variable outside the negation cannot make it hold vacuously, and `not_local` proves that the result does not depend on σ's values on `locals`. `cmp .eq a b` holds iff both slots are bound under σ and equal; a σ that satisfies it with one side unbound in the enclosing goals is how `=` binds. `scoped (.term (.ref m)) body` is `SatAll I V (.ctx m) σ body`; a scope slot that is a Value has no members, and an id that is not a Context has none either (`memberB_nonctx`, from WF of the view, `view_wf`). `call p args` is `I p (args.map σ)`.
 - `IsAnswer I g a s q τ := ∃ σ, SatAll I (view g a) s σ q.body ∧ τ = restrict σ q.answer ∧ τ total on q.answer`. Without an `I` argument, `IsAnswer` means `IsAnswer (fun _ _ => False)`, and `isAnswer_indep_interp` shows that `I` does not matter for a query with no Call.
 
-The run's scope `s : Scope` (Graph.lean's `ctx Id | all`) is an argument, like the as-of time, because M2 leaves an ad-hoc query's scope to the run (`q.here`). The executable `eval g a s q : List Answer` walks the body left to right. A Match enumerates `V` and extends σ; a comparison, a negation or a scope reads σ and is false when a variable it needs is unbound (`Safe` rules that out). The result is sorted and deduplicated (`eval_sorted`, `eval_nodup`). The agreement theorem is `mem_eval_iff : Safe q → (τ ∈ eval g a q ↔ IsAnswer g a q τ)`.
+The run's scope `s : Scope` (Graph.lean's `ctx Id | all`) is an argument, like the as-of time, because M2 leaves an ad-hoc query's scope to the run (`q.here`). The executable `eval g a s q : List Answer` is `run g a s (canonicalPlan q)`, defined in `Plan.lean` after `run`, sorted and deduplicated (`eval_sorted`, `eval_nodup`): `canonicalPlan` is the greedy planner of the spec's `Planner order` with every estimate equal, so it orders the body (a negation written before its binder runs after it) and needs no statistics. The agreement theorem is `mem_eval_iff : Safe q → (τ ∈ eval g a s q ↔ IsAnswer g a s q τ)`. It follows from `run_iff_isAnswer : planOk q p = true → (τ ∈ run g a s p ↔ IsAnswer g a s q τ)`, proved through `SatAll_perm` and `scan_pushed_iff` (D5), and `safe_has_plan : Safe q → planOk q (canonicalPlan q) = true`.
 
 `Bound` and `Safe` are Props with Bool checks and `bound_check_iff` / `safe_check_iff`, following the spec's definition. Comparisons are one Bool function, `cmp : CmpOp → Term → Term → Bool`, which M4's `Datalog.lean` and `Elpi/Builtins.lean` reuse; `cmp_iff` pins its table: `lt` and `le` use the kernel's Value order only when both sides are Values of the same Primitive.
 
 - *Alternative:* define `eval` only and no Prop. Rejected: the config requires a Prop and its decision procedure side by side, and the Prop is the readable meaning that ADRs cite.
+- *Alternative:* an `eval` that walks the body left to right. Rejected: `Safe` is judged up to reordering, so `not (manager X Y), el X _ Person _ _` is safe, yet a left-to-right walk meets the negation with X unbound and returns nothing, which made `mem_eval_iff` false.
 - *Alternative:* evaluate over M2's AST directly. Rejected: M2 and M3 are written concurrently, and M2's AST carries `pi`, `=>` and cut, which every M3 theorem would have to exclude.
 
 ### D2. Scopes are pushed onto Matches ([[tg.md/adr/0046-scopes-do-not-accumulate]])
@@ -86,13 +91,13 @@ The run's scope `s : Scope` (Graph.lean's `ctx Id | all`) is an argument, like t
 
 Negation is negation-as-failure over the one view and the negation's scope. A query with no Call reads only stored Elements, so it is stratified by construction; there is no stratification check in M3. M4 adds the check for rules.
 
-`Safe` is judged up to reordering, because the planner orders the body. This is a different question from [[tg.md/adr/0054-datalog-safety-is-judged-left-to-right]], which judges a rule clause in stored order to decide its route in M4; a query body is not routed and stays with this executor. `Safe` is checked before planning; `unsafe-variable` names the first offending variable in goal order, so the error is deterministic. An unsafe query never opens a view.
+`Safe` is judged up to reordering, because the planner orders the body ([[tg.md/adr/0076-safety-is-order-free-and-equality-binds]]). `Bound` is a least fixpoint: a variable is bound by a Match of the conjunction (or of a scoped conjunction inside it, not crossing a negation), by an `=` whose other side is a Term or bound, or by the enclosing conjunction. A scope variable of `M |- G`, and a variable in the type slot of a closure Match, must be bound by goals other than G or that Match, so the planner always has an eligible goal (`safe_has_plan`). This is a different question from [[tg.md/adr/0054-datalog-safety-is-judged-left-to-right]], which judges a rule clause in stored order to decide its route in M4; a query body is not routed and stays with this executor. `Safe` is checked before planning; `unsafe-variable` names the first offending variable in goal order, so the error is deterministic. An unsafe query never opens a view.
 
 ### D4. One view per run ([[tg.md/adr/0047-query-time-is-a-run-parameter]])
 
 `eval` takes the graph and one `AsOf` (`Graph.lean`'s `tx` or `bitemporal`); the Rust `Run` takes `AsOf`, including `Now`, opens one view with `Store::view`, and reads only that view. `Now` resolves when the view opens, so all goals see the same time. Vectors and the bridge carry only the resolved form, as in M0. `eval_commit_past` follows from `commit_monotone_time`: a later commit only closes transaction ends at times after the view's, and `eval` reads no transaction interval.
 
-Arguments are a partial `Answer` ρ. `Query.instantiate ρ` replaces the variables of ρ by their Terms; `eval_instantiate` shows that the answers of the instantiated query, each extended by ρ, are exactly the answers of the query that agree with ρ.
+Arguments are a partial `Answer` ρ. A variable of ρ that is not an answer variable is refused with `unknown-argument` before anything else. `Query.instantiate ρ` replaces the variables of ρ by their Terms; then safety is checked and the instantiated query is planned and run, in Lean and in Rust alike, so an argument can make a lookup or a pushed slot out of a scan. `eval_instantiate` shows that the answers of the instantiated query, each extended by ρ, are exactly the answers of the query that agree with ρ. A Value substituted into an id, home, type or scope slot agrees with no Element, so the run has no answer; that is the semantics, not an error.
 
 ### D5. Plans are checked, not trusted ([[tg.md/adr/0048-statistics-are-advisory]])
 
@@ -101,20 +106,24 @@ inductive Access | lookup | scan (pushed : List SlotName)       -- slots placed 
 inductive Step
   | match (goalIx : Nat) (m : Match) (acc : Access)
   | cmp (goalIx : Nat) (op : CmpOp) (a b : Slot)
-  | not (goalIx : Nat) (sub : List Step)
+  | not (goalIx : Nat) (locals : List Var) (sub : List Step)
 structure Plan where
   answer : List Var
   steps : List Step
 def ValidPlan (q : Query) (p : Plan) : Prop := ...                -- steps are a permutation of (flatten q).body per level,
-                                                                   -- needed variables bound before each step,
+                                                                   -- needed variables bound before each step
+                                                                   -- (an `=` needs one side, and binds the other),
                                                                    -- `lookup` only with a bound id, `pushed` only bound slots
 def planOk (q : Query) (p : Plan) : Bool := ...
 theorem planOk_check_iff : planOk q p = true ↔ ValidPlan q p
 def run (g : Graph) (a : AsOf) (s : Scope) (p : Plan) : List Answer := ...     -- nested loop over `scan`/`lookup` of Graph.lean
+def canonicalPlan (q : Query) : Plan := ...                        -- the greedy order with all costs equal
+theorem safe_has_plan : Safe q → planOk q (canonicalPlan q) = true
+theorem run_iff_isAnswer : planOk q p = true → (τ ∈ run g a s p ↔ IsAnswer g a s q τ)
 theorem plan_preserves_answers : Safe q → planOk q p = true → (τ ∈ run g a s p ↔ τ ∈ eval g a s q)
 ```
 
-`run` uses the store's own `scan` and `lookup` of `Graph.lean` for each access path, then checks the slots that were not pushed. The proof rests on two facts: a conjunction's meaning does not depend on order (`SatAll_perm`), and a scan with pushed slots returns exactly the Elements that the residual check would accept (`scan_pushed_iff`).
+`run` uses the store's own `scan` and `lookup` of `Graph.lean` for each access path, then checks the slots that were not pushed. `run_iff_isAnswer` rests on two facts: a conjunction's meaning does not depend on order (`SatAll_perm`), and a scan with pushed slots returns exactly the Elements that the residual check would accept (`scan_pushed_iff`). `mem_eval_iff` is `run_iff_isAnswer` at `canonicalPlan q` with `safe_has_plan`, and `plan_preserves_answers` combines the two, so all three rest on `run_iff_isAnswer`, which must be proved with no `sorry`.
 
 The Rust planner is free in its choices. Differential tests send each Rust plan to `metastrudel-ref`, which runs `planOk`; a planner bug is a `planOk` failure, never a wrong answer.
 
@@ -135,25 +144,29 @@ pub struct Counters { pub versions: u64, pub versions_touched: u64 }   // M0's `
 // Store::stats() -> Stats becomes Store::counters() -> Counters
 ```
 
-The in-memory store keeps a count per key of each of its six indexes (a `HashMap` beside each `BTreeSet`) and the number of distinct keys. `estimate` takes the least count over the pattern's indexed constraints; for a subtype closure it sums the counts of the closure's types (a walk of `sub_of` Links in the by-object index, which reads `sub_of` versions only, so `Planner statistics` excludes closure patterns from "reads no version"; see Risks). Counts only grow, because a retract adds nothing to the six indexes, so an estimate taken after later commits is still an upper bound for an older view.
+The in-memory store keeps a count per key of each of its six indexes (a `HashMap` beside each `BTreeSet`) and the number of distinct keys. `estimate` takes the least count over the pattern's indexed constraints; for a subtype closure it sums the counts of the closure's types (a walk of `sub_of` Links in the by-object index, which reads only the `sub_of` versions whose object is in the closure, at most 2c + 64 for c such versions; see `Closure estimates are bounded` and [[tg.md/adr/0048-statistics-are-advisory]]). The planner walks each type's closure at most once per plan and caches it. A retract adds nothing to the six indexes; compaction (M5) removes only versions closed before the horizon, which no view at or after the horizon can see. So for every view whose transaction time is at or after the horizon, an estimate taken after later commits or compactions is still an upper bound on that view's scan.
 
-Cost of a Match: 1 when its id slot is bound; otherwise `e = estimate(constant slots)`, and for each slot bound by an earlier variable, `max(1, e / distinct(key))`; the least of these. The planner calls `estimate` once per Match (its constant pattern never changes) and `distinct` once per key, and caches both. Greedy order, ties by goal position (spec `Planner order`). Negation bodies are planned recursively with the outer bound variables.
+Cost of a Match: 1 when its id slot is a constant or bound; otherwise `e = estimate(constant slots)` (the constant id, home, type, subject and object, the shape, the closure, and the scope when constant), and for each slot bound by an earlier variable, `max(1, e / distinct(key))`; the least of these. The spec's `Planner cost and access paths` states the same formula. The planner calls `estimate` once per Match (its constant pattern never changes) and `distinct` once per key, and caches both. Greedy order, ties by goal position (spec `Planner order`): a comparison is placed once its variables are bound (an `=` once one side is), a negation once the variables it shares with the goals outside it are bound. Negation bodies are planned recursively with the outer bound variables.
 
 ### D7. Executor: pull-based nested loops
 
-`metastrudel-query::Executor::run(&Plan, &dyn ReadView, RunOptions) -> Run<'_>`, where `RunOptions { args, answer_limit, version_limit, cancel: Arc<AtomicBool> }` and `Run` is an `Iterator<Item = Answer>` with `fn outcome(&self) -> Option<Outcome>` (`Complete | Truncated | Exhausted | Cancelled`, set when the iterator ends).
+`metastrudel-query::Executor::run(&Plan, &dyn ReadView, RunOptions) -> Run<'_>`, where `RunOptions { answer_limit: Option<u64>, version_limit: Option<u64>, deadline: Option<Instant>, cancel: Arc<AtomicBool> }` (defaults: none, `Some(10_000_000)`, none) and `Run` is an `Iterator<Item = Answer>` with `fn outcome(&self) -> Option<Outcome>` (`Complete | Truncated | Exhausted | Cancelled | Failed(StoreError)`, set when the iterator ends), per [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]]. Arguments are not a run option: the caller instantiates the query (`Query::instantiate`, which refuses `unknown-argument`), checks safety and plans it (D4).
+
+- Outcome precedence: failed, cancelled, exhausted, truncated, complete. The executor checks, at each point where it may stop, in that order, so the outcome never depends on which check ran first.
+- A version is received when `get` returns it or a scan stream yields it, in any Match step or negation probe; batch reads inside the store are not counted here.
 
 - Each Match step is a cursor: `lookup` calls `get`; `scan` opens a streaming scan with the bound slots pushed, then checks the rest. Cursors form a stack, one per step, so memory is bounded by the plan apart from the answer set.
 - A negation runs its sub-plan with the current substitution and stops at the first witness.
 - Answers are projected onto the answer variables and deduplicated with a `HashSet<Answer>` (ADR 0045).
-- A counter of versions received drives the version limit and the cancellation check (every 1,024 versions and before each Answer).
+- A counter of versions received drives the version limit and the cancellation and deadline checks (every 1,024 versions and before each Answer).
+- A stream item that is a store error ends the run at once with `Failed`; the Answers already returned stay Answers of the query.
 
 - *Alternative:* push-based (callbacks). Rejected: limits and cancellation are simpler when the caller pulls.
 - *Alternative:* hash joins. Deferred: they materialise one side and need memory budgets; the nested loop with index probes meets the M3 bound.
 
 ### D8. Streaming scans in the store
 
-`ReadView::scan(&self, p: &ScanPattern) -> Scan<'_>` with `type Scan<'a> = Box<dyn Iterator<Item = Element> + 'a>`, and `scan_all` returning the `Vec` that M0 callers use. The in-memory store takes the read lock per batch of 64 index entries and resumes from the last key; this is sound because index entries are only ever added, a new version's transaction start is after the view's time, and a version visible in the view stays visible when its transaction end is later set. `PostDeltaView` implements `Stats` by counting its overlay.
+`ReadView::scan(&self, p: &ScanPattern) -> Scan<'_>` with `type Scan<'a> = Box<dyn Iterator<Item = Result<Element, StoreError>> + 'a>`, `ReadView::get` returning `Result<Option<Element>, StoreError>`, and `scan_all` returning `Result<Vec<Element>, StoreError>` for M0 callers. A stream yields results, then at most one error, and ends ([[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]]); the in-memory store never yields an error. The in-memory store takes the read lock per batch of 64 index entries and resumes from the last key. This is sound for a view whose transaction time is at or after the horizon: index entries are added by commits, whose versions start after the view's time; compaction (M5) removes only entries of versions closed before the horizon, which the view cannot see, and the registry of open views keeps the horizon at or below the view's time while it is open; and a version visible in the view stays visible when its transaction end is later set. A scan reads at most 2m + 64 versions, m the versions matching its most selective single indexed constraint (spec `Drained scans are bounded`). `PostDeltaView` implements `Stats` by counting its overlay.
 
 - *Alternative:* hold the read lock for the life of the iterator. Rejected: a slow consumer would block every commit.
 
@@ -167,53 +180,65 @@ def history (g : Graph) (lo hi : Timestamp) (p : HistoryPattern) : List Event   
 theorem mem_history_iff : ev ∈ history g lo hi p ↔ ev.e ∈ g ∧ p.matches ev.e ∧ lo ≤ ev.at < hi ∧ (ev.kind = assert ∧ ev.at = ev.e.tx.start ∨ ev.kind = retract ∧ ev.e.tx.end = some ev.at)
 ```
 
-Rust: `Store::history(&self, lo, hi, &HistoryPattern) -> Result<Vec<Event>, StoreError>`; the in-memory store adds `by_tx: BTreeSet<(Timestamp, EventKind, Id, Timestamp)>`, with an assert entry on insert and a retract entry when `apply` closes a transaction end. A `HistoryPattern` has no member-of or closure field, so the Rust type makes them unrepresentable; the `unsupported-pattern` error exists for the bridge and the conversion from a `ScanPattern`.
+```lean
+structure Cursor where (at : Timestamp) (kind : EventKind) (id : Id) (start : Timestamp)
+def historyAfter (g) (c : Cursor) (hi) (p) : List Event        -- the events of `history g c.at hi p` after c, in order
+theorem history_resume (h : i < (history g lo hi p).length) :
+    historyAfter g (cursorOf (history g lo hi p)[i]) hi p = (history g lo hi p).drop (i + 1)
+```
+
+Rust: `Store::history(&self, lo, hi, &HistoryPattern, HistoryOptions { limit: u32 /* default 10_000 */, after: Option<HistoryCursor> }) -> Result<History<'_>, StoreError>`, where `History` is an `Iterator<Item = Result<Event, StoreError>>` that yields at most `limit` events and then `fn cursor(&self) -> Option<HistoryCursor>`, the (time, kind, id, transaction start) of the last event yielded ([[tg.md/adr/0049-history-scans-on-a-transaction-time-index]], amended). `History` and `HistoryCursor` hold a registration of their current start in the store's registry of open views, the one that clamps compaction; dropping both releases it. The in-memory store has no compaction until M5, which implements the registry for every store and proves `history_compact : h ≤ lo → history (compact g h) lo hi p = history g lo hi p` beside `compact`. A range that starts below the horizon fails with the compacted-view error. The in-memory store adds `by_tx: BTreeSet<(Timestamp, EventKind, Id, Timestamp)>`, with an assert entry on insert and a retract entry when `apply` closes a transaction end, and resumes from a cursor by a range read of `by_tx`. A `HistoryPattern` has no member-of or closure field, so the Rust type makes them unrepresentable; the `unsupported-pattern` error exists for the bridge and the conversion from a `ScanPattern`.
 
 ### D10. Crates, the bridge and format 2
 
 - `metastrudel-core::query`: the engine form (`Query`, `Goal`, `Match`, `Slot`, `Var`, `Answer`, `CmpOp`), mirroring `Eval.lean` names, and the conversion from `query-codec`'s decoded form if M2 puts that form in core.
 - `metastrudel-query`: `safe`, `Planner`, `Plan`, `Executor`, `Run`. Depends only on `metastrudel-core`.
 - `metastrudel-query-conformance`: `run_all<S: OpenStore>(make)`, one function per `query` requirement test, plus replay of every query entry in `testvectors/v2/`.
-- `metastrudel-ref serve` gains three request kinds: `query` (commits, query, as-of, arguments → sorted answers or error), `planCheck` (query, plan → `planOk` and `run` answers) and `history` (range, pattern → events). JSON: variables as numbers, Terms as in format 1, answers as arrays of `[var, term]`. Vector files carry `"format": 2`; the harness accepts 1 and 2 and still fails on any other.
+- `metastrudel-ref serve` gains three request kinds: `query` (commits, query, as-of, arguments → sorted answers or error), `planCheck` (query, plan → `planOk` and `run` answers) and `history` (range, pattern → events). JSON: variables as numbers, Terms as in format 1, answers as arrays of `[var, term]`. Vector files carry `"format": 2`; the harness accepts 1 and 2 and still fails on any other. Format 2 is shared with `add-typing` (M1); its one merged text is written by the final review pass (see the cross-change note below).
 
 ### D11. Verification mapping
 
 | Theorem or test | Verifies |
 |---|---|
 | construction of `Eval.Goal`; unit | Accepted query form |
-| unit | Unsupported goals are refused, Calls need a reasoner, Planner cost and access paths, Planning cost is bounded |
+| unit | Unsupported goals are refused, Subtype closure in a Match (the refusal), Unknown arguments are refused, Calls need a reasoner, Planner cost and access paths, Planning cost is bounded |
 | `eval_nodup`, `eval_sorted` | Answers are sets |
-| `mem_eval_iff` | Match semantics, Match field equality, Members in a scope, Scope terms, Lean query semantics |
+| `mem_eval_iff` (through `run_iff_isAnswer`, `SatAll_perm`, `safe_has_plan`) | Match semantics, Match field equality, Subtype closure in a Match, Equality binds, Members in a scope, Scope terms, Lean query semantics |
+| `memberB_nonctx`, `view_wf` | Scope terms |
 | `scope_flatten`, `scope_innermost` | Scope of a goal |
-| `not_iff_absent` | Negation is scoped absence |
+| `not_iff_absent`, `not_local`, `annotate_annotated` | Negation is scoped absence |
 | `cmp_iff` | Comparisons |
 | `bound_check_iff`, `safe_check_iff` | Bound variables, Safe queries |
 | `eval_commit_past` | Answers as of the past are stable |
 | `eval_instantiate` | Query arguments |
 | `planOk_check_iff` | Valid plans |
+| `safe_has_plan` | Safe queries have plans |
 | `plan_preserves_answers` | Plans preserve answers |
 | `mem_history_iff` | History scans |
-| differential (proptest against `metastrudel-ref`) | Query time, Planner order (determinism), Run outcomes, Query differential testing, Query vectors, Streaming scans, Format 2 vectors, Lean reference and test vectors |
-| integration | Executor streams answers, Run budgets, Cancellation, Index nested-loop bound, Query conformance across stores, History scan limits, Transaction-time index, Planner statistics, Estimates bound scans, Logical indexes |
+| `history_resume` | History scans are streamed |
+| `history_compact` (M5, beside `compact`) | History scans hold their range |
+| differential (proptest against `metastrudel-ref`) | Query time, Planner order (determinism), Run outcomes, Query differential testing, Query vectors, Streaming scans, Format 2 vectors, Lean reference and test vectors, Safe queries have plans (planner totality) |
+| integration | Executor streams answers, Outcome precedence, Store faults end runs, Run budgets, Versions received, Default run limits, Cancellation, Index nested-loop bound, Query conformance across stores, Reads are fallible, Drained scans are bounded, History scan limits, History scans below the horizon, History scans hold their range, Transaction-time index, Planner statistics, Closure estimates are bounded, Estimates bound scans, Logical indexes |
 
 Below proof level, and why: budgets, cancellation, streaming and the performance bounds are about the Rust runtime and I/O counts, which the Lean model does not have; the planner's choices are tested because only its output needs to be correct.
 
 ## Risks / Trade-offs
 
-- **[`plan_preserves_answers` takes longer than planned]** → It may land as the one tracked `sorry` (task 3.5). Every differential case still runs `planOk` and compares `run` with `eval`, so a wrong plan is caught meanwhile.
+- **[`run_iff_isAnswer` takes longer than planned]** → `eval` is now `run` of the canonical plan, so `mem_eval_iff` rests on it and no tracked `sorry` is allowed for it. If it slips, the Lean tasks of section 3 slip with it; every differential case still runs `planOk` and compares `run` with `eval` meanwhile.
 - **[Duplicate removal holds every answer in memory]** → Accepted (ADR 0045); the answer limit bounds it. A spill-to-disk set is M5 work.
 - **[The list-based `eval` is slow]** → Bound the proptest size (≤ 200 Elements, ≤ 6 goals, ≤ 4 variables). The performance requirements are Rust-only integration tests.
 - **[Upper-bound estimates overstate retracted history]** → A selective pattern with much history may be costed high. Accepted for M3 (ADR 0048); a store may count live versions separately later without changing any contract.
-- **[Closure estimates read `sub_of` versions]** → The walk reads only `sub_of` Links, which are few; `Estimates read nothing` is tested with patterns without closure, and `Planning cost is bounded` counts the walk for closure patterns separately. If this proves too costly, the store caches the closure per commit.
+- **[Closure estimates read `sub_of` versions]** → Every link-type atom is a closure Match (ADR 0044), so this is the common path. The walk reads only the `sub_of` versions whose object is in the closure, at most 2c + 64, and the planner walks each type's closure once per plan; `Planning a sugared query reads only the closure` and `Closure estimate reads only the closure` test it. If this proves too costly, the store caches the closure per commit.
 - **[M2's decoded form differs from the interface assumed here]** → Only `Eval.ofDecoded` and its Rust twin change; all M3 tests build queries in the engine form.
-- **[`ReadView` becomes fallible in M5]** (`add-persistent-stores`, [[tg.md/adr/0058-store-reads-are-fallible]]) → Streaming scans then yield `Result<Element, StoreError>`, and a store error ends a run with an error outcome. Whichever change lands second adapts the executor; the M3 contract does not depend on infallible reads.
-- **[Batch-wise read locks in the in-memory store]** → A scan sees index entries added by later commits, which it must skip by the visibility filter. The loom model of M0 gains a case: a streaming scan interleaved with a commit returns exactly the view's versions.
+- **[Fallible reads land in M3]** ([[tg.md/adr/0058-store-reads-are-fallible]], [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]]) → M3 lands before M5, so this change makes `get` and `scan` return results and adds the `failed` outcome; the in-memory store never fails, so only fault-injecting wrapper views exercise the path until M5's durable stores do.
+- **[Batch-wise read locks in the in-memory store]** → A scan sees index entries added by later commits, which it must skip by the visibility filter. The loom model of M0 gains a case: a streaming scan interleaved with a commit returns exactly the view's versions. M5 adds compaction to the same model (a scan interleaved with a compaction clamped by the view).
 
 ## Migration Plan
 
 - `Store::stats() -> Stats` becomes `Store::counters() -> Counters`; `ReadView::scan` returns a stream and `scan_all` the old `Vec`. All callers are in this workspace (conformance suite, store-mem tests, ref-bridge); task 5.2 updates them in one step.
-- The format 1 corpus stays and still replays. New vectors go to `testvectors/v2/`. If `add-persistent-stores` lands first and takes format 2, this change takes the next unused number.
-- If `add-persistent-stores` (M5) lands first, the new store requirements (streaming scans, history scans, the transaction-time index, statistics) are implemented in every durable store in this change, as that change requires (task 6.4).
+- `ReadView::get` and `scan` become fallible (D8); every caller in the workspace propagates the `Result` in the same step (task 5.2).
+- The format 1 corpus stays and still replays. New vectors go to `testvectors/v2/` as format 2.
+- M3 lands before M5. This change owns streaming scans, history scans and `Stats`; `add-persistent-stores` (M5) implements them for redb and SQLite in its own task group.
 - Rollback means reverting the change; no stored data depends on it.
 
 ## Open Questions
@@ -221,8 +246,8 @@ Below proof level, and why: budgets, cancellation, streaming and the performance
 - `amend-valid`, which the M0 design (D2) planned for M3, is a write operation and does not belong in a query change. Proposed: a separate change after M3; until then a valid-time correction stays a retract and an assert in one delta.
 - Resolved by [[tg.md/adr/0044-match-type-slot-exact-or-with-subtypes]]: a Match's type is exact (`q:type`) or with subtypes (`q:isa`), which `Eval.ofDecoded` maps to the closure flag.
 - The decoded form's names are M2's (`Query.lean`, [[tg.md/adr/0043-one-lean-decoder-and-a-canonical-query-ast]]); task 0.2 reconciles them with `Eval.ofDecoded` before any Lean code.
-- ADRs 0045–0049 are `proposed`; task 0.1 gates the Lean and Rust work on their acceptance.
+- ADRs 0045–0049 are accepted. ADRs 0075 and 0076 amend them and are `proposed`; task 0.1 gates the Lean and Rust work on their acceptance.
 
 ## Cross-change note: vector format 2
 
-`add-typing` (M1) and `add-query-engine` (M3) both add entries to the vector format. Both only add optional entries, so they share one **format 2** in `testvectors/v2/`: whichever change lands first introduces format 2, and the second adds its optional entries to it without a new version. `add-persistent-stores` (M5) uses format 3.
+`add-typing` (M1) and `add-query-engine` (M3) both add entries to the vector format. Both only add optional entries, so they share one **format 2** in `testvectors/v2/`: M1 adds a checker name per request and its typing entries, and this change adds history scans and named queries. The final review pass writes one merged MODIFIED text of `Lean reference and test vectors` and the format registry (ADR 0073). `add-persistent-stores` (M5) uses format 3.

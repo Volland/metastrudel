@@ -60,5 +60,7 @@ Stores must answer lookups through the post-delta overlay during commit, a secon
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0080](0080-checker-lifetime-per-store.md): `PostDeltaView` gains `store_id`, `last_commit` and `last_checker`, `Checker` gains `committed(&CommitNotice)`, and `CommitResult` gains `checker`. Amended by [ADR 0084](0084-check-errors-deterministic-vs-infrastructure.md): a Checker may fail a commit with an infrastructure error and no violation set.
+
 - amends:: [[tg.md/adr/0026-store-isolation]] {since: "2026-12-01", note: "checks read a post-delta view"}
 - motivated_by:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {weight: primary}

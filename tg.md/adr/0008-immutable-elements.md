@@ -48,4 +48,6 @@ High-churn attributes produce many link rows. Compaction must handle this.
 
 Amended by [ADR 0018](0018-versions-and-reassertion.md): an id may have several versions, and a valid-time correction keeps the id. See also [ADR 0023](0023-bitemporal-time-model.md) and [ADR 0024](0024-retraction-policy.md).
 
+See also [ADR 0056](0056-kernel-judges-retained-history.md): after compaction, the kernel judges only retained versions.
+
 - motivated_by:: [[concept-model#Concept model#Assert and retract]] {weight: primary}

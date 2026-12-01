@@ -40,13 +40,15 @@ The predicate as a Str Value on the Call. A Call would not point at an element, 
 
 Chosen option: "keyed-pred". The clauses of a predicate are the clauses with a head Call of it; the reasoning milestone decides which of them a solve reads.
 
+A clause head is always a predicate of the clause's own home: a head that Calls `of`, a builtin, a type or another library's predicate is rejected with `head-not-predicate`.
+
 ### Consequences
 
 What becomes easier, harder or riskier because of this decision.
 
 <consequence kind="good">
 
-Predicate ids are stable across stores and can be pinned in golden vectors. A library is a module: its predicates are told apart from other libraries' by its home.
+Predicate ids are stable across stores and can be pinned in golden vectors. Each library has its own predicates, told apart from other libraries' predicates by its home.
 
 </consequence>
 
@@ -59,6 +61,8 @@ Moving rules to another library changes every predicate id, and so every Call an
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Amended by [ADR 0078](0078-hypothetical-clauses-are-not-rules.md): a hypothetical clause is a `q:HypClause`, never a `q:Clause`, so the clauses of a predicate are its home's live `q:Clause` atoms whose head Calls it, read through the codec's `clausesOf`.
 
 - motivated_by:: [[tg.md/adr/0012-content-addressed-ids]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]] {weight: secondary}

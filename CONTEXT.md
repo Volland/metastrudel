@@ -19,7 +19,7 @@ An **Element** that classifies elements in a lower **Layer**. User (Schema) type
 _Avoid_: kind, class, label, ty
 
 **Context**:
-An **Element** that groups other elements and the frame in which their typing is judged. A context with a **Signature** is closed. One without is open.
+An **Element** that groups other elements and the frame in which their typing is judged. A Context that is the subject of a live `conforms_to` Link is closed. One without is open.
 _Avoid_: metavertex, ctx, named graph, subgraph, scope
 
 **Signature**:
@@ -56,10 +56,14 @@ _Avoid_: literal, scalar, attribute value, struct value
 One of the eight fixed value types in **Meta**: Bool, Int, Dec, Str, Bytes, Time, Duration, Iri. Values of different primitives are never equal. A Time is microseconds since 1970-01-01T00:00:00Z (UTC), and a Duration is microseconds.
 _Avoid_: datatype, xsd type, scalar type
 
+**Term**:
+The object of a **Link**, or what fills a query **Variable**: an **Element** id or a **Value**.
+_Avoid_: node, resource, RDF term (outside front-end source syntax)
+
 Users get new scalar types by **Refines** (for example, `Email` refines Str). Structured "values" such as Money are **Atoms** with attribute links.
 
 **Key mark**:
-A `key` **Link** from a **Type** to a **Link type**. It says that links of that link type on instances of the type are part of their identity. A mark may carry a `card` saying how many such links an instance has; without one, it has exactly one. Marks are not inherited by subtypes and cannot change once the type has any instance, live or retracted.
+A `key` **Link** from a **Type** to a **Link type**. It says that links of that link type on instances of the type are part of their identity. A mark may carry a `card` saying how many such links an instance has; without one, it has exactly one. Marks are not inherited by subtypes and are frozen while the type has a retained instance (ADR 0056).
 _Avoid_: key attribute, unique constraint
 
 **Key link**:
@@ -106,19 +110,19 @@ A **Link** from a **Conforms to** link that fills one **Parameter** for that con
 _Avoid_: instantiation, argument, assignment
 
 **Rule**:
-A `domain`, `range` or `card` link on a **Link type** (a `card` may also sit on a signature's Membership link, as a member cardinality). A rule binds only contexts that conform to the **Signature** that is the rule's **Home**. A `card` on a **Key mark** is not a rule: it is part of identity and binds everywhere.
+A `domain`, `range` or `card` link on a **Link type** (a `card` may also sit on a signature's Membership link, as a member cardinality). A rule binds only contexts that conform, directly or by extension, to the **Signature** that is the rule's **Home**. A `card` on a **Key mark** is not a rule: it is part of identity and binds everywhere. Not to be confused with a kernel rule, a checker rule id, or a rule-defined predicate's clauses.
 _Avoid_: constraint, restriction, validation
 
 **Extends**:
-A **Link** from one **Signature** to another, which makes the first enforce both rule sets. Where they overlap, rules intersect, so extending can only tighten.
+A **Link** from one **Signature** to another, which makes the first enforce both rule sets. Where they overlap, rules intersect, so extending only adds violations, except that a `domain` rule it brings in can narrow the subjects a `card` rule checks.
 _Avoid_: inherits, imports, includes
 
 **Certificate**:
-A proof term, produced by a user typing rule written in LF on lean-elpi, that the Lean kernel has checked. It turns "the rule said yes" into "it is proved".
+A proof term, produced by a checking predicate written in LF on lean-elpi, that the Lean kernel has checked. It turns "the rule said yes" into "it is proved".
 _Avoid_: proof object, witness, attestation
 
 **Subtype of** / **Refines**:
-Links between **Types** of the same kind. *Subtype of* adds a type to a hierarchy. *Refines* narrows a type with a decidable predicate, which attaches through a link type added to the prelude at M1. Both are global: what a type *is* does not depend on context. Clients cannot subtype Type, Link type, Role, Attribute, Parameter or Signature.
+Links between **Types** of the same kind. *Subtype of* adds a type to a hierarchy. *Refines* narrows a type with a decidable predicate, which attaches through a link type added to the prelude at M1. Both are global: what a type *is* does not depend on context. Clients cannot subtype Type, Link type, Role, Attribute, Parameter or Signature. A refined type classifies Values only, and a type may be `sub_of` a refined type only if it refines it (ADR 0081). From M6 a type may instead refine an atom type with External predicates only (ADR 0064).
 _Avoid_: extends, inherits, isa
 
 Typing is **dependent** in exactly one way: a context fills its signature's parameters. A type may depend on a value only through **Refines**.
@@ -170,13 +174,13 @@ A query atom that stands for "an **Element** like this": up to five slots (id, h
 _Avoid_: scan atom, triple pattern, EDB atom
 
 **Call**:
-A query atom that invokes a rule-defined predicate with positional arguments.
+A query atom that invokes a rule-defined predicate, or the builtin `of`, with positional arguments, in the scope of the innermost `M |- …` around it; inside a clause, `q.here` is the scope of the Call being evaluated.
 _Avoid_: IDB atom, predicate call, goal
 
 **Closed** and **open** describe what may be *written* into a context (typing). They never change what a query *means*.
 
 **Datalog fragment**:
-Rules that are function-free and first-order, with no `pi`, `=>`, cut or CHR, and with stratified negation. Such rules run bottom-up in the Datalog engine. All other rules run on lean-elpi.
+Rules that are function-free and first-order, with no `pi`, `=>`, cut or CHR, and with stratified negation. Such rules run bottom-up in the Datalog engine. All other rules run on lean-elpi. Safety is judged in stored goal order, and `X = t` with one side unbound is a binder.
 _Avoid_: simple rules, first-order rules, EDB rules
 
 ### Change over time
@@ -195,7 +199,7 @@ _Avoid_: revision, row, tuple
 
 **Live**:
 An **Element** is live when it has a **Version** whose transaction interval is open. Valid time plays no part: an element valid only next year is live.
-_Avoid_: current, active, existing, visible (visible is relative to a view)
+_Avoid_: current (except **current** for a Verdict, which is about its judging view's frame digest, not liveness), active, existing, visible (visible is relative to a view)
 
 **Delta**:
 The set of asserts and retracts of one transaction, including the **Cascade**. It is judged as a whole against the previous commit; its order has no meaning.
@@ -203,6 +207,18 @@ _Avoid_: batch, changeset, write set
 
 **Well-formed**:
 A graph in which every kernel rule holds. The prelude is well-formed, and every commit keeps it so.
+
+**Violation**:
+One reason a commit is rejected: its source (the kernel, or a **Checker** by name), its rule id, its **Elements** (primary first, then the rest by id), and its **Context** when the rule has one. A rejected commit returns the set of all its violations.
+_Avoid_: error (an error is not a violation), failure, constraint violation
+
+**Checker**:
+A named judge that a commit runs over the full **Delta** after the kernel rules hold; it may veto the delta with **Violations** whose source is its name. The FastChecker (`fast`) is one.
+_Avoid_: validator, hook, plugin
+
+**Read view**:
+A consistent read of a store as of a time: as of a transaction time t (the versions whose transaction interval contains t), bitemporal (also filtered on valid time), or as of now. Every read goes through a view.
+_Avoid_: snapshot, cursor, session
 
 **Cascade**:
 The **Links** that a **Retract** also retracts: every live link touching the retracted element, transitively. A link never outlives its subject or its object. Structure does not cascade, it blocks: a type in use, a home in use, a type that is the object of a `domain` or `range` rule, and a key link without its subject each reject the retract. A block lifts when the delta, including its cascade, retracts the dependent.
@@ -236,23 +252,28 @@ Terms for `CONTEXT.md` (task 1.3), each with one line:
 - **Conformance**: a closed Context conforms when it breaks no rule of its rule table (`Conforms`). _Avoid_: validity, compliance.
 - **Affected context**: a Context or Signature whose typing a delta can change, and so the only kind the FastChecker judges for that delta.
 - **Rule conflict**: rules that no type can meet together: `domain` or `range` types with no common lower type, or cardinalities with an empty intersection.
-- **Refinement predicate**: a `min_value`, `max_value`, `one_of`, `length` or `pattern` Link from a refined type, narrowing the Values it admits. _Avoid_: facet, constraint.
+- **Refinement predicate**: a `min_value`, `max_value`, `one_of`, `length` or `pattern` Link from a refined type, narrowing the Values it admits. External predicates (M6) are not Refinement predicates. _Avoid_: facet, constraint.
 - **Base primitive**: the one Primitive that a refined type's `refines` chain ends at.
 - **Pattern**: the Str object of a `pattern` Link, in Metastrudel's own regular-expression syntax, matched against a whole Value. _Avoid_: regex flavour.
-- **Typed-well-formed**: a graph in which every closed Context conforms, every Signature is free of rule conflicts and foreign Parameters, and every refinement is well-formed.
+- **Typed-well-formed**: a graph in which every closed Context conforms, every Signature is free of rule conflicts and foreign Parameters, every refinement is well-formed, and no Element has a refined type as declared type.
+- **Refined type**: a type with a base primitive. It classifies Values only: no Element has it as declared type. _Avoid_: facet type, restricted type.
+- **Checker rule id**: the id of a violation that a Checker reports, from the one list in `tg.md/typing-rules.md`, grouped by category (`fast` for the FastChecker's typing rule ids; `tx` from M6). Disjoint from kernel rule ids.
+- **Carrier**: the Element whose typing raises an External obligation: the subject itself, or the Link whose subject or object the subject is.
+- **External obligation**: one need, found by the FastChecker, for a subject to have a refined type with an External predicate, in one Context. M1 defines its type (`Obligation`); M6 judges it. _Avoid_: task, job, deferred check.
 
 ### M2 Codec (`add-query-codec`)
 
-- **Shipped vocabulary**: Schema elements with fixed ids in `[2^15, 2^16)`, homed in Root and present from store creation, like the prelude but not part of Meta. The `q:` vocabulary is the only one in v1. Clients cannot retract them or link from them. _Avoid_: built-in schema, system types.
+- **Shipped vocabulary**: Schema elements with fixed ids in `[2^15, 2^16)`, homed in Root and present from store creation, like the prelude but not part of Meta. The shipped vocabularies are `q:` (from M2) and `chk:` (from M6). Their ids are append-only. Clients cannot retract them or link from them. _Avoid_: built-in schema, system types.
 - **Library**: a **Context** of type `q:Library` that is the home of stored queries, the predicates they define and the **Names** they use. _Avoid_: module, package, namespace.
 - **Name**: a `q:Name` atom that gives an **Element** a surface spelling for the queries of the scope it is a member of. _Avoid_: label, alias, identifier.
-- **Canonical program**: the decoded form of a **Stored query**: names replaced by ids, sugar removed, and variables numbered by binding order. Engines read only this form. _Avoid_: AST (unqualified), parse tree, QueryGraph (that is the set of stored elements).
+- **Canonical program**: the decoded form of a **Stored query**: names replaced by ids, sugar removed, and variables numbered by binding order. Engines read only this form. _Avoid_: AST (unqualified), parse tree, QueryGraph (that is the in-memory form).
 - **Codec**: the Lean functions that turn DSL text into a **Stored query** and back (parse, encode, decode, print). _Avoid_: compiler, serializer.
+- **Hypothetical clause**: a clause assumed by `=>` inside a goal, stored as a `q:HypClause` atom. It holds only while its goal runs and is never a rule of its head's predicate. _Avoid_: local rule, assumption clause.
 
 ### M3 Query (`add-query-engine`)
 
 **Answer**:
-An assignment of a **Term** to each answer variable of a query. The result of a query is the set of its answers: no duplicates and no order.
+An assignment of a **Term** to each answer variable of a query. The result of a query is the set of its answers: no duplicates and no order. Answers returned by a run that does not end complete are still Answers of the query, but not all of them.
 _Avoid_: binding (a **Binding** fills a **Parameter**), row, tuple, solution, result row
 
 **Variable**:
@@ -260,7 +281,7 @@ A named placeholder in a query, filled by an **Answer** or by a witness. Inside 
 _Avoid_: logic variable (in user-facing text), placeholder, slot (a slot is a position of a **Match**)
 
 **Safe**:
-A query is safe when every variable it needs is bound by a **Match** that is not under a negation before it is used: answer variables, comparison variables, scope variables and the variables a negation shares with the goals around it.
+A query is safe when every variable it needs is bound somewhere in its conjunction, by a **Match** that is not under a negation or by an `=` whose other side is bound: answer variables, comparison variables, scope variables (bound outside their own scope) and the variables a negation shares with the goals around it. Safety does not depend on goal order; the **Plan** orders the goals. Rule clauses (M4) use ordered routing safety (ADR 0054), which is a different check.
 _Avoid_: range-restricted, well-moded
 
 **Plan**:
@@ -268,12 +289,23 @@ The goals of a query reordered within each conjunction, each **Match** with its 
 _Avoid_: query plan tree, execution plan, strategy
 
 **Run**:
-One execution of a query against one read view, with its own time, arguments, budget and cancellation flag. It ends complete, truncated, exhausted or cancelled.
+One execution of a query against one read view, with its own time, arguments, **Budget** and cancellation flag. It ends failed, cancelled, exhausted, truncated or complete; when several apply, the first in that list wins. Only a complete run has returned every **Answer**.
 _Avoid_: session, invocation, execution
 
 **History scan**:
 A store read that returns the assert and retract events whose transaction time lies in a range.
 _Avoid_: changelog, change data capture, time-range query, audit log
+
+**Budget**:
+The step limit, deadline, answer limit and version limit of one run or solve; the cancellation flag and slice size are not part of it. Steps are counted per engine: a fuel unit on lean-elpi; a derived tuple, a version received or a `Typer` call on Datalog; a query run counts versions received. Nested work (a Call, `metastrudel.call`) draws on the enclosing Budget. A run's default version limit is 10,000,000.
+_Avoid_: timeout (one part of it), gas
+
+**Exhausted**:
+The outcome of a run or solve that reached its step or version limit or passed its deadline before finishing. Its Answers are Answers of the query, but not all of them.
+_Avoid_: "exhausts its search" (meaning finishes)
+
+**Failed**:
+The outcome of a run or solve that a store error ended; it carries the error. Answers returned before it are Answers of the query.
 
 ### M4 Reasoning (`add-reasoning`)
 
@@ -281,10 +313,11 @@ _Avoid_: changelog, change data capture, time-range query, audit log
 - **Rule set**: the clauses stored in one `q:Program`. _Avoid_: rule (a **Rule** is a `domain`, `range` or `card` link), ruleset, theory.
 - **Rule base**: the clauses of every rule-defined predicate a goal can reach, as visible in one view.
 - **Derived fact**: an answer of a rule-defined predicate in a scope and a view. It is never stored and has no id, home or time. _Avoid_: inferred triple, materialised fact.
-- **Answer set**: the set of answers of one solve: tuples of Terms with every variable bound, with no order and no duplicates. _Avoid_: result rows, bindings stream.
+- **Answer set**: the set of **Answers** of one solve: each assigns a Term to every argument variable of the goal, with no order and no duplicates. _Avoid_: result rows, bindings stream, tuple.
+- **Interp**: the interpretation of Calls in the query semantics: for each scope and rule-defined predicate, the argument lists for which a Call holds. With a Reasoner it is the perfect model of the rule base in the run's view. _Avoid_: model (for the Prop), fact set (M4's computed `FactSet`).
+- **Solve**: one evaluation of a goal by a reasoner in one scope and one view, within a Budget, ending complete, truncated, exhausted, cancelled or failed. A query run makes one solve per (Call, scope). _Avoid_: query (that is the run), session.
 - **Route**: the engine an SCC of a rule base runs on, `datalog` or `lean-elpi`, fixed at plan time. _Avoid_: backend choice, dispatch.
 - **Stratum**: a group of SCCs evaluated together, after every SCC it reads under `not`.
-- **Budget**: the step limit, slice size, deadline and answer limit of one solve. A solve that hits it ends **exhausted**, **truncated** or **cancelled**, never silently complete. _Avoid_: timeout (one part of it), gas.
 - **Host predicate**: a predicate that lean-elpi answers by calling Metastrudel (`metastrudel.scan`, `metastrudel.get`, `metastrudel.member`, `metastrudel.call`, `metastrudel.lt`, `metastrudel.le`). _Avoid_: builtin, foreign predicate.
 
 ### M5 Persistence (`add-persistent-stores`)
@@ -306,34 +339,65 @@ A store whose successful commits survive a crash (the process being killed, or t
 _Avoid_: persistent store, disk store, database (for the store)
 
 **Database**:
-The files at one path that a **Durable store** opens: a format header, one record per retained version, and derived indexes. One process opens a database at a time.
+The files at one path that a **Durable store** opens (for SQLite, the main file and its `-wal` and `-shm` files): a format header, one checksummed record per retained version, and derived indexes. One process opens a database at a time. The product sense, "Metastrudel is a database", is distinct from this term.
 _Avoid_: db file, data directory, store (for the files)
 
 **Retention policy**:
-The rule a **Durable store** is opened with that decides how much history to keep: a duration, a number of recent commits, or both. A background task turns it into a **Horizon** and runs **Compaction** to it. The default keeps everything.
+How much history to keep: a duration before the last commit, a number of recent commits, or both. A background task turns it into a **Horizon** and runs **Compaction** to it in **Policy runs**. The default keeps everything.
 _Avoid_: TTL, retention period, auto-vacuum, GC schedule
+
+**View registry**:
+The store's count of open views by transaction time, including running history scans by the start of their range. **Compaction** never moves the **Horizon** past a registered time, and a view registers before it checks the horizon.
+_Avoid_: reader table, snapshot list
+
+**Policy run**:
+One run of a **Retention policy**: it computes a target and compacts to it in batches, or is skipped (a write transaction is open, or the clock is ahead).
+_Avoid_: GC cycle, vacuum pass
+
+**Poisoned**:
+The state of a **Durable store** after a storage fault whose effect on disk is unknown: every later write transaction, commit and compaction fails until the store is reopened, while views keep answering.
+_Avoid_: broken, read-only mode
+
+**Index set**:
+The version number of the derived indexes a **Database** holds. An older index set is rebuilt on open; a newer one is refused.
+_Avoid_: index version
+
+**Base version**:
+The hash of the prelude and shipped-vocabulary tables that a **Database** was seeded with, recorded in its header. A different base is refused on open until `upgrade_base` seeds the missing reserved Elements.
+_Avoid_: prelude version
+
+**Counters**:
+A store's running counts (`versions`, `versions_touched`) and, for a **Durable store**, its retention status, read by tests and operators. Not the **Planner statistics**.
+_Avoid_: stats
+
+**Planner statistics**:
+What a read view tells the query planner (`Stats`: `versions`, `estimate`, `distinct`): advisory upper bounds that read no version.
+_Avoid_: store statistics, counters
 
 ### M6 Certified checking (`add-certified-checking`)
 
 Terms for `CONTEXT.md` (task 0.3):
 
-- **External predicate**: a refinement predicate that the FastChecker cannot decide, stored as an `external` Link from a refined type to a checking predicate, with a mode: commit with a fuel budget, or offline. _Avoid_: external rule, custom constraint, validator.
+- **External predicate**: a predicate on a refined type that the FastChecker cannot decide, stored as an `external` Link from the refined type to a checking predicate, with a mode `commit N` or `offline N`. It is not one of the five Refinement predicates. _Avoid_: external rule, custom constraint, validator.
 - **Checking predicate**: the rule-defined predicate an External predicate names, called with a Context and a subject. _Avoid_: rule (a Rule is a `domain`, `range` or `card` Link), check function.
-- **External obligation**: one need, found by the FastChecker, for a subject to have a refined type with an External predicate, in one Context. _Avoid_: task, job, deferred check.
-- **Judging view**: what a checking predicate may read for one obligation: the Meta and Schema Layers, the Context's Members, the Links on the Context, and the homes of the predicates it reaches. _Avoid_: sandbox, frame (in prose).
-- **Verdict**: the recorded outcome of judging one External obligation offline, kept as Data in the Ledger. It is **current** while its judging view is unchanged, and **stale** after. _Avoid_: result row, check status.
+- **Judging view**: what a checking predicate may read for one obligation: the Meta and Schema Layers, the Context's Members, the Links on the Context, and the homes of the predicates it reaches. Its live Elements, sorted by id, are its Frame, and their identity hash is its frame digest. _Avoid_: sandbox, frame (in prose).
+- **Verdict**: the recorded outcome of judging one External obligation offline, kept as Data in the Ledger. It is **current** while the frame digest of its judging view at the last commit equals the one it records, and **stale** after. _Avoid_: result row, check status.
 - **Ledger**: the shipped Context `chk:Ledger` that holds Verdicts, written only by the offline checker. _Avoid_: audit log, verdict table.
-- **Pending**: an offline External obligation that is live and has no current Verdict. _Avoid_: queued, dirty.
+- **Pending**: a live offline External obligation with no current Verdict; its pending age runs from its latest Verdict's `chk:judgedAt`, or from its carrier's transaction start. _Avoid_: queued, dirty.
+- **Fact judgment**: a judgment of the shipped LF prelude (`el`, `link`, `member`, Value comparisons) through which an LF checking predicate reads the graph, and which a Certificate lists. _Avoid_: EDB judgment.
 - **Certificate** (refined): add "It states that the checking predicate's judgment is derivable from the facts it lists, and those facts are checked against the judging view."
 
 ### M7 Front-ends (`add-query-frontends`)
 
+M7 is parked: terms stay until the change is dropped or resumed.
+
 - **Front-end**: a translator from a foreign query notation (SPARQL or Cypher) into a Metastrudel DSL program. It is read-only and never a stored form. _Avoid_: query language (generic), dialect.
 - **Compiled query**: what a front-end returns: a DSL program, its result shape and its request modifiers.
 - **Request modifier**: ordering, offset or limit applied by a front-end to the answer set of one run. It is part of the request, never of the stored query. _Avoid_: solution modifier (that is SPARQL's term for the source syntax).
-- **Binding shape**: which projected variables a front-end row binds, carried as one bound flag per variable. _Avoid_: null value, null marker.
+- **Presence mask**: which projected variables a result row binds, carried as one bound flag per variable. _Avoid_: binding shape (a **Binding** fills a Parameter), null value, null marker.
+- **Result row**: one row of a front-end result: per projected column, a Term or unbound. It is assembled from one **Answer** of the entry predicate. _Avoid_: tuple, solution (SPARQL's word, for source syntax only).
 - **Projection** (RDF projection, property-graph projection): the view of one scope at one time as an RDF dataset or a property graph, used only to define and test a front-end's meaning. _Avoid_: export, mapping.
-- **Well-designed**: an optional pattern whose variables that also occur outside it all occur in the pattern it is optional to.
+- **Well-designed**: a pattern in which, for every optional part, each variable of that part that also occurs outside it, in a triple pattern, path or GRAPH term, occurs in the part it is optional to (Pérez, Arenas and Gutierrez). Occurrences in filters do not count.
 - Note under _Flagged ambiguities_: the words named graph, triple pattern, label, relationship, property and null name front-end source syntax only. In Metastrudel terms they are a Context scope, a Match, derived typing, a Link, an Attribute link and an unbound variable.
 
 ## Example dialogue

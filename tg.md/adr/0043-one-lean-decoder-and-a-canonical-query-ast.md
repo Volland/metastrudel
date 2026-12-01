@@ -60,6 +60,8 @@ Decoding needs the Lean runtime in-process; a Rust-only build cannot read stored
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amendment note (round 3, QC-01 to QC-03): the canonical AST names library predicates and function symbols by id, computed with the hash `H` that `normalize` and `present` now take. `normalize` returns the program, its locals (the `q:Pred` and `q:Sym` nodes it needs) and the variable-name hints; `decodeLocals` reads the locals back. Every codec law is stated under `Normal ∧ Encodable` and, where locals matter, `LocalsOk`. Single clauses are decoded by `decodeClause` and `clausesOf` ([ADR 0078](0078-hypothetical-clauses-are-not-rules.md)), still in Lean only.
+
 - amends:: [[tg.md/adr/0016-one-language-one-stored-form]] {since: "2026-12-01", note: "one decoder, in Lean; Rust holds the decoded AST as data"}
 - motivated_by:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {weight: primary}
 - motivated_by:: [[constraints#Constraints#lean-elpi trust boundary]] {weight: secondary}

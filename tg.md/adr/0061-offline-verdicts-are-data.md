@@ -76,6 +76,8 @@ A data set may stay committed with a failing offline rule for as long as nobody 
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0070](0070-verdict-currency-by-frame-digest.md): each Verdict also records `chk:frameDigest`, and currency compares digests. Amended by [ADR 0084](0084-check-errors-deterministic-vs-infrastructure.md): an infrastructure fault records no Verdict. Round 3 also records a result whose obligation became stale while it was judged (it is stale on arrival, so a Context under steady writes still shows its last attempt), takes the step limit from the mode `offline N` instead of a store setting (see [ADR 0064](0064-external-predicates-are-prelude-links.md)), and states the one-Link-of-each-kind invariant for every live Verdict after a drain.
+
 - motivated_by:: [[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]] {weight: primary, note: "shipped vocabularies with reserved ids"}
 - motivated_by:: [[tg.md/adr/0008-immutable-elements]] {weight: secondary, note: "a later judgment never rewrites accepted data"}
 - motivated_by:: [[tg.md/adr/0016-one-language-one-stored-form]] {weight: secondary, note: "results are queryable in the one language"}

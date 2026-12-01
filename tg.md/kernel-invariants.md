@@ -121,6 +121,8 @@ The ids `[0, 2^16)` are reserved: the prelude uses `[1, 2^15)`, shipped vocabula
 | 66 | Role `sub_of` LinkType | Link | sub_of |
 | 67 | Attribute `sub_of` LinkType | Link | sub_of |
 
+Proposed milestones add rows when they land: from M1, ids 29–33 (`min_value`, `max_value`, `one_of`, `length`, `pattern`: Atom, LinkType); from M6, id 34 `external` (Atom, LinkType, home Root, [[tg.md/adr/0064-external-predicates-are-prelude-links]]). Id 34 is reserved until M6. The shipped `q:` vocabulary (M2) is 141 Elements, including `q:HypClause` 32788, its `sub_of` Link 33037, its marks 33127–33128 and its `card` Link 33170.
+
 An atom type is an element whose declared type is Type. A link type is an element whose declared type is LinkType, Role, Attribute or Parameter. A **type** is an atom type or a link type. A **context** is an element whose declared type is Context or a subtype of it. Membership and the other Meta link types are used directly as the declared type of links, and users extend Membership with `sub_of`.
 
 </rule>
@@ -153,6 +155,7 @@ A client Link whose declared type is a prelude link type, a link type that desce
 | `card` | a link type, a Membership link, or a `key` link | a Str `min..max`, where `min` and `max` are decimal naturals with `min ≤ max`, or `max` is `*` |
 | `succeeds` | an Atom | an Atom |
 | a Parameter (a binding) | a `conforms_to` link | a type |
+| `external` (from M6) | an atom type | an Element |
 
 </rule>
 

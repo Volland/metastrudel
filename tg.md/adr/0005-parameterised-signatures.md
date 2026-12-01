@@ -60,5 +60,7 @@ Rebinding a parameter (a bitemporal change to a binding) re-checks every link in
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0064](0064-external-predicates-are-prelude-links.md): Refines may carry an undecidable External predicate, and a type may refine an atom type.
+
 - motivated_by:: [[concept-model#Concept model#Parameters and bindings]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0004-signatures-are-contexts]] {weight: secondary}

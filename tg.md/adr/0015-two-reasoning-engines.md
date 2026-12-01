@@ -54,4 +54,6 @@ There are two semantics to keep aligned. The agreement law (same answer sets on 
 
 Both engines sit below the single Metastrudel DSL and its stored `q:` metagraph. Datalog has no syntax of its own ([ADR 0016](0016-one-language-one-stored-form.md)).
 
+Amended by [ADR 0079](0079-lean-elpi-program-encoding.md): a rule base reaches lean-elpi with the scope as an explicit first argument. [ADR 0074](0074-budgets-across-engines.md) defines one Budget across both engines, and [ADR 0076](0076-safety-is-order-free-and-equality-binds.md) makes `=` bind a variable in both.
+
 - amends:: [[tg.md/adr/0014-rely-on-lean-elpi]] {since: "2026-12-01", note: "adds the Datalog engine beside lean-elpi"}

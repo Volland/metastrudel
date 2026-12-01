@@ -66,5 +66,7 @@ Fresh ids, content ids and prelude ids share one space. *Amended by [ADR 0030](0
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0056](0056-kernel-judges-retained-history.md): collisions are detected against retained versions.
+
 - amends:: [[tg.md/adr/0012-content-addressed-ids]] {since: "2026-12-01", note: "no injectivity axiom; collisions are detected"}
 - motivated_by:: [[concept-model#Concept model#Values]] {weight: primary}

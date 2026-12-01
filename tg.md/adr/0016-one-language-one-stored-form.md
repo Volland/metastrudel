@@ -60,4 +60,6 @@ Both engines need a decoder from the `q:` metagraph: `Codec.lean` for lean-elpi,
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0065](0065-query-front-ends-are-translators.md) and, through it, [ADR 0089](0089-front-end-queries-run-unstored.md): front-end queries run unstored, and storing one is an explicit request.
+
 - motivated_by:: [[concept-model#Concept model#Stored queries]] {weight: primary}

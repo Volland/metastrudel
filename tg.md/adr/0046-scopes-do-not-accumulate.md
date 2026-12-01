@@ -71,3 +71,7 @@ Related records, and the concepts and constraints this decision rests on.
 - motivated_by:: [[tg.md/adr/0010-negation-is-scoped-absence]] {weight: primary, note: "absence among the scope's members"}
 - motivated_by:: [[tg.md/adr/0028-global-view-is-a-scope]] {weight: secondary, note: "the default scope is All"}
 - motivated_by:: [[concept-model#Concept model#Scope and absence]] {weight: primary}
+
+*Amended by [ADR 0076](0076-safety-is-order-free-and-equality-binds.md):* a scope term that is a variable must be bound in the enclosing conjunction by goals other than the scoped conjunction itself.
+
+*Amended by [ADR 0079](0079-lean-elpi-program-encoding.md):* on lean-elpi the scope is an explicit first argument, and `|-` replaces it. *Amended by [ADR 0090](0090-front-end-reference-semantics-by-projection.md) (M7, parked):* `GRAPH c` translates as `el c _ _, c |- P`.

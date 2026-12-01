@@ -40,6 +40,8 @@ Lock only for the duration of a write transaction. Two processes could then comm
 
 Chosen option: "exclusive-open". It is the strictest choice, and can be relaxed later without breaking a client; the reverse would break clients that rely on sharing.
 
+**Amendment (2026-12-01).** The lock is taken on the main database file itself, not on a `<path>.lock` file named by the path string. An advisory lock belongs to the file (its device and inode), so a symlink, a hard link or another spelling of the path reaches the same lock; a lock file named by the path did not, and two processes could then write one SQLite database. The redb store hands the locked file to redb through its storage backend, so the file is locked once. Open detects a network file system from the file-system type (`statfs` on Unix, the volume type on Windows) and refuses it with `OpenError::NetworkFileSystem`, instead of trusting a lock that may not hold there.
+
 ### Consequences
 
 What becomes easier, harder or riskier because of this decision.
@@ -58,7 +60,7 @@ A second tool, such as a backup or a read-only inspector, cannot open a database
 
 <consequence kind="risk">
 
-Advisory locks are unreliable on some network file systems. Databases on network file systems are not supported in v1.
+Advisory locks are unreliable on some network file systems. Databases on network file systems are not supported in v1, and open refuses the file systems it can detect; one it cannot detect (an unusual FUSE mount) is still unprotected.
 
 </consequence>
 

@@ -40,6 +40,8 @@ Source: `Elpi/Host/Ast.lean`, `Elpi/Core/Term.lean` (lean-elpi 0.4.2)
 
 lean-elpi's interpreter and parser are not formally verified, so Metastrudel trusts its solver for answers. Where a typing rule is written in LF, its exported proof terms are checked by the Lean kernel.
 
+A `certified` Verdict does not trust lean-elpi's solver. It trusts exactly: the Lean kernel; lean-elpi's LF export (which defines what `Holds_p` means); the Lean compiler and runtime; the compiled total functions `mkEdb` and `mkStatement` of `Cert/Base.lean` (pinned by golden vectors and `mkEdb_ctors`); the compiled `factsIn` (source proved, `factsIn_iff`); the compiled `Codec.lean` decoding (round trip proved); the unverified `Cert/Check.lean` IO shell and Lean's axiom collector; and the identity hash, for frame-digest collisions. Commit-mode judgments and plain offline Verdicts trust the solver. Claims about a Certificate stop at the export.
+
 The source tree has 7 theorems, about JSON round-trip, type equality and fact atomicity.
 
 Source: lean-elpi source tree at commit 5b3376e (0 `sorry`, 7 theorems)

@@ -74,3 +74,5 @@ Related records, and the concepts and constraints this decision rests on.
 
 - motivated_by:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {weight: primary, note: "prove the plan law, test the planner"}
 - motivated_by:: [[tg.md/adr/0045-query-answers-are-sets]] {weight: secondary, note: "every plan has the same answer set"}
+
+*Amended 2026-12-01 (closure bound):* an estimate reads no version, except that the estimate of a pattern with a subtype closure on type T walks the `sub_of` Links whose object is in the closure of T, reading at most 2c + 64 versions, where c is the number of those `sub_of` versions, visible or not. Since every link-type atom is a closure Match ([ADR 0044](0044-match-type-slot-exact-or-with-subtypes.md)), this is the common path: the planner walks each type's closure at most once per plan and reuses it. *Amended by [ADR 0076](0076-safety-is-order-free-and-equality-binds.md):* `planOk` accepts an `=` step with one side bound, which binds the other, and every safe query has a plan (`safe_has_plan`).

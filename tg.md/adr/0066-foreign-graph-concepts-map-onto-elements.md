@@ -79,13 +79,20 @@ The property-graph projection is lossy: a Link whose subject is a Link and whose
 
 <consequence kind="risk">
 
-A Cypher property is single-valued, but an Element may have two `k` Links. The translation then gives one row per value, as SPARQL does, and the semantic-preservation law for Cypher is stated only for views where every property has at most one value.
+A Cypher property is single-valued, but an Element may have two `k` Links. The translation then gives one row per value, as SPARQL does, and the semantic-preservation law for Cypher is stated only for views where every property has at most one value. A run that meets such a property attaches the run-time note `multi-valued-property`, so the case is never silent.
 
 </consequence>
 
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Amended by [ADR 0090](0090-front-end-reference-semantics-by-projection.md) (2026-12-01): one triple per Link with its declared type, and the reference reads a constant predicate as "p or any subtype" (a recorded deviation); typing triples only for members of the scope, with value classes rejected (`value-class`); `GRAPH c` only for member Contexts of the request scope; names resolve in the home library in the request's view.
+
+Two costs of this mapping, added by the amendment:
+
+- every IRI a query uses needs a `q:Name` atom in the home library, unless it is written as a `urn:metastrudel:id:` IRI;
+- results return Elements as `urn:metastrudel:id:` IRIs, not as the IRIs the user wrote.
 
 - motivated_by:: [[tg.md/adr/0007-one-declared-type]] {weight: primary, note: "labels and rdf:type are derived typing"}
 - motivated_by:: [[tg.md/adr/0028-global-view-is-a-scope]] {weight: secondary, note: "default graph is the request scope"}

@@ -46,7 +46,7 @@ No Certificates: trust lean-elpi's answer. That is what commit mode does, and it
 
 Chosen option: "listed-facts", because it is the only option that is both checkable at store scale and free of new trust in the solver.
 
-The trust a Certified Verdict adds over a plain one is: the Lean kernel, which every proof already trusts; lean-elpi's export of the LF signature to Lean declarations, which defines what the statement means; and the compiled `factsIn`, whose source is proved correct. lean-elpi's solver is no longer trusted for that answer. Nothing is added to `Axioms.lean`.
+A Certified Verdict no longer trusts lean-elpi's solver for its answer. It trusts exactly: the Lean kernel, which every proof already trusts; lean-elpi's export of the LF signature to Lean declarations, which defines what the statement means; the Lean compiler and runtime that run the compiled code below; the compiled `mkEdb` and `mkStatement` of `Cert/Base.lean`, total functions that build the inductive of fact judgments from the listed facts and the statement, pinned by golden vectors and `mkEdb_ctors`; the compiled `factsIn`, whose source is proved correct; the compiled decoding of `Codec.lean`, whose round trip is proved; the IO shell of `Cert/Check.lean` and Lean's axiom collector, which are not verified; and the identity hash, for collisions of frame digests. The exported declarations do not depend on the facts: the inductive of fact judgments is not part of them. The checking predicate is decoded from the Frame the Certificate is about, not from the store now. Nothing is added to `Axioms.lean`.
 
 ### Consequences
 
@@ -73,6 +73,8 @@ The Certificate environment needs Lean's `Init` and `Metastrudel.Cert.Base` comp
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Amended by [ADR 0070](0070-verdict-currency-by-frame-digest.md): a Certificate records the frame digest, its facts are checked against the Frame with that digest, and a stale Certificate whose `judgedAt` is below the compaction horizon is `unverifiable`. Round 3 (CC-05) lists the full trust base above and pins decoding to the judged Frame.
 
 - motivated_by:: [[constraints#Constraints#lean-elpi trust boundary]] {weight: primary, note: "export and solver are not verified"}
 - motivated_by:: [[tg.md/adr/0020-identifier-space]] {weight: primary, note: "no new axiom"}

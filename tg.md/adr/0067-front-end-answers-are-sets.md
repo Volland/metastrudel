@@ -46,7 +46,7 @@ Add ordering and slicing types to the `q:` vocabulary. Order is meaningless insi
 
 Chosen option: "sets-and-request-modifiers". The semantic-preservation law compares the translated query with the duplicate-free reference result.
 
-With `ORDER BY`, the front-end orders the whole answer set before it slices, so it does not use the run's answer limit, whose choice of answers is unspecified (ADR 0045). Without `ORDER BY`, `LIMIT` may use the run's answer limit, since SPARQL and Cypher leave that choice open too.
+With `ORDER BY`, the front-end orders the whole answer set before it slices, so it does not use the run's answer limit, whose choice of answers is unspecified (ADR 0045). Without `ORDER BY`, `LIMIT` k with `OFFSET` o may pass o + k as the run's answer limit and then drop the first o rows, since SPARQL and Cypher leave that choice open too; passing k alone would return only max(0, k − o) rows. A sort key must be a projected column (`order-by-unprojected`), because a key that is not projected has no single value per row once rows are projected and made distinct.
 
 ### Consequences
 

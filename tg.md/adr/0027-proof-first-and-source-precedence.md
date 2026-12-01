@@ -56,5 +56,7 @@ A requirement cannot be finished by writing prose: it needs a Lean statement fir
 
 Related records, and the concepts and constraints this decision rests on.
 
+From M1, `tg.md/typing-rules.md` (the checker rule ids) ranks with `tg.md/kernel-invariants.md`, under the same clause: a lower source adds scenarios, never conditions.
+
 - motivated_by:: [[constraints#Constraints#lean-elpi trust boundary]] {weight: secondary}
 - motivated_by:: [[tg.md/adr/0001-record-architecture-decisions]] {weight: primary}

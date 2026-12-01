@@ -16,7 +16,7 @@ Verification: proof (`prelude_wf`, by decision); unit (the Rust table is generat
 
 #### Scenario: Refinement predicate link types are in the prelude
 - **WHEN** a new store is opened
-- **THEN** ids 29 to 33 are the Atoms `min_value`, `max_value`, `one_of`, `length` and `pattern`, of declared type LinkType and home Root, and id 34 is not used
+- **THEN** ids 29 to 33 are the Atoms `min_value`, `max_value`, `one_of`, `length` and `pattern`, of declared type LinkType and home Root, and id 34 is reserved until M6 (no Element has it before then)
 
 ### Requirement: Meta link shapes
 A client Link whose declared type is a prelude link type, a descendant of Membership or a Parameter SHALL have the subject and object kinds listed in [[kernel-invariants#^meta-shape]], which from M1 has rows for the refinement predicate Link types. Otherwise the commit SHALL be rejected with rule `meta-shape`.

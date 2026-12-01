@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Shipped q: vocabulary
-The store SHALL contain from creation the 136 `q:` vocabulary Elements of the vocabulary table (design D1; task 1.5 moves it to `tg.md/kernel-invariants.md`), with their fixed ids, homed in Root with the prelude's intervals ([[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]]). `Vocab.lean` SHALL be the source of the table.
+The store SHALL contain from creation the 141 `q:` vocabulary Elements of the vocabulary table (design D1; task 1.5 moves it to `tg.md/kernel-invariants.md`), with their fixed ids, homed in Root with the prelude's intervals ([[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]]). `Vocab.lean` SHALL be the source of the table.
 Verification: proof (`base_wf : WF blake3 (prelude ++ qVocab)`, by `decide +kernel`); unit (`#guard`s on the ids; a Rust fresh-store test).
 
 #### Scenario: Fresh store has the q: vocabulary
@@ -13,9 +13,22 @@ Verification: proof (`base_wf : WF blake3 (prelude ++ qVocab)`, by `decide +kern
 - **WHEN** `q:Call` and the mark `q:arg` → `q:pos` are read in each
 - **THEN** both have the ids 32772 and 33123 in both stores
 
+#### Scenario: Hypothetical clause type is shipped
+- **WHEN** a new store is opened
+- **THEN** `q:HypClause` is readable by id 32788 with declared type Type and home Root, with a `sub_of` Link to Context (id 33037) and the key marks `q:HypClause` → `q:head` (33127) and `q:HypClause` → `q:body` `0..*` (33128)
+
 #### Scenario: Vocabulary layers
 - **WHEN** the Layers of `q:Match`, of the mark `q:Call` → `q:arg` and of the builtin `=` are computed
 - **THEN** they are Schema, Schema and Data
+
+### Requirement: Shipped ids are append-only
+The `q:` ids SHALL be append-only: a later change that adds a vocabulary Element takes an id from the free part of the shipped range and SHALL never reuse or reassign a shipped id. Every such addition changes the base version that the on-disk header records ([[tg.md/adr/0072-base-version-on-disk]]).
+Verification: unit (a CI check of `q-vocab.json` against the previous corpus).
+
+#### Scenario: Vocabulary ids are append-only
+- **GIVEN** the `q-vocab.json` of the previous release of the corpus
+- **WHEN** the current `q-vocab.json` is compared with it
+- **THEN** every earlier id is present with the same fields, and any new id was free in the earlier table
 
 ### Requirement: Program and clause structure
 A stored query SHALL be a `q:Program` atom and the Elements reachable from it by key Links. A program has a `q:clause` key Link per clause, a clause is a `q:Clause` with one `q:head` key Link to a Call and a `q:body` key Link per goal, and each of these Links carries `q:pos`, its 1-based position. All are content-addressed, so goal order is part of the id.
@@ -35,7 +48,7 @@ Verification: proof (`decode_encode`; `encode_keyHash`).
 - **THEN** its `q:Clause` has a `q:head` Link and no `q:body` Link
 
 ### Requirement: Goal blocks
-A body goal SHALL be a Match, a Call, or a block: `q:Or` (`q:left` and `q:right`, each a `q:And` of goals), `q:Not`, `q:Pi` and `q:Sigma` (with `q:binder` to a `q:Var`), `q:Hyp` (with `q:assume` to `q:Clause` atoms) or `q:Within` (with `q:scope` to a term). Each block holds its goals by `q:body` Links with `q:pos`, and `q:And` appears only as a branch of `q:Or`.
+A body goal SHALL be a Match, a Call, or a block: `q:Or` (`q:left` and `q:right`, each a `q:And` of goals), `q:Not`, `q:Pi` and `q:Sigma` (with `q:binder` to a `q:Var`), `q:Hyp` (with `q:assume` to `q:HypClause` atoms, [[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]) or `q:Within` (with `q:scope` to a term). Each block holds its goals by `q:body` Links with `q:pos`, and `q:And` appears only as a branch of `q:Or`.
 Verification: proof (`decode_encode`); unit (`#guard` per block).
 
 #### Scenario: Disjunction branches
@@ -44,7 +57,12 @@ Verification: proof (`decode_encode`); unit (`#guard` per block).
 
 #### Scenario: Hypothetical clause
 - **WHEN** `p X :- (q X :- r X) => s X.` is encoded
-- **THEN** the body is one `q:Hyp` with one `q:assume` Link to a `q:Clause` and one `q:body` goal
+- **THEN** the body is one `q:Hyp` with one `q:assume` Link to a `q:HypClause` and one `q:body` goal, and the program holds no `q:Clause` other than p's
+
+#### Scenario: Assumed clause in the wrong type
+- **GIVEN** a hand-asserted `q:Hyp` whose `q:assume` Link points at a `q:Clause`
+- **WHEN** the program holding it is decoded
+- **THEN** decode fails with `malformed-node` naming the `q:Hyp`
 
 ### Requirement: Match atoms
 A Match SHALL be a `q:Match` atom with at most one key Link for each slot `q:id`, `q:home`, `q:type` or `q:isa`, `q:subject`, `q:object` and `q:shape` ([[tg.md/adr/0044-match-type-slot-exact-or-with-subtypes]]). A missing slot matches anything; `q:type` matches the declared type exactly and `q:isa` it or any subtype; `q:shape` is `q.atom` or `q.link`. Only `q:object` MAY hold a Value.
@@ -93,12 +111,8 @@ Verification: proof (`decode_encode`, with no hypothesis on referenced Elements)
 - **THEN** its first argument is a `q:App` of `::` whose second argument is a `q:App` of `::` ending in the `q:Const` of `[]`
 
 ### Requirement: Value syntax
-Int and Str SHALL be written natively, and the other Primitives as `metastrudel.bool`, `metastrudel.dec`, `metastrudel.bytes`, `metastrudel.time`, `metastrudel.duration` or `metastrudel.iri` applied to one payload (design D5). A Value outside [[kernel-invariants#^malformed]], an Int beyond 64 bits or a bad payload SHALL fail with `bad-value`, and a float with `float-number` ([[constraints#Constraints#lean-elpi literal set]]).
+Str and non-negative Int SHALL be written natively, and every Primitive also as `metastrudel.<tag>` applied to one payload, as the Value payload requirements give. Encoding SHALL accept every listed input form, and printing SHALL write only the canonical form. A bad payload or a Value outside [[kernel-invariants#^malformed]] SHALL fail with `bad-value`, and a float with `float-number` ([[constraints#Constraints#lean-elpi literal set]]).
 Verification: proof (`normalize_present`); unit.
-
-#### Scenario: Dec is normalised
-- **WHEN** `price X (metastrudel.dec "1.50")` is encoded and printed
-- **THEN** the object is Dec 1.5, and the printed text has `metastrudel.dec "1.5"`
 
 #### Scenario: Float is rejected
 - **WHEN** `price X 1.5` is encoded
@@ -108,8 +122,52 @@ Verification: proof (`normalize_present`); unit.
 - **WHEN** `age X 9223372036854775808` is encoded
 - **THEN** encoding fails with `bad-value`
 
+### Requirement: Int and Bool payloads
+An Int SHALL also be written `metastrudel.int "<i>"` with i := `-`? (`0` | [1-9][0-9]*), within 64-bit signed; it prints natively when non-negative and as `metastrudel.int "-n"` otherwise, since Elpi has no negative literal. A Bool SHALL be written and printed `metastrudel.bool "true"` or `metastrudel.bool "false"`. Arithmetic such as `- 5` is a Call or `q:App` of the builtin `-`, never a Value.
+Verification: proof (`normalize_present`); unit.
+
+#### Scenario: Negative Int prints in tagged form
+- **WHEN** `delta X (metastrudel.int "-5")` is encoded and printed
+- **THEN** the object is Int -5, and the printed text has `metastrudel.int "-5"`
+
+#### Scenario: Bool payload
+- **WHEN** `active X (metastrudel.bool "true")` and `active X (metastrudel.bool "yes")` are encoded
+- **THEN** the first gives Bool true, and the second fails with `bad-value`
+
+### Requirement: Dec payload
+A Dec SHALL be written `metastrudel.dec "<d>"` with d := `-`? (`0` | [1-9][0-9]*) (`.` [0-9]+)?, a mantissa below 2^96 in magnitude and at most 28 fraction digits after normalisation. It SHALL print normalised: no trailing fraction zeros, no `.` when the scale is 0, and zero as `"0"`, for example `metastrudel.dec "-0.25"`.
+Verification: proof (`normalize_present`); unit.
+
+#### Scenario: Dec is normalised
+- **WHEN** `price X (metastrudel.dec "1.50")` is encoded and printed
+- **THEN** the object is Dec 1.5, and the printed text has `metastrudel.dec "1.5"`
+
+#### Scenario: Dec with a leading zero is rejected
+- **WHEN** `price X (metastrudel.dec "01.5")` is encoded
+- **THEN** encoding fails with `bad-value`
+
+### Requirement: Bytes and Iri payloads
+Bytes SHALL be written and printed `metastrudel.bytes "<x>"` with x := ([0-9a-f][0-9a-f])*, lowercase hex of at most 1,048,576 bytes; `""` is the empty Bytes. An Iri SHALL be written and printed `metastrudel.iri "<s>"` with s non-empty UTF-8 of at most 1,048,576 bytes, not otherwise validated.
+Verification: proof (`normalize_present`); unit.
+
+#### Scenario: Bytes are lowercase hex
+- **WHEN** `blob X (metastrudel.bytes "00ff")` and `blob X (metastrudel.bytes "00FF")` are encoded
+- **THEN** the first gives the two bytes 0x00 0xff, and the second fails with `bad-value`
+
+#### Scenario: Empty Iri is rejected
+- **WHEN** `see X (metastrudel.iri "")` is encoded
+- **THEN** encoding fails with `bad-value`
+
+### Requirement: Time and Duration payloads
+A Time SHALL be an Int of microseconds since 1970-01-01T00:00:00Z (UTC), and a Duration an Int of microseconds, each within 64-bit signed. Each SHALL be written `metastrudel.time n` or `metastrudel.duration n` with a native non-negative n, or with a Str payload in the Int grammar, and SHALL print natively when non-negative and with the Str payload otherwise.
+Verification: proof (`normalize_present`); unit.
+
+#### Scenario: Time payload
+- **WHEN** `at X (metastrudel.time 1735689600000000)` and `at X (metastrudel.time "-1")` are encoded and printed
+- **THEN** they give Time 1735689600000000 and Time -1 microseconds, printed as written
+
 ### Requirement: Match and typing sugar
-Encoding SHALL rewrite: `p X` with p an atom type to the Call `of S X p`, S being the scope of the innermost `M |- …` or `q.here`; `p S O` with p a link type to a Match with `q:isa` p; `el E H T S O` to a Match with five slots and shape Link, `el E H T` with three slots, `q.atom E H T` with shape Atom; `_` in a Match slot to an omitted slot. Other arities SHALL fail with `bad-arity`.
+Encoding SHALL rewrite, in body positions only, `p X` with p an atom type to the Call `of S X p`, S the innermost `M |- …` scope or `q.here`; `p S O` with p a link type to a Match with `q:isa` p; `el E H T S O` to a Match with five slots and shape Link, `el E H T` with three slots, `q.atom E H T` with shape Atom; `_` in a Match slot to an omitted slot. Other arities SHALL fail with `bad-arity`; `q.match` with both T and I, with `bad-slot`.
 Verification: proof (`normalize_present`); unit.
 
 #### Scenario: Typing sugar in scope
@@ -117,9 +175,22 @@ Verification: proof (`normalize_present`); unit.
 - **WHEN** `q1 M X :- M |- (person X).` is encoded
 - **THEN** the body is a `q:Within` with scope M whose goal is the Call `of M X person`
 
+#### Scenario: Both type slots in the explicit form
+- **WHEN** `q.match E _ owns owns _ _ _` is encoded
+- **THEN** encoding fails with `bad-slot`
+
 #### Scenario: Wrong arity for a type
 - **WHEN** `person X Y` is encoded with person an atom type
 - **THEN** encoding fails with `bad-arity` naming person
+
+### Requirement: The scope constant q.here
+Encoding SHALL leave `q.here` as the shipped constant 32900 and never resolve it. In the clause of a predicate it SHALL stand for the scope of the Call being evaluated; only in the clause a run starts from (an ad-hoc goal, or the stored query run) SHALL it stand for the run's scope. The engines that evaluate clauses substitute it.
+Verification: unit (`#guard`); integration (in the query engine and reasoning changes).
+
+#### Scenario: q.here is left for evaluation
+- **GIVEN** person is an atom type named in L
+- **WHEN** `adult X :- person X.` is encoded in L
+- **THEN** the body is the Call `of q.here X person` with `q.here` the shipped constant 32900, so the clause id is the same whatever scope later calls `adult`
 
 ### Requirement: Goal sugar
 Encoding SHALL rewrite `\+ G` to `not G`, `G <= H` to `H => G` and `M |- G` to a `q:Within` with scope M; flatten nested conjunctions and drop `true` conjuncts, so a body of only `true` is empty; and write Dec, Bytes and explicit ids in normal form. No other surface form is rewritten ([[tg.md/adr/0011-match-and-call]]).
@@ -130,7 +201,7 @@ Verification: proof (`normalize_present`); unit (`#guard` per rule).
 - **THEN** both give the same `q:Clause`, with no `q:body` Link
 
 ### Requirement: Canonical printing
-Every canonical form SHALL have an explicit spelling, `q.match E H T I S O K` for a Match and `q.call P A1 … An` for a Call. Printing SHALL choose one spelling per form: the link-type form or `el`/`q.atom` when the Match fits one, else `q.match`; a Call's name when its predicate has one, else `q.call`. It SHALL never print `\+`, `<=`, unary typing sugar or `true` conjuncts.
+Every canonical form SHALL have an explicit spelling, `q.match E H T I S O K` for a Match and `q.call P A1 … An` for a Call. Printing SHALL choose one spelling per form: the link-type form or `el`/`q.atom` when the Match fits one, else `q.match`; a Call by its predicate's name only when encoding that text reads it back as the same Call, else `q.call`. It SHALL never print `\+`, `<=`, unary typing sugar or `true` conjuncts.
 Verification: proof (`normalize_present`); unit.
 
 #### Scenario: Sugar is not printed back
@@ -142,6 +213,11 @@ Verification: proof (`normalize_present`); unit.
 - **GIVEN** a stored Call whose predicate has no name in the printing scope
 - **WHEN** it is printed
 - **THEN** it is written as `q.call (metastrudel.ref "<hex>") …`, and encoding that text gives the same Call
+
+#### Scenario: Call of a type prints explicitly
+- **GIVEN** person is an atom type named in L, and a stored Call whose predicate is person with one argument
+- **WHEN** it is printed
+- **THEN** it is written as `q.call person X0`, because `person X0` would encode to the Call `of q.here X0 person`
 
 ### Requirement: Name resolution
 A constant name SHALL resolve by the first rule that applies ([[tg.md/adr/0041-surface-names-resolve-through-q-name-atoms]]): an enclosing binder; a shipped name (`meta.<name>`, `q.<name>`, builtin spellings); `metastrudel.ref "<32 hex digits>"`; the name table; in predicate position, the library predicate of that name and arity; as the head of a compound term, the library function symbol. Otherwise it SHALL fail with `unknown-name`.
@@ -155,6 +231,14 @@ Verification: proof (`normalize_present`); unit.
 - **GIVEN** a stored query that refers to bob, and no `q:Name` for bob in the printing scope
 - **WHEN** it is printed
 - **THEN** bob appears as `metastrudel.ref "<bob's id in hex>"`, and encoding that text gives the same query
+
+### Requirement: Predicates are created on use
+The predicate rule of name resolution SHALL never fail: a name in predicate position that no earlier rule resolves SHALL become the library predicate of that name and arity, and encoding emits its `q:Pred` and lists it among the locals. A predicate with no clause is reported by the reasoning milestone as `unknown-predicate` when it is called.
+Verification: unit.
+
+#### Scenario: A new predicate name is created
+- **WHEN** `p X :- reahc X Y.` is encoded in L, and L has no `q:Name` for reahc
+- **THEN** encoding succeeds, and the body Calls the `q:Pred` of L with symbol "reahc" and arity 2, which the locals list
 
 ### Requirement: Name table
 The encoder SHALL read names only from a table of (symbol, target id, target's declared type), built from the `q:Name` atoms that are members of the encoding scope (by default the library). A symbol with two targets SHALL fail with `ambiguous-name` when used.
@@ -171,15 +255,23 @@ Verification: unit (`#guard`s); integration (the Rust table reader over a view).
 - **THEN** encoding fails with `ambiguous-name` naming alice
 
 ### Requirement: Predicates and function symbols
-A predicate that a library names SHALL be a `q:Pred` atom homed in it, keyed by `q:symbol` and `q:arity`, and a function symbol a `q:Sym` keyed by `q:symbol` ([[tg.md/adr/0042-predicates-are-keyed-by-home-name-and-arity]]); encoding SHALL emit them. A clause head SHALL be a Call of a predicate or of `of`, else `head-not-predicate`.
+A predicate that a library names SHALL be a `q:Pred` atom homed in it, keyed by `q:symbol` and `q:arity`, and a function symbol a `q:Sym` keyed by `q:symbol` ([[tg.md/adr/0042-predicates-are-keyed-by-home-name-and-arity]]); encoding SHALL emit them.
 Verification: proof (`encode_keyHash`); unit.
 
 #### Scenario: One predicate per name and arity
 - **WHEN** two programs in L use `reach X Y`, and a third uses `reach X`
 - **THEN** the first two Calls point at one `q:Pred`, and the third at another
 
+### Requirement: Clause heads
+A clause head SHALL be a Call of a library predicate of the encoding home with as many arguments as its arity. A head that Calls `of`, another builtin, a type, an element named by a `q:Name` or explicit id, or another library's predicate SHALL fail with `head-not-predicate`. The only exception is the `q.answer` head of an ad-hoc goal.
+Verification: proof (`isEncodable_iff`); unit.
+
 #### Scenario: Type as a clause head
 - **WHEN** `person X :- employee X.` is encoded with person an atom type
+- **THEN** encoding fails with `head-not-predicate`, because typing sugar is not applied to a head
+
+#### Scenario: of as a clause head
+- **WHEN** `of S X person :- employee X.` is encoded
 - **THEN** encoding fails with `head-not-predicate`
 
 ### Requirement: Alpha-normal form
@@ -199,9 +291,34 @@ Verification: proof (`encode_alpha`, `normalize_normal`).
 - **WHEN** it is decoded
 - **THEN** decode fails with `non-canonical`
 
+### Requirement: Encodable programs
+The codec laws SHALL hold for `Normal`, `Encodable` programs (design D3). `Encodable H h ls q` SHALL hold exactly when: only a Match's `object` slot holds a Value, and a `q:Within` scope is a variable or a constant; every Value is within [[kernel-invariants#^malformed]]; every head is as Clause heads requires; every Call of a local predicate or builtin has its arity; nesting is at most 4,096 deep; every index, position and length is below 2^32.
+Verification: proof (`isEncodable_iff`); unit.
+
+#### Scenario: Normalised programs are encodable
+- **WHEN** any text that parses and normalises without error is normalised
+- **THEN** the program is `Normal`, `Encodable` and `LocalsOk` with the returned locals
+
+### Requirement: Program locals
+The locals ls of a program q (its library predicates and function symbols, whose ids `normalize` computes with H in home h) SHALL satisfy `LocalsOk H h ls q`: no duplicates, each local's id occurs in q, and ls is in order of first occurrence. `normalize` and `decode` SHALL return only `Normal`, `Encodable` programs with `LocalsOk` locals, and `decodeLocals` SHALL return the locals of an encoding.
+Verification: proof (`isLocalsOk_iff`, `normalize_good`, `decode_encodable`, `decodeLocals_encode`).
+
+#### Scenario: Locals are decoded
+- **GIVEN** the encoding of `owners X :- owns E, owner E X.` in L
+- **WHEN** its locals are decoded from the root
+- **THEN** the result is the one local `pred "owners" 1`, the list `normalize` returned
+
+### Requirement: Encoding checks its input
+Because a Rust caller can build any program, the ABI `encode` SHALL check `isEncodable` first and fail with the code of the first failing condition (`bad-slot`, `bad-value`, `head-not-predicate`, `bad-arity` or `too-large`), and SHALL return status 2 when `LocalsOk` fails.
+Verification: integration (one Rust test per condition).
+
+#### Scenario: Hand-built program with a Value subject
+- **WHEN** Rust passes `metastrudel_encode` a canonical program whose Match has the Value Int 5 in its subject slot
+- **THEN** the call returns status 1 with `bad-slot`
+
 ### Requirement: Query content ids
-`encode h q` SHALL be a pure function of the home h and the canonical program q, with no fresh-id supply. Every Element it returns SHALL be content-addressed with the id [[kernel-invariants#^key-hash]] computes, homed in h, and timeless. The same program in the same home SHALL have the same ids in every store, and the same program in two homes SHALL have different ids.
-Verification: proof (`encode_keyHash`); unit (golden query ids pinned in `testvectors/v1/golden-query-ids.json`).
+`encode H h q ls` SHALL be a pure function of the hash, the home h, the canonical program q and its locals, with no fresh-id supply. Every Element it returns SHALL be content-addressed with the id [[kernel-invariants#^key-hash]] computes, homed in h, and timeless. The same program in the same home SHALL have the same ids in every store, and the same program in two homes SHALL have different ids.
+Verification: proof (`encode_keyHash`); unit (golden ids in `golden-query-ids.json`).
 
 #### Scenario: Golden query ids are stable
 - **WHEN** the pinned golden programs are encoded in the pinned home
@@ -211,9 +328,17 @@ Verification: proof (`encode_keyHash`); unit (golden query ids pinned in `testve
 - **WHEN** one program is encoded in libraries L1 and L2
 - **THEN** the two root ids differ
 
+### Requirement: Root ids are injective
+Under `Function.Injective H`, two `Normal`, `Encodable` programs of one home with equal root ids SHALL be equal. Injectivity of blake3 is assumed, never proved, so this law is stated with H injective as a hypothesis.
+Verification: proof (`rootId_injective`).
+
+#### Scenario: Different programs, different roots
+- **WHEN** `p X :- a X.` and `p X :- b X.` are encoded in L
+- **THEN** the two `q:Program` ids differ
+
 ### Requirement: Decode inverts encode
-For every canonical program q in α-normal form and every home h, `decode h (rootId h q) (encode h q)` SHALL return q. Whenever decode succeeds on a set of Elements g with root r, every Element of `encode h q` SHALL be in g and r SHALL be `rootId h q`, so decode accepts exactly the encodings and ignores other Elements.
-Verification: proof (`decode_encode`, `encode_decode`); integration (the same law through the C ABI, see the requirement on marshalling).
+For every `Normal`, `Encodable` program q with `LocalsOk` locals ls and every home h, `decode H h (rootId H h q) (encode H h q ls)` SHALL return q. Whenever decode succeeds on Elements g with root r and result q, r SHALL be `rootId H h q`, and g SHALL hold, for every Element of the encoding, one with the same id, home, declared type and link; decode ignores other fields and other Elements.
+Verification: proof (`decode_encode`, `encode_decode`); integration (through the C ABI).
 
 #### Scenario: Round trip
 - **WHEN** any canonical program is encoded and decoded
@@ -225,7 +350,7 @@ Verification: proof (`decode_encode`, `encode_decode`); integration (the same la
 - **THEN** the result is the program
 
 ### Requirement: Decode rejects malformed graphs
-Decode SHALL fail, never guess, with `not-a-program` (the root is not a `q:Program` of home h), `missing-node` (a referenced node is absent), `malformed-node` (wrong declared type or key Links for a position, both `q:type` and `q:isa`, or positions not exactly 1..n) or `non-canonical`. Each error SHALL name the offending id.
+Decode SHALL fail, never guess, with `not-a-program` (the root is not a `q:Program` of h), `missing-node`, `malformed-node` (a node of the wrong type, home or key Links, an id that is not its [[kernel-invariants#^key-hash]] under H, both `q:type` and `q:isa`, positions not 1..n, or a walk out of its fuel `|g| + 1`), `too-large` or `non-canonical`, naming the offending id (the root when out of fuel).
 Verification: proof (`encode_decode`); unit (one vector per error).
 
 #### Scenario: Missing node
@@ -237,14 +362,24 @@ Verification: proof (`encode_decode`); unit (one vector per error).
 - **WHEN** it is decoded
 - **THEN** decode fails with `malformed-node` naming the Call
 
+#### Scenario: Node with a wrong id
+- **GIVEN** an Element list, passed through the ABI, in which a `q:Var` with index 0 has an id other than its key hash
+- **WHEN** the program referring to it is decoded
+- **THEN** decode fails with `malformed-node` naming that id
+
+#### Scenario: Node of another home
+- **GIVEN** the encoding of a program in L2, whose `q:Const` for owns is then referenced from a hand-built program of L1
+- **WHEN** the L1 program is decoded with home L1
+- **THEN** decode fails with `malformed-node` naming the `q:Const`
+
 #### Scenario: Both type slots are rejected
 - **GIVEN** a hand-asserted `q:Match` with a `q:type` and a `q:isa` key Link
 - **WHEN** the program holding it is decoded
 - **THEN** decode fails with `malformed-node` naming the Match
 
 ### Requirement: Surface round trip
-For every canonical program q in α-normal form, printing q and encoding the text in the same home with the same names SHALL give q again. The printed text SHALL equal the user's text up to α-renaming and the sugar rewrites, with variable names from `q:hints` when usable, else `X0`, `X1`, ….
-Verification: proof (`normalize_present`, no parser); unit (a Lean property test of `parse (print q)`; the parser is unverified, [[constraints#Constraints#lean-elpi trust boundary]]).
+For every `Normal`, `Encodable` program q with `LocalsOk` locals, printing q and encoding the text in the same home with the same names SHALL give q and its locals again. The printed text SHALL equal the user's text up to α-renaming and the sugar rewrites, with variable names from `q:hints` when usable, else `X0`, `X1`, ….
+Verification: proof (`normalize_present`, no parser); unit (a property test of `parse (print q)`).
 
 #### Scenario: Text survives a round trip
 - **WHEN** a stored program is printed and the text is encoded again in its library
@@ -256,8 +391,12 @@ Verification: proof (`normalize_present`, no parser); unit (a Lean property test
 - **THEN** its variables are named `X0`, `X1`, … in index order
 
 ### Requirement: Variable name hints
-Encoding SHALL return, per program clause, its variable names in index order as one space-separated `q:hints` Str. It SHALL be stored as a non-key Link with a fresh id, only when the clause has no live `q:hints` Link, so it never changes an id. Printing SHALL use it only when it is the clause's one hint and its names are distinct, valid Elpi names, one per variable, and not constants of the clause.
-Verification: unit; integration.
+`normalize`, and so the ABI `parse`, SHALL return one hint per clause: its variable names in index order as one space-separated Str. Rust SHALL store it as a non-key `q:hints` Link with a fresh id, only when the clause has no live `q:hints` Link. Printing SHALL use it only when it is the clause's one hint and its names are distinct, valid Elpi names, one per variable, and not constants of the clause.
+Verification: proof (`hints_length`); unit; integration.
+
+#### Scenario: Parse returns one hint per clause
+- **WHEN** the text `p X :- q X Y. p Z :- r Z.` is parsed
+- **THEN** the hints are "X Y" and "Z", in clause order
 
 #### Scenario: Hints restore names
 - **WHEN** `owners X :- owns E, owner E X.` is stored and printed
@@ -269,7 +408,7 @@ Verification: unit; integration.
 - **THEN** no second `q:hints` Link is asserted, and printing uses A
 
 ### Requirement: Unsupported constructs are rejected
-Encoding SHALL reject with `unsupported-construct` and the source position: `kind`, `type`, `pred` and mode declarations, `accumulate`, `namespace` blocks, macros, CHR, clause names and attributes, variable goals and quoted Lean terms. A builtin outside the shipped table SHALL fail with `unsupported-builtin`, and a syntax error with `parse-error`. Nothing SHALL be dropped silently.
+Encoding SHALL reject with `unsupported-construct` and the source position: `kind`, `type`, `pred` and mode declarations, `accumulate`, `namespace` blocks, macros, CHR, clause names and attributes, variable goals, variable-headed terms and quoted Lean terms. LF declarations are out of scope until M6. An unshipped builtin SHALL fail with `unsupported-builtin`, a syntax error with `parse-error`. Nothing SHALL be dropped silently.
 Verification: unit (one `#guard` or vector per construct).
 
 #### Scenario: Mode declaration
@@ -279,6 +418,10 @@ Verification: unit (one `#guard` or vector per construct).
 #### Scenario: Variable goal
 - **WHEN** `call_it G :- G.` is encoded
 - **THEN** encoding fails with `unsupported-construct`
+
+#### Scenario: Type declaration
+- **WHEN** a program with `type node type.` is encoded
+- **THEN** encoding fails with `unsupported-construct` at that declaration
 
 #### Scenario: Unknown builtin
 - **WHEN** a body uses a lean-elpi builtin that is not in the shipped table
@@ -293,12 +436,16 @@ Verification: unit (a build check that no Metastrudel module imports an `Elpi` m
 - **THEN** none is an `Elpi` module other than `Elpi.Host` or `Elpi.Host.Ast`
 
 ### Requirement: Ad-hoc goals
-A goal G written on its own SHALL be encoded as a one-clause program whose head is the Call `q.answer V1 … Vn`, where V1 … Vn are the named variables of G in order of first occurrence. Its answer variables are those head arguments; its scope is chosen when it runs, and `q.here` stands for it.
-Verification: proof (`decode_encode` covers it as a program); unit.
+A goal G written on its own SHALL be encoded as a one-clause program whose head is the Call `q.answer V1 … Vn`, where V1 … Vn are the named variables of G in order of first occurrence. Its answer variables are those head arguments; its scope is chosen when it runs. It SHALL print as `?- G.`, the parser SHALL read text that starts with `?-` as an ad-hoc goal, and no other clause head SHALL be `q.answer`.
+Verification: proof (`decode_encode`); unit.
 
 #### Scenario: Goal with two variables
 - **WHEN** the goal `owns E, owner E X` is encoded
 - **THEN** the program has one clause with head `q.answer E X`
+
+#### Scenario: Ad-hoc goal prints as a query
+- **WHEN** the encoding of the goal `owns E, owner E X` is printed with no hints
+- **THEN** the text is `?- of q.here X0 owns, owner X0 X1.` (unary typing sugar is never printed), and encoding that text gives the same program
 
 ### Requirement: Stored-query homes
 Every Element that encoding emits SHALL have the home h given to encode ([[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]]). h SHALL be a live context; it SHOULD be a `q:Library` context, which clients create with a fresh id. Encoding a program twice in one home SHALL be a no-op after the first commit.
@@ -310,8 +457,8 @@ Verification: differential (commits of encoded programs on the Rust store and me
 - **THEN** the commit succeeds, every assert is a no-op, and it takes no transaction time
 
 ### Requirement: Encoded programs commit
-Committing the Elements of `encode h q` to a well-formed graph that holds the vocabulary, a live context h and every Element its constants refer to SHALL succeed with no kernel violation.
-Verification: proof (`encode_commits`, which MAY land as a tracked `sorry`); differential (generated programs encoded through the ABI and committed on the Rust store and on metastrudel-ref).
+For every `Normal`, `Encodable` q with `LocalsOk` locals, committing `encode H h q ls` to a well-formed graph that holds the vocabulary, a live context h and every non-local Element q refers to (constants, other homes' predicates and symbols, `q:Within` scopes) SHALL succeed with no kernel violation.
+Verification: proof (`encode_commits`, which MAY land as a tracked `sorry`); differential (generated programs on both sides).
 
 #### Scenario: Commit of a new program
 - **GIVEN** library L, and owns and owner named in L
@@ -320,7 +467,7 @@ Verification: proof (`encode_commits`, which MAY land as a tracked `sorry`); dif
 
 #### Scenario: Dangling constant
 - **WHEN** a program whose constant refers to a retracted Element is committed
-- **THEN** the commit fails with a `dangling-ref` violation naming the `q:Const`
+- **THEN** the commit fails with a `dangling-ref` violation whose primary element is the asserted `q:target` key Link of that `q:Const` (the asserted element that names the retracted id, [[kernel-invariants#^dangling-ref]])
 
 ### Requirement: Stored queries are queryable
 A stored query SHALL be ordinary Data: every scan of [[openspec:store#Pattern scans]] SHALL find its Elements, and no index or path SHALL be reserved for them.
@@ -339,16 +486,61 @@ Verification: differential (key-link counts of hand-built `q:` nodes on both sid
 - **WHEN** a `q:Call` atom with no `q:pred` key Link is asserted
 - **THEN** the commit fails with a `key-hash` violation naming it
 
+### Requirement: Query references pin their targets
+`q:target`, `q:pred` and `q:fun` SHALL stay key Links, so retracting an element that a live stored query names SHALL be rejected with `key-stable` until every program that names it is retracted ([[tg.md/adr/0077-query-references-pin-their-targets]]).
+Verification: differential (retracting a referenced element on both sides).
+
+#### Scenario: A named element is pinned
+- **GIVEN** `owners X :- owns E, owner E X.` committed in L
+- **WHEN** a transaction retracts the type owns
+- **THEN** the commit fails with a `key-stable` violation on the `q:target` Link of L's `q:Const` for owns
+
+### Requirement: Retracting a stored query
+The codec SHALL provide `retractProgram H h root g`: given the live Elements g of home h and a live `q:Program` root of h, the Delta that retracts the root, its clauses, and every node of h the root reaches that no other live program of h reaches and no live key Link outside the set names. Committing it SHALL succeed with no kernel violation and leave every other live program of h decoding the same.
+Verification: proof (`retractProgram_commits`); differential; integration.
+
+#### Scenario: Retract a program, then its target
+- **GIVEN** the same program, the only one in L that names owns
+- **WHEN** the Delta of `retractProgram` for its root is committed, and then owns is retracted
+- **THEN** both commits succeed
+
+#### Scenario: Shared nodes stay
+- **GIVEN** programs P1 and P2 in L that share the clause `p X :- q X.`
+- **WHEN** the Delta of `retractProgram` for P1 is committed
+- **THEN** P2 still decodes to the same program, and the shared clause, its Call and its `q:Var` stay live
+
+### Requirement: Clauses of a predicate
+The clauses of a library predicate p SHALL be the live `q:Clause` atoms homed in p's home whose head Calls p, never a `q:HypClause` ([[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]). `clausesOf H h p g` SHALL return them decoded, in id order, or the first decode error among the live `q:Clause` atoms of h. Consumers SHALL build rule bases from `clausesOf`, never by scanning `q:` Elements.
+Verification: proof (`clausesOf_sound`, `clausesOf_complete`); integration.
+
+#### Scenario: Hypothetical clause is not a rule
+- **GIVEN** `p X :- (q X :- r X) => s X.` committed in L, and no other clause of q
+- **WHEN** `clausesOf` is computed for the `q:Pred` q/1 of L
+- **THEN** the result is empty
+
+#### Scenario: Clauses of two programs
+- **GIVEN** `reach X Y :- edge X Y.` in program P1 and `reach X Z :- edge X Y, reach Y Z.` in program P2, both in L
+- **WHEN** `clausesOf` is computed for reach/2 of L
+- **THEN** it returns both clauses, decoded, in id order
+
+### Requirement: Decoding one clause
+`decodeClause H h c g` SHALL decode the one `q:Clause` atom c of home h with the walk and checks of `decode`, and SHALL fail with `not-a-clause` for any other node, including a `q:HypClause`.
+Verification: proof (`decodeClause_encode`); unit.
+
+#### Scenario: Decoding a hypothetical clause as a rule
+- **WHEN** `decodeClause` is given a `q:HypClause`
+- **THEN** it fails with `not-a-clause` naming it
+
 ### Requirement: Decoded query interface
-The decoded form SHALL be the Lean `Query.Program` (design D3) and its plain mirror in `metastrudel-core::query`, with no logic beyond construction and equality. Engines and the planner SHALL read stored queries only through it, never by reading `q:` Elements.
-Verification: integration (the marshalling round trip); unit (a check that only `metastrudel-codec` reads `q:` Elements).
+The decoded form SHALL be the Lean `Query.Program` (design D3) and its mirror in `metastrudel-core::query`, whose types hold no logic beyond construction and equality; other modules there, such as the query engine's form and conversion, are not bound by this. Engines and the planner SHALL read stored queries only through the decoded form and `clausesOf`, never by reading `q:` Elements.
+Verification: integration; unit (only `metastrudel-codec` reads `q:` Elements).
 
 #### Scenario: Engine reads the decoded form
 - **WHEN** a stored program is loaded for planning
 - **THEN** the caller receives a `Query.Program` value whose goals are Matches, Calls and blocks, with no `q:` Element in it
 
 ### Requirement: Codec exported over the C ABI
-`Export.lean` SHALL be the only module with `@[export metastrudel_*]`, exporting `parse` (text, names, home → program, locals), `print` (Elements, root, names → text), `encode` (program, locals, home → Elements, hints), `decode` (Elements, home, root → program), `echo` (any payload, read and rewritten), `init`, `finalize`, `abi_version` and `buf_free`, all prefixed `metastrudel_`. `metastrudel-lean-sys` SHALL link them statically.
+`Export.lean` SHALL be the only module with `@[export metastrudel_*]`. It SHALL export `parse` (→ program, locals, hints), `print`, `encode` (→ Elements), `decode` (→ program, locals), `clauses`, `retract`, `echo`, `init`, `finalize`, `abi_version` and `buf_free`, each prefixed `metastrudel_` with the arguments of design D9, and `metastrudel-lean-sys` SHALL link them statically.
 Verification: integration (one Rust test per entry point).
 
 #### Scenario: Encode through the ABI
@@ -356,8 +548,8 @@ Verification: integration (one Rust test per entry point).
 - **THEN** it receives the same Element bytes as metastrudel-ref writes for that vector
 
 ### Requirement: ABI payloads and statuses
-Every payload SHALL cross the ABI as a byte buffer in the codec wire format (design D8), never as a `lean_object*`. A call SHALL return status 0 (success), 1 (codec error, with the error in the buffer), 2 (malformed request), 3 (runtime not initialised) or 4 (internal failure). A Lean exception SHALL become status 4, and no panic or exception SHALL unwind across the boundary.
-Verification: proof (`decodeWire_encodeWire`, `encodeWire_decodeWire`); integration (each status from Rust).
+Every payload SHALL cross the ABI as a byte buffer in the codec wire format (design D8), never as a `lean_object*`. A call SHALL return status 0 (success), 1 (codec error, with the error in the buffer), 2 (malformed request), 3 (runtime not ready) or 4 (internal failure). A Lean exception SHALL become status 4, and no panic or exception SHALL unwind across the boundary.
+Verification: proof (`decodeWire_encodeWire`, `encodeWire_decodeWire`); integration.
 
 #### Scenario: Malformed request
 - **WHEN** Rust passes a truncated buffer to `metastrudel_decode`
@@ -367,25 +559,50 @@ Verification: proof (`decodeWire_encodeWire`, `encodeWire_decodeWire`); integrat
 - **WHEN** Rust passes `price X 1.5` to `metastrudel_parse`
 - **THEN** the call returns status 1 and the buffer decodes to `float-number` with the clause position
 
+### Requirement: ABI request limits
+A request SHALL be status 2 when it exceeds 64 MiB, has an unknown format byte or payload kind, does not decode, or nests terms, goals or text brackets deeper than 4,096; the limits are checked before recursive Lean code runs. A wire `Nat` SHALL be a big-endian `u32`, and a wire `Bool` one byte, 0 or 1.
+Verification: proof (`decodeWire_total`); integration; fuzz through `metastrudel_echo`.
+
+#### Scenario: Deep nesting is refused
+- **WHEN** Rust passes `metastrudel_parse` a clause whose body nests 10,000 parentheses
+- **THEN** the call returns status 2 and the process continues
+
+#### Scenario: Unknown payload kind
+- **WHEN** Rust passes a buffer with magic `MSQW`, format byte 1 and payload-kind byte 200
+- **THEN** the call returns status 2
+
 ### Requirement: Codec error codes
-A codec error SHALL carry one code, the offending id or source position, and a detail text. The codes SHALL be 1 `parse-error`, 2 `unsupported-construct`, 3 `unsupported-builtin`, 4 `float-number`, 5 `bad-value`, 6 `unknown-name`, 7 `ambiguous-name`, 8 `bad-arity`, 9 `bad-slot`, 10 `head-not-predicate`, 11 `not-a-program`, 12 `missing-node`, 13 `malformed-node` and 14 `non-canonical`.
-Verification: unit (`#guard` that `CodecError` has these codes; a Rust test of the mirror).
+A codec error SHALL carry one code, the offending id or source position, and a detail text. The codes SHALL be 1 `parse-error`, 2 `unsupported-construct`, 3 `unsupported-builtin`, 4 `float-number`, 5 `bad-value`, 6 `unknown-name`, 7 `ambiguous-name`, 8 `bad-arity`, 9 `bad-slot`, 10 `head-not-predicate`, 11 `not-a-program`, 12 `missing-node`, 13 `malformed-node`, 14 `non-canonical`, 15 `too-large` and 16 `not-a-clause`.
+Verification: unit (`#guard` on `CodecError`; a Rust mirror test).
 
 #### Scenario: Value in a subject slot
 - **WHEN** `el E H T 5 O` is encoded
 - **THEN** encoding fails with code 9 `bad-slot`
 
 ### Requirement: Lean runtime lifecycle
-`metastrudel_init` SHALL initialise the Lean runtime and the `Metastrudel` modules once per process, and further calls SHALL return success without effect. Every call into Lean SHALL run on a worker thread registered with the Lean runtime, owned by `metastrudel-lean-sys`; Rust callers on any thread block until it answers. After `metastrudel_finalize`, every call SHALL return status 3.
-Verification: integration (concurrent calls from several Rust threads; calls after finalize).
+The C ABI SHALL have three states, Uninitialised, Ready and Finalised, with no re-initialisation. `init` SHALL move Uninitialised to Ready and do nothing in Ready; `finalize` SHALL move Ready to Finalised and do nothing in Finalised; `init` when Finalised, `finalize` when Uninitialised, and every codec call outside Ready SHALL return status 3. `abi_version` (returning 1) and `buf_free` SHALL work in every state.
+Verification: integration (one test per state and call).
+
+#### Scenario: Call after finalize
+- **WHEN** `metastrudel_decode` is called after `metastrudel_finalize`
+- **THEN** it returns status 3
+
+#### Scenario: No re-initialisation
+- **WHEN** `metastrudel_init` is called after `metastrudel_finalize`
+- **THEN** it returns status 3, and every later codec call also returns status 3
+
+### Requirement: Lean worker pool
+`metastrudel-lean-sys` SHALL check `metastrudel_abi_version() = 1` before `init` and refuse to start otherwise. It SHALL own the Lean worker pool ([[tg.md/adr/0088-lean-pool-ownership-and-priority]]): every call into Lean runs on a registered pool worker while the Rust caller blocks, and one worker is reserved for commit-path checks and codec calls, so they never wait behind offline solves.
+Verification: integration.
 
 #### Scenario: Concurrent callers
 - **WHEN** eight Rust threads encode different programs at once
 - **THEN** each receives the result it would get alone
 
-#### Scenario: Call after finalize
-- **WHEN** `metastrudel_decode` is called after `metastrudel_finalize`
-- **THEN** it returns status 3
+#### Scenario: Codec call while solves fill the pool
+- **GIVEN** every unreserved worker is running a long offline solve
+- **WHEN** a Rust thread calls `encode`
+- **THEN** the call runs on the reserved worker and returns without waiting for a solve to end
 
 ### Requirement: Marshalling round trip
 For every canonical program and every list of Elements, Rust → bytes → Lean → bytes → Rust SHALL be the identity, and the bytes Lean returns SHALL equal the bytes Rust sent. Encoding a generated canonical program through the ABI and decoding the result through the ABI SHALL return the program.
@@ -400,8 +617,8 @@ Verification: integration (proptest over generated programs and Elements; this i
 - **THEN** the result equals the program
 
 ### Requirement: Codec test vectors
-metastrudel-ref SHALL write one codec vector per `query-codec` scenario under `testvectors/v1/query-codec/`, holding the source, name table and home and the expected Elements, root id and printed text or the expected error, plus `q-vocab.json` and `golden-query-ids.json`. Its `serve` mode SHALL answer `parse`, `print`, `encode` and `decode` requests.
-Verification: integration (Rust replays every vector through the ABI); unit (`gen` is deterministic).
+metastrudel-ref SHALL write one codec vector per `query-codec` scenario under `testvectors/v1/query-codec/` (source, name table, home, and the expected Elements, root id and printed text or error), plus `q-vocab.json` and `golden-query-ids.json`. `serve` SHALL answer `parse`, `print`, `encode`, `decode`, `clauses` and `retract` under vector format 1, and the corpus SHALL be regenerated when the vocabulary grows.
+Verification: integration (replay); unit.
 
 #### Scenario: Codec vector replay
 - **WHEN** the Rust harness replays a codec vector through the ABI

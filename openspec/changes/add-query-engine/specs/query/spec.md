@@ -50,7 +50,7 @@ Verification: proof (`mem_eval_iff`); differential.
 - **THEN** the first returns alice and bob, and the second returns only alice
 
 ### Requirement: Match field equality
-An id field SHALL equal only the Term `Ref` of the same id, and a Value only an equal Value of the same Primitive. An Atom SHALL satisfy no Match whose subject or object slot holds a variable or a Term. With the closure flag, the type slot SHALL accept every declared type whose `sub_of` closure in the view contains the slot's type.
+An id field SHALL equal only the Term `Ref` of the same id, and a Value only an equal Value of the same Primitive. An Atom SHALL satisfy no Match whose subject or object slot holds a variable or a Term.
 Verification: proof (`mem_eval_iff`); differential.
 
 #### Scenario: Value slot does not match another Primitive
@@ -67,6 +67,19 @@ Verification: proof (`mem_eval_iff`); differential.
 - **GIVEN** the Atom alice
 - **WHEN** the query `el alice _ _ S _` runs, with answer variable S
 - **THEN** it has no Answer
+
+### Requirement: Subtype closure in a Match
+With the closure flag, the type slot SHALL accept every declared type whose `sub_of` closure in the view contains the slot's type, judged in the whole view whatever the Match's scope. The type slot SHALL then hold an id or a variable bound by other goals; a `_` there SHALL be refused with `unsupported-goal` before planning.
+Verification: proof (`mem_eval_iff`); differential; unit (the refusal).
+
+#### Scenario: Closure ignores the Match's scope
+- **GIVEN** Employee `sub_of` Person homed in team7, and bob of type Employee homed in team42
+- **WHEN** the query `team42 |- (el X _ Person _ _)` runs with the closure flag on the type slot, with answer variable X
+- **THEN** the only Answer is X = bob, although the `sub_of` Link is not a member of team42
+
+#### Scenario: Closure on an open type slot is refused
+- **WHEN** a query whose body holds a Match with the closure flag and `_` in its type slot is submitted
+- **THEN** it is refused with `unsupported-goal` naming that Match, and no view is opened
 
 ### Requirement: Scope of a goal
 Every goal SHALL be judged in exactly one scope: the scope of the innermost `M |- G` around it, or the run's scope when there is none. A negation SHALL be judged in the scope where it is written. See [[tg.md/adr/0046-scopes-do-not-accumulate]].
@@ -92,8 +105,8 @@ Verification: proof (`mem_eval_iff`, with members given by the kernel's `memberB
 - **THEN** it returns X = dave and N = "Dave"
 
 ### Requirement: Scope terms
-A scope slot SHALL hold an id or a variable bound by goals outside the scoped conjunction. A scope that is a Value, or an id that is not a Context in the view, SHALL have no members.
-Verification: proof (`mem_eval_iff`); differential.
+A scope slot of `M |- G` SHALL hold an id or a variable bound in the enclosing conjunction by goals other than G ([[openspec:query#Safe queries]]). A scope that is a Value, or an id that is not a Context in the view, SHALL have no members.
+Verification: proof (`mem_eval_iff`; `memberB_nonctx`: in a well-formed graph an id that is not a Context has no members; `view_wf`: every view of a well-formed graph is well-formed); differential.
 
 #### Scenario: Scope from a variable
 - **GIVEN** a depends_on edge E with a from Link to team42 and a to Link to team7, and the Person alice homed in team7
@@ -105,9 +118,14 @@ Verification: proof (`mem_eval_iff`); differential.
 - **WHEN** the query `name alice M, M |- (el X _ _ _ _)` runs
 - **THEN** it has no Answer
 
+#### Scenario: Non-Context id as a scope
+- **GIVEN** the Person alice and an owns edge e1 with owner alice
+- **WHEN** the query `owner E M, M |- (el X _ _ _ _)` runs, with answer variables M, X
+- **THEN** it has no Answer, since alice is not a Context
+
 ### Requirement: Negation is scoped absence
-A negation `not G` SHALL be satisfied by an assignment exactly when no extension of it to the variables that occur only inside G satisfies G in the negation's scope and view. Whether the scope is a closed or an open Context SHALL NOT change the result. See [[tg.md/adr/0010-negation-is-scoped-absence]].
-Verification: proof (`not_iff_absent`); differential.
+A negation `not G` SHALL hold for an assignment exactly when no assignment that differs from it only on the local variables of G (those that occur only inside G) satisfies G in the negation's scope and view, so its truth SHALL NOT depend on its local variables. Whether the scope is a closed or an open Context SHALL NOT change the result. See [[tg.md/adr/0010-negation-is-scoped-absence]].
+Verification: proof (`not_iff_absent`, `not_local`); differential.
 
 #### Scenario: Absence within the scope
 - **GIVEN** Persons alice and bob homed in team42, and a manager Link from alice to bob homed in team7
@@ -117,7 +135,7 @@ Verification: proof (`not_iff_absent`); differential.
 #### Scenario: Absence in All
 - **GIVEN** the same graph
 - **WHEN** the query `el X _ Person _ _, not (manager X Y)` runs in the scope All, with answer variable X
-- **THEN** the only Answer is bob
+- **THEN** the only Answer is bob, whatever Term any assignment gives Y outside the negation
 
 #### Scenario: Open and closed contexts answer alike
 - **GIVEN** two Contexts with the same members, one conforming to a Signature and one open
@@ -125,7 +143,7 @@ Verification: proof (`not_iff_absent`); differential.
 - **THEN** both give the same Answers
 
 ### Requirement: Comparisons
-A comparison SHALL be judged on two bound slots. `=` and `!=` SHALL compare Terms by Term equality. `<` and `=<` SHALL hold only between two Values of the same Primitive, in that Primitive's order; between different Primitives, or when either side is an id, they SHALL be false.
+`!=`, `<` and `=<` SHALL be judged on two bound slots. `=` and `!=` SHALL compare Terms by Term equality. `<` and `=<` SHALL hold only between two Values of the same Primitive, in that Primitive's order; between different Primitives, or when either side is an id, they SHALL be false.
 Verification: proof (`cmp_iff`, one table lemma per operator); differential.
 
 #### Scenario: Different Primitives are not ordered
@@ -137,17 +155,34 @@ Verification: proof (`cmp_iff`, one table lemma per operator); differential.
 - **WHEN** the query `name X N, N != ""` runs, with answer variables X, N
 - **THEN** the only Answer is X = alice, N = "Alice"
 
+### Requirement: Equality binds
+`X = t` SHALL bind X to the Term of t when exactly one side is an unbound variable, and SHALL otherwise be judged on two bound slots. `=` and `!=` SHALL compare Values in normal form, so that Values equal in the kernel's Value order are equal Terms. See [[tg.md/adr/0076-safety-is-order-free-and-equality-binds]].
+Verification: proof (`mem_eval_iff`, `cmp_iff`); differential.
+
+#### Scenario: Equality binds a variable
+- **GIVEN** the Persons alice and bob
+- **WHEN** the query `X = alice, el X _ Person _ _` runs, with answer variable X
+- **THEN** it is accepted, and the only Answer is X = alice
+
+#### Scenario: Equal decimals in different spellings
+- **WHEN** the comparison `Dec 1.0 = Dec 1.00` is judged
+- **THEN** it is true
+
 ### Requirement: Bound variables
-A variable SHALL be bound in a conjunction C when it occurs in a Match of C, or in a Match of a scoped conjunction inside C (not crossing a negation), or when it is bound in the conjunction that contains C.
+A variable SHALL be bound in a conjunction C when it occurs in a Match of C, or in a Match of a scoped conjunction inside C (not crossing a negation), or when it is one side of an `=` in C whose other side is a Term or a variable bound in C, or when it is bound in the conjunction that contains C. Boundness is the least set closed under these rules, so it does not depend on goal order.
 Verification: proof (`bound_check_iff`).
 
 #### Scenario: Bound variables flow into a negation
 - **WHEN** the body `name X N, not (manager X Y, Y != N)` is checked
 - **THEN** X and N are bound inside the negation, and Y is bound only there
 
+#### Scenario: Equality binds in any order
+- **WHEN** the body `el X _ Person _ _, not (manager X Y), Z = X` is checked
+- **THEN** Z is bound in the body, although its `=` comes last
+
 ### Requirement: Safe queries
-A query SHALL be safe when every answer variable is bound in the body; every variable of a comparison in C, and every scope variable in C, is bound in C; and every variable that a negation in C shares with the goals outside it is bound in C. An unsafe query SHALL be refused with an `unsafe-variable` error naming the first such variable in goal order, and no view SHALL be opened.
-Verification: proof (`safe_check_iff`); unit (the Rust check refuses each scenario).
+A query SHALL be safe when every answer variable is bound in the body; every comparison variable in C is bound in C; every scope variable of `M |- G` in C, and every variable in a closure Match's type slot, is bound in C by goals other than G or that Match; and every variable a negation in C shares with the goals outside it is bound in C. An unsafe query SHALL be refused with `unsafe-variable` naming its first such variable, opening no view.
+Verification: proof (`safe_check_iff`); unit.
 
 #### Scenario: Answer variable only under negation
 - **WHEN** the query with answer variable Y and body `el X _ Person _ _, not (manager X Y)` is submitted
@@ -156,6 +191,22 @@ Verification: proof (`safe_check_iff`); unit (the Rust check refuses each scenar
 #### Scenario: Comparison on an unbound variable
 - **WHEN** the query `el X _ Person _ _, N != ""` is submitted
 - **THEN** it is refused with `unsafe-variable` naming N
+
+#### Scenario: Scope variable bound only inside its own scope
+- **WHEN** the query with answer variable M and body `M |- (el M _ Context _ _)` is submitted
+- **THEN** it is refused with `unsafe-variable` naming M
+
+### Requirement: Safe queries have plans
+Safety SHALL NOT depend on goal order, and every safe query SHALL have a plan that `planOk` accepts: `safe_has_plan : Safe q → planOk q (canonicalPlan q) = true`. See [[tg.md/adr/0076-safety-is-order-free-and-equality-binds]].
+Verification: proof (`safe_has_plan`); differential (planner totality: the planner returns a plan for every generated safe query).
+
+#### Scenario: Negation before its binder is safe
+- **WHEN** the query with answer variable X and body `not (manager X Y), el X _ Person _ _` is submitted
+- **THEN** it is accepted, and its Answers equal those of `el X _ Person _ _, not (manager X Y)`
+
+#### Scenario: Safe query with a scoped Match has a plan
+- **WHEN** the safe query `to E M, M |- (el X _ Person _ _)` is planned
+- **THEN** the planner returns a plan that `planOk` accepts, with the scoped Match after `to E M`
 
 ### Requirement: Calls need a reasoner
 A query that contains a Call, including the typing predicate `of` that a unary surface atom `p X` stands for, SHALL be refused at planning with a `call-needs-reasoner` error naming the Call's predicate until a Reasoner is supplied (M4). The engine SHALL NOT answer a Call from declared types alone.
@@ -194,7 +245,7 @@ Verification: proof (`eval_commit_past`, from `commit_monotone_time`).
 - **THEN** its Answers equal A
 
 ### Requirement: Query arguments
-A run MAY supply Terms for some answer variables. Its Answers SHALL be exactly the Answers of the query that agree with those Terms, and each SHALL still assign every answer variable.
+A run MAY supply Terms for some answer variables. They SHALL be substituted into the query before the safety check and planning. Its Answers SHALL be exactly the Answers of the query that agree with those Terms, and each SHALL still assign every answer variable.
 Verification: proof (`eval_instantiate`).
 
 #### Scenario: Owner given as an argument
@@ -202,16 +253,34 @@ Verification: proof (`eval_instantiate`).
 - **WHEN** the query with answer variables X, A runs with argument X = alice
 - **THEN** the only Answer is {X = alice, A = laptop}
 
+### Requirement: Unknown arguments are refused
+An argument for a variable that is not an answer variable of the query SHALL be refused with an `unknown-argument` error naming it, before any view is opened. A Value given for a variable that fills an id, home, type or scope slot SHALL NOT be an error: no Element agrees with it, so the run has no Answer.
+Verification: unit (the refusal); proof (`eval_instantiate`).
+
+#### Scenario: Argument for an unknown variable
+- **WHEN** the query with answer variables X, A and body `owner E X, item E A` runs with argument E = e1
+- **THEN** it is refused with `unknown-argument` naming E, and no view is opened
+
+#### Scenario: Value argument in an id slot
+- **GIVEN** the owns edges of the Match semantics scenario
+- **WHEN** the query with answer variables E, X and body `owner E X` runs with argument E = Str "e1"
+- **THEN** it has no Answer and no error
+
 ### Requirement: Lean query semantics
-The Lean module `Eval.lean` SHALL define the Prop `IsAnswer g a s q τ` (graph, as-of, scope, query, Answer), the executable `eval g a s q` and the theorem `mem_eval_iff : Safe q → (τ ∈ eval g a s q ↔ IsAnswer g a s q τ)`, using only total definitions. `metastrudel-ref` SHALL answer queries with `eval`.
+`Eval.lean` SHALL define the Prop `IsAnswer g a s q τ` (graph, as-of, scope, query, Answer), and `Plan.lean` the executable `eval g a s q := run g a s (canonicalPlan q)`, with `canonicalPlan` the greedy planner under equal estimates, and `mem_eval_iff : Safe q → (τ ∈ eval g a s q ↔ IsAnswer g a s q τ)`, proved through `SatAll_perm`, all total. `metastrudel-ref` SHALL answer queries with `eval`.
 Verification: proof (`mem_eval_iff`, `eval_nodup`, `eval_sorted`).
 
 #### Scenario: Reference agrees with the Prop
-- **WHEN** `lake build` checks `Eval.lean`
+- **WHEN** `lake build` checks `Eval.lean` and `Plan.lean`
 - **THEN** `mem_eval_iff` is proved with no `sorry`, and `#print axioms` lists only `propext`, `Classical.choice` and `Quot.sound`
 
+#### Scenario: Reference answers a negation written first
+- **GIVEN** Persons alice and bob, and a manager Link from alice to bob
+- **WHEN** `eval` runs the query with answer variable X and body `not (manager X Y), el X _ Person _ _`
+- **THEN** it returns exactly bob, as `IsAnswer` does
+
 ### Requirement: Valid plans
-A plan SHALL be the query's goals reordered within each conjunction, with an access path for each Match (a lookup by id, or a scan with the slots bound when it runs), such that every comparison, negation and scoped Match comes after the goals that bind its variables. The Lean check `planOk q p` SHALL accept exactly such plans.
+A plan SHALL be the query's goals reordered within each conjunction, with an access path for each Match (a lookup by id, or a scan with the slots bound when it runs), such that every comparison, negation and scoped Match comes after the goals that bind its variables; an `=` needs one side bound, and binds the other. The Lean check `planOk q p` SHALL accept exactly such plans.
 Verification: proof (`planOk_check_iff`).
 
 #### Scenario: Negation placed too early
@@ -227,8 +296,8 @@ Verification: proof (`plan_preserves_answers`: for a safe q and an accepted p, `
 - **THEN** both plans pass `planOk`, and both runs return the same Answers
 
 ### Requirement: Planner order
-The planner SHALL be a deterministic function of the query and the view's estimates. It SHALL build each conjunction greedily: place every comparison and negation as soon as its variables are bound; otherwise take, among the Matches whose scope is bound, the one with the least cost, breaking ties by goal position.
-Verification: unit (golden plans for fixed estimates); differential (equal estimates give equal plans).
+The planner SHALL be a deterministic function of the query and the view's estimates, building each conjunction greedily: place a comparison once its variables are bound (an `=` once one side is) and a negation once the variables it shares with the goals outside it are bound; otherwise take, among the Matches whose scope and closure type slot are bound, the one of least cost, ties by goal position.
+Verification: unit (golden plans); differential (equal estimates give equal plans).
 
 #### Scenario: Selective constant goes first
 - **GIVEN** estimates of 100,000 for item Links and 10 for owner Links with object alice
@@ -241,7 +310,7 @@ Verification: unit (golden plans for fixed estimates); differential (equal estim
 - **THEN** the first Match in the query comes first in the plan
 
 ### Requirement: Planner cost and access paths
-The cost of a Match SHALL be 1 when its id slot is bound; otherwise the least of e, the estimate of its pattern of constant slots, and, for each slot bound by an earlier variable, e divided by the distinct count of that slot's index key. A Match with a bound id slot SHALL run as a lookup; any other as a scan with every bound slot in its pattern.
+A Match's cost SHALL be 1 when its id slot is a constant or bound; otherwise the least of e and, per slot holding a variable bound by an earlier goal, `max(1, e / distinct(key))`, where e estimates the pattern of the Match's constants (fields, shape, closure, scope) and key is the slot's index key. A Match with a bound id slot SHALL run as a lookup; any other as a scan with every bound slot in its pattern.
 Verification: unit (golden costs and access paths).
 
 #### Scenario: Bound id becomes a lookup
@@ -249,12 +318,17 @@ Verification: unit (golden costs and access paths).
 - **THEN** the second Match runs as a lookup of X
 
 ### Requirement: Planning cost is bounded
-Planning SHALL ask for the estimate of each Match at most once and for the distinct count of each index key at most once, and SHALL read no version other than what those estimates read ([[openspec:store#Planner statistics]]).
+Planning SHALL ask for the estimate of each Match at most once and for the distinct count of each index key at most once, and SHALL read no version other than what those estimates read ([[openspec:store#Planner statistics]]). The `sub_of` closure of each type SHALL be walked at most once per plan and reused by every closure Match on that type.
 Verification: unit (a counting `Stats` and the store's versions-touched counter).
 
 #### Scenario: Planning reads nothing
 - **WHEN** a query of 8 Matches with no closure flag is planned against a view of the in-memory store
 - **THEN** the versions-touched counter is unchanged, at most 8 estimates were asked, and at most 6 distinct counts
+
+#### Scenario: Planning a sugared query reads only the closure
+- **GIVEN** a view in which the link type name has 3 subtypes, each declared by one `sub_of` Link, and 100,000 other Elements
+- **WHEN** the query `name X N, name Y N` is planned, each link-type atom being a Match of type name with the closure flag ([[tg.md/adr/0044-match-type-slot-exact-or-with-subtypes]])
+- **THEN** the closure of name is walked once, and the versions-touched counter grows by at most 70
 
 ### Requirement: Executor streams answers
 The executor SHALL return Answers one at a time as it finds them, pulling versions through streaming scans ([[openspec:store#Streaming scans]]), and SHALL NOT read a whole scan before returning an Answer its first versions yield. Apart from the Answers kept for duplicate removal, its memory SHALL be bounded by the plan's size.
@@ -266,8 +340,8 @@ Verification: integration (versions read before the first Answer on a 100,000-El
 - **THEN** the store has read at most 66 versions
 
 ### Requirement: Run outcomes
-A run SHALL end with exactly one outcome: truncated when it has returned as many Answers as its answer limit (it stops even if no further Answer exists); exhausted when it would have to receive a version beyond its version limit; cancelled; otherwise complete. Every run SHALL return only Answers of the query, and a complete run SHALL return all of them.
-Verification: differential (inclusion, size and completeness against `metastrudel-ref`).
+A run SHALL end with exactly one outcome: failed, with the store error, when a read returns one; cancelled when it sees its cancellation flag; exhausted when it would receive a version beyond its version limit or its deadline has passed; truncated when it has returned as many Answers as its answer limit, even if no other exists; otherwise complete. A run SHALL return only Answers of the query, and a complete run all of them.
+Verification: differential (inclusion, size and completeness).
 
 #### Scenario: Limit returns a subset
 - **GIVEN** a query with 50 Answers
@@ -278,8 +352,30 @@ Verification: differential (inclusion, size and completeness against `metastrude
 - **WHEN** a query with 3 Answers runs with an answer limit of 10
 - **THEN** it returns 3 Answers and ends complete
 
+#### Scenario: Limit equal to the answer count
+- **WHEN** a query with 3 Answers runs with an answer limit of 3
+- **THEN** it returns 3 Answers and ends truncated
+
+### Requirement: Outcome precedence
+When several outcomes apply at once, the first of failed, cancelled, exhausted, truncated and complete SHALL win. Only a complete run claims that no other Answer exists. See [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]].
+Verification: integration (a wrapper view that sets the flag at a chosen version).
+
+#### Scenario: Cancellation wins over the version limit
+- **GIVEN** a run whose version limit is reached at the same check at which it sees its cancellation flag set
+- **WHEN** the run ends
+- **THEN** its outcome is cancelled
+
+### Requirement: Store faults end runs
+When a read of the view returns a store error, the run SHALL return no further Answer and SHALL end failed with that error. The Answers it returned before the error SHALL be Answers of the query. See [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]].
+Verification: integration (a fault-injecting wrapper view).
+
+#### Scenario: Store fault ends the run failed
+- **GIVEN** a query with 50 Answers, run on a wrapper view whose scan stream ends with a store error after 20 versions
+- **WHEN** the run is drained
+- **THEN** it ends failed with that store error, never complete, and every Answer it returned is an Answer of the query
+
 ### Requirement: Run budgets
-A run SHALL accept an optional answer limit and an optional limit on the versions it receives from the store, and SHALL never receive more versions than its version limit.
+A run SHALL accept an answer limit, a limit on the versions it receives from the store, and a deadline, and SHALL never receive more versions than its version limit. The deadline SHALL be checked with the cancellation flag ([[openspec:query#Cancellation]]).
 Verification: integration (a counting view wrapper).
 
 #### Scenario: Version budget ends the run
@@ -287,8 +383,26 @@ Verification: integration (a counting view wrapper).
 - **WHEN** it runs with a limit of 1,000 versions
 - **THEN** it receives at most 1,000 versions and ends exhausted, never complete
 
+### Requirement: Versions received
+A version SHALL count as received when a lookup returns it or a streaming scan yields it to the executor, in every Match step and every negation probe. Versions the store reads internally (batches, index entries) count in the store's versions-touched counter, not here.
+Verification: integration (a counting view wrapper).
+
+#### Scenario: Negation probes count as received
+- **GIVEN** 100 Persons, each with one manager Link
+- **WHEN** the query `el X _ Person _ _, not (manager X Y)` runs with a version limit of 150
+- **THEN** it ends exhausted, since the 100 Persons and the probes' manager Links together exceed 150 versions received
+
+### Requirement: Default run limits
+By default a run's answer limit SHALL be none, its version limit 10,000,000 and its deadline none; a caller MAY lift or lower each. See [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]].
+Verification: integration (a wrapper view that yields many versions).
+
+#### Scenario: Default version limit
+- **GIVEN** a query whose plan scans Person, run on a wrapper view whose scan yields 10,000,001 Persons
+- **WHEN** it runs with no limit given
+- **THEN** it receives at most 10,000,000 versions and ends exhausted
+
 ### Requirement: Cancellation
-A run SHALL take a cancellation flag and check it before each Answer and at least once every 1,024 versions received from the store. Once it sees the flag set, it SHALL return no further Answer and SHALL end cancelled.
+A run SHALL take a cancellation flag and check it, and its deadline, before each Answer and at least once every 1,024 versions received from the store. Once it sees the flag set, it SHALL return no further Answer and SHALL end cancelled; once it sees the deadline passed, it SHALL return no further Answer and SHALL end exhausted.
 Verification: integration (a property of the Rust runtime, which the Lean model does not have).
 
 #### Scenario: Cancel during a long scan
@@ -297,8 +411,8 @@ Verification: integration (a property of the Rust runtime, which the Lean model 
 - **THEN** the run returns no Answer after that and ends cancelled after receiving at most 1,024 more versions
 
 ### Requirement: Index nested-loop bound
-For a plan step that probes the store with a lookup, or with a scan pattern that has an indexed constraint, the versions the store reads for that probe SHALL obey the logical index bound ([[openspec:store#Logical indexes]]). The versions a run reads SHALL be at most the sum of that bound over its probes.
-Verification: integration (the versions-touched counter on a 100,000-Element graph; a performance requirement).
+For a plan step that probes the store with a lookup, or with a scan pattern that has an indexed constraint, the versions the store reads for that probe SHALL obey the logical index bound ([[openspec:store#Logical indexes]]) for its most selective single indexed constraint. A run SHALL read at most the sum of those bounds over its probes.
+Verification: integration (versions touched on a 100,000-Element graph).
 
 #### Scenario: Owner's items
 - **GIVEN** 100,000 Elements, among them 10 owns edges whose owner is alice, each with one item Link, and no retracted version

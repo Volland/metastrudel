@@ -56,5 +56,7 @@ Widening a value bound is an identity change, not a storage change, and needs `m
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0059](0059-on-disk-format-versioning.md), [ADR 0072](0072-base-version-on-disk.md) and [ADR 0086](0086-corruption-detection-and-recovery.md): durable stores keep the canonical bytes plus a CRC32C, and record format, index-set and base versions.
+
 - motivated_by:: [[concept-model#Concept model#Values]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0012-content-addressed-ids]] {weight: secondary}

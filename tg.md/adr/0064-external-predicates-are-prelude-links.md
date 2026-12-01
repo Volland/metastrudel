@@ -4,7 +4,7 @@ status: accepted
 date: 2026-12-01
 decision-makers: [Volodymyr Pavlyshyn]
 ---
-# An External predicate is a prelude `external` Link with a mode, and may refine an atom type
+# An External predicate is a prelude external Link with a mode, and may refine an atom type
 
 The External predicate is a Link of the prelude link type `external` (id 34) from the refined type to a checking predicate, with one `chk:mode` Link. Only External predicates may refine a type that is not a Primitive.
 
@@ -20,7 +20,7 @@ The options weighed, each with the reason it won or lost.
 
 <option id="prelude-link-and-mode" outcome="chosen">
 
-`external` (prelude id 34), subject an atom type, object the checking predicate, kernel-checked by a `meta-shape` row. The mode is one `chk:mode` attribute Link on it, Str `offline` or `commit N` with N in 1..10,000,000, which `metastrudel-tx` checks (`external-shape`). A refined type whose chain ends at a non-Primitive atom type may carry only External predicates; the five decidable forms keep their Primitive chain.
+`external` (prelude id 34), subject an atom type, object the checking predicate, kernel-checked by a `meta-shape` row. The mode is one `chk:mode` attribute Link on it, Str `commit N` with N in 1..10,000,000 or `offline N` with N in 1..1,000,000,000 (amended in round 3: the offline budget joined the mode), which `metastrudel-tx` checks (`external-shape`). A refined type whose chain ends at a non-Primitive atom type may carry only External predicates; the five decidable forms keep their Primitive chain.
 
 </option>
 
@@ -58,7 +58,7 @@ External predicates are queryable data, versioned like any rule Link, and the ch
 
 <consequence kind="bad">
 
-The mode is checked by `metastrudel-tx`, not by the kernel, so a store used without `metastrudel-tx` can hold a malformed mode. Such a predicate is deferred as commit mode with budget 0, so every obligation on it is rejected with `external-budget`.
+The mode is checked by `metastrudel-tx`, not by the kernel, so a store used without `metastrudel-tx` can hold a malformed mode. Such a predicate is deferred with mode `commit 0` (`modeOf`), and the ElpiChecker reports every obligation on it as `external-budget` without running the predicate; `#guard`s on `modeOf` and `refJudge` pin this, and the requirement "Budget exhaustion rejects the commit" has the scenario.
 
 </consequence>
 
@@ -72,6 +72,10 @@ Retracting the checking predicate cascades to the `external` Link, which removes
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amends [ADR 0005](0005-parameterised-signatures.md), which limits Refines to decidable predicates: an External predicate is undecidable and attaches through `refines`. Amends [ADR 0081](0081-refined-value-types.md): a refined atom type classifies Elements, an Element of such a type has the type only when its External predicates hold, and `sub_of` into a refined atom type stays rejected unless its subject refines it. The offline budget is part of the mode (`offline N`), so raising it changes the obligation and no store setting reaches an offline outcome.
+
 - amends:: [[tg.md/adr/0037-value-refinement-link-types]] {since: "2026-12-01", note: "adds `external` at id 34 and allows External refinements of atom types"}
+- amends:: [[tg.md/adr/0005-parameterised-signatures]] {since: "2026-12-01", note: "Refines may carry an undecidable External predicate"}
+- amends:: [[tg.md/adr/0081-refined-value-types]] {since: "2026-12-01", note: "refined atom types classify Elements through External predicates"}
 - motivated_by:: [[tg.md/adr/0039-external-refinements-fail-closed]] {weight: primary, note: "the deferral M6 must store"}
 - motivated_by:: [[tg.md/adr/0005-parameterised-signatures]] {weight: secondary, note: "anything stronger than the decidable fragment is opt-in"}

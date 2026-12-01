@@ -72,5 +72,7 @@ An unknown constant is an error, not a fresh symbol. A λProlog program that use
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amendment note (round 3, QC-09): rule (4) never fails. A name in predicate position that no earlier rule resolves always becomes the library predicate of that name and arity, and `encode` emits its `q:Pred`; a typo there makes a predicate with no clauses, which the reasoning milestone reports as `unknown-predicate` when it is called. Unary typing sugar and link-type sugar apply only in body positions, never to a clause head.
+
 - motivated_by:: [[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]] {weight: primary}
 - motivated_by:: [[constraints#Constraints#lean-elpi platform]] {weight: secondary, note: "names are strings in the Host AST"}

@@ -54,7 +54,7 @@ The stored form fixes the scan filter, and `p S O` over a Membership subtype mat
 
 <consequence kind="bad">
 
-Two key marks for one logical slot. The kernel cannot reject a Match with both, so `decode` reports it as malformed.
+Two key marks for one logical slot. The kernel cannot reject a Match with both, so `decode` reports it as malformed, and the explicit surface form `q.match E H T I S O K` with both T and I given fails to encode with `bad-slot`.
 
 </consequence>
 

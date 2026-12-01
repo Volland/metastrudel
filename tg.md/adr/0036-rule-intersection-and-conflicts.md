@@ -20,7 +20,7 @@ The options weighed, each with the reason it won or lost.
 
 <option id="all-hold-conflicts-everywhere" outcome="chosen">
 
-Every rule Link is a requirement of its own, inside one Signature as across several: a Link in a closed Context must meet every `domain` and `range` rule that applies, and every `card` interval. Types are ordered by the reflexive, transitive closure of `sub_of` and `refines`. A set of `domain` (or `range`) types conflicts when no live type lies below all of them. A set of `card` intervals conflicts when their intersection is empty. Conflicts are judged for every Signature the delta affects (its own rules and those of the Signatures it extends, leaving out rule sets that name a Parameter) and for every closed Context the delta affects (with Parameters resolved through its Bindings), under the typing rule `rule-conflict`.
+Every rule Link is a requirement of its own, inside one Signature as across several: a Link in a closed Context must meet every `domain` and `range` rule that applies, and every `card` interval. Types are ordered by the reflexive, transitive closure of `sub_of` and `refines`. A set of `domain` (or `range`) types conflicts when no live type lies below all of them. A set of `card` intervals conflicts when their intersection is empty (amended by [ADR 0082](0082-card-on-exact-subject-and-domain-narrowing.md): only the intervals of rules whose subject is exactly the same link type are intersected). Conflicts are judged for every Signature the delta affects (its own rules and those of the Signatures it extends, leaving out rule sets that name a Parameter) and for every closed Context the delta affects (with Parameters resolved through its Bindings), under the typing rule `rule-conflict`.
 
 </option>
 
@@ -54,7 +54,7 @@ What becomes easier, harder or riskier because of this decision.
 
 <consequence kind="good">
 
-Adding a rule Link, an `extends` Link or a `conforms_to` Link can only add violations (the law `conforms_antitone`), and a closed Context is never judged against rules that no type can meet.
+Adding a `range` or `card` rule Link, or an `extends` or `conforms_to` Link that brings no new `domain` rule, can only add violations (the law `conforms_antitone`, as restated by [ADR 0082](0082-card-on-exact-subject-and-domain-narrowing.md)), and a closed Context is never judged against rules that no type can meet. An added `domain` rule can narrow the subjects a `card` rule checks, so it can remove a violation (ADR 0082).
 
 </consequence>
 

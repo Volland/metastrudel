@@ -52,7 +52,7 @@ No Lean object crosses the ABI or changes thread, and a cancelled solve is dropp
 
 <consequence kind="bad">
 
-At most N lean-elpi solves run at once; more wait for a worker. Datalog solves do not use the pool.
+At most N lean-elpi solves run at once; more wait for a worker. *Corrected by [ADR 0088](0088-lean-pool-ownership-and-priority.md):* Datalog solves do use the pool, because their rule bases are decoded through the Lean ABI.
 
 </consequence>
 
@@ -62,3 +62,5 @@ Related records, and the concepts and constraints this decision rests on.
 
 - motivated_by:: [[tg.md/adr/0014-rely-on-lean-elpi]] {weight: primary, note: "in-process, fuel slices, no internals"}
 - motivated_by:: [[constraints#Constraints#lean-elpi platform]] {weight: secondary, note: "callbacks are synchronous on the calling thread"}
+
+Amended by [ADR 0088](0088-lean-pool-ownership-and-priority.md): `metastrudel-lean-sys`, not `metastrudel-reason-elpi`, owns the pool; one worker is reserved for commit-path checks and codec calls; the deadline and cancellation cover the wait for a worker; a commit's commit-mode obligations are capped in aggregate.

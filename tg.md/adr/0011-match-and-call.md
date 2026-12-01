@@ -54,4 +54,6 @@ The round-trip law holds modulo surface sugar: `render` prints the canonical for
 
 Amended by [ADR 0019](0019-key-marks-and-recursive-content-ids.md): `q:pos` is key-marked on `q:arg`, so argument position is part of a Call's identity. Amended by [ADR 0032](0032-stored-query-homes-and-vocabulary-ids.md): every element of a stored query has one home, and the `q:` vocabulary has reserved ids.
 
+Amended by [ADR 0077](0077-query-references-pin-their-targets.md): references through `q:target`, `q:pred` and `q:fun` pin their targets, and a stored query is retracted with `retractProgram`.
+
 - motivated_by:: [[concept-model#Concept model#Stored queries]] {weight: primary}

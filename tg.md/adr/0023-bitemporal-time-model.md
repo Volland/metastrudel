@@ -60,5 +60,7 @@ Cardinality and membership checks count elements at every valid time. A person v
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0055](0055-compaction-horizon.md): views below the compaction horizon are refused. Amended by [ADR 0072](0072-base-version-on-disk.md): a base-upgrade commit makes the Elements it seeds invisible to views below it.
+
 - motivated_by:: [[concept-model#Concept model#Assert and retract]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0008-immutable-elements]] {weight: secondary}

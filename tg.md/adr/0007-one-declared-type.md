@@ -60,4 +60,6 @@ Users coming from RDF will expect `alice a Person, Employee`. Documentation must
 
 Related records, and the concepts and constraints this decision rests on.
 
+Amended by [ADR 0090](0090-front-end-reference-semantics-by-projection.md) (M7, parked): a front-end's typing triples and `GRAPH` reach only members of the request scope.
+
 - motivated_by:: [[concept-model#Concept model#Declared and derived types]] {weight: primary}

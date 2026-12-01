@@ -22,7 +22,7 @@ The options weighed, each with the reason it won or lost.
 
 <option id="reject" outcome="chosen">
 
-Fuel exhaustion rejects the commit with an `external-budget` violation, and a runtime error with `external-error`. Each obligation gets its own budget, taken from its refinement, so the outcome does not depend on the other obligations, their order or parallelism. No wall-clock timeout decides an outcome. A checking predicate that may need more fuel is declared `offline`, which is the accept-now, judge-later choice.
+Fuel exhaustion rejects the commit with an `external-budget` violation, and a deterministic reasoning error with `external-error` (infrastructure faults abort the commit instead, per [ADR 0084](0084-check-errors-deterministic-vs-infrastructure.md)). Each obligation gets its own budget, taken from its refinement, so the outcome does not depend on the other obligations, their order or parallelism. No wall-clock timeout decides an outcome. A checking predicate that may need more fuel is declared `offline`, which is the accept-now, judge-later choice.
 
 </option>
 
@@ -46,7 +46,9 @@ One fuel budget for the whole commit, shared by its obligations. The outcome wou
 
 ## Decision Outcome
 
-Chosen option: "reject". The budget of a commit-mode refinement is at most 10,000,000 steps, a fixed constant of the spec, so a schema cannot make every commit wait indefinitely. Store configuration never changes a commit-mode outcome.
+Chosen option: "reject". The budget of a commit-mode refinement is at most 10,000,000 steps, a fixed constant of the spec, which bounds the work of one obligation.
+
+A commit's work is bounded by the aggregate cap of 50,000,000 steps over its commit-mode obligations, and commit-path checks run on a reserved Lean worker, so offline solves cannot make a commit wait ([ADR 0088](0088-lean-pool-ownership-and-priority.md)). Store configuration never changes a commit-mode outcome.
 
 ### Consequences
 
@@ -54,7 +56,7 @@ What becomes easier, harder or riskier because of this decision.
 
 <consequence kind="good">
 
-A commit-mode refinement is a guarantee: data that commits satisfied it. Outcomes are replayable and testable against `metastrudel-ref`.
+A commit-mode refinement is a guarantee: every graph reachable through `metastrudel-tx` satisfies every live commit-mode obligation, because a commit also re-judges the obligations whose judging view it changes ([ADR 0083](0083-commit-mode-guarantee-covers-changed-frames.md)). Outcomes are replayable and testable against `metastrudel-ref`.
 
 </consequence>
 
@@ -73,6 +75,8 @@ Fuel counts are a property of the lean-elpi version. An upgrade that changes ste
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Amended by [ADR 0071](0071-of-is-fail-closed-after-m6.md): the typing predicate `of` does not see commit-mode guarantees. Amended by [ADR 0083](0083-commit-mode-guarantee-covers-changed-frames.md): the guarantee is a store invariant. Amended by [ADR 0084](0084-check-errors-deterministic-vs-infrastructure.md): only deterministic errors become `external-error`. Amended by [ADR 0088](0088-lean-pool-ownership-and-priority.md): the aggregate cap per commit and the reserved commit-path worker; the earlier sentence "so a schema cannot make every commit wait indefinitely" was wrong without them.
 
 - motivated_by:: [[constraints#Constraints#lean-elpi platform]] {weight: primary, note: "fuel slices are the only budget lean-elpi offers"}
 - motivated_by:: [[tg.md/adr/0033-violation-model-and-post-delta-view]] {weight: secondary, note: "the violation set is the differential oracle"}

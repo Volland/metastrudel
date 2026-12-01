@@ -20,7 +20,7 @@ The options weighed, each with the reason it won or lost.
 
 <option id="antimirov-restricted" outcome="chosen">
 
-A restricted syntax: literals, `.`, character sets with ranges and negation, `\d`, `\w`, `\s`, grouping, `|`, `*`, `+`, `?` and counted repetition up to 1,000, with no anchors, back-references, look-around, lazy quantifiers or flags. A pattern matches the whole Value, by Unicode scalar value. Its size after counted repetition is expanded is at most 256 positions. The Lean matcher computes sets of Antimirov partial derivatives, of which there are at most size + 1, so the work is linear in the input length. Rust implements the same parser and the same construction, and is tested differentially against Lean on generated patterns and inputs.
+A restricted syntax: literals, `.`, character sets with ranges and negation, `\d`, `\w`, `\s`, grouping, `|`, `*`, `+`, `?` and counted repetition up to 1,000, with no anchors, back-references, look-around, lazy quantifiers or flags. A pattern matches the whole Value, by Unicode scalar value. Its size after counted repetition and `+` are expanded is at most 256 positions (`+` doubles a sub-pattern's positions, `{n,}` multiplies them by n + 1, `{n,m}` by m; review round 3, TY-02), and unescaped `^` and `$` are not literals (TY-03). The Lean matcher computes sets of Antimirov partial derivatives, of which there are at most size + 1, so the work is linear in the input length. Rust implements the same parser and the same construction, and is tested differentially against Lean on generated patterns and inputs.
 
 </option>
 
@@ -58,7 +58,7 @@ Users cannot paste patterns from other engines that use anchors, Unicode propert
 
 <consequence kind="risk">
 
-The bound is O(n · s²) for an input of n scalar values and a pattern of size s. With s = 256 and a 1 MiB Str, one match can still take noticeable time; the Rust matcher may cache transitions, as long as its answers equal the Lean ones.
+The bound is at most n · (s + 1) derivative steps, O(n · s²) term operations, for an input of n scalar values and a pattern of s positions; the cost is stated and tested as a step count, not as wall time. With s = 256 and a 1 MiB Str, one match can still take noticeable time; the Rust matcher may cache transitions, as long as its answers equal the Lean ones.
 
 </consequence>
 

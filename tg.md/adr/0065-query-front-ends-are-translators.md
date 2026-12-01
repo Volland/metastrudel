@@ -54,7 +54,7 @@ What becomes easier, harder or riskier because of this decision.
 
 <consequence kind="good">
 
-Every front-end query is a stored query like any other: content-addressed, queryable, versioned and run by the same planner and engines. The codec's round-trip theorem covers it with no new encoder.
+A front-end query runs on the same planner and engines as any DSL query. A front-end query that the caller asks to store is a stored query like any other: content-addressed, queryable and versioned, and the codec's round-trip theorem covers it with no new encoder. Running does not store it ([ADR 0089](0089-front-end-queries-run-unstored.md)).
 
 </consequence>
 
@@ -73,6 +73,8 @@ Users may read SPARQL or Cypher results with W3C or openCypher expectations. Eac
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Amended by [ADR 0089](0089-front-end-queries-run-unstored.md) (2026-12-01): a run takes the translated program as a supplied rule base that is not stored, storing is a separate explicit request, and auxiliary predicates are named by a hash of their own clauses.
 
 - amends:: [[tg.md/adr/0016-one-language-one-stored-form]] {since: "2026-12-01", note: "SPARQL and Cypher are read-only notations translated into the DSL; one stored form and one semantics"}
 - motivated_by:: [[tg.md/adr/0016-one-language-one-stored-form]] {weight: primary}

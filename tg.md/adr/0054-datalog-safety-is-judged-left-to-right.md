@@ -62,3 +62,5 @@ Related records, and the concepts and constraints this decision rests on.
 
 - motivated_by:: [[tg.md/adr/0015-two-reasoning-engines]] {weight: primary, note: "the agreement law"}
 - motivated_by:: [[tg.md/adr/0011-match-and-call]] {weight: secondary, note: "conjunction order is stored"}
+
+Amended by [ADR 0076](0076-safety-is-order-free-and-equality-binds.md): `X = t` binds X when exactly one side is unbound and counts as a binder; `!=`, `<` and `=<` still need both sides bound, and the scope of `M |- G` must be bound earlier in the enclosing conjunction. Stored-order judgment is unchanged for rule clauses.

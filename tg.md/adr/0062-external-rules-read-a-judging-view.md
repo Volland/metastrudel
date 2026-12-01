@@ -22,7 +22,7 @@ The options weighed, each with the reason it won or lost.
 
 <option id="judging-view" outcome="chosen">
 
-The ElpiChecker gives the reasoner a read view clipped to the judging view of the obligation's Context M: the Meta and Schema layers, M's members, the Links whose subject is M or, transitively, such a Link (M's `conforms_to` Links and their Bindings), and the members of the home of every rule-defined predicate its rule base reaches, since those homes define its clauses ([[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]]). Every host predicate answers from it, in every scope. A Verdict is current exactly when the judging view as of its transaction time equals the judging view now. Because the judge is a function of the judging view, a current Verdict's outcome is the outcome a new judgment would give (`frame_congr`).
+The ElpiChecker gives the reasoner a read view clipped to the judging view of the obligation's Context M: the Meta and Schema layers, M's members, the Links whose subject is M or, transitively, such a Link (M's `conforms_to` Links and their Bindings), and the members of the home of every rule-defined predicate its rule base reaches, since those homes define its clauses ([[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]]). Every host predicate answers from it, in every scope. A Verdict is current exactly when the judging view as of its transaction time equals the judging view now. Because the judge is a function of the judging view, a current Verdict's outcome is the outcome a new judgment would give (`judge_frame_congr`, which is true by definition; that the Rust `FrameView` lists the judging view is tested differentially). This holds offline because the step limit is part of the mode, and only for the same lean-elpi version.
 
 </option>
 
@@ -73,6 +73,8 @@ Clipping depends on every host-predicate path going through the clipped view. An
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Amended by [ADR 0070](0070-verdict-currency-by-frame-digest.md): "current" now means that the digest of the judging view at the last commit equals the digest the Verdict records, so currency never reads a view as of `judgedAt` and survives compaction.
 
 - motivated_by:: [[tg.md/adr/0013-rules-scoped-by-home]] {weight: primary, note: "rules bind a conforming Context"}
 - motivated_by:: [[tg.md/adr/0010-negation-is-scoped-absence]] {weight: secondary, note: "a goal is judged in a scope"}

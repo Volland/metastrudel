@@ -42,6 +42,8 @@ Chosen option: "defer-fail-closed".
 
 The FastChecker's violation set is a function of the data alone, and the rejection for a missing ElpiChecker comes from the composed checker of M6, with its own rule id.
 
+**Amendment (review round 3, TY-09).** The deferred work is a list of `Obligation`s, defined in M1 with the fields of M6's obligation identity: checking predicate (an Id), mode, Context, carrier, subject Term and refined type. The judgment parameter is `ExtJudge := Obligation → Bool`; `Typed` takes it and a carrier, and M1 proves `typed_ext_mono`. M1's `deferred` returns `Obligation`s; M6 adds the `Typed` case for Element subjects of refined atom types. Nothing in M1 rejects a commit for a deferred Obligation: "a deferred commit-mode predicate rejects the commit" is a requirement on M6. What `of` sees after M6 is settled by ADR 0071.
+
 ### Consequences
 
 What becomes easier, harder or riskier because of this decision.
@@ -67,6 +69,8 @@ M6 must report the deferred predicates exactly as this semantics defers them; a 
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Amended by [ADR 0071](0071-of-is-fail-closed-after-m6.md): `of` stays fail-closed for External predicates after M6, for positive occurrences only. See [ADR 0083](0083-commit-mode-guarantee-covers-changed-frames.md) for the commit-mode guarantee.
 
 - motivated_by:: [[tg.md/adr/0005-parameterised-signatures]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0014-rely-on-lean-elpi]] {weight: secondary}

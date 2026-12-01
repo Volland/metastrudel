@@ -66,3 +66,5 @@ Related records, and the concepts and constraints this decision rests on.
 - motivated_by:: [[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]] {weight: secondary}
 - motivated_by:: [[tg.md/adr/0042-predicates-are-keyed-by-home-name-and-arity]] {weight: secondary, note: "a predicate's id already includes its home"}
 - motivated_by:: [[concept-model#Concept model#Scope and absence]] {weight: secondary}
+
+Amended by [ADR 0078](0078-hypothetical-clauses-are-not-rules.md): the clauses of p are the live `q:Clause` atoms, never `q:HypClause`, and M4 reads them through the codec's `clausesOf`. Amended by [ADR 0079](0079-lean-elpi-program-encoding.md): "a rule set reads the caller's scope" is realised on lean-elpi by an explicit scope argument; inside a clause, `q.here` is the scope of the Call being evaluated.

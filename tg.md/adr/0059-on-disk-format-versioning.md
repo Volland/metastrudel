@@ -40,13 +40,20 @@ Upgrade older formats in place when a newer binary opens them. A database opened
 
 Chosen option: "canonical-versions-versioned-format". The format version covers the header and the primary table; indexes can change without a format bump.
 
+**Amendment (2026-12-01).** Four refinements, from the round-3 review:
+
+- *Index set.* Only an *older* index-set version is rebuilt on open. A *newer* one (a newer binary added an index this binary does not know) is refused as incompatible, because rebuilding would silently drop that index: a downgrade on open.
+- *Upgrades.* There is no format upgrade in v1. The only explicit upgrade is `upgrade_base` of [ADR 0072](0072-base-version-on-disk.md), which changes the base version that the header now also records.
+- *Records.* A primary record is the canonical storage bytes followed by their CRC32C ([ADR 0086](0086-corruption-detection-and-recovery.md)).
+- *Refusing without writing.* Open identifies the store kind from the file signature before it hands the file to a storage library, and the SQLite store reads the header through a read-only connection, so a refused database's files (main, `-wal`, `-shm`) are left byte for byte unchanged.
+
 ### Consequences
 
 What becomes easier, harder or riskier because of this decision.
 
 <consequence kind="good">
 
-A new logical index added by a later change is an index-set version bump, which every existing database absorbs by a rebuild on its next open.
+A new logical index added by a later change is an index-set version bump, which every existing database absorbs by a rebuild on its next open. An older binary refuses the database afterwards instead of dropping the index.
 
 </consequence>
 

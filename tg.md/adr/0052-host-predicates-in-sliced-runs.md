@@ -62,3 +62,5 @@ Related records, and the concepts and constraints this decision rests on.
 
 - motivated_by:: [[constraints#Constraints#lean-elpi platform]] {weight: primary, note: "0.4.2 has slices and host predicates only apart"}
 - motivated_by:: [[tg.md/adr/0014-rely-on-lean-elpi]] {weight: primary}
+
+Amended by [ADR 0074](0074-budgets-across-engines.md): the last slice runs `min(slice, limit − used)` steps, so slice size changes neither the answers nor the outcome of a sliced run.

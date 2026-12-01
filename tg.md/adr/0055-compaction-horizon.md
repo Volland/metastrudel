@@ -8,7 +8,7 @@ decision-makers: [Volodymyr Pavlyshyn]
 
 Compaction removes exactly the versions whose transaction interval ended before a horizon, and a store refuses views at transaction times below that horizon.
 
-Compaction is policy-driven: a retention policy compacts a durable store in the background through the same explicit `compact(horizon)` call.
+When compaction runs, and to which horizon, is decided by the retention policy of [ADR 0087](0087-retention-policy.md), which was split out of this record on 2026-12-01 and calls the same `compact(horizon)`.
 
 ## Context and Problem Statement
 
@@ -18,7 +18,7 @@ The M0 store contract left physical removal "to a separate compaction process, o
 
 ## Considered Options
 
-The options weighed, each with the reason it won or lost. The first four answer what compaction removes; the last two answer what triggers it.
+The options weighed, each with the reason it won or lost. They answer what compaction removes; what triggers it is [ADR 0087](0087-retention-policy.md).
 
 <option id="horizon-refuses-views" outcome="chosen">
 
@@ -44,23 +44,14 @@ Move history to a cold archive instead of removing it, and keep serving old view
 
 </option>
 
-<option id="retention-policy" outcome="chosen">
-
-Compaction is policy-driven. A durable store is opened with a retention policy: keep history for a duration, keep the last N commits, or both, checked at an interval; the default keeps everything, so nothing is removed unless a policy is configured. A background task runs the policy after each commit and at each interval: its target is the earlier of the clock reading minus the duration and the N-th newest commit time, never after the last commit, and it calls the same compaction as an explicit `compact(h)`, so the horizon never decreases and open views clamp it. It never starts while a write transaction is open, and a writer that asks while it runs waits instead of failing. Each run is one compaction, atomic and durable; `compact(h)` stays public.
-
-</option>
-
-<option id="manual-only" outcome="rejected">
-
-Compact only when a caller invokes `compact(h)`. It is the smallest mechanism, but every deployment would need its own scheduler and its own rule for choosing h, and a database whose operator forgot one grows without bound. Kept as the primitive the policy calls.
-
-</option>
 
 ## Decision Outcome
 
-Chosen options: "horizon-refuses-views" for what compaction removes, and "retention-policy" for when it runs. A view is either answered exactly as before compaction or refused; there is no third outcome.
+Chosen option: "horizon-refuses-views". A view is either answered exactly as before compaction or refused; there is no third outcome.
 
-The horizon is store state and is recorded atomically with the removal it permits. The retention policy is configuration given at open, not database state.
+The horizon is store state and is recorded atomically with the removal it permits.
+
+**Amendment (2026-12-01).** Opening a view and compacting must not race. Compaction, under the writer, first publishes a pending horizon (the requested one), then reads the view registry, narrows the pending horizon to h' by the open views, removes, and only then publishes h' as the horizon and clears the pending one. A view (and a history scan, by its range start) registers its transaction time first, then re-checks: below the horizon it deregisters and is refused; below a pending horizon it waits until the compaction ends and checks again. Either compaction's registry read sees the view and clamps to it, or the view sees the pending horizon and waits, so the third outcome stays impossible. The retention policy that used to be part of this record is now [ADR 0087](0087-retention-policy.md).
 
 ### Consequences
 
@@ -84,29 +75,13 @@ A long-lived historical view holds the horizon back, so a forgotten view stops c
 
 </consequence>
 
-<consequence kind="good">
-
-A database stops growing without an operator scheduling anything: a store opened with a policy keeps only the history the policy names. Because a policy run is `compact` at a computed target, the compaction laws cover it, and the target itself is a pure function stated and proved in Lean (`retention_target_le_last`, `retention_keeps_window`).
-
-</consequence>
-
-<consequence kind="bad">
-
-A store opened with a policy has a background thread, and a writer that asks for the writer while a run holds it waits until the run finishes, so a run that removes much history delays the next commit.
-
-</consequence>
-
-<consequence kind="risk">
-
-The policy is not recorded in the database, so reopening with the default policy silently stops background compaction (the horizon already reached stays). Store statistics report the policy in force and the last run.
-
-</consequence>
 
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
 
+- amends:: [[tg.md/adr/0024-retraction-policy]] {since: "2026-12-01", note: "only compaction removes versions"}
 - amends:: [[tg.md/adr/0023-bitemporal-time-model]] {since: "2026-12-01", note: "views below the compaction horizon are refused, like views after the last commit"}
-- amends:: [[tg.md/adr/0026-store-isolation]] {since: "2026-12-01", note: "compaction takes the writer and is clamped by open views; a policy run makes a writer wait instead of failing"}
+- amends:: [[tg.md/adr/0026-store-isolation]] {since: "2026-12-01", note: "compaction takes the writer and is clamped by open views; the policy run's waiting writer is ADR 0087"}
 - motivated_by:: [[tg.md/adr/0008-immutable-elements]] {weight: primary}
 - motivated_by:: [[concept-model#Concept model#Assert and retract]] {weight: secondary}

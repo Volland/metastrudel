@@ -254,6 +254,8 @@ Assert and retract are the only writes (ADR 0008). The invariants in `tg.md/kern
 
 ### 6.1 Two checkers, one trait
 
+History: the change `add-typing` and ADRs 0035–0039 and 0080–0082 govern §6.1 and §6.2. Membership acyclicity is dropped in M1 (see the departures table in `add-typing`), and `External(rule_id, mode)` became the `external` Link (ADR 0064).
+
 ```rust
 // metastrudel-core/src/check.rs
 pub trait Checker: Send + Sync {
@@ -268,6 +270,8 @@ pub trait Checker: Send + Sync {
 
 ### 6.2 Decidable fragment (FastChecker)
 
+History: governed by `add-typing` and ADRs 0035–0039 and 0080–0082 (see §6.1).
+
 The FastChecker compiles each signature context with `decodeSig` into a rule table keyed by `(signature, link type)`, with the `extends` closure intersected in. The table is cached per signature and invalidated by any assert or retract on the signature's members, on its rule links, or on a signature it extends. It checks:
 
 - Nothing from the kernel: the **layer rule** (§5.2) and the **kernel invariants** (§5.6) are enforced by `metastrudel-core::kernel` before any checker runs, so the FastChecker always sees a delta that already satisfies them.
@@ -280,6 +284,8 @@ The FastChecker compiles each signature context with `decodeSig` into a rule tab
 Anything else is a `refines` whose predicate is `External(rule_id, mode)` with `mode ∈ {commit(budget), offline}`, run by the ElpiChecker.
 
 ### 6.3 Incremental strategy
+
+History: `add-typing` governs the affected set; membership fan-in statistics are out of scope in M1.
 
 A delta, including its cascade, touches a set of elements. Compute the **affected contexts**: the `home` of every touched row, plus every `M` with `member M x` for a touched `x` (one hop via `ops` on Membership), plus the subject's contexts for every touched link. Re-check only the rules of those contexts' signatures that mention the touched types. Retracting a member can break a cardinality in every containing context, which is the main cost driver, so keep membership fan-in statistics. Changing a binding re-checks every rule in that context that names the parameter. A schema change invalidates the compiled rule table of its signature.
 
@@ -350,6 +356,8 @@ query linked_teams M1 M2 :-
 
 ### 7.3 Encoding a query as a metagraph
 
+History: `add-query-codec` governs the encoding. A hypothetical clause assumed by `=>` is stored as a `q:HypClause` atom, not a `q:Clause` (ADR 0078).
+
 The query language is a **Schema-layer vocabulary over the existing kernel** (prefix `q:`), not new kernel shapes (ADR 0011). The canonical encoding is written in Lean (`lean/Metastrudel/Codec.lean`) directly over the lean-elpi term AST, and it is exported through the C ABI. The Rust `metastrudel-codec` crate only holds the `q:` vocabulary ids and the marshalling. It contains no encoding logic of its own.
 
 There are exactly **two query atom forms**:
@@ -379,6 +387,8 @@ Consequences:
 
 ### 7.4 Front-end trait
 
+History: front-ends translate to the Metastrudel DSL, run unstored, and store only on request (ADRs 0065, 0089). M7 is parked (`add-query-frontends`).
+
 ```rust
 pub trait Frontend {
     fn parse(&self, src: &str) -> Result<SurfaceAst>;
@@ -397,7 +407,7 @@ Every `Frontend` produces the same `q:` metagraph: the Metastrudel DSL now, and 
 
 ### 8.1 Store (`metastrudel-core::store`)
 
-History: the code in `crates/metastrudel-core/src/store.rs` is normative (ADR 0027); this is its shape at M0.
+History: the code in `crates/metastrudel-core/src/store.rs` is normative (ADR 0027); this is its shape at M0. From M3, `ReadView` reads are fallible (`get -> Result<Option<Element>, StoreError>`, `scan -> Scan<'_>` with fallible items), and history is a stream with a limit and a cursor (ADRs 0058, 0075, 0049).
 
 ```rust
 pub trait Store: Send + Sync {
@@ -441,12 +451,16 @@ Implementations: `metastrudel-store-mem` (BTreeMaps, used for tests and as the r
 
 ### 8.2 Query (`metastrudel-query`)
 
+History: `add-query-engine` governs. `RunOptions` has no `args`, adds `deadline`, and a run may end `Failed` (ADR 0075); `M |- G` follows ADRs 0046 and 0079.
+
 - `Planner::plan(&QueryGraph, &dyn Stats) -> Plan`: join ordering over `q:Match` / `q:Call` atoms, with index choice from `ScanPattern`.
 - `Executor::run(&Plan, &dyn ReadView, Option<&dyn Reasoner>) -> Stream<Bindings>`.
 - A `q:Call` atom (an IDB predicate) is delegated to the `Reasoner`. A `q:Match` atom (EDB) becomes one scan.
 - `M |- G` compiles to `within = M` on every scan in `G`, plus delegating the hypothetical clauses of `M`, if any, to the reasoner.
 
 ### 8.3 Reasoning (`metastrudel-reason`)
+
+History: `add-reasoning` governs, with ADRs 0043, 0079 and 0052.
 
 ```rust
 pub trait Reasoner: Send + Sync {
@@ -470,6 +484,8 @@ pub trait Reasoner: Send + Sync {
 - `metastrudel-engine` applies the per-SCC routing above. `Caps` tells the router what each reasoner accepts.
 
 ### 8.4 Transactions (`metastrudel-tx`)
+
+History: `metastrudel-tx` arrives in M6 (`add-certified-checking`), not M1; compaction follows ADRs 0055 and 0087 (`add-persistent-stores`).
 
 Commit order is owned by `metastrudel-core::kernel::commit`: cascade → kernel checks → the supplied `Checker` → apply, or abort with the set of `Violation`s, each naming the rule, the element ids and the context. `metastrudel-tx` (from M1) only composes the `FastChecker` and the optional `ElpiChecker(commit, budget)` into that one `Checker`. Retraction only closes intervals; physical GC is a separate compaction job.
 
@@ -580,12 +596,13 @@ metastrudel/
             lean_elpi_mode = "inprocess"      # or "sidecar" (debug)
             sidecar_bin = "lean/.lake/build/bin/metastrudel-elpi"
 [frontend]  impl = "elpi"
-[check]     elpi_commit_budget_steps = 100000
 ```
 
 ---
 
 ## 11. Milestones
+
+History: the milestone order is M0 → M1 → M2 → M3 → M5 → M4 → M6, and M7 is parked; each milestone after M0 is an OpenSpec change in `openspec/changes/`.
 
 1. **M0 Kernel:** Lean `Kernel` and the kernel laws, plus the Rust `metastrudel-core`, `metastrudel-store-mem`, and the store conformance suite. JSON test vectors. (`Sig` moves to M1.)
 2. **M1 Typing:** `FastChecker` for the §6.2 fragment, incremental affected-context computation, and differential tests against `metastrudel-ref`.
@@ -594,18 +611,18 @@ metastrudel/
 5. **M4 Reasoning:** `metastrudel-reason-datalog` (semi-naive, stratified negation), `metastrudel-reason-elpi` in-process on lean-elpi through `Elpi.Host`, static per-SCC routing, and the agreement law tests.
 6. **M5 Persistence:** `metastrudel-store-redb` and `metastrudel-store-sqlite` pass the conformance suite, compaction.
 7. **M6 Certified checking:** the ElpiChecker for user typing rules at commit and offline, with LF rules and Lean-kernel certificates in offline mode.
-8. **M7 Front-ends:** optional SPARQL / Cypher subsets that compile to `QueryGraph`.
+8. **M7 Front-ends:** optional SPARQL / Cypher subsets that compile to `QueryGraph`. Parked: front-ends translate to the DSL, run unstored, and store only on request (ADRs 0065, 0089).
 
 ## 12. Open questions
 
 1. **[Resolved: ADR 0012]** **Id allocation for query encoding:** content-addressed ids (hash of the α-normal form) would make identical queries collapse to one stored element. That's good for caching but conflicts with per-query annotations. Default proposal: random ids plus a `q:hash` assertion.
 2. **[Resolved 2026-12-01: covered; see `tg.md/constraints.md`]** **lean-elpi feature coverage:** confirm which Elpi features the DSL relies on are present in lean-elpi: `=>`, `pi`, cut, modes, CHR constraints, and a step counter for budgets. Missing ones are either added to lean-elpi or removed from the DSL in §7.2. Also confirm whether lean-elpi exposes its term AST as a public Lean type the codec can pattern-match on.
-3. **Lean runtime in-process:** the Lean runtime's threading model (task manager, thread registration) vs Rust's async executor. lean-elpi's host callbacks run synchronously on the calling thread, which fits a dedicated OS thread pool for Lean calls, with Rust talking to it over channels. Confirm with a benchmark at M4.
+3. **[Resolved: ADR 0053, 0088]** **Lean runtime in-process:** the Lean runtime's threading model (task manager, thread registration) vs Rust's async executor. lean-elpi's host callbacks run synchronously on the calling thread, which fits a dedicated OS thread pool for Lean calls, with Rust talking to it over channels. Confirm with a benchmark at M4.
 4. **[Resolved: ADR 0002, 0003]** **Membership representation:** an implicit membership edge per ctx (current design) vs a dedicated `contains` row kind. The dedicated kind is faster but breaks the "everything is El" uniformity.
 5. **[Resolved: ADR 0006, not needed in v1]** **Universe polymorphism:** needed for generic signatures (e.g. a `List`-like metavertex over any level)? Defer unless M2 needs it.
 6. **[Resolved: ADR 0010]** **Negation and open contexts:** closed-world negation is only sound inside closed (`sig = some`) contexts. Should the planner reject `not` over an open context, or warn?
 7. **[Resolved: ADR 0009]** **Value equality across types:** `Int 1` vs `Dec 1.0` in `assert_by_attr_val`. Proposal: there's no cross-type equality, and the canonical encoding comes from the attribute's value type.
-8. **Constant resolution in the surface DSL:** the lean-elpi AST names constants by string, but the codec needs `Ref(id)`. How does a surface name (`owns`, `team42`) resolve to an element id: through a `name` attribute in scope, through a prelude-qualified form, or through a literal id syntax (`#01HF…`)? This also decides how `render` prints references.
+8. **[Resolved: ADR 0041]** **Constant resolution in the surface DSL:** the lean-elpi AST names constants by string, but the codec needs `Ref(id)`. How does a surface name (`owns`, `team42`) resolve to an element id: through a `name` attribute in scope, through a prelude-qualified form, or through a literal id syntax (`#01HF…`)? This also decides how `render` prints references.
 9. **[Resolved: ADR 0014]** **ABI reuse:** reuse lean-elpi's ABI and host-predicate design, with Metastrudel's byte encoding of `Element`.
 10. **[Resolved: ADR 0015, kept]** **Native Datalog reasoner:** kept as the bottom-up engine for the first-order fragment, routed per SCC.
 
@@ -622,4 +639,4 @@ The canonical glossary is `CONTEXT.md`. These are the core terms:
 - **Home / Member:** where an element is asserted (exactly one) / what is in a context (home ∪ Membership links).
 - **Layer:** Data, Schema or Meta.
 - **EDB / IDB:** stored facts / rule-derived predicates.
-- **QueryGraph:** the metagraph encoding of an Elpi program or query.
+- **QueryGraph:** the in-memory form of a stored query (the stored elements are the **Stored query**; the decoded form is the **Canonical program**).

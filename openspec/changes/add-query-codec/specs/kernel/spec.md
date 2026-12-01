@@ -1,8 +1,8 @@
 ## MODIFIED Requirements
 
 ### Requirement: Prelude
-The store SHALL contain, from creation, every Element of the Meta prelude in [[kernel-invariants#^prelude-table]], with the fixed fields given there, followed by every Element of each shipped vocabulary (in v1, the `q:` vocabulary of capability `query-codec`). A shipped vocabulary Element is not a prelude Element: its Layer follows [[kernel-invariants#^layer-fn]] from the second case on.
-Verification: proof (`prelude_wf`, `base_wf`, by decision); unit (Rust tables generated from vector files).
+The store SHALL contain, from creation, every Element of the Meta prelude in [[kernel-invariants#^prelude-table]], with the fixed id, shape, type, home and intervals given there (from M1 including the refinement predicate Link types, [[tg.md/adr/0037-value-refinement-link-types]]), then every Element of the shipped vocabularies (`q:` from M2, `chk:` from M6); their Layer follows [[kernel-invariants#^layer-fn]] from its second case.
+Verification: proof (`prelude_wf`, `base_wf`); unit.
 
 #### Scenario: Fresh store has the prelude
 - **WHEN** a new store is opened
@@ -11,6 +11,10 @@ Verification: proof (`prelude_wf`, `base_wf`, by decision); unit (Rust tables ge
 #### Scenario: Root is its own home
 - **WHEN** Root is read
 - **THEN** its home is Root
+
+#### Scenario: Refinement predicate link types are in the prelude
+- **WHEN** a new store is opened
+- **THEN** ids 29 to 33 are the Atoms `min_value`, `max_value`, `one_of`, `length` and `pattern`, of declared type LinkType and home Root, and id 34 is reserved until M6 (no Element has it before then)
 
 #### Scenario: Fresh store has the shipped vocabularies
 - **WHEN** a new store is opened

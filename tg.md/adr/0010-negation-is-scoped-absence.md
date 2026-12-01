@@ -50,4 +50,6 @@ Related records, and the concepts and constraints this decision rests on.
 
 Amended by [ADR 0028](0028-global-view-is-a-scope.md): "the global view" is the scope All, which is not a Context.
 
+Amended by [ADR 0075](0075-outcomes-compose-and-faults-end-runs.md): absence over a Call needs a complete solve; otherwise the run ends with that solve's outcome.
+
 - motivated_by:: [[concept-model#Concept model#Scope and absence]] {weight: primary}

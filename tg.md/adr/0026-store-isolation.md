@@ -62,4 +62,6 @@ Related records, and the concepts and constraints this decision rests on.
 
 Refined by [ADR 0033](0033-violation-model-and-post-delta-view.md): reads through a write transaction see the last commit, but kernel checks and the Checker read one read-only post-delta view. A dropped write transaction releases the store and writes nothing.
 
+Amended by [ADR 0055](0055-compaction-horizon.md): compaction takes the writer and is clamped by the view registry, with register-then-recheck. Amended by [ADR 0057](0057-one-process-per-database.md): the single writer is enforced across processes by a lock on the main database file. Amended by [ADR 0087](0087-retention-policy.md): a writer waits for one batch of a policy run. Amended by [ADR 0058](0058-store-reads-are-fallible.md): faults with `applied: Unknown` poison the store. Amended by [ADR 0075](0075-outcomes-compose-and-faults-end-runs.md): reads are fallible from M3. Amended by [ADR 0080](0080-checker-lifetime-per-store.md): the store records each commit's checker.
+
 - motivated_by:: [[concept-model#Concept model#Assert and retract]] {weight: primary}

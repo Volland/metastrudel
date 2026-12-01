@@ -4,7 +4,7 @@ status: proposed
 date: 2026-12-01
 decision-makers: [Volodymyr Pavlyshyn]
 ---
-# Optional patterns compile to binding shapes; null never becomes a Value
+# Optional patterns compile to presence masks; null never becomes a Value
 
 An optional pattern compiles to an auxiliary predicate that reports whether it matched, so "unbound" and "null" exist only in front-end result rows. Only well-designed optional patterns are accepted.
 
@@ -20,7 +20,7 @@ The options weighed, each with the reason it won or lost.
 
 <option id="binding-shapes" outcome="chosen">
 
-The answers of a translated query are rows of one entry predicate with two arguments per projected variable: a Bool that says whether the variable is bound, and its Term, or the filler `false` when it is not. The pair of Bools across a row is its binding shape. An optional part compiles to an auxiliary predicate with two clauses: one where the part matches (flag `true`), and one where it has no match, written as `not` of that part over the variables it shares with its left side (scoped absence) and binding the filler. A filter is translated by Kleene logic: each comparison is guarded by the bound flags of its variables, so it is unknown on an unbound variable, and a row is kept only when the filter is true. Optional patterns must be well-designed: a variable of an optional part that also occurs outside it must occur in the part it is optional to. Otherwise the query is rejected with `not-well-designed`.
+The answers of a translated query are rows of one entry predicate with two arguments per projected variable: a Bool that says whether the variable is bound, and its Term, or the filler `false` when it is not. The Bools across a result row are its presence mask. An optional part compiles to an auxiliary predicate with two clauses: one where the part matches (flag `true`), and one where it has no match, written as `not` of that part over the variables it shares with its left side (scoped absence) and binding the filler. A filter is translated by Kleene logic: each comparison is guarded by the bound flags of its variables, so it is unknown on an unbound variable, and a row is kept only when the filter is true. Optional patterns must be well-designed in the sense of Pérez, Arenas and Gutierrez, with safe filters (defined below). Otherwise the query is rejected with `not-well-designed`.
 
 </option>
 
@@ -32,7 +32,7 @@ Add a null Value or reserved Atom and bind it as a real answer. It would be a ni
 
 <option id="enumerate-shapes" outcome="rejected">
 
-Emit one entry predicate per binding shape. The number of clauses doubles with each optional part, and a Cypher query returning ten properties would need over a thousand clauses.
+Emit one entry predicate per presence mask. The number of clauses doubles with each optional part, and a Cypher query returning ten properties would need over a thousand clauses.
 
 </option>
 
@@ -44,7 +44,9 @@ Accept every optional pattern with the W3C or openCypher evaluation order. The t
 
 ## Decision Outcome
 
-Chosen option: "binding-shapes".
+Chosen option: "binding-shapes" (the option id is kept; the glossary term is now presence mask).
+
+Well-designedness, stated formally. For every optional sub-pattern `P1 OPTIONAL P2` of a pattern P, and every variable ?x that occurs in a triple pattern, path or `GRAPH` term of P2: if ?x occurs in a triple pattern, path or `GRAPH` term of P outside `P1 OPTIONAL P2`, then ?x occurs in one of P1. Occurrences in filters (`FILTER`, `BOUND`, a `WHERE` expression) do not count, so `OPTIONAL { … } FILTER(!BOUND(?z))` is accepted. A filter inside P2 may use variables of P1 (safe filters), and the variables the optional part shares with its left side, S, then include those outer variables with their flags. A variable that may be unbound at a point (it occurs, before that point, only in optional parts) must not occur in an `EXISTS`, `NOT EXISTS` or `MINUS` pattern: such a query is rejected with `optional-var-in-absence`, so a filler never joins with a stored Bool. Wherever an optional variable reaches a Match, for example a Cypher property access on a node that an `OPTIONAL MATCH` binds, the goal is guarded by its flag `B = true`.
 
 Cypher's form of the condition is that an `OPTIONAL MATCH` may not use a variable that only an earlier `OPTIONAL MATCH` binds. A Cypher property access `n.k` is an implicit optional part, so a missing property is null. The translation grows linearly with the number of optional parts, because shapes are carried at run time, not enumerated.
 
@@ -67,6 +69,8 @@ Some valid SPARQL and Cypher queries are rejected, and W3C tests with non-well-d
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Amended 2026-12-01 (review FE-06, FE-07): the formal well-designedness definition above, the `optional-var-in-absence` rejection, the flag guard before a Match, and optional parts inside `EXISTS` dropped only when no filter inside the `EXISTS` mentions their variables. The glossary term "binding shape" is now "presence mask", because Binding names the filling of a Parameter.
 
 - motivated_by:: [[tg.md/adr/0010-negation-is-scoped-absence]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0009-closed-primitives]] {weight: secondary, note: "no null Value"}

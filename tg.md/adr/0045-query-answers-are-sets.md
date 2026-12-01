@@ -68,3 +68,5 @@ Related records, and the concepts and constraints this decision rests on.
 
 - motivated_by:: [[tg.md/adr/0015-two-reasoning-engines]] {weight: primary, note: "the agreement law is on answer sets"}
 - motivated_by:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {weight: secondary, note: "a differential oracle needs a result independent of iteration order"}
+
+*Amended by [ADR 0075](0075-outcomes-compose-and-faults-end-runs.md):* a run is truncated as soon as it has returned as many answers as its limit, whether or not more exist ("stopped early" above means this). A store fault ends a run `failed`, and the answers returned before it are answers of the query. When several outcomes apply, failed wins over cancelled, exhausted, truncated and complete, in that order.
