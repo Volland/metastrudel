@@ -1,5 +1,7 @@
 # Proposal
 
+> **Status: parked (2026-12-01).** The user decided to drop M7 for now. This change stays as a record and is not scheduled; its ADRs 0065–0069 stay `proposed`. Revisit after M3 and M4 land.
+
 ## Why
 
 Milestone **M7 Front-ends** (`docs/predesign.md` §11): optional SPARQL and Cypher subsets that compile to `QueryGraph`. Users who know RDF or property-graph databases can ask Metastrudel questions in a language they already read, and tools that emit SPARQL or Cypher can talk to it, without a second stored form or a third engine.

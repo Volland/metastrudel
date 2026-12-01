@@ -8,8 +8,8 @@ Both promises are due. A durable store has to say exactly what a successful comm
 
 ## What Changes
 
-- **ADRs 0055–0059** (`tg.md/adr/`, status `proposed`):
-  - [[tg.md/adr/0055-compaction-horizon]]: compaction removes exactly the versions whose transaction interval ended before a horizon; views below the horizon are refused; the horizon is clamped by open views.
+- **ADRs 0055–0059** (`tg.md/adr/`, status `accepted`):
+  - [[tg.md/adr/0055-compaction-horizon]]: compaction removes exactly the versions whose transaction interval ended before a horizon; views below the horizon are refused; the horizon is clamped by open views; compaction is policy-driven, a retention policy compacting in the background through the explicit `compact(horizon)` primitive.
   - [[tg.md/adr/0056-kernel-judges-retained-history]]: after compaction the kernel judges only retained versions, so `no-update`, `id-collision` and `key-mark` forget removed history.
   - [[tg.md/adr/0057-one-process-per-database]]: a durable store holds an exclusive operating-system lock on its database while it is open.
   - [[tg.md/adr/0058-store-reads-are-fallible]]: `ReadView` and the kernel's input read return `Result`; a storage fault during a write poisons the store until reopen.
@@ -18,17 +18,18 @@ Both promises are due. A durable store has to say exactly what a successful comm
   - `Store` gains `compact(horizon) -> Result<Compaction, StoreError>` and `horizon()`. `Compaction` reports the horizon reached and the versions removed.
   - `ReadView::get`, `ReadView::scan`, `WriteTx::get` and `WriteTx::snapshot` return `Result<_, StoreError>`.
   - `StoreError` gains `CompactedView { asked, horizon }`, `FutureHorizon { asked, last }`, `Storage { op, cause }`, `Corrupt { id, tx_start }` and `Poisoned`. `CommitError` gains `Storage`.
-  - A new trait `OpenDurable: Store` with `open(path, clock, hash) -> Result<(Self, OpenReport), OpenError>` and `close(self) -> Result<(), StoreError>`. `OpenError` covers `Locked`, `Incompatible { field, found, supported }`, `Io` and `Corrupt`. `OpenReport` says whether the database was created and whether indexes were rebuilt.
+  - A new trait `OpenDurable: Store` with `open(path, clock, hash) -> Result<(Self, OpenReport), OpenError>`, `open_with(path, clock, hash, retention)`, `apply_retention() -> Result<RetentionRun, StoreError>` and `close(self) -> Result<(), StoreError>`. `OpenError` covers `Locked`, `Incompatible { field, found, supported }`, `InvalidRetention { field }`, `Io` and `Corrupt`. `OpenReport` says whether the database was created and whether indexes were rebuilt.
+- **Retention policy** (design D11): a durable store is opened with a policy that keeps history for a duration, the last N commits, or both, checked at an interval. The default keeps everything, so nothing is removed unless a policy is configured. A background task computes a target (never after the last commit, never lowering the horizon) and calls the same compaction as `compact(horizon)`, which stays public; it skips while a write transaction is open, makes writers wait rather than fail while it runs, is clamped by open views, and reports each run in store statistics.
 - **Lean** (`lean/Metastrudel/`):
-  - New `Compaction.lean`: `retained`, `compact`, and `Db` (graph and horizon) with `Db.compact` and `Db.view`. `Graph.lean`, `commit` and every M0 theorem are unchanged.
-  - `metastrudel-ref` learns `compact` and `reopen` steps (the second is a no-op for the reference) and the compacted-view and future-horizon errors.
+  - New `Compaction.lean`: `retained`, `compact`, and `Db` (graph and horizon) with `Db.compact` and `Db.view`; `Retention`, `Retention.target` and `Db.retain`. `Graph.lean`, `commit` and every M0 theorem are unchanged.
+  - `metastrudel-ref` learns `compact`, `retain` and `reopen` steps (the second is a no-op for the reference) and the compacted-view and future-horizon errors.
 - **New crates**:
   - `metastrudel-store-redb` (depends on `metastrudel-core` and `redb`).
   - `metastrudel-store-sqlite` (depends on `metastrudel-core` and `rusqlite` with bundled SQLite).
   - The in-memory store implements compaction and the view registry.
 - **Conformance suite**: compaction tests in `run_all` for every store; a new `run_all_durable(fixture)` entry point for stores that declare durability (reopen, crash, format, lock, fault-injection tests); `run_all` fails when handed a durable store. A kill-and-reopen harness and a fault-injecting storage layer contract (`FaultPlan`) live in the conformance crate.
 - **Test vectors**: compaction and reopen steps. Vector files that contain either declare format version 3 (`add-query-engine` takes 2; whichever change lands second takes the higher number); the harness accepts every known format and still fails on an unknown one.
-- **Out of scope:** automatic or scheduled compaction (M5 compacts only on an explicit call); an archive of compacted history; reader processes beside the owning process; network file systems; encryption at rest; online backup; the engine configuration section `[store]` (`metastrudel-engine` does not exist yet). Bounding the cost of commit on a large database (the kernel reads all retained versions per commit) is an open question in design.md.
+- **Out of scope:** compaction triggered by file size or version count; a retention policy for the in-memory store; an archive of compacted history; reader processes beside the owning process; network file systems; encryption at rest; online backup; the engine configuration section `[store]` (`metastrudel-engine` does not exist yet). Bounding the cost of commit on a large database (the kernel reads all retained versions per commit) is an open question in design.md.
 
 **Milestone and ADRs realised:** M5. [[tg.md/adr/0008-immutable-elements]] (history is only removed by compaction, never by retract), [[tg.md/adr/0023-bitemporal-time-model]] (stable past views), [[tg.md/adr/0025-identity-and-storage-encodings]] (canonical storage bytes are the store API), [[tg.md/adr/0026-store-isolation]] (one writer), and the new ADRs 0055–0059.
 
@@ -55,12 +56,15 @@ Both promises are due. A durable store has to say exactly what a successful comm
 | `compact_commit_accepts` | a delta accepted on `g` is accepted on `compact h g` with the same result, and the graphs after commit agree up to compaction |
 | `compact_violations_agree` | for every rule other than `no-update`, `id-collision` and `key-mark`, the violation sets on `g` and `compact h g` are equal |
 | `compact_lastTx` | compacting to a horizon at or before the last commit keeps the graph's last transaction time |
+| `retention_target_le_last` | a policy's target is never after the last commit's transaction time, so a policy run never fails with a future horizon |
+| `retention_keep_all` | under the default policy a run leaves the store unchanged and removes nothing |
+| `retention_keeps_window` | a policy run retains every version that is live or ended within the policy's duration or at or after its N-th newest commit |
 
 ## Capabilities
 
 ### New Capabilities
 
-- `persistence`: durable stores. It covers the redb and SQLite stores, canonical version bytes on disk, opening, closing and reopening a database, durable commit and crash atomicity, visibility only once durable, durable compaction, the on-disk format header and refusal of incompatible databases, derived-index rebuild, one process per database, reuse of reclaimed space, the index bound on disk, the durable conformance suite, crash-recovery and fault-injection testing, and differential testing with reopen and compaction.
+- `persistence`: durable stores. It covers the redb and SQLite stores, canonical version bytes on disk, opening, closing and reopening a database, durable commit and crash atomicity, visibility only once durable, durable compaction, the retention policy and background compaction, the on-disk format header and refusal of incompatible databases, derived-index rebuild, one process per database, reuse of reclaimed space, the index bound on disk, the durable conformance suite, crash-recovery and fault-injection testing, and differential testing with reopen and compaction.
 
 ### Modified Capabilities
 
@@ -79,7 +83,7 @@ Both promises are due. A durable store has to say exactly what a successful comm
   - `docs/predesign.md` §8.1 and §8.4 are marked as history where the persistence spec covers them.
 - **Decisions and constraints binding the area** (`tg cypher` over `motivated_by` and `constrains`): [[tg.md/adr/0026-store-isolation]], [[tg.md/adr/0033-violation-model-and-post-delta-view]], [[tg.md/adr/0027-proof-first-and-source-precedence]] (proof-first: compaction laws are proved; crash requirements are integration tests because they are I/O), and the crate dependency rule (store crates depend only on `metastrudel-core`).
 - **Requirements added:**
-  - `[[openspec:persistence#Redb store]]`, `#SQLite store`, `#Canonical version bytes on disk`, `#Opening a database`, `#Open cost does not grow with the database`, `#Close and reopen preserve the store`, `#Durable commit`, `#No partial commit after a crash`, `#Commits are visible only once durable`, `#Abandoned and failed commits leave nothing on disk`, `#Durable compaction`, `#On-disk format header`, `#Incompatible databases are refused`, `#Derived indexes are rebuilt`, `#One process per database`, `#Reclaimed space is reused`, `#Durable stores meet the index bound`, `#Durable conformance suite`, `#Crash-recovery testing`, `#Fault-injection testing`, `#Durable stores follow the store contract`, `#Differential testing with reopen and compaction`.
+  - `[[openspec:persistence#Redb store]]`, `#SQLite store`, `#Canonical version bytes on disk`, `#Opening a database`, `#Open cost does not grow with the database`, `#Close and reopen preserve the store`, `#Durable commit`, `#No partial commit after a crash`, `#Commits are visible only once durable`, `#Abandoned and failed commits leave nothing on disk`, `#Durable compaction`, `#On-disk format header`, `#Incompatible databases are refused`, `#Derived indexes are rebuilt`, `#One process per database`, `#Reclaimed space is reused`, `#Durable stores meet the index bound`, `#Durable conformance suite`, `#Crash-recovery testing`, `#Fault-injection testing`, `#Durable stores follow the store contract`, `#Differential testing with reopen and compaction`, `#Retention policy`, `#Retention target`, `#Policy compaction runs in the background`, `#Policy compaction yields to the writer`, `#Policy runs are idempotent and survive crashes`, `#Retention is reported`.
   - `[[openspec:store#Compaction horizon]]`, `#Compaction removes closed history`, `#Views are bounded by the compaction horizon`, `#Compaction preserves views at or above the horizon`, `#Compaction is idempotent`, `#Compaction keeps the graph well-formed`, `#Commits after compaction`, `#Compaction is clamped by open views`, `#Compaction is atomic`, `#Reads report storage faults`, `#Storage faults stop writes`.
 - **Requirements modified:** `[[openspec:store#Transaction time]]`, `[[openspec:store#Durability is declared]]`, `[[openspec:store#Retraction never deletes]]`, `[[openspec:store#Store conformance suite]]`.
 - **For other milestones:** a requirement that a later change adds to the store capability (for example the transaction-time index and time-range scans of `add-query-engine`) is implemented in all three stores in that change (`[[openspec:persistence#Durable stores follow the store contract]]`). A new logical index is an index-set version bump, absorbed by a rebuild on open, not a format change.
@@ -107,3 +111,7 @@ _Avoid_: persistent store, disk store, database (for the store)
 **Database**:
 The files at one path that a **Durable store** opens: a format header, one record per retained version, and derived indexes. One process opens a database at a time.
 _Avoid_: db file, data directory, store (for the files)
+
+**Retention policy**:
+The rule a **Durable store** is opened with that decides how much history to keep: a duration, a number of recent commits, or both. A background task turns it into a **Horizon** and runs **Compaction** to it. The default keeps everything.
+_Avoid_: TTL, retention period, auto-vacuum, GC schedule

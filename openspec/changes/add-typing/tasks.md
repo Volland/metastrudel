@@ -8,7 +8,7 @@ Each group follows the order Lean statement → Lean definition → Lean proof (
 
 ## 0. Decisions
 
-- [ ] 0.1 Review ADRs 0035–0039 and set each to `accepted`, or change it and the requirements that cite it. This gates every task from 2.1 on. Verify that `grep -l "status: proposed" tg.md/adr/003[5-9]*.md` prints nothing.
+- [x] 0.1 Review ADRs 0035–0039 and set each to `accepted`, or change it and the requirements that cite it. This gates every task from 2.1 on. Verify that `grep -l "status: proposed" tg.md/adr/003[5-9]*.md` prints nothing.
 
 ## 1. Docs and graph first
 

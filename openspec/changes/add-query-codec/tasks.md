@@ -8,7 +8,7 @@ Each section follows the order Lean statement → Lean definition → Lean proof
 
 ## 0. Decisions and upstream
 
-- [ ] 0.1 Review ADRs 0040–0044 and set each to `accepted`, or change it and the requirements that cite it. This gates every task from 2.1 on. Verify that `grep -l "status: proposed" tg.md/adr/004[0-4]*.md` prints nothing.
+- [x] 0.1 Review ADRs 0040–0044 and set each to `accepted`, or change it and the requirements that cite it. This gates every task from 2.1 on. Verify that `grep -l "status: proposed" tg.md/adr/004[0-4]*.md` prints nothing.
 - [ ] 0.2 File the two lean-elpi requests of design D4 (`Elpi.Host.parseAst` reporting every construct outside the public AST with its position, and `Elpi.Host.Ast.print`), each with the Metastrudel vector that needs it. When a release ships them, raise the pin and update `[[constraints#Constraints#lean-elpi platform]]` (version, commit, coverage table). Verify that the constraint section names the release and that `lake build` uses it.
 - [ ] 0.3 Reconcile names with the concurrent `add-query-engine` and `add-reasoning` changes: `Query.Program` / `Query.Clause` / `Query.Goal`, the builtin spellings (`!=`, `=<`), `q.here`, and the `withSubtypes` flag. Verify that each name used in their specs appears in `specs/query-codec/spec.md` or design D3, or that their task 0.1 records the mapping.
 

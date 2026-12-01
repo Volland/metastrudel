@@ -2,7 +2,9 @@
 
 ## Why
 
-Milestone **M4 Reasoning** (`docs/predesign.md` §11): after M2 (`add-query-codec`) stores queries and rule sets as `q:` metagraphs and M3 (`add-query-engine`) answers EDB-only queries, a Call of a rule-defined predicate still has no meaning and no engine. M4 gives Calls a normative semantics in Lean (`Datalog.lean`: least fixpoint, stratified negation as scoped absence), and runs them on exactly two engines: the native semi-naive Datalog engine for the Datalog fragment, and lean-elpi in-process for everything else. Routing is static per predicate SCC, and the agreement law between the engines is tested differentially ([[tg.md/adr/0014-rely-on-lean-elpi]], [[tg.md/adr/0015-two-reasoning-engines]], [[tg.md/adr/0016-one-language-one-stored-form]]).
+Milestone **M4 Reasoning** (`docs/predesign.md` §11): after M1 (`add-typing`) defines derived typing `Typed`, M2 (`add-query-codec`) stores queries and rule sets as `q:` metagraphs and M3 (`add-query-engine`) answers EDB-only queries, a Call of a rule-defined predicate still has no meaning and no engine. M4 gives Calls a normative semantics in Lean (`Datalog.lean`: least fixpoint, stratified negation as scoped absence), and runs them on exactly two engines: the native semi-naive Datalog engine for the Datalog fragment, and lean-elpi in-process for everything else. Routing is static per predicate SCC, and the agreement law between the engines is tested differentially ([[tg.md/adr/0014-rely-on-lean-elpi]], [[tg.md/adr/0015-two-reasoning-engines]], [[tg.md/adr/0016-one-language-one-stored-form]]).
+
+The builtin `of` (what `p X` Calls) is defined as M1's `Typed` in the run's scope and view, not as a narrower case list of its own, so queries, rules and the typing checker give one answer to "x is of type T in M" ([[tg.md/adr/0007-one-declared-type]]). External refinements, which M1 defers and M6 runs, count as not holding in `of`: it fails closed ([[tg.md/adr/0039-external-refinements-fail-closed]], [[tg.md/adr/0060-commit-mode-fails-closed]]).
 
 Reading lean-elpi 0.4.2 against the M4 plan found one gap: host predicates and resumable fuel slices exist, but not in the same run, and the Lean side of host predicates is outside `Elpi.Host`. This change proposes the lean-elpi addition instead of calling engine internals ([[tg.md/adr/0052-host-predicates-in-sliced-runs]]).
 
@@ -15,25 +17,27 @@ Reading lean-elpi 0.4.2 against the M4 plan found one gap: host predicates and r
   - [[tg.md/adr/0053-lean-runtime-on-a-dedicated-pool]]: the Lean runtime runs on a dedicated, registered thread pool, and a solve stays on one worker (resolves predesign open question 3).
   - [[tg.md/adr/0054-datalog-safety-is-judged-left-to-right]]: fragment safety is judged in stored goal order, so the agreement law has no exception.
 - **Lean** (`lean/Metastrudel/`):
-  - `Datalog.lean` (spec module, total): the IR lowered from M2's decoded clauses, `InFragment` and `OrderedSafe` with Bool checks, the dependency graph and SCCs, `Stratified` with `stratify` and a `Decidable` instance, the scope-indexed immediate-consequence operator, the perfect model, `answers`, the naive evaluator, `route`, `ruleBase` and the predicate `of`.
+  - `Datalog.lean` (spec module, total): the IR lowered from M2's decoded clauses, `InFragment` and `OrderedSafe` with Bool checks, the dependency graph and SCCs, `Stratified` with `stratify` and a `Decidable` instance, the scope-indexed immediate-consequence operator, the perfect model, `answers`, the naive evaluator, `route`, `ruleBase`, and `of` as M1's `Typed` (imported from `Typing.lean`, with its Bool check `typedB` and `typed_check_iff`) under the External judgment `holdsNone`.
   - `Elpi/Builtins.lean` (executable shell): the host predicates `metastrudel.scan`, `metastrudel.get`, `metastrudel.member`, `metastrudel.call`, `metastrudel.lt` and `metastrudel.le`, implemented as `Elpi.Host.HostFn` over byte buffers.
   - `Elpi/Solve.lean` (executable shell): a solve session (load the rule base through `Codec.lean`, build the goal, run fuel slices) behind a Lean-side handle table.
   - `Export.lean`: `metastrudel_solve_start`, `metastrudel_solve_slice`, `metastrudel_solve_drop`.
   - `Ref.lean`: the `solve` request in `serve`, and reasoning vectors in `gen`.
   - `lakefile.lean`: lean-elpi as a Lake dependency, if M2 has not added it, pinned to the release that carries ADR 0052's change.
 - **Rust** (`crates/`):
-  - `metastrudel-core::reason`: `Reasoner`, `Caps`, `RuleBase`, `Goal`, `Budget`, `CancelToken`, `Solutions`, `Status`, `ReasonError`, `Route`, the fragment and safety checks, the stratifier, the router and rule-base collection (pure functions mirroring the Lean Bool functions).
+  - `metastrudel-core::reason`: `Reasoner`, the `Typer` trait through which the Datalog engine evaluates `of` with M1's Rust `typed`, `Caps`, `RuleBase`, `Goal`, `Budget`, `CancelToken`, `Solutions`, `Status`, `ReasonError`, `Route`, the fragment and safety checks, the stratifier, the router and rule-base collection (pure functions mirroring the Lean Bool functions).
   - `metastrudel-reason-datalog`: the semi-naive, stratified engine.
   - `metastrudel-reason-elpi`: the lean-elpi reasoner on the pinned worker pool, through `metastrudel-lean-sys`.
-  - `metastrudel-engine`: `RoutedReasoner`, which routes per SCC and answers `metastrudel.call` from the Datalog engine.
+  - `metastrudel-engine`: `RoutedReasoner`, which routes per SCC, answers `metastrudel.call` from the Datalog engine, and supplies `metastrudel-types`' `typed` as the `Typer`.
   - `metastrudel-ref-bridge`: `solve` requests and the agreement-law proptests.
 - **lean-elpi (upstream)**: an OpenSpec change in the lean-elpi repository for ADR 0052's additions. Metastrudel's lean-elpi tasks are gated on its release.
 - **`testvectors/v1/reasoning/`**: generated by `metastrudel-ref`.
-- Out of scope: the ElpiChecker, LF typing rules and certificates (M6; this change only offers the interface they need), Bindings and Refines as cases of `of` (the typing change), materialised or cached derived facts across solves ([[tg.md/adr/0050-derived-facts-are-not-stored]]), magic sets and other goal-directed Datalog optimisations, and a Lean proof that the Rust semi-naive engine is correct (it is tested differentially).
+- Out of scope: the ElpiChecker, LF typing rules and certificates (M6; this change only offers the interface they need), user typing rules as clauses that extend `of` (M6), running External predicates inside `of` (M6; until then they fail closed), materialised or cached derived facts across solves ([[tg.md/adr/0050-derived-facts-are-not-stored]]), magic sets and other goal-directed Datalog optimisations, and a Lean proof that the Rust semi-naive engine is correct (it is tested differentially).
 
-**Milestone and ADRs realised:** M4. [[tg.md/adr/0010-negation-is-scoped-absence]], [[tg.md/adr/0013-rules-scoped-by-home]] (applied to rule-defined predicates by ADR 0051), [[tg.md/adr/0014-rely-on-lean-elpi]], [[tg.md/adr/0015-two-reasoning-engines]], [[tg.md/adr/0016-one-language-one-stored-form]], [[tg.md/adr/0028-global-view-is-a-scope]], [[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]], and the new ADRs 0050–0054.
+**Prerequisite:** M1 (`add-typing`) must land first: `of` is its `Typed`, and this change adds no typing case of its own. M2 and M3 are prerequisites as before.
 
-**Departures from accepted ADRs:** none. ADR 0051 extends the principle of ADR 0013 (home is provenance) to rule-defined predicates; ADR 0013's Rules (`domain`, `range`, `card`) are unchanged. ADR 0052 keeps ADR 0014's "only `Elpi.Host`" by asking lean-elpi for the missing surface. ADR 0054 narrows the Datalog fragment of ADR 0015 by ordered safety, which ADR 0015 left unstated.
+**Milestone and ADRs realised:** M4. [[tg.md/adr/0007-one-declared-type]] (`of` is derived typing in scope), [[tg.md/adr/0010-negation-is-scoped-absence]], [[tg.md/adr/0011-match-and-call]] (`p X` is `of M X p`), [[tg.md/adr/0013-rules-scoped-by-home]] (applied to rule-defined predicates by ADR 0051), [[tg.md/adr/0014-rely-on-lean-elpi]], [[tg.md/adr/0015-two-reasoning-engines]], [[tg.md/adr/0016-one-language-one-stored-form]], [[tg.md/adr/0028-global-view-is-a-scope]], [[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]], and the new ADRs 0050–0054.
+
+**Departures from accepted ADRs:** none. ADR 0051 extends the principle of ADR 0013 (home is provenance) to rule-defined predicates; ADR 0013's Rules (`domain`, `range`, `card`) are unchanged. ADR 0052 keeps ADR 0014's "only `Elpi.Host`" by asking lean-elpi for the missing surface. ADR 0054 narrows the Datalog fragment of ADR 0015 by ordered safety, which ADR 0015 left unstated. `of` judging External predicates as not holding is the query-side reading of ADR 0039 (which fixes only the FastChecker, with `holdsAll` plus deferral) and of ADR 0060's fail-closed rule; it changes neither.
 
 **Lean theorems this change states**, all to be proved in this change. A tracked `sorry` is allowed only where marked, with the `sorry` baseline raised and reported in tasks:
 
@@ -55,14 +59,15 @@ Reading lean-elpi 0.4.2 against the M4 plan found one gap: host predicates and r
 | `ruleBase_home` | every clause in a rule base has its predicate's home |
 | `route_downward_closed` | a `datalog` SCC depends only on `datalog` SCCs |
 | `sccwise_eq_perfect` | SCC-by-SCC evaluation equals the whole perfect model (tracked `sorry` allowed) |
-| `of_iff` | `of` holds exactly for visible members whose declared type is the type or a `sub_of` descendant |
+| `of_iff` | `of` holds in scope S exactly for the active-domain Terms x with `Typed holdsNone (view g a) M x T` (M is S's Context, Root for All), and `ofB` agrees with it through M1's `typed_check_iff` |
+| `of_ext_sound` | `of` implies `Typed ext` for every External judgment `ext` (fail closed), from `typed_ext_mono`, which this change proves about M1's `Typed` |
 | `decodeScan_encodeScan` | the scan-request encoding round-trips |
 
 ## Capabilities
 
 ### New Capabilities
 
-- `reasoning`: Calls of rule-defined predicates. It covers the `Reasoner` interface and answer sets, the two engines and nothing else, rule bases and their homes, scope and as-of for derived facts, the Datalog fragment, ordered safety and stratification, negation as scoped absence, the least-fixpoint semantics in `Datalog.lean`, static per-SCC routing and its preservation law, the naive reference evaluator, the semi-naive Datalog engine, the agreement law, the in-process lean-elpi reasoner with its host predicates, budgets, cancellation, solve outcomes and errors, the Lean runtime threading model, the derived typing predicate `of`, the lean-elpi Host API change, reasoning over a post-delta view, and the reasoning test vectors.
+- `reasoning`: Calls of rule-defined predicates. It covers the `Reasoner` interface and answer sets, the two engines and nothing else, rule bases and their homes, scope and as-of for derived facts, the Datalog fragment, ordered safety and stratification, negation as scoped absence, the least-fixpoint semantics in `Datalog.lean`, static per-SCC routing and its preservation law, the naive reference evaluator, the semi-naive Datalog engine, the agreement law, the in-process lean-elpi reasoner with its host predicates, budgets, cancellation, solve outcomes and errors, the Lean runtime threading model, the derived typing predicate `of` as M1's `Typed` (its scope and domain, typing clauses, External refinements failing closed, and where it is evaluated), the lean-elpi Host API change, reasoning over a post-delta view, and the reasoning test vectors.
 
 ### Modified Capabilities
 
@@ -72,6 +77,7 @@ Reading lean-elpi 0.4.2 against the M4 plan found one gap: host predicates and r
 
 - **New code:** `lean/Metastrudel/Datalog.lean`, `Elpi/Builtins.lean`, `Elpi/Solve.lean`, additions to `Export.lean` and `Ref.lean`; `crates/metastrudel-reason-datalog`, `crates/metastrudel-reason-elpi`, `crates/metastrudel-engine` (or its routing module, if M3 created the crate), `metastrudel-core::reason`; `testvectors/v1/reasoning/`.
 - **New dependencies:** lean-elpi at the release with ADR 0052's change (Lean); `crossbeam-channel` for the worker pool (Rust). No Mathlib.
+- **Interface assumed from M1 (`add-typing`):** the Lean judgment `Typed (ext : ExtJudge) (S : List Element) (M : Id) : Term → Id → Prop` in `Typing.lean`, its Bool check `typedB`, `typed_check_iff`, `typed_sub` and `refined_sub`, defined over any present set so that a view can be passed ([[openspec:typing#Derived typing]], [[openspec:typing#Value refinement semantics]]); `ExtJudge` and `ExtMode`; and the Rust mirror `metastrudel-types::typed`, which `metastrudel-engine` wraps as a `Typer` over a `ReadView`. External predicates are deferred by M1 ([[openspec:typing#External refinements without an ElpiChecker]]); `of` passes `holdsNone` instead of the FastChecker's `holdsAll`.
 - **Interface assumed from M2 (`add-query-codec`):**
   - the `q:` vocabulary with reserved ids; a rule-defined predicate is a `q:Pred` atom keyed by home, name and arity, and `of`, `=` and `!` are `q:Builtin` atoms ([[tg.md/adr/0042-predicates-are-keyed-by-home-name-and-arity]]); `q:Clause` with a head Call; encodings for `not`, comparisons, `M |- G`, `pi`, `=>` and cut;
   - Lean: `Codec.lean` as the only decoder, producing the canonical AST of `Query.lean`, and its mapping to `Elpi.Host.Ast` ([[tg.md/adr/0043-one-lean-decoder-and-a-canonical-query-ast]]);
@@ -80,7 +86,7 @@ Reading lean-elpi 0.4.2 against the M4 plan found one gap: host predicates and r
 - **Interface offered to M6 (`add-certified-checking`):** `Reasoner::solve` over any `ReadView`, including `PostDeltaView`; rule bases built from clauses a checker loads; `Budget` sized by `elpi_commit_budget_steps`; the `Elpi/Solve.lean` session, which M6 extends with LF units and certificate export; the host predicates; the `exhausted` outcome for offline mode; any clipped view, such as the judging view of [[tg.md/adr/0062-external-rules-read-a-judging-view]], is just another `ReadView`.
 - **Docs and graph sections touched** (from `tg search`): `[[concept-model#Concept model#Scope and absence]]` and `[[concept-model#Concept model#Stored queries]]` are explained by the new spec and gain `openspec: [reasoning]`; `[[constraints#Constraints#lean-elpi platform]]` moves to the new lean-elpi version when it lands; `docs/predesign.md` §8.3 and open question 3 are marked as history.
 - **Constraints binding the area:** `[[constraints#Constraints#lean-elpi platform]]` (toolchain pin, `Elpi.Host` only), `[[constraints#Constraints#lean-elpi literal set]]` (Values in the lean-elpi AST), `[[constraints#Constraints#lean-elpi trust boundary]]` (lean-elpi answers are trusted, not proved), and the crate dependency rule.
-- **Requirements added:** every requirement of `[[openspec:reasoning]]` (see `specs/reasoning`).
+- **Requirements added:** every requirement of `[[openspec:reasoning]]` (see `specs/reasoning`), including [[openspec:reasoning#Derived typing predicate]], [[openspec:reasoning#Typing predicate scope and domain]], [[openspec:reasoning#Typing clauses do not extend the typing predicate]], [[openspec:reasoning#External refinements in the typing predicate fail closed]] and [[openspec:reasoning#Typing predicate evaluation]].
 
 ## Glossary additions
 

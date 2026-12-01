@@ -309,6 +309,10 @@ _Avoid_: persistent store, disk store, database (for the store)
 The files at one path that a **Durable store** opens: a format header, one record per retained version, and derived indexes. One process opens a database at a time.
 _Avoid_: db file, data directory, store (for the files)
 
+**Retention policy**:
+The rule a **Durable store** is opened with that decides how much history to keep: a duration, a number of recent commits, or both. A background task turns it into a **Horizon** and runs **Compaction** to it. The default keeps everything.
+_Avoid_: TTL, retention period, auto-vacuum, GC schedule
+
 ### M6 Certified checking (`add-certified-checking`)
 
 Terms for `CONTEXT.md` (task 0.3):

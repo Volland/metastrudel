@@ -228,3 +228,111 @@ Verification: differential.
 #### Scenario: Divergence with a reopen is captured
 - **WHEN** a generated sequence that contains a reopen step gives a different outcome on a durable store and in metastrudel-ref
 - **THEN** the test fails and its output contains the shrunk sequence, reopen steps included, as a vector that replays the divergence
+
+### Requirement: Retention policy
+A durable store SHALL be opened with a retention policy: keep history for a duration, the last N commits, or both, checked at an interval. The default keeps everything and SHALL never compact on its own. A zero duration, count or interval SHALL fail opening with an invalid-retention error naming the field. Per [[tg.md/adr/0055-compaction-horizon]].
+Verification: integration, as the policy is configuration; proof (`retention_keep_all`).
+
+#### Scenario: Default policy never compacts
+- **GIVEN** a durable store opened with the default policy, and alice asserted at t1 and retracted at t2
+- **WHEN** 100 further commits are made and several check intervals pass
+- **THEN** the horizon is still the minimum timestamp, and a view as of t1 shows alice
+
+#### Scenario: Invalid policy is refused
+- **WHEN** a durable store is opened at an empty path with a policy that keeps the last 0 commits
+- **THEN** opening fails with an invalid-retention error naming the commit count, and no file is created
+
+### Requirement: Retention target
+A policy run SHALL compute its target as the earlier of the clock reading minus the duration and the transaction time of the N-th most recent commit, using each rule that is set (with fewer than N commits, that rule keeps everything), and never after the last commit's transaction time. It SHALL then compact to the target by the same operation as an explicit compaction call.
+Verification: proof (`retention_target_le_last`, `retention_keeps_window`); differential.
+
+#### Scenario: Duration rule
+- **GIVEN** a policy that keeps 30 s of history, alice asserted at 10 s and retracted at 50 s, bob asserted at 50 s and retracted at 100 s, and a clock reading 105 s
+- **WHEN** the policy runs
+- **THEN** the horizon is 75 s, alice's version is removed and bob's is retained
+
+#### Scenario: Commit-count rule
+- **GIVEN** a policy that keeps the last 2 commits, commits at t1, t2, t3, t4 and t5, and alice retracted at t3
+- **WHEN** the policy runs
+- **THEN** the horizon is t4, alice's version is removed, and a view as of t4 opens
+
+#### Scenario: Both rules keep the longer history
+- **GIVEN** a policy that keeps 30 s of history and the last 2 commits, commits at 10 s, 50 s and 100 s, and a clock reading 105 s
+- **WHEN** the policy runs
+- **THEN** the horizon is 50 s
+
+#### Scenario: Target never passes the last commit
+- **GIVEN** a policy that keeps 1 s of history, a last commit at 100 s, and a clock reading 500 s
+- **WHEN** the policy runs
+- **THEN** the horizon is 100 s and no future-horizon error is reported
+
+### Requirement: Policy compaction runs in the background
+Under a policy other than the default, a durable store SHALL run the policy after each successful commit, without delaying that commit's return, and once every check interval, from open until close. Close SHALL stop the policy, waiting for a run in progress to finish. An explicit compaction call SHALL stay available beside the policy.
+Verification: integration (a scripted clock and a run counter), because scheduling is about threads.
+
+#### Scenario: Commit triggers a run
+- **GIVEN** a policy that keeps the last 1 commit, and alice retracted at t2
+- **WHEN** a commit is made at t3
+- **THEN** the commit returns before the run, and once the next run completes the horizon is t3 and alice's version is removed
+
+#### Scenario: Interval triggers a run without commits
+- **GIVEN** a policy that keeps 30 s of history, alice retracted at 50 s, a last commit at 60 s, and a run at clock 70 s that kept alice
+- **WHEN** the clock reaches 100 s and a check interval passes with no commit
+- **THEN** a run sets the horizon to 60 s and alice's version is removed
+
+#### Scenario: Explicit compaction beside a policy
+- **GIVEN** a policy that keeps the last 100 commits, and five commits at t1 to t5
+- **WHEN** the store is explicitly compacted to t3 and the policy then runs
+- **THEN** the horizon is t3 after both, because the policy's target is the minimum timestamp and the horizon never decreases
+
+### Requirement: Policy compaction yields to the writer
+A policy run SHALL NOT start while a write transaction is open; it SHALL be skipped and run again at its next trigger. A write transaction or explicit compaction requested while a policy run holds the writer SHALL wait for that run to finish, never failing with a write-busy error. Open views SHALL clamp a policy run as they clamp any compaction.
+Verification: integration (a run held mid-way by the fault layer's sync gate), because the requirement is about threads.
+
+#### Scenario: Open writer defers the run
+- **GIVEN** a policy whose target is t4, and a write transaction open
+- **WHEN** a check interval passes
+- **THEN** the run is skipped, the horizon does not change, and the write transaction commits normally
+
+#### Scenario: Writer waits for a running policy compaction
+- **GIVEN** a policy run whose sync is held back by the storage layer
+- **WHEN** a write transaction is requested, and the sync is then released
+- **THEN** the request waits, and opens after the run has finished, with no write-busy error
+
+#### Scenario: Open view holds the policy back
+- **GIVEN** a policy that keeps the last 1 commit, a view open as of t2, and a last commit at t5
+- **WHEN** the policy runs
+- **THEN** the horizon is t2, and the open view returns what it returned before
+
+### Requirement: Policy runs are idempotent and survive crashes
+A policy run with no new commit and the same clock reading as the run before it SHALL remove nothing. Each run SHALL be one compaction, durable and atomic as Durable compaction states; after a crash the reopened store SHALL go on under the policy it is opened with, with no recovery step. A storage fault during a run SHALL poison the store and stop the policy.
+Verification: proof (`compact_idem`); integration (kill and fault injection), because crashes are I/O.
+
+#### Scenario: Repeated run removes nothing
+- **GIVEN** a policy run that reached horizon t4
+- **WHEN** the policy runs again with no new commit and the same clock reading
+- **THEN** the run reports horizon t4 and no version removed
+
+#### Scenario: Crash during a policy run
+- **GIVEN** a policy run to t3 interrupted by a kill at a random moment
+- **WHEN** the database is opened again with the same policy
+- **THEN** its horizon is t3 or the old one, as Durable compaction allows, and the next run reaches t3
+
+#### Scenario: Storage fault stops the policy
+- **GIVEN** a storage layer that fails the next sync
+- **WHEN** a policy run compacts
+- **THEN** the run fails with a storage error, no later run starts, and the next write transaction fails with a poisoned error
+
+### Requirement: Retention is reported
+Store statistics SHALL report the retention policy, the horizon, and for the last policy run its clock reading, target, horizon reached, number of versions removed and outcome: compacted, skipped because a write transaction was open, held back by an open view, or failed with its error.
+Verification: integration, because statistics are store state outside the Lean model.
+
+#### Scenario: Held-back run is reported
+- **GIVEN** a policy that keeps the last 1 commit, a view open as of t2, and a last commit at t5
+- **WHEN** the policy runs and statistics are read
+- **THEN** they report target t5, horizon reached t2 and the outcome held back by an open view
+
+#### Scenario: Skipped run is reported
+- **GIVEN** a write transaction open when a check interval passes
+- **WHEN** statistics are read
+- **THEN** the last run's outcome is skipped because a write transaction was open, with no version removed

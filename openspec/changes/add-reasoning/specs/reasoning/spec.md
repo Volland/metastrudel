@@ -61,7 +61,7 @@ Verification: proof (`ruleBase_home`); differential.
 
 ### Requirement: Rule sets read the caller's scope
 When a predicate is called in scope S, every Match in its clauses SHALL read the members of S, or every visible element when S is All. A Call in two scopes asks two questions, whose answers MAY differ. The home of a rule set SHALL NOT change which facts it reads ([[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]]).
-Verification: proof (`answers_scope_local`: answers in scope `ctx m` depend only on m's members); differential.
+Verification: proof (`answers_scope_local`: answers in scope `ctx m` depend only on m's members and on the typing predicate `of` in m); differential.
 
 #### Scenario: Same call, two scopes
 - **GIVEN** `reach` homed in library L, a `depends_on` Link from a to b homed in team42, and none in team7
@@ -70,7 +70,7 @@ Verification: proof (`answers_scope_local`: answers in scope `ctx m` depend only
 
 #### Scenario: Members include Membership objects
 - **GIVEN** alice homed in Root and a Membership Link from team42 to alice
-- **WHEN** a clause matching `person X` is called in scope team42
+- **WHEN** a clause `here X :- el X _ _.` is called in scope team42
 - **THEN** alice is an answer
 
 ### Requirement: Scoped goals in clauses
@@ -80,7 +80,7 @@ Verification: proof (the `scoped` case of `tp` in `Datalog.lean`, covered by `an
 #### Scenario: Scoped goal inside a clause
 - **GIVEN** a clause `in_both X :- team42 |- person X, team7 |- person X.`
 - **WHEN** `in_both X` is solved in scope All
-- **THEN** the answers are exactly the elements that are a `person` in team42 and in team7
+- **THEN** the answers are exactly the elements for which `of` holds with type `person` both in team42 and in team7
 
 #### Scenario: Scope bound to an atom
 - **WHEN** a scoped goal `M |- person X` is reached with M bound to alice
@@ -389,18 +389,64 @@ Verification: integration (a view that panics on its third scan; the next solve 
 - **THEN** `solve` fails with `host`, and the next solve on that worker succeeds
 
 ### Requirement: Derived typing predicate
-The shipped builtin `of` (what the surface form `p X` Calls) SHALL hold for scope S, element X and type T when X is a visible member of S whose declared type is T or a `sub_of` descendant of T. It SHALL be defined in `Datalog.lean` and route to `datalog`. Bindings, Refines and user typing rules are added as cases by the changes that specify them.
-Verification: proof (`of_iff`); differential.
+The shipped builtin `of` (what `p X` Calls) SHALL be M1's derived typing: `of S X T` SHALL hold exactly when `Typed holdsNone V M X T` ([[openspec:typing#Derived typing]], [[tg.md/adr/0007-one-declared-type]]), with V the solve's view and M the scope (the run's scope for `q.here`). It covers declared types, `sub_of`, the Parameters M binds through its `conforms_to` Bindings, Primitives and refinements.
+Verification: proof (`of_iff`, through M1's `typed_check_iff`); differential.
 
 #### Scenario: Subtype counts
 - **GIVEN** Employee `sub_of` Person and alice of declared type Employee, a member of team42
 - **WHEN** `person X` is solved in scope team42
 - **THEN** alice is an answer
 
-#### Scenario: Non-member does not count
-- **GIVEN** bob of declared type Person, not a member of team42
-- **WHEN** `person X` is solved in scope team42
-- **THEN** bob is not an answer
+#### Scenario: Parameter typed through the scope's Binding
+- **GIVEN** Team with the Parameter Agent, team42 `conforms_to` Team with the Binding Agent → Person, team7 `conforms_to` Team with the Binding Agent → Robot, and alice of declared type Person
+- **WHEN** `agent X` is solved in scope team42, in scope team7 and in scope All
+- **THEN** alice is an answer in team42 only
+
+#### Scenario: Value typed by a refinement
+- **GIVEN** Age `refines` Int with `min_value` Int 0 and `max_value` Int 150, the clause `adult_age N :- age N, 18 =< N.`, and a view whose only stored Int Values are Int 30 and Int 151
+- **WHEN** `age N` is solved with N bound to Int 30, then to Int 151, and `adult_age N` is solved with N unbound
+- **THEN** the first holds, the second fails, and the answers of `adult_age N` are exactly Int 18 (a constant of the rule base) and Int 30
+
+### Requirement: Typing predicate scope and domain
+`of` SHALL NOT require X to be a member of the scope: a Context types an Element outside it as the typing checker does ([[tg.md/adr/0007-one-declared-type]]); a goal that wants members adds a Match such as `el X _ _`. In scope All, M SHALL be Root, which has no `conforms_to` Link; in a scope that is not a Context, `of` has no answers. An unbound X SHALL range over the active domain.
+Verification: proof (`of_iff`, `answers_adom`); differential.
+
+#### Scenario: Non-member is typed by its declared type
+- **GIVEN** bob of declared type Person, visible in the view and not a member of team42
+- **WHEN** `person X` is solved in scope team42, and `person X, el X _ _` is solved in scope team42
+- **THEN** bob is an answer of the first goal and not of the second
+
+#### Scenario: Unbound element ranges over the active domain
+- **GIVEN** a goal `int X` with no constant, and a view whose only stored Int Values are Int 1 and Int 2
+- **WHEN** `int X` is solved in scope All
+- **THEN** the answers are exactly Int 1 and Int 2
+
+### Requirement: Typing clauses do not extend the typing predicate
+A stored clause whose head Calls `of` SHALL NOT extend `of`: a rule base collects clauses of `q:Pred` predicates only, so `of` stays equal to `Typed` and queries agree with the typing checker. User typing rules are M6's.
+Verification: proof (`ruleBase_home`, `of_iff`); unit.
+
+#### Scenario: Typing clause is not collected
+- **GIVEN** a stored clause whose head Calls `of` with type `active_agent`
+- **WHEN** `active_agent X` is solved
+- **THEN** the clause is not in the rule base, and the answers are those of `Typed` alone
+
+### Requirement: External refinements in the typing predicate fail closed
+`of` SHALL judge every External predicate as not holding (`holdsNone`), so it never claims a type that the predicate could refuse, and its answers SHALL NOT depend on whether an ElpiChecker is configured ([[tg.md/adr/0039-external-refinements-fail-closed]], [[tg.md/adr/0060-commit-mode-fails-closed]]). M1 to M5 store no External predicate, so on stored data `of` equals `Typed ext` for every `ext`.
+Verification: proof (`of_ext_sound`); unit (`#guard` on a hand-built view).
+
+#### Scenario: External refinement is not assumed
+- **GIVEN** a hand-built view in which Email refines Str with `External(validEmail, commit)`
+- **WHEN** `email X` and `str X` are evaluated by `Datalog.lean` with X bound to Str "a@b.c"
+- **THEN** `email X` fails and `str X` holds, while M1's FastChecker on the same view reports no violation and lists validEmail as deferred
+
+### Requirement: Typing predicate evaluation
+`of` SHALL route to `datalog` as a leaf SCC. The Datalog engine SHALL compute its rows with M1's Rust `typed`, the mirror of `typedB`, through a `Typer` trait in `metastrudel-core` that `metastrudel-types` implements and `metastrudel-engine` supplies, so reasoning crates depend only on the core. lean-elpi SHALL reach `of` only through `metastrudel.call`.
+Verification: differential (generated views with `sub_of`, Bindings and refinements); integration.
+
+#### Scenario: lean-elpi asks Datalog for of
+- **GIVEN** `safe X :- person X, pi y\ (trusted y => reach X y).` routed to lean-elpi
+- **WHEN** `safe X` is solved in scope team42
+- **THEN** `person X` is answered through `metastrudel.call` from the Datalog engine's `of` relation in team42
 
 ### Requirement: lean-elpi host API change
 Metastrudel SHALL propose to lean-elpi, and depend on a release with, `Elpi.Host.declareHost`, a `HostFn` type (predicate name and argument terms to `IO` rows or an error) and `runSliceIO` (a fuel slice with host predicates, slice-size independent like `runSlice`), and SHOULD propose `loadAst`. Until then its lean-elpi half SHALL NOT use lean-elpi internals ([[tg.md/adr/0052-host-predicates-in-sliced-runs]]).

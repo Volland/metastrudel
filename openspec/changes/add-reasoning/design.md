@@ -2,7 +2,7 @@
 
 ## Context
 
-M0 built the kernel and the in-memory store. M2 (`add-query-codec`) stores queries and rule sets as `q:` metagraphs and decodes them in Lean; M3 (`add-query-engine`) plans and executes EDB-only queries and states their semantics `eval` in `Eval.lean`. M4 gives Calls of rule-defined predicates a meaning and two engines. The engines and the routing rule are fixed by [[tg.md/adr/0014-rely-on-lean-elpi]], [[tg.md/adr/0015-two-reasoning-engines]] and [[tg.md/adr/0016-one-language-one-stored-form]]; negation by [[tg.md/adr/0010-negation-is-scoped-absence]] and [[tg.md/adr/0028-global-view-is-a-scope]]. Source precedence is [[tg.md/adr/0027-proof-first-and-source-precedence]]: `Datalog.lean` is the semantics, the spec follows it, and `docs/predesign.md` §8.3 becomes history.
+M0 built the kernel and the in-memory store. M1 (`add-typing`) defines derived typing `Typed` in `Typing.lean` over any present set, with `typedB` and `typed_check_iff`, and its Rust mirror `metastrudel-types::typed`; M4 reuses it as the builtin `of` (D13), so M1 is a prerequisite. M2 (`add-query-codec`) stores queries and rule sets as `q:` metagraphs and decodes them in Lean; M3 (`add-query-engine`) plans and executes EDB-only queries and states their semantics `eval` in `Eval.lean`. M4 gives Calls of rule-defined predicates a meaning and two engines. The engines and the routing rule are fixed by [[tg.md/adr/0014-rely-on-lean-elpi]], [[tg.md/adr/0015-two-reasoning-engines]] and [[tg.md/adr/0016-one-language-one-stored-form]]; negation by [[tg.md/adr/0010-negation-is-scoped-absence]] and [[tg.md/adr/0028-global-view-is-a-scope]]. Source precedence is [[tg.md/adr/0027-proof-first-and-source-precedence]]: `Datalog.lean` is the semantics, the spec follows it, and `docs/predesign.md` §8.3 becomes history.
 
 Motivation: see proposal.md (Why). Requirements: see `specs/reasoning`.
 
@@ -14,6 +14,8 @@ Each can become a `Constraint` section with `constrains` edges (task 0.3).
 - **lean-elpi literal set** (`[[constraints#Constraints#lean-elpi literal set]]`): Values other than Int and Str are tagged applications in the lean-elpi AST. Binds D9 (comparisons) and the host predicates' term mapping in D7.
 - **lean-elpi trust boundary** (`[[constraints#Constraints#lean-elpi trust boundary]]`): lean-elpi answers are trusted, not proved. Binds what D11 may claim: proofs stop at `Datalog.lean`; lean-elpi is covered by the agreement law, differentially.
 - **Crate dependency rule** (`docs/predesign.md` §4, `openspec/config.yaml`): reasoning crates depend only on `metastrudel-core` traits. Binds D5 and D10.
+- **One typing judgment** ([[tg.md/adr/0007-one-declared-type]], [[openspec:typing#Derived typing]]): `M ⊢ x : T` has one definition, M1's `Typed`; queries and the checker must not disagree. Binds D13 and the `of` case of D2.
+- **External predicates fail closed** ([[tg.md/adr/0039-external-refinements-fail-closed]], [[tg.md/adr/0060-commit-mode-fails-closed]]): an unjudged External predicate never lets a claim through. Binds the External judgment D13 passes to `Typed`.
 - **Spec modules are total** (`openspec/config.yaml`, Lean encoding practices): binds D1–D4; `Elpi/*.lean` are executable shells and may use `IO` and `partial`.
 
 ## Goals / Non-Goals
@@ -21,13 +23,14 @@ Each can become a `Constraint` section with `constrains` edges (task 0.3).
 **Goals:**
 
 - One normative semantics for Calls (`Datalog.lean`), with decidable fragment, safety and stratification checks, each in the Prop / Bool / `check_iff` form, and a naive evaluator that `metastrudel-ref` runs.
+- One meaning for `x is of type T in M`: the builtin `of` is M1's `Typed` in the run's scope and view (D13).
 - A semi-naive Rust Datalog engine and an in-process lean-elpi reasoner behind one `Reasoner` trait, routed statically per SCC, with the agreement law tested on generated programs.
 - A threading, budget and cancellation model for lean-elpi that answers predesign open question 3, using only `Elpi.Host`.
 
 **Non-Goals:**
 
 - The ElpiChecker, LF typing rules and certificates (M6). This change offers the interface (D12).
-- Bindings and Refines as cases of `of` (the typing change adds them).
+- User typing rules extending `of`, and running External predicates inside `of` (M6). `of` is exactly M1's `Typed` (D13).
 - Stored or cached derived facts across solves ([[tg.md/adr/0050-derived-facts-are-not-stored]]).
 - Goal-directed Datalog (magic sets, demand transformation), tabling on lean-elpi, and aggregates.
 - A Lean model of semi-naive evaluation: the Rust engine is implemented once and tested against the naive reference.
@@ -71,9 +74,9 @@ def naive (P) (g) (a) : Interp                 -- per stratum, iterate tp with f
 def answers (P) (g) (a) (s : Scope) (goal : Goal) : List (List Term)
 ```
 
-`tp` evaluates a body left to right over substitutions. A `match_` reads `facts g a s` (members of `s`, or every visible element for `all`). `scoped m body` evaluates `body` with the scope set to the context `m` is bound to. `neg body` holds when no extension of the current substitution to the variables local to `body` satisfies it (M3's `not_iff_absent`), reading `lower` for Calls; `or l r` is the union of both branches. Because Calls carry the scope, `p` in team42 and `p` in team7 are separate relations, as [[openspec:reasoning#Rule sets read the caller's scope]] requires. Scopes reached through `scoped` are bounded by the contexts in the active domain, so the interpretation stays finite.
+`tp` evaluates a body left to right over substitutions. A `match_` reads `facts g a s` (members of `s`, or every visible element for `all`). `scoped m body` evaluates `body` with the scope set to the context `m` is bound to. A `call` of the builtin `of` with arguments `(s, x, t)` reads no rule: it holds when `ofB g a s x t = true` (D13), with x ranging over the active domain when unbound. `neg body` holds when no extension of the current substitution to the variables local to `body` satisfies it (M3's `not_iff_absent`), reading `lower` for Calls; `or l r` is the union of both branches. Because Calls carry the scope, `p` in team42 and `p` in team7 are separate relations, as [[openspec:reasoning#Rule sets read the caller's scope]] requires. Scopes reached through `scoped` are bounded by the contexts in the active domain, so the interpretation stays finite.
 
-Theorems: `tp_monotone`, `perfect_unique`, `naive_isPerfect`, `naive_fuel_enough`, `answers_nodup`, `answers_perm`, `answers_adom`, `answers_view_congr` (stated as: `view g a = view g' a → answers P g a = answers P g' a`, which with M0's `commit_monotone_time` gives "a later commit does not change answers"), `answers_scope_local`, and `answers_noCall_eq_eval` against M3's `eval`. `naive` is a total function with structural fuel; it is the reference evaluator and is what `metastrudel-ref` runs.
+Theorems: `tp_monotone`, `perfect_unique`, `naive_isPerfect`, `naive_fuel_enough`, `answers_nodup`, `answers_perm`, `answers_adom`, `answers_view_congr` (stated as: `view g a = view g' a → answers P g a = answers P g' a`, which with M0's `commit_monotone_time` gives "a later commit does not change answers"), `answers_scope_local`, and `answers_noCall_eq_eval` against M3's `eval`. `answers_scope_local` is stated as: if two graphs have the same members of m and the same `ofB` in m, the answers in scope `ctx m` are equal; Matches and negation read only m's members, and `of` reads the typing view of D13. `naive` is a total function with structural fuel; it is the reference evaluator and is what `metastrudel-ref` runs.
 
 - *Alternative:* well-founded semantics, which also gives meaning to unstratified programs. Rejected: lean-elpi's negation-as-failure does not compute it, so the agreement law would not hold, and the predesign fixes stratified negation.
 - *Alternative:* scope as an ordinary first argument added by the decoder. Rejected: it would make every predicate's arity depend on a lowering step, and `answers_scope_local` would need to be stated over that encoding.
@@ -179,7 +182,8 @@ Proofs (Lean, no `sorry` except the tracked ones in proposal):
 | `ruleBase_home` | Predicate definitions are homed with their predicate |
 | `route_downward_closed` | Static routing per SCC, Datalog predicates are callable from lean-elpi |
 | `sccwise_eq_perfect` | Routing preserves answers |
-| `of_iff` | Derived typing predicate |
+| `of_iff` | Derived typing predicate, Typing predicate scope and domain, Typing clauses do not extend the typing predicate |
+| `of_ext_sound`, `typed_ext_mono` | External refinements in the typing predicate fail closed |
 | `decodeScan_encodeScan` | Host predicate payloads are bytes |
 | `Route` has two constructors | Exactly two engines |
 
@@ -189,6 +193,33 @@ Differential (proptest through `metastrudel-ref-bridge`): the Rust fragment chec
 
 The ElpiChecker (M6) needs: a solve over the post-delta view, a rule base it supplies itself (typing clauses loaded from a signature, not reached from a stored goal), a budget per commit, and the Lean-side session to add LF units and export proof terms. This change provides the first three through `Reasoner::solve` and `RuleBase::from_clauses`, and the fourth as `Elpi/Solve.lean`, whose `start` takes extra units. A test checker in this change proves the path works ([[openspec:reasoning#Reasoning over a post-delta view]]).
 
+### D13. `of` is M1's `Typed`
+
+The builtin `of` is not given its own case list. `Datalog.lean` imports `Typing.lean` and defines it from M1's judgment:
+
+```lean
+def holdsNone : ExtJudge := fun _ _ _ => false
+def scopeCtx : Scope → Id | .ctx m => m | .all => rootId          -- Root has no conforms_to Link
+def OfHolds (g) (a) (s : Scope) (x : Term) (t : Id) : Prop :=
+  IsContext (view g a) s ∧ Typed holdsNone (view g a) (scopeCtx s) x t
+def ofB (g) (a) (s) (x) (t) : Bool :=
+  isContextB (view g a) s && typedB holdsNone (view g a) (scopeCtx s) x t
+theorem of_iff : ofB g a s x t = true ↔ OfHolds g a s x t          -- from M1's typed_check_iff
+theorem typed_ext_mono : (∀ r m v, e₁ r m v → e₂ r m v) → Typed e₁ S M x t → Typed e₂ S M x t
+theorem of_ext_sound : OfHolds g a s x t → ∀ ext, Typed ext (view g a) (scopeCtx s) x t
+```
+
+`IsContext` is true for All and for an id whose element in the view is a Context, so a scope bound to an atom or a Value gives no `of` answers, as a Match there gives none. `tp` evaluates a Call of `of` by `ofB`, enumerating the active domain for an unbound x or t; `answers_adom` therefore covers `of`. `ruleBase` follows Calls of `q:Pred` predicates only, so a stored clause whose head Calls `of` is never collected and `of` stays equal to `Typed`.
+
+Rust: `metastrudel-core::reason` defines `trait Typer: Send + Sync { fn typed(&self, view: &(dyn ReadView + Sync), ctx: Id, t: &Term, ty: Id) -> Result<bool, StoreError>; }`. `metastrudel-types` implements it with its `typed` (the mirror of `typedB`), and `metastrudel-engine` passes it to `RoutedReasoner`, so `metastrudel-reason-datalog` still depends on the core only. `of` is a leaf SCC routed to `datalog`; the Datalog engine fills its relation per (scope, bound arguments) by calling the `Typer`, at most once per solve, and lean-elpi reaches it through `metastrudel.call` like any Datalog predicate. Rust needs no `holdsNone`: no stored Element can carry an External predicate before M6, and the Lean `#guard`s pin the fail-closed case on a hand-built view, as M1 pins deferral.
+
+Test vectors: `metastrudel-ref` generates `of` vectors over views with `sub_of` chains, Parameters bound differently in two Contexts, refinement chains and the scope All; the Datalog engine's `of` rows are compared with them, and the generators of D11 add `of` Calls to rule bodies.
+
+- *Alternative:* keep an M4-only `of` (members, declared type, `sub_of`) and add Bindings and refinements later. Rejected: until "later", `M |- x : T` would mean one thing to the FastChecker and another to queries, and each extension would need its own agreement proof. `motivated_by` [[tg.md/adr/0007-one-declared-type]].
+- *Alternative:* require X to be a member of the scope. Rejected: M1's `domain` and `range` rules type endpoints outside M by declared type, `sub_of` and Bindings (ADR 0007), so `of` would disagree with the checker; a goal that wants members adds a Match.
+- *Alternative:* judge External predicates as holding (`holdsAll`, the FastChecker's choice). Rejected: the FastChecker pairs `holdsAll` with deferral, and a query has nothing to defer to, so `holdsAll` would fail open. `motivated_by` [[tg.md/adr/0039-external-refinements-fail-closed]], [[tg.md/adr/0060-commit-mode-fails-closed]].
+- *Alternative:* evaluate `of` inside lean-elpi with `typedB`. Rejected: `Typed` needs the whole present set, which would have to be copied into Lean per solve; the Rust mirror reads the view directly and is differentially tested by M1.
+
 ## Risks / Trade-offs
 
 - **[The lean-elpi release with ADR 0052's change is late]** → The Lean semantics, the Datalog engine, routing and their differential tests do not depend on it, and land first. The lean-elpi tasks (section 6) are gated; the agreement-law tests wait with them.
@@ -197,7 +228,9 @@ The ElpiChecker (M6) needs: a solve over the post-delta view, a rule base it sup
 - **[Recomputing recursive predicates per query is slow on large graphs]** → Accepted for M4 ([[tg.md/adr/0050-derived-facts-are-not-stored]]). The relation cache is per solve; a cross-solve cache needs its own ADR.
 - **[Ordered safety surprises users who write Datalog]** → The `floundering-risk` note names the clause and variable, and the DSL docs show the fix (move the binder first).
 - **[A host predicate call per Match on lean-elpi is expensive]** → Host calls are synchronous on the worker with no channel hop (D8); the benchmark task measures it.
-- **[M2 or M3 interfaces differ from what Impact assumes]** → Task 0.1 reconciles the names before any code; the spec text uses no M2/M3 identifier except `eval`, `cmp`, the run outcome names and the `q:` forms named in the predesign and ADRs 0042–0043.
+- **[M1, M2 or M3 interfaces differ from what Impact assumes]** → Task 0.1 reconciles the names before any code; the spec text uses no M1/M2/M3 identifier except `Typed`, `typedB`, `typed`, `eval`, `cmp`, the run outcome names and the `q:` forms named in the predesign and ADRs 0042–0043.
+- **[`of` enumerates the active domain for an unbound element]** → Correct but slow on large views. The Datalog engine may narrow the candidates (elements whose declared type is at or below T, or below a Binding object of T in M, and stored Values of T's base Primitive) as long as the differential test against `ofB` holds.
+- **[Fail-closed `of` under-reports once M6 stores External predicates]** → Intended: a Value accepted by the ElpiChecker is not answered as having the refined type until a change passes the ElpiChecker's judgment to `of`, which amends [[openspec:reasoning#External refinements in the typing predicate fail closed]].
 
 ## Migration Plan
 
@@ -205,6 +238,7 @@ Additive. No stored element changes; derived facts are not stored. Rollback mean
 
 ## Open Questions
 
+- Whether M1's Rust `typed` already takes a `ReadView`; if it takes a materialised present set, `metastrudel-types` adds a view-based entry point in its own crate (task 0.1).
 - The exact names of M2's `q:` forms for `not`, comparisons and scoped goals, and of M3's `eval`: reconciled in task 0.1.
 - Default slice size and pool size: 10,000 steps and `min(4, cores)` until the benchmark (task 6.6) confirms or changes them.
 - Whether `metastrudel-engine` already exists from M3: if so, `RoutedReasoner` is a module in it; if not, this change creates it.

@@ -8,7 +8,7 @@ Each section follows the order Lean statement → Lean definition → Lean proof
 
 ## 0. Decisions
 
-- [ ] 0.1 Review ADRs 0045–0049 and set each to `accepted`, or change it and the requirements that cite it. This gates every task from 2.1 on. Verify that `grep -l "status: proposed" tg.md/adr/004[5-9]*.md` prints nothing.
+- [x] 0.1 Review ADRs 0045–0049 and set each to `accepted`, or change it and the requirements that cite it. This gates every task from 2.1 on. Verify that `grep -l "status: proposed" tg.md/adr/004[5-9]*.md` prints nothing.
 - [ ] 0.2 Confirm the decoded-form interface with `add-query-codec` (proposal, Interfaces): answer variables, numbered variables, optional scope, and the goal forms Match (with the closure flag), comparison, negation, scoped conjunction and Call. Record any difference in design D1 and in `Eval.ofDecoded` before task 2.1. Verify that both changes' design texts name the same goal forms.
 
 ## 1. Scaffolding and recorded decisions
