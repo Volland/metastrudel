@@ -1,0 +1,119 @@
+schema: spec-driven
+
+context: |
+  GOAL
+  Nestor is a database whose native model is a dependently typed metagraph.
+  Everything stored is an Element (an Atom or a Link). Schema and stored queries
+  are ordinary data. Typing is judged inside a Context (M ⊢ x : T). The kernel
+  is specified and proved in Lean 4. Rust implements storage, planning and
+  execution, and is differentially tested against the Lean reference. The
+  query and rule language is Elpi (λProlog) running on lean-elpi; there is no
+  OCaml. Optimise every design for low cognitive load and for extension by
+  types, never by changing the kernel.
+
+  SOURCES OF TRUTH (read before writing any artifact)
+  - CONTEXT.md: the glossary. Use its terms and never the words it lists
+    under _Avoid_ (for example: Link, not incidence/assert/triple; Context,
+    not metavertex/ctx; Layer, not universe level).
+  - docs/adr/0002..: accepted decisions. A spec must not contradict one. If a
+    change needs to, the proposal says so and adds a superseding or amending
+    ADR (`supersedes::` / `amends::`).
+  - docs/predesign.md: the architecture and milestones (M0–M7).
+  - tg.md/: the typed graph (concept-model, kernel-invariants, constraints).
+    Start with `tg search` and `tg ontology`.
+
+  FIXED CONSTRAINTS
+  - One language, one stored form (ADR 0016): users write only the Nestor DSL.
+    Every query, rule set and signature is stored as the `q:` metagraph. Engines
+    are backends chosen per rule SCC and never define syntax or storage.
+  - Exactly two reasoning engines, with no third (ADR 0014, ADR 0015):
+    * lean-elpi, the project's own λProlog engine in Lean, for everything
+      higher-order (pi, =>, cut, CHR, user typing rules). Rely on it: use only its
+      stable `Elpi.Host` API, its host predicates for EDB access, its fuel slices
+      for budgets, and its LF layer for certified typing rules. Never call engine
+      internals. If lean-elpi lacks something, the spec proposes a lean-elpi change.
+    * nestor-reason-datalog (Rust, semi-naive, stratified) for the first-order,
+      function-free fragment. It is routed statically per predicate SCC, and must
+      agree with the least-fixpoint semantics in Datalog.lean and with lean-elpi's
+      answer sets wherever lean-elpi terminates.
+  - Lean 4.35.0 and lean-elpi 0.4.2, with no Mathlib unless an ADR accepts it
+    (tg.md/constraints.md).
+  - Crate dependency rule: store, query and reasoning crates depend only on
+    nestor-core traits, never on each other.
+  - Write-time checking stays in the decidable fragment. Anything stronger is
+    opt-in (commit with a budget, or offline).
+
+  PROOF-FIRST POLICY
+  Prove what can be proved, test differentially what is implemented twice,
+  and test the rest. Preference order for verifying a requirement:
+    1. proof        a Lean theorem with no `sorry`
+    2. differential a proptest comparing Rust with nestor-ref (the Lean reference)
+    3. unit / integration / e2e tests
+  Choose a lower level only when the requirement is about I/O, performance or
+  the FFI boundary, and give the reason in the spec. A theorem statement may
+  land before its proof (`sorry`), but the repository-wide `sorry` count must
+  never grow, and CI reports it.
+
+  LEAN ENCODING PRACTICES
+  - Spec and executable side by side: state each judgment as a Prop
+    (`Conforms`, `Typed`) and implement it as a Decidable instance or a Bool
+    function, with a theorem that they agree (`check_iff : check … = true ↔ Conforms …`).
+    The Rust FastChecker must match the Bool function, not the Prop.
+  - Make illegal states unrepresentable: shape lives in the type
+    (`link : Option (Id × Term)`), and invariants become structure fields or
+    subtypes when it is cheap to carry the proof.
+  - Spec modules (Kernel, Sig, Typing, Codec, Laws) use only total
+    definitions: structural or `termination_by` recursion and no `partial def`.
+    `partial`, `IO` and `unsafe` are allowed only in executable shells
+    (Sidecar, Export, Ref main).
+  - `axiom` appears only in `Nestor/Axioms.lean`, and each axiom is
+    documented there (for example, collision-freedom of the content hash for
+    key links). Nothing else may introduce trust.
+  - `native_decide` must not appear in proofs. Use it only to generate test
+    vectors.
+  - Simple spec data structures (List, Array, functions), with executable
+    ones (Std.HashMap / TreeMap) proved to refine them.
+  - Derive DecidableEq, Repr, BEq and Hashable on kernel inductives. Keep
+    names identical to the Rust types (Element, Term, Value, Layer).
+  - `@[export nestor_*]` only in Export.lean. Payloads cross the ABI as byte
+    buffers, never as lean_object*.
+  - Pin small facts with `example` / `#guard` next to the definition. Name
+    theorems after the law they state (`decode_encode`, `encode_alpha`,
+    `fastcheck_sound`, `affected_complete`, `retract_monotone_time`,
+    `universe_strict`).
+  - Annotate every theorem that proves a requirement with a `verifies::`
+    comment carrying `{level: proof}`, directly above it (the same form as the
+    tasks rules below).
+
+rules:
+  proposal:
+    - "tg: Run `tg ontology` and use its type and edge names throughout. Under Impact, list the lat.md sections this change touches (find them with `tg search`), the decisions and constraints that bind the area (`tg cypher` over `motivated_by`, `constrains` and `contradicts` edges), and the requirements it adds or modifies as `[[openspec:<capability>#<Requirement>]]`."
+    - "Name the milestone (M0–M7 in docs/predesign.md §11) and the ADRs the change realises. If it departs from an ADR, say so and include the superseding or amending ADR in the change."
+    - "List the Lean theorems the change will state, by name, and which of them it will prove in this change."
+  specs:
+    - "tg: Give every requirement a stable, unique name: code, tests and docs cite it as `[[openspec:<capability>#<Requirement>]]`, and a renamed requirement breaks those links."
+    - "tg: Give every scenario a unique name within its requirement; tests cite it as `[[openspec:<capability>#<Requirement>#<Scenario>]]`."
+    - "Write requirements and scenarios only in CONTEXT.md vocabulary. A new domain term goes into CONTEXT.md in the same change."
+    - "Every requirement states its verification level (proof | differential | unit | integration | e2e) following the proof-first policy, and for a law it names the Lean theorem. A scenario that holds for all inputs is written as a law (a theorem or proptest property), not as one example."
+    - "Requirements that restate a kernel invariant reference it as `[[kernel-invariants#^<rule-id>]]` instead of copying it."
+  design:
+    - "tg: Write each decision so it can become a lat.md `Decision` section: the choice, the alternatives rejected, and its reasons as named relations from `tg ontology` (`motivated_by` a constraint or concept, `supersedes` an earlier decision), linking the sections with `[[section]]` references."
+    - "tg: Name the external rules the design must respect as constraints, with what each binds, so they can become `Constraint` sections with `constrains` edges."
+    - "Show the Lean statement before the Rust code: the Prop, the decision procedure, and the theorem that links them. Then show how Rust mirrors the Bool function and which test vectors nestor-ref generates."
+    - "Hard-to-reverse choices that surprise without context and result from a real trade-off become an ADR in docs/adr/ (MADR with <option> and <consequence> elements)."
+  tasks:
+    - "tg: For each requirement, include a task to annotate the code that implements it with a comment `@tg: implements:: [[openspec:<capability>#<Requirement>]]` on the line above the function, class or file, with properties such as `{confidence: partial}` when they apply."
+    - "tg: For each scenario, include a task to annotate the test that proves it with a comment `@tg: verifies:: [[openspec:<capability>#<Requirement>#<Scenario>]]` directly above the test call."
+    - "tg: Include a task to record the design's decisions and constraints in lat.md as typed sections (`type: Decision`, `type: Constraint`) with typed edge lines such as `- motivated_by:: [[constraints#<Constraint>]]` and `- constrains:: [[openspec:<capability>#<Requirement>]] {strength: must}`, using only edge names `tg ontology` lists."
+    - "tg: Include a task to update the lat.md section that explains each capability and list the capability in that file's `openspec:` frontmatter."
+    - "Order the tasks as Lean statement, Lean definition, Lean proof (or a tracked `sorry`), then Rust implementation, then differential test. Theorems get `@tg: verifies:: ... {level: proof}` annotations; proptests get `{level: differential}`."
+    - "tg: End with a task to run `tg check`, `tg ontology check` and `tg trace <capability> --gaps` and close every gap they report. Also run `lake build` and confirm that the `sorry` count did not grow."
+
+operations:
+  apply:
+    guidance:
+      - "Before writing code, re-read the requirement and its kernel-invariants rules. Write the Lean statement first."
+      - "Never weaken a theorem statement to make a proof go through. Leave a tracked `sorry` and report it instead."
+  archive:
+    guidance:
+      - "Before archiving, report the theorems proved, the `sorry`s still open, and the requirements verified only below the proof level."

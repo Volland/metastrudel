@@ -1,0 +1,5 @@
+.omc/
+.DS_Store
+.claude/settings.local.json
+node_modules/
+.env*
