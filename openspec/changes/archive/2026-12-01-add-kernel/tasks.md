@@ -110,7 +110,7 @@ Mutation testing (9.2), against the tests of `metastrudel-core` and `metastrudel
 
 ## 14. Integration check
 
-- [ ] 14.1 Run `lake build`, `scripts/sorry-count.sh`, `cargo test --workspace --all-features`, `openspec validate add-kernel --strict`, `tg check`, `tg ontology check`, and `tg trace kernel --gaps` / `tg trace store --gaps`. Also run `tg cypher` to list `Requirement` sections that are `decided_by` a `Decision` whose status is `proposed`. Verify that all pass, that the trace reports no requirement without an `implements::` and a `verifies::`, and that the cypher query returns no row.
+- [x] 14.1 Run `lake build`, `scripts/sorry-count.sh`, `cargo test --workspace --all-features`, `openspec validate add-kernel --strict`, `tg check`, `tg ontology check`, and `tg trace kernel --gaps` / `tg trace store --gaps`. Also run `tg cypher` to list `Requirement` sections that are `decided_by` a `Decision` whose status is `proposed`. Verify that all pass, that the trace reports no requirement without an `implements::` and a `verifies::`, and that the cypher query returns no row.
 
 ## Workflow follow-up
 
