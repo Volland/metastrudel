@@ -252,7 +252,7 @@ A content-addressed element's id is a pure function of its home, its type and it
 
 <rule id="key-mark" strength="must">
 
-A key mark is a `key` link from a type T to a link type L, optionally carrying a `card` link. Asserting or retracting a key mark on T, or its `card` link, is rejected while T has an instance in any version, live or retracted. Marks are not inherited through `sub_of`.
+A key mark is a `key` link from a type T to a link type L, optionally carrying a `card` link. Asserting or retracting a key mark on T, or its `card` link, is rejected while T has an instance in any version, live or retracted. Marks are not inherited through `sub_of`. Asserting a key mark from T to L is also rejected while L is the declared type of a live Link that is not a key link of its subject in the state after the delta, because that Link would break `key-hash`.
 
 </rule>
 

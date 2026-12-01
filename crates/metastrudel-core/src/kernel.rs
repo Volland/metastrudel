@@ -1253,19 +1253,31 @@ impl Cand {
         // key-mark
         // @tg: implements:: [[openspec:kernel#Key marks]]
         {
-            let changed: Vec<(&Element, Option<Id>)> = n1
+            let blocked = |e: &Element, asserted: bool, t: Id| -> bool {
+                self.g_types.contains(&t)
+                    || (asserted
+                        && e.ty == p::KEY
+                        && match e.object_ref() {
+                            Some(l) => pp
+                                .elems
+                                .iter()
+                                .any(|x| x.is_link() && x.ty == l && !pp.is_key_link(x)),
+                            None => false,
+                        })
+            };
+            let changed: Vec<(&Element, bool, Option<Id>)> = n1
                 .iter()
-                .map(|e| (*e, marked_type(pp, e)))
+                .map(|e| (*e, true, marked_type(pp, e)))
                 .chain(
                     gg.elems
                         .iter()
                         .filter(|e| self.c_set.contains(&e.id))
-                        .map(|e| (e, marked_type(gg, e))),
+                        .map(|e| (e, false, marked_type(gg, e))),
                 )
                 .collect();
-            for (e, t) in changed {
+            for (e, asserted, t) in changed {
                 if let Some(t) = t {
-                    if self.g_types.contains(&t) {
+                    if blocked(e, asserted, t) {
                         v.push(kv(RuleId::KeyMark, e.id, [t], None));
                     }
                 }
@@ -1375,19 +1387,27 @@ pub fn wf_check(h: HashFn, g: &[Element]) -> Result<(), String> {
             return Err(format!("{:?} has two live versions", e.id));
         }
     }
+    let by_id = index_by_id(g);
     for e in &s.elems {
-        let ok = !malformed_el(&s, e)
-            && dangling_of(&s, e).is_empty()
-            && layer_ok(&s, e)
-            && home_ok(&s, e)
-            && exceeded(g, &index_by_id(g), &s, e).is_empty()
-            && (is_prelude_id(e.id)
-                || (!e.id.is_reserved()
-                    && (!needs_shape(&s, e) || shape_ok(&s, e))
-                    && s.is_content_addressed(e) == e.id.is_hashed()
-                    && key_hash_ok(h, &s, e)));
-        if !ok {
-            return Err(format!("element {:?} breaks a rule", e.id));
+        let checks: [(&str, bool); 9] = [
+            ("malformed", !malformed_el(&s, e)),
+            ("dangling-ref", dangling_of(&s, e).is_empty()),
+            ("layer", layer_ok(&s, e)),
+            ("home", home_ok(&s, e)),
+            ("containment", exceeded(g, &by_id, &s, e).is_empty()),
+            ("prelude", is_prelude_id(e.id) || !e.id.is_reserved()),
+            (
+                "meta-shape",
+                is_prelude_id(e.id) || !needs_shape(&s, e) || shape_ok(&s, e),
+            ),
+            (
+                "id-kind",
+                is_prelude_id(e.id) || s.is_content_addressed(e) == e.id.is_hashed(),
+            ),
+            ("key-hash", is_prelude_id(e.id) || key_hash_ok(h, &s, e)),
+        ];
+        if let Some((rule, _)) = checks.iter().find(|(_, ok)| !ok) {
+            return Err(format!("element {:?} breaks {rule}: {e:?}", e.id));
         }
     }
     for l in s.elems.iter().filter(|e| e.ty == p::SUB_OF) {

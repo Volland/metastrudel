@@ -304,6 +304,14 @@ pub fn kernel_key_link_counts_a_missing_key_link_is_rejected<S: Store>(make: Mak
     );
 }
 
+// @tg: verifies:: [[openspec:kernel#Key marks#Marking a link type in use elsewhere is rejected]] {level: differential}
+pub fn kernel_key_marks_marking_a_link_type_in_use_elsewhere_is_rejected<S: Store>(make: Make<S>) {
+    replay_named(
+        make,
+        "kernel/key-marks/marking-a-link-type-in-use-elsewhere-is-rejected.json",
+    );
+}
+
 // @tg: verifies:: [[openspec:kernel#Key marks#Marking a type with instances is rejected]] {level: differential}
 pub fn kernel_key_marks_marking_a_type_with_instances_is_rejected<S: Store>(make: Make<S>) {
     replay_named(
@@ -800,6 +808,7 @@ pub fn run_scenarios<S: Store>(make: Make<S>) {
     kernel_key_link_counts_a_counted_mark_allows_many_key_links(make);
     kernel_key_link_counts_a_marked_link_outside_its_key_position_is_rejected(make);
     kernel_key_link_counts_a_missing_key_link_is_rejected(make);
+    kernel_key_marks_marking_a_link_type_in_use_elsewhere_is_rejected(make);
     kernel_key_marks_marking_a_type_with_instances_is_rejected(make);
     kernel_key_marks_marks_stay_fixed_after_instances_are_retracted(make);
     kernel_key_marks_subtype_does_not_inherit_marks(make);

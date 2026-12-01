@@ -16,6 +16,8 @@ loom.workspace = true
 loom.workspace = true
 
 [dev-dependencies]
+metastrudel-ref-bridge.workspace = true
+serde_json.workspace = true
 metastrudel-store-conformance.workspace = true
 metastrudel-id.workspace = true
 proptest.workspace = true

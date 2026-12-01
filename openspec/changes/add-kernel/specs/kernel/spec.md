@@ -128,13 +128,18 @@ Verification: unit and property tests (monotonicity, range and top bit over gene
 - **THEN** the second id is greater than the first, and both have bit 127 clear
 
 ### Requirement: Key marks
-A type T SHALL be content-addressed exactly when a live `key` Link has T as its subject; the object of that Link is the key Link type, and it MAY carry a `card` Link. Key marks SHALL NOT be inherited through `sub_of`. Asserting or retracting a key mark on T, or its `card` Link, SHALL be rejected with rule `key-mark` while T has an instance in any version, live or retracted. See [[kernel-invariants#^key-mark]].
+A type T SHALL be content-addressed exactly when a live `key` Link has T as its subject; the object of that Link is the key Link type, and it MAY carry a `card` Link. Key marks SHALL NOT be inherited through `sub_of`. Asserting or retracting a key mark on T, or its `card` Link, SHALL be rejected with rule `key-mark` while T has an instance in any version, live or retracted. Asserting a key mark from T to L SHALL also be rejected with rule `key-mark` while L is the declared type of a live Link that is not a key Link of its subject after the delta. See [[kernel-invariants#^key-mark]].
 Verification: proof (`keyMark_check_iff`); differential.
 
 #### Scenario: Marking a type with instances is rejected
 - **GIVEN** a live Atom of type Money
 - **WHEN** a key mark from Money to a Link type is asserted or retracted
 - **THEN** the commit fails with a `key-mark` violation naming the mark and Money
+
+#### Scenario: Marking a link type in use elsewhere is rejected
+- **GIVEN** a live Link of type L whose subject is not of type T, and T with no instances
+- **WHEN** a key mark from T to L is asserted
+- **THEN** the commit fails with a `key-mark` violation naming the mark and T
 
 #### Scenario: Marks stay fixed after instances are retracted
 - **GIVEN** €5 of type Money, retracted, and no live Money

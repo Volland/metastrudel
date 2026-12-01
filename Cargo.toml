@@ -7,6 +7,7 @@ members = [
   "crates/metastrudel-store-conformance",
   "crates/metastrudel-store-mem",
   "crates/metastrudel-ref-bridge",
+  "crates/xtask",
 ]
 
 [workspace.package]

@@ -88,8 +88,14 @@ Notes on sections 3–5 (as implemented):
 
 ## 12. Differential property tests
 
-- [ ] 12.1 Implement `metastrudel-ref-bridge` (spawns one `metastrudel-ref serve` per test binary), plus proptest generators for sequences of commits from the prelude (≤ 200 Elements, ≤ 10 commits of ≤ 20 ops) that cover every Op, every Value primitive, re-assertion, key links on key links, and deltas that break two rules. After each commit, compare the commit result or violation set, all 64 scan-pattern combinations, and run every kernel `check` on the Rust state. Report per run the share of accepted commits and the number of violations per rule id, and fail if fewer than 30% of commits are accepted or any rule id is never hit. Verify that `cargo test -p metastrudel-store-mem --features differential` runs 1,000 cases with identical outcomes (`verifies:: [[openspec:store#Generated differential testing]] {level: differential}`).
-- [ ] 12.2 Make a failing case print its shrunk sequence in vector format, and add `cargo xtask save-vector`, which writes that output into `testvectors/v1/regressions/`. Verify it on a deliberately injected divergence, then remove the injection.
+- [x] 12.1 Implement `metastrudel-ref-bridge` (spawns one `metastrudel-ref serve` per test binary), plus proptest generators for sequences of commits from the prelude (≤ 200 Elements, ≤ 10 commits of ≤ 20 ops) that cover every Op, every Value primitive, re-assertion, key links on key links, and deltas that break two rules. After each commit, compare the commit result or violation set, all 64 scan-pattern combinations, and run every kernel `check` on the Rust state. Report per run the share of accepted commits and the number of violations per rule id, and fail if fewer than 30% of commits are accepted or any rule id is never hit. Verify that `cargo test -p metastrudel-store-mem --features differential` runs 1,000 cases with identical outcomes (`verifies:: [[openspec:store#Generated differential testing]] {level: differential}`).
+- [x] 12.2 Make a failing case print its shrunk sequence in vector format, and add `cargo xtask save-vector`, which writes that output into `testvectors/v1/regressions/`. Verify it on a deliberately injected divergence, then remove the injection.
+
+Notes on sections 7–12 (as implemented):
+
+- The differential test found a real gap in the kernel rules: asserting a key mark T → L while L already typed a live non-key Link left that Link breaking `key-hash` (so `commit_preserves_wf` was false). `key-mark` now also rejects that case, in `kernel-invariants`, the Key marks requirement (new scenario "Marking a link type in use elsewhere is rejected"), Lean (`markBlocked`, `keyMark.check_iff` reproved) and Rust.
+- Requests may name the hash (`"hash": "weak8"`: the first byte of BLAKE3) so generated tests reach `id-collision`. The differential run is deterministic by default (fixed ChaCha seed); `DIFF_RANDOM=1` explores new seeds. A typical run: 1,000 cases, ~5,400 commits, ~89% accepted, every rule id hit.
+- `testvectors/v1/regressions/injected-prelude-divergence.json` is the vector saved by `cargo xtask save-vector` from the injected divergence; it stays as a regression vector. Regenerate the corpus without deleting `regressions/`.
 
 ## 13. Docs and graph
 

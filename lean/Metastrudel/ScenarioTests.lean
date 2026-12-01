@@ -130,6 +130,10 @@ def lastResult (steps : List (Delta × Timestamp)) : Option CommitResult :=
 #guard lastViols [(moneySchema ++ [atom 70305 1 7], 100), (money5, 200), ([link 70301 1 17 money (ref 70305)], 300)] ==
   [("key-mark", [70301, money])]
 #guard hasRule "key-mark" (lastViols [(moneySchema, 100), (money5, 200), ([retract 70101], 300)])
+-- Marking a link type that is used outside its key position is rejected
+#guard lastViols [(moneySchema ++ base ++ [atom 70306 1 7], 100),
+  ([link 70307 1 70306 alice (.val (.int 1))], 200), ([link 70308 1 17 money (ref 70306)], 300)] ==
+  [("key-mark", [70308, money])]
 -- Marks stay fixed after instances are retracted
 #guard hasRule "key-mark" (lastViols [(moneySchema, 100), (money5, 200), ([.retract (moneyId shop 5)], 300),
   ([retract 70101], 400)])

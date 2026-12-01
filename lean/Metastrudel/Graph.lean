@@ -625,12 +625,21 @@ def markedType (S : List Element) (e : Element) : Option Id :=
     | none => none
   else none
 
+/-- A changed mark on `t` is blocked: `t` has an instance in some version, or
+(for an asserted `key` link `t → l`) `l` types a live link that is not a key
+link of its subject after the delta. -/
+def markBlocked (e : Element) (asserted : Bool) (t : Id) : Bool :=
+  c.g.any (·.type == t) ||
+  (asserted && e.type == P.key && match e.link with
+    | some (_, .ref l) => c.P.any fun x => x.isLink && x.type == l && !PS.isKeyLink c.P x
+    | _ => false)
+
 /-- [[kernel-invariants#^key-mark]] -/
 def keyMark : List Violation :=
-  let changed := (N' c).map (fun e => (e, markedType c.P e)) ++
-    (c.G.filter fun e => c.C.contains e.id).map fun e => (e, markedType c.G e)
-  changed.filterMap fun (e, t?) => match t? with
-    | some t => if c.g.any (·.type == t) then some (kv .keyMark e.id [t]) else none
+  let changed := (N' c).map (fun e => (e, true, markedType c.P e)) ++
+    (c.G.filter fun e => c.C.contains e.id).map fun e => (e, false, markedType c.G e)
+  changed.filterMap fun (e, a, t?) => match t? with
+    | some t => if markBlocked c e a t then some (kv .keyMark e.id [t]) else none
     | none => none
 
 /-- `e` is a correct content-addressed element and has the right key links. -/

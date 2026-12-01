@@ -261,45 +261,38 @@ theorem typeInUse.check_iff : typeInUse.check c = true ↔ TypeInUse c := by
       intro y hy; have := h y hy; grind
 
 /-- [[kernel-invariants#^key-mark]]: no key mark (or its card) changes on a
-type that has an instance in any version before the delta. -/
+type that has an instance in any version before the delta, and no key mark
+`t → l` is asserted while `l` types a live link that is not a key link. -/
 def KeyMark : Prop :=
-  (∀ e ∈ N' c, ∀ t, markedType c.P e = some t → ∀ v ∈ c.g, v.type ≠ t) ∧
-  (∀ e ∈ c.G, e.id ∈ c.C → ∀ t, markedType c.G e = some t → ∀ v ∈ c.g, v.type ≠ t)
+  (∀ e ∈ N' c, ∀ t, markedType c.P e = some t → markBlocked c e true t = false) ∧
+  (∀ e ∈ c.G, e.id ∈ c.C → ∀ t, markedType c.G e = some t → markBlocked c e false t = false)
 def keyMark.check : Bool := (keyMark c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Key marks]] {level: proof}
 theorem keyMark.check_iff : keyMark.check c = true ↔ KeyMark c := by
-  simp only [keyMark.check, keyMark, filterMap_isEmpty, List.mem_append, List.mem_map, List.mem_filter,
-    KeyMark]
+  simp only [keyMark.check, keyMark, List.isEmpty_iff, List.filterMap_eq_nil_iff, List.mem_append, List.mem_map,
+    List.mem_filter, KeyMark]
   constructor
   · intro h
-    refine ⟨fun e he t ht v hv hvt => ?_, fun e he hc t ht v hv hvt => ?_⟩
-    · have := h (e, markedType c.P e) (Or.inl ⟨e, he, rfl⟩)
+    refine ⟨fun e he t ht => ?_, fun e he hc t ht => ?_⟩
+    · have := h (e, true, markedType c.P e) (Or.inl ⟨e, he, rfl⟩)
       simp only [ht] at this; split at this
       · simp at this
-      · rename_i hn; simp only [List.any_eq_true, beq_iff_eq, not_exists, not_and] at hn
-        exact hn v hv hvt
-    · have := h (e, markedType c.G e) (Or.inr ⟨e, ⟨he, by simpa using hc⟩, rfl⟩)
+      · rename_i hn; simpa using hn
+    · have := h (e, false, markedType c.G e) (Or.inr ⟨e, ⟨he, by simpa using hc⟩, rfl⟩)
       simp only [ht] at this; split at this
       · simp at this
-      · rename_i hn; simp only [List.any_eq_true, beq_iff_eq, not_exists, not_and] at hn
-        exact hn v hv hvt
+      · rename_i hn; simpa using hn
   · rintro ⟨h1, h2⟩ p hp
-    obtain ⟨e, t?⟩ := p
+    obtain ⟨e, a, t?⟩ := p
     rcases hp with ⟨e', he, he'⟩ | ⟨e', ⟨he, hc⟩, he'⟩
-    · simp only [Prod.mk.injEq] at he'; obtain ⟨rfl, rfl⟩ := he'
+    · simp only [Prod.mk.injEq] at he'; obtain ⟨rfl, rfl, rfl⟩ := he'
       split
-      · rename_i t ht; split
-        · rename_i hany; simp only [List.any_eq_true, beq_iff_eq] at hany
-          obtain ⟨v, hv, hvt⟩ := hany; exact absurd hvt (h1 e' he t ht v hv)
-        · rfl
+      · rename_i t ht; simp [h1 e' he t ht]
       · rfl
-    · simp only [Prod.mk.injEq] at he'; obtain ⟨rfl, rfl⟩ := he'
+    · simp only [Prod.mk.injEq] at he'; obtain ⟨rfl, rfl, rfl⟩ := he'
       split
-      · rename_i t ht; split
-        · rename_i hany; simp only [List.any_eq_true, beq_iff_eq] at hany
-          obtain ⟨v, hv, hvt⟩ := hany; exact absurd hvt (h2 e' he (by simpa using hc) t ht v hv)
-        · rfl
+      · rename_i t ht; simp [h2 e' he (by simpa using hc) t ht]
       · rfl
 
 /-- [[kernel-invariants#^key-hash]] -/
