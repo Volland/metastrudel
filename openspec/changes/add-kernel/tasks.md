@@ -62,29 +62,29 @@ Notes on sections 3–5 (as implemented):
 
 ## 7. Rust core types and codecs
 
-- [ ] 7.1 Implement `Id`, `Timestamp`, `Interval`, `Value` (with bounds), `Term`, `NewElement`, `Element` (`link: Option<(Id, Term)>`), `AsOf`, `ScanPattern` and `TyFilter` in `metastrudel-core`, mirroring the Lean names, with `implements::` annotations for Element shapes and Primitive values. Verify unit tests for value bounds and primitive ordering.
-- [ ] 7.2 Implement both codecs per design D5. Verify a differential test that, for every version in `testvectors/v1`, Rust bytes equal the vector bytes and decoding round-trips (`verifies:: … Canonical byte encoding … {level: differential}`), and add a `cargo-fuzz` target asserting `decode(b) = Ok(e) ⇒ encode(e) = b`; verify it runs 60 seconds with no failure.
-- [ ] 7.3 Generate the prelude table from `testvectors/v1/prelude.json`. Verify a unit test that a fresh store returns every row (`verifies:: [[openspec:kernel#Prelude#Fresh store has the prelude]] {level: unit}`).
+- [x] 7.1 Implement `Id`, `Timestamp`, `Interval`, `Value` (with bounds), `Term`, `NewElement`, `Element` (`link: Option<(Id, Term)>`), `AsOf`, `ScanPattern` and `TyFilter` in `metastrudel-core`, mirroring the Lean names, with `implements::` annotations for Element shapes and Primitive values. Verify unit tests for value bounds and primitive ordering.
+- [x] 7.2 Implement both codecs per design D5. Verify a differential test that, for every version in `testvectors/v1`, Rust bytes equal the vector bytes and decoding round-trips (`verifies:: … Canonical byte encoding … {level: differential}`), and add a `cargo-fuzz` target asserting `decode(b) = Ok(e) ⇒ encode(e) = b`; verify it runs 60 seconds with no failure.
+- [x] 7.3 Generate the prelude table from `testvectors/v1/prelude.json`. Verify a unit test that a fresh store returns every row (`verifies:: [[openspec:kernel#Prelude#Fresh store has the prelude]] {level: unit}`).
 
 ## 8. Rust identity
 
-- [ ] 8.1 Define `IdGen` and `Clock` in `metastrudel-core`, and implement `UlidGen` (monotonic) and `SystemClock` in `metastrudel-id`. Verify property tests for strict increase, including 10,000 ids in one millisecond (`verifies:: [[openspec:kernel#Fresh identity#Two asserts get different ids]] {level: unit}`).
-- [ ] 8.2 Implement key entries and BLAKE3 content and key-Link ids per design D3, with the hash as a parameter. Verify a differential test of content ids against the vectors and `golden-ids.json`, and a unit test with an 8-bit hash for `[[openspec:kernel#Content id collisions are detected#Colliding content is rejected]]`.
+- [x] 8.1 Define `IdGen` and `Clock` in `metastrudel-core`, and implement `UlidGen` (monotonic) and `SystemClock` in `metastrudel-id`. Verify property tests for strict increase, including 10,000 ids in one millisecond (`verifies:: [[openspec:kernel#Fresh identity#Two asserts get different ids]] {level: unit}`).
+- [x] 8.2 Implement key entries and BLAKE3 content and key-Link ids per design D3, with the hash as a parameter. Verify a differential test of content ids against the vectors and `golden-ids.json`, and a unit test with an 8-bit hash for `[[openspec:kernel#Content id collisions are detected#Colliding content is rejected]]`.
 
 ## 9. Rust kernel checks
 
-- [ ] 9.1 Implement `metastrudel-core::kernel` (`cascade`, one `check_*` per rule id, `check_delta` returning the violation set) over `&dyn ReadView`, mirroring the Lean Bool checks, with `implements::` annotations per requirement. Verify one unit test per kernel scenario in `specs/kernel`, asserting the violation set.
+- [x] 9.1 Implement `metastrudel-core::kernel` (`cascade`, one `check_*` per rule id, `check_delta` returning the violation set) over `&dyn ReadView`, mirroring the Lean Bool checks, with `implements::` annotations per requirement. Verify one unit test per kernel scenario in `specs/kernel`, asserting the violation set.
 - [ ] 9.2 Run `cargo mutants -p metastrudel-core --file src/kernel` after task 12.1. Verify that no mutant survives, adding a vector for each one that does.
 
 ## 10. Store traits and conformance suite
 
-- [ ] 10.1 Define `Store` (opened with a `Clock`), `ReadView`, `WriteTx` (`put(NewElement)`, `retract(id)`, `apply(CheckedDelta, Timestamp)`), `Checker` (`check_delta(&PostDeltaView, &Delta) -> Vec<Violation>`), `PostDeltaView`, `NoopChecker`, `Stats` (counts, versions touched), a `durable()` flag on `Store`, release of the writer when a `WriteTx` is dropped, `CommitResult`, `Violation`, the `FutureView` and `WriteBusy` errors, and `kernel::commit` as the only constructor path for `CheckedDelta`, with `implements::` annotations. Verify that `cargo doc -p metastrudel-core` builds with no warnings, and a `trybuild` test that constructing `CheckedDelta` outside `metastrudel-core` does not compile.
-- [ ] 10.2 Implement `metastrudel-store-conformance::run_all` with one test function per store requirement and scenario, including vector replay of all of `testvectors/v1`, the scripted-clock tests and the unknown-format check. Verify that it compiles against a stub store, that the suite's own second store type runs through it, and that the format-version test fails as specified on a doctored file.
+- [x] 10.1 Define `Store` (opened with a `Clock`), `ReadView`, `WriteTx` (`put(NewElement)`, `retract(id)`, `apply(CheckedDelta, Timestamp)`), `Checker` (`check_delta(&PostDeltaView, &Delta) -> Vec<Violation>`), `PostDeltaView`, `NoopChecker`, `Stats` (counts, versions touched), a `durable()` flag on `Store`, release of the writer when a `WriteTx` is dropped, `CommitResult`, `Violation`, the `FutureView` and `WriteBusy` errors, and `kernel::commit` as the only constructor path for `CheckedDelta`, with `implements::` annotations. Verify that `cargo doc -p metastrudel-core` builds with no warnings, and a `trybuild` test that constructing `CheckedDelta` outside `metastrudel-core` does not compile.
+- [x] 10.2 Implement `metastrudel-store-conformance::run_all` with one test function per store requirement and scenario, including vector replay of all of `testvectors/v1`, the scripted-clock tests and the unknown-format check. Verify that it compiles against a stub store, that the suite's own second store type runs through it, and that the format-version test fails as specified on a doctored file.
 
 ## 11. In-memory store
 
-- [ ] 11.1 Implement `metastrudel-store-mem` per design D8: versions keyed by `(id, tx.start)`, the 6 indexes, as-of views with the future-view check, pattern scans with subtype closure and member scope, the single-writer guard, and `apply`. Verify that `cargo test -p metastrudel-store-mem` runs `run_all`, and that every test passes.
-- [ ] 11.2 Add the `loom` test (one commit against two readers: every view shows all of the commit or none), the reader-loop test, and the index-bound tests with the constants of `[[openspec:store#Logical indexes]]`. Verify all pass (`{level: integration}`).
+- [x] 11.1 Implement `metastrudel-store-mem` per design D8: versions keyed by `(id, tx.start)`, the 6 indexes, as-of views with the future-view check, pattern scans with subtype closure and member scope, the single-writer guard, and `apply`. Verify that `cargo test -p metastrudel-store-mem` runs `run_all`, and that every test passes.
+- [x] 11.2 Add the `loom` test (one commit against two readers: every view shows all of the commit or none), the reader-loop test, and the index-bound tests with the constants of `[[openspec:store#Logical indexes]]`. Verify all pass (`{level: integration}`).
 
 ## 12. Differential property tests
 

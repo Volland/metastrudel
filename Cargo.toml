@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["fuzz"]
 members = [
   "crates/metastrudel-core",
   "crates/metastrudel-id",
@@ -29,3 +30,4 @@ rust_decimal = "1"
 proptest = "1"
 loom = "0.7"
 base64 = "0.22"
+trybuild = "1"

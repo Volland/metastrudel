@@ -12,6 +12,9 @@ metastrudel-core.workspace = true
 [target.'cfg(loom)'.dependencies]
 loom.workspace = true
 
+[target.'cfg(loom)'.dev-dependencies]
+loom.workspace = true
+
 [dev-dependencies]
 metastrudel-store-conformance.workspace = true
 metastrudel-id.workspace = true
