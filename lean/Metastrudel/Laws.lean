@@ -60,6 +60,7 @@ def UnknownId : Prop := ∀ r ∈ c.R, ∃ e ∈ c.g, e.live = true ∧ e.id = r
 def unknownId.check : Bool := (unknownId c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Retract needs a live element]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^unknown-id]] {level: proof}
 theorem unknownId.check_iff : unknownId.check c = true ↔ UnknownId c := by
   simp only [unknownId.check, unknownId, violIf_isEmpty, Bool.not_eq_false', UnknownId, Graph.isLive,
     List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
@@ -75,6 +76,7 @@ def malformed.check : Bool := (malformed c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Primitive values]] {level: proof}
 -- @tg: verifies:: [[openspec:kernel#Membership]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^malformed]] {level: proof}
 theorem malformed.check_iff : malformed.check c = true ↔ Malformed c := by
   simp only [malformed.check, malformed, violIf_isEmpty, Malformed, malformedEl, Bool.not_eq_false',
     Bool.and_eq_true]
@@ -96,6 +98,7 @@ def DanglingRef : Prop := ∀ e ∈ c.N, malformedEl c.P e = false → danglingO
 def danglingRef.check : Bool := (danglingRef c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Reference integrity]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^dangling-ref]] {level: proof}
 theorem danglingRef.check_iff : danglingRef.check c = true ↔ DanglingRef c := by
   simp only [danglingRef.check, danglingRef, violIf_isEmpty, DanglingRef, Bool.and_eq_false_iff,
     Bool.not_eq_eq_eq_not]
@@ -114,6 +117,7 @@ def IdKind : Prop := ∀ e ∈ N' c, e.id.isHashed = PS.isContentAddressed c.P e
 def idKind.check : Bool := (idKind c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Id kinds]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^id-kind]] {level: proof}
 theorem idKind.check_iff : idKind.check c = true ↔ IdKind c := by
   simp only [idKind.check, idKind, violIf_isEmpty, IdKind, bne_eq_false_iff_eq]
   exact forall_congr' fun e => imp_congr_right fun _ => eq_comm
@@ -123,6 +127,7 @@ def Layer_ : Prop := ∀ e ∈ N' c, layerOk c.P e = true
 def layer.check : Bool := (layer c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Layer rule]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^layer]] {level: proof}
 theorem layer.check_iff : layer.check c = true ↔ Layer_ c := by
   simp only [layer.check, layer, violIf_isEmpty, Layer_, Bool.not_eq_false']
 
@@ -134,6 +139,7 @@ def Prelude_ : Prop :=
 def prelude.check : Bool := (prelude c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Closed Meta]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^prelude]] {level: proof}
 theorem prelude.check_iff : prelude.check c = true ↔ Prelude_ c := by
   simp only [prelude.check, prelude, List.isEmpty_iff, List.append_eq_nil_iff, violIf_eq_nil, Prelude_,
     isPreludeId]
@@ -149,6 +155,7 @@ def MetaShape : Prop := ∀ e ∈ N' c, needsShape c.P e = true → shapeOk c.P 
 def metaShape.check : Bool := (metaShape c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Meta link shapes]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^meta-shape]] {level: proof}
 theorem metaShape.check_iff : metaShape.check c = true ↔ MetaShape c := by
   simp only [metaShape.check, metaShape, violIf_isEmpty, MetaShape, Bool.and_eq_false_iff,
     Bool.not_eq_false']
@@ -159,6 +166,7 @@ def SubCycle : Prop := ∀ l ∈ subOfLinks c.P, PS.descends c.P (linkEnds l).2 
 def subCycle.check : Bool := (subCycle c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Subtype acyclicity]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^sub-cycle]] {level: proof}
 theorem subCycle.check_iff : subCycle.check c = true ↔ SubCycle c := by
   simp only [subCycle.check, subCycle, List.isEmpty_iff, List.filterMap_eq_nil_iff, SubCycle]
   constructor
@@ -184,6 +192,7 @@ def Home : Prop := ∀ e ∈ N' c, homeOk c.P e = true
 def home.check : Bool := (home c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Home]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^home]] {level: proof}
 theorem home.check_iff : home.check c = true ↔ Home c := by
   simp only [home.check, home, violIf_isEmpty, Home, Bool.not_eq_false']
 
@@ -193,6 +202,7 @@ def HomeInUse : Prop := ∀ x ∈ c.C, PS.isContext c.G x = true →
 def homeInUse.check : Bool := (homeInUse c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Home in use]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^home-in-use]] {level: proof}
 theorem homeInUse.check_iff : homeInUse.check c = true ↔ HomeInUse c := by
   simp only [homeInUse.check, homeInUse, List.isEmpty_iff, List.filterMap_eq_nil_iff, HomeInUse]
   apply forall_congr'; intro x; apply imp_congr_right; intro _
@@ -215,6 +225,7 @@ def MemberType : Prop := ∀ s ∈ changedSubOf c,
 def memberType.check : Bool := (memberType c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Membership types are frozen while in use]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^member-type]] {level: proof}
 theorem memberType.check_iff : memberType.check c = true ↔ MemberType c := by
   simp only [memberType.check, memberType, filterMap_isEmpty, MemberType]
   exact forall_congr' fun s => imp_congr_right fun _ => by split <;> simp_all
@@ -225,6 +236,7 @@ def ContextType : Prop := ∀ s ∈ changedSubOf c,
 def contextType.check : Bool := (contextType c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Context types are frozen while in use]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^context-type]] {level: proof}
 theorem contextType.check_iff : contextType.check c = true ↔ ContextType c := by
   simp only [contextType.check, contextType, filterMap_isEmpty, ContextType]
   exact forall_congr' fun s => imp_congr_right fun _ => by split <;> simp_all
@@ -234,6 +246,7 @@ def Containment : Prop := ∀ e ∈ N' c, exceeded c.post c.P e = []
 def containment.check : Bool := (containment c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Lifetime containment]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^containment]] {level: proof}
 theorem containment.check_iff : containment.check c = true ↔ Containment c := by
   simp only [containment.check, containment, violIf_isEmpty, Containment]
   simp
@@ -245,6 +258,7 @@ def TypeInUse : Prop := ∀ x ∈ c.C, PS.isType c.G x = true →
 def typeInUse.check : Bool := (typeInUse c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Type in use]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^type-in-use]] {level: proof}
 theorem typeInUse.check_iff : typeInUse.check c = true ↔ TypeInUse c := by
   simp only [typeInUse.check, typeInUse, List.isEmpty_iff, List.filterMap_eq_nil_iff, TypeInUse]
   apply forall_congr'; intro x; apply imp_congr_right; intro _
@@ -269,6 +283,7 @@ def KeyMark : Prop :=
 def keyMark.check : Bool := (keyMark c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Key marks]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^key-mark]] {level: proof}
 theorem keyMark.check_iff : keyMark.check c = true ↔ KeyMark c := by
   simp only [keyMark.check, keyMark, List.isEmpty_iff, List.filterMap_eq_nil_iff, List.mem_append, List.mem_map,
     List.mem_filter, KeyMark]
@@ -301,6 +316,7 @@ def keyHash.check : Bool := (keyHash c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Content-addressed identity]] {level: proof}
 -- @tg: verifies:: [[openspec:kernel#Key-link counts]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^key-hash]] {level: proof}
 theorem keyHash.check_iff : keyHash.check c = true ↔ KeyHash c := by
   simp only [keyHash.check, keyHash, violIf_isEmpty, KeyHash, Bool.not_eq_false']
 
@@ -311,6 +327,7 @@ def KeyStable : Prop :=
 def keyStable.check : Bool := (keyStable c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Key stability]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^key-stable]] {level: proof}
 theorem keyStable.check_iff : keyStable.check c = true ↔ KeyStable c := by
   simp only [keyStable.check, keyStable, List.isEmpty_iff, List.append_eq_nil_iff, violIf_eq_nil, KeyStable,
     List.mem_filter]
@@ -333,6 +350,7 @@ def IdCollision : Prop := ∀ e ∈ N' c, PS.isContentAddressed c.P e = true →
 def idCollision.check : Bool := (idCollision c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Content id collisions are detected]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^id-collision]] {level: proof}
 theorem idCollision.check_iff : idCollision.check c = true ↔ IdCollision c := by
   simp only [idCollision.check, idCollision, violIf_isEmpty, IdCollision, Bool.and_eq_false_iff,
     List.any_eq_false, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq, not_and, Decidable.not_not]
@@ -346,6 +364,7 @@ def DuplicateId : Prop := ∀ x ∈ dedupIds ((N' c).map (·.id)),
 def duplicateId.check : Bool := (duplicateId c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Id uniqueness]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^duplicate-id]] {level: proof}
 theorem duplicateId.check_iff : duplicateId.check c = true ↔ DuplicateId c := by
   simp only [duplicateId.check, duplicateId, List.isEmpty_iff, violIf_eq_nil, DuplicateId]
   apply forall_congr'; intro x; apply imp_congr_right; intro _
@@ -356,6 +375,7 @@ def NoUpdate : Prop := ∀ e ∈ N' c, ∀ v ∈ c.g, v.id = e.id → v.home = e
 def noUpdate.check : Bool := (noUpdate c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Re-assertion creates a version]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^no-update]] {level: proof}
 theorem noUpdate.check_iff : noUpdate.check c = true ↔ NoUpdate c := by
   simp only [noUpdate.check, noUpdate, List.isEmpty_iff, violIf_eq_nil, NoUpdate, List.any_eq_false]
   apply forall_congr'; intro e; apply imp_congr_right; intro _
@@ -383,6 +403,7 @@ theorem sortViolations_eq_nil (vs : List Violation) : sortViolations vs = [] ↔
   simp only [sortViolations, dedupAdj_eq_nil]
   rw [← List.length_eq_zero_iff, (List.mergeSort_perm vs _).length_eq, List.length_eq_zero_iff]
 
+-- @tg: verifies:: [[kernel-invariants#^violations]] {level: proof}
 /-- The commit accepts exactly when every rule holds. -/
 theorem all_eq_nil_iff : all c = [] ↔ AllHold c := by
   simp only [all, sortViolations_eq_nil, List.append_eq_nil_iff, AllHold]

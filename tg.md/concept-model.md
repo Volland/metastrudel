@@ -1,5 +1,6 @@
 ---
 type: Concept
+openspec: [kernel, store]
 ---
 # Concept model
 

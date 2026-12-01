@@ -31,6 +31,7 @@ pub const PRELUDE_TX: Interval = Interval {
     end: None,
 };
 
+// @tg: implements:: [[kernel-invariants#^prelude-table]]
 /// The prelude elements, in the order of the Lean table.
 // @tg: implements:: [[openspec:kernel#Prelude]]
 pub fn prelude() -> Vec<Element> {

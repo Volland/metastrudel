@@ -102,6 +102,7 @@ theorem mkCand_perm (H g) {d d' : Delta} (t) (h : d.Perm d') : mkCand H g d t = 
   unfold mkCand; rw [Delta.normalize_perm h]
 
 -- @tg: verifies:: [[openspec:kernel#Delta semantics]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^delta-set]] {level: proof}
 /-- The outcome of a commit does not depend on the order of the delta. -/
 theorem commit_perm (H : Bytes → Bytes) (g : Graph) {d d' : Delta} (clock : Timestamp) (h : d.Perm d') :
     commit H g d clock = commit H g d' clock := by

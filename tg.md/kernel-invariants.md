@@ -1,5 +1,6 @@
 ---
 type: Requirement
+openspec: [kernel, store]
 ---
 # Kernel invariants
 

@@ -18,6 +18,7 @@ def LayerOk (S : List Element) (e : Element) : Prop :=
     (l = .meta_ ∨ ∃ te lt, PS.find S e.type = some te ∧ layer S te = some lt ∧ l.rank < lt.rank)
 
 -- @tg: verifies:: [[openspec:kernel#Layer rule]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^layer-fn]] {level: proof}
 theorem layer_check_iff (S : List Element) (e : Element) : layerOk S e = true ↔ LayerOk S e := by
   unfold layerOk LayerOk
   cases hl : layer S e with
@@ -131,6 +132,7 @@ instance (H : Bytes → Bytes) (g : Graph) : Decidable (WF H g) :=
 
 -- @tg: verifies:: [[openspec:kernel#Prelude]] {level: proof}
 -- @tg: verifies:: [[openspec:kernel#Well-formed graphs]] {level: proof}
+-- @tg: verifies:: [[kernel-invariants#^prelude-table]] {level: proof}
 /-- The shipped prelude is well-formed (by decision, evaluated by the kernel). -/
 theorem prelude_wf : WF blake3 prelude := by decide +kernel
 

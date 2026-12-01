@@ -99,8 +99,8 @@ Notes on sections 7–12 (as implemented):
 
 ## 13. Docs and graph
 
-- [ ] 13.1 Add `openspec: [kernel, store]` to the frontmatter of `tg.md/concept-model.md` and `tg.md/kernel-invariants.md`, and add `implements::` / `verifies::` code annotations for every rule in `kernel-invariants`. Verify that `tg check` and `tg ontology check` pass.
-- [ ] 13.2 Re-read `docs/predesign.md` §5–§8 and §10.2 against the archived specs and fix anything the code changed again. Verify with `grep` that `retract(&mut self, id: Id)` appears and that `metastrudel-store/tests/conformance.rs` does not.
+- [x] 13.1 Add `openspec: [kernel, store]` to the frontmatter of `tg.md/concept-model.md` and `tg.md/kernel-invariants.md`, and add `implements::` / `verifies::` code annotations for every rule in `kernel-invariants`. Verify that `tg check` and `tg ontology check` pass.
+- [x] 13.2 Re-read `docs/predesign.md` §5–§8 and §10.2 against the archived specs and fix anything the code changed again. Verify with `grep` that `retract(&mut self, id: Id)` appears and that `metastrudel-store/tests/conformance.rs` does not.
 
 ## 14. Integration check
 

@@ -171,6 +171,7 @@ fn kv(r: RuleId, primary: Id, related: impl IntoIterator<Item = Id>, ctx: Option
     }
 }
 
+// @tg: implements:: [[kernel-invariants#^violations]]
 /// A violation set: sorted, without duplicates.
 pub fn sort_violations(mut vs: Vec<Violation>) -> Vec<Violation> {
     vs.sort_by_cached_key(Violation::key);
@@ -457,6 +458,7 @@ fn layer_f(s: &Present, fuel: usize, e: &Element) -> Option<Layer> {
     }
 }
 
+// @tg: implements:: [[kernel-invariants#^layer-fn]]
 /// The five ordered cases of `kernel-invariants#^layer-fn`.
 // @tg: implements:: [[openspec:kernel#Layers]]
 pub fn layer(s: &Present, e: &Element) -> Option<Layer> {
@@ -705,6 +707,7 @@ fn op_key(op: &Op) -> Vec<Num> {
     k
 }
 
+// @tg: implements:: [[kernel-invariants#^delta-set]]
 /// The normal form of a delta: sorted by the operation key, identical operations collapsed.
 // @tg: implements:: [[openspec:kernel#Delta semantics]]
 pub fn normalize(d: &[Op]) -> Delta {
@@ -714,6 +717,7 @@ pub fn normalize(d: &[Op]) -> Delta {
     v
 }
 
+// @tg: implements:: [[kernel-invariants#^cascade]]
 /// The cascade of retracting `r` in `g` (`kernel-invariants#^cascade`), with `r`, sorted.
 // @tg: implements:: [[openspec:kernel#Cascading retract]]
 pub fn cascade(g: &[Element], r: &[Id]) -> Vec<Id> {
@@ -1109,6 +1113,7 @@ impl Cand {
         let g_live = |x: Id| g_versions(x).any(|e| e.live());
 
         // unknown-id
+        // @tg: implements:: [[kernel-invariants#^unknown-id]]
         // @tg: implements:: [[openspec:kernel#Retract needs a live element]]
         for r in &self.r {
             if !g_live(*r) {
@@ -1116,6 +1121,8 @@ impl Cand {
             }
         }
         // malformed, dangling-ref
+        // @tg: implements:: [[kernel-invariants#^malformed]]
+        // @tg: implements:: [[kernel-invariants#^dangling-ref]]
         // @tg: implements:: [[openspec:kernel#Reference integrity]]
         for e in &self.n {
             if malformed_el(pp, e) {
@@ -1128,6 +1135,7 @@ impl Cand {
             }
         }
         // id-kind
+        // @tg: implements:: [[kernel-invariants#^id-kind]]
         // @tg: implements:: [[openspec:kernel#Id kinds]]
         for e in &n1 {
             if pp.is_content_addressed(e) != e.id.is_hashed() {
@@ -1135,12 +1143,14 @@ impl Cand {
             }
         }
         // layer
+        // @tg: implements:: [[kernel-invariants#^layer]]
         for e in &n1 {
             if !layer_ok(pp, e) {
                 v.push(kv(RuleId::Layer, e.id, [e.ty], None));
             }
         }
         // prelude
+        // @tg: implements:: [[kernel-invariants#^prelude]]
         // @tg: implements:: [[openspec:kernel#Closed Meta]]
         for x in &self.c {
             if is_prelude_id(*x) {
@@ -1153,12 +1163,14 @@ impl Cand {
             }
         }
         // meta-shape
+        // @tg: implements:: [[kernel-invariants#^meta-shape]]
         for e in &n1 {
             if needs_shape(pp, e) && !shape_ok(pp, e) {
                 v.push(kv(RuleId::MetaShape, e.id, [], None));
             }
         }
         // sub-cycle
+        // @tg: implements:: [[kernel-invariants#^sub-cycle]]
         // @tg: implements:: [[openspec:kernel#Subtype acyclicity]]
         {
             let on_cycle: Vec<&Element> = pp
@@ -1184,12 +1196,14 @@ impl Cand {
             }
         }
         // home
+        // @tg: implements:: [[kernel-invariants#^home]]
         for e in &n1 {
             if !home_ok(pp, e) {
                 v.push(kv(RuleId::Home, e.id, [e.home], None));
             }
         }
         // home-in-use
+        // @tg: implements:: [[kernel-invariants#^home-in-use]]
         // @tg: implements:: [[openspec:kernel#Home in use]]
         for x in &self.c {
             if gg.is_context(*x) {
@@ -1200,6 +1214,8 @@ impl Cand {
             }
         }
         // member-type, context-type
+        // @tg: implements:: [[kernel-invariants#^member-type]]
+        // @tg: implements:: [[kernel-invariants#^context-type]]
         let changed: Vec<&Element> = n1
             .iter()
             .copied()
@@ -1229,6 +1245,7 @@ impl Cand {
             }
         }
         // containment
+        // @tg: implements:: [[kernel-invariants#^containment]]
         // @tg: implements:: [[openspec:kernel#Lifetime containment]]
         for e in &n1 {
             let x = exceeded(&self.post, &self.post_by_id, pp, e);
@@ -1237,6 +1254,7 @@ impl Cand {
             }
         }
         // type-in-use
+        // @tg: implements:: [[kernel-invariants#^type-in-use]]
         // @tg: implements:: [[openspec:kernel#Type in use]]
         for x in &self.c {
             if gg.is_type(*x) {
@@ -1251,6 +1269,7 @@ impl Cand {
             }
         }
         // key-mark
+        // @tg: implements:: [[kernel-invariants#^key-mark]]
         // @tg: implements:: [[openspec:kernel#Key marks]]
         {
             let blocked = |e: &Element, asserted: bool, t: Id| -> bool {
@@ -1284,6 +1303,7 @@ impl Cand {
             }
         }
         // key-hash
+        // @tg: implements:: [[kernel-invariants#^key-hash]]
         // @tg: implements:: [[openspec:kernel#Content-addressed identity]]
         // @tg: implements:: [[openspec:kernel#Key-link counts]]
         for e in &n1 {
@@ -1292,6 +1312,7 @@ impl Cand {
             }
         }
         // id-collision
+        // @tg: implements:: [[kernel-invariants#^id-collision]]
         // @tg: implements:: [[openspec:kernel#Content id collisions are detected]]
         {
             let marks = |x: Id| pp.marks(x).to_vec();
@@ -1315,6 +1336,7 @@ impl Cand {
             }
         }
         // key-stable
+        // @tg: implements:: [[kernel-invariants#^key-stable]]
         // @tg: implements:: [[openspec:kernel#Key stability]]
         {
             let n_ids: HashSet<Id> = self.n.iter().map(|e| e.id).collect();
@@ -1334,6 +1356,7 @@ impl Cand {
             }
         }
         // duplicate-id
+        // @tg: implements:: [[kernel-invariants#^duplicate-id]]
         // @tg: implements:: [[openspec:kernel#Id uniqueness]]
         for x in dedup_ids(n1.iter().map(|e| e.id)) {
             if (g_live(x) && !self.c_set.contains(&x))
@@ -1343,6 +1366,7 @@ impl Cand {
             }
         }
         // no-update
+        // @tg: implements:: [[kernel-invariants#^no-update]]
         // @tg: implements:: [[openspec:kernel#Re-assertion creates a version]]
         for e in &n1 {
             if self.g.iter().any(|old| {
@@ -1660,6 +1684,7 @@ mod tests {
         );
     }
 
+    // @tg: verifies:: [[kernel-invariants#^cascade]] {level: unit}
     #[test]
     fn cascade_retracts_links_transitively() {
         let h: HashFn = crate::identity::blake3;
