@@ -74,7 +74,7 @@ Notes on sections 3–5 (as implemented):
 ## 9. Rust kernel checks
 
 - [x] 9.1 Implement `metastrudel-core::kernel` (`cascade`, one `check_*` per rule id, `check_delta` returning the violation set) over `&dyn ReadView`, mirroring the Lean Bool checks, with `implements::` annotations per requirement. Verify one unit test per kernel scenario in `specs/kernel`, asserting the violation set.
-- [ ] 9.2 Run `cargo mutants -p metastrudel-core --file src/kernel` after task 12.1. Verify that no mutant survives, adding a vector for each one that does.
+- [x] 9.2 Run `cargo mutants -p metastrudel-core --file src/kernel` after task 12.1. Verify that no mutant survives, adding a vector for each one that does.
 
 ## 10. Store traits and conformance suite
 
@@ -96,6 +96,12 @@ Notes on sections 7–12 (as implemented):
 - The differential test found a real gap in the kernel rules: asserting a key mark T → L while L already typed a live non-key Link left that Link breaking `key-hash` (so `commit_preserves_wf` was false). `key-mark` now also rejects that case, in `kernel-invariants`, the Key marks requirement (new scenario "Marking a link type in use elsewhere is rejected"), Lean (`markBlocked`, `keyMark.check_iff` reproved) and Rust.
 - Requests may name the hash (`"hash": "weak8"`: the first byte of BLAKE3) so generated tests reach `id-collision`. The differential run is deterministic by default (fixed ChaCha seed); `DIFF_RANDOM=1` explores new seeds. A typical run: 1,000 cases, ~5,400 commits, ~89% accepted, every rule id hit.
 - `testvectors/v1/regressions/injected-prelude-divergence.json` is the vector saved by `cargo xtask save-vector` from the injected divergence; it stays as a regression vector. Regenerate the corpus without deleting `regressions/`.
+
+Mutation testing (9.2), against the tests of `metastrudel-core` and `metastrudel-store-conformance` (corpus replay, scenario vectors, the full suite on a second store):
+
+- Full run on `kernel.rs`: 424 mutants, 314 caught, 77 missed, 28 unviable, 5 timeouts. The missed ones led to 31 coverage vectors (`testvectors/v1/coverage/`: every Meta-shape row, card parsing and per-mark cards, key-link counts, card on a used mark, cycles sharing a supertype, member-type and type-in-use edge cases), a negative `wf_check` test, and the removal of two dead functions.
+- Re-run on the affected functions: 139 mutants, 129 caught, 2 unviable, 8 missed. All 8 are equivalent: `needs_shape` is only a short-circuit (`shape_ok` accepts every type outside the table), so `needs_shape → true`, `&& → ||` and the `!` in `wf_check`'s shape clause cannot change an outcome; `scc_rep`'s `<` only picks a group representative that is never reported; the fuel `len() + 1` never binds on reachable graphs; and a non-`domain`/`range` link naming a retracted type is always in the cascade, so `y.ty == DOMAIN` → `!=` cannot add a survivor.
+- Also equivalent from the full run, by the same reasoning: the other fuel bounds (`entries_f`, `layer_f`, `layer`, `home_ok`, `cascade`, `dangling_of`, `key_content`, `key_entry_of`) and the ordering helpers (`Violation::key`, `RuleId::index`/`from_name`, `Num`, `op_key`, `bytes_k`, `value_k`, `interval_k`), which only fix the order of sets that every comparison treats as sets (`kernel-invariants#^delta-set`).
 
 ## 13. Docs and graph
 

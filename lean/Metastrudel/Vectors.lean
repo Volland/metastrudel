@@ -247,6 +247,86 @@ def all : List Named := [
     [lookAt "before" (some 150) none alice]
 ]
 
+
+/-! ## Coverage vectors (one per path a mutation test found untested) -/
+
+def lt := 72100
+def sig := 72101
+def sig2 := 72102
+def param := 72103
+def t2 := 72104
+def memLink := 72300
+def conf := 72301
+
+/-- Shared setup for the meta-shape rows. -/
+def shapeSetup : Delta :=
+  base ++ [atom bob 1 person, atom lt 1 3, atom sig 1 4, atom sig2 1 4, atom team42 1 10, atom param 1 5, atom t2 1 2,
+    link memLink 1 11 team42 (ref alice), link conf 1 18 team42 (ref sig)]
+
+def shapeCase (n : String) (d : Delta) : Named :=
+  mk "coverage" "meta-shape" n [(shapeSetup, 100), (d, 200)]
+
+/-- A content-addressed Money in shop with the given amounts and EUR. -/
+def moneyN (amts : List Int) : Delta :=
+  let es : List KeyEntry := (amts.map fun a => ⟨⟨amount⟩, .val (.dec a 0), []⟩) ++ [⟨⟨currency⟩, .ref ⟨eur⟩, []⟩]
+  let i := contentId blake3 ⟨shop⟩ ⟨money⟩ es
+  .assert ⟨i, ⟨shop⟩, ⟨money⟩, none, none⟩ ::
+    es.map fun e => .assert ⟨keyLinkId blake3 i e, ⟨shop⟩, e.type, some (i, e.object), none⟩
+
+def coverage : List Named := [
+  shapeCase "sub-of-across-kinds" [link 72200 1 12 person (ref lt)],
+  shapeCase "refines-same-kind" [link 72201 1 13 person (ref t2)],
+  shapeCase "refines-across-kinds" [link 72202 1 13 person (ref name)],
+  shapeCase "key-from-data" [link 72203 1 17 alice (ref name)],
+  shapeCase "conforms-to-signature" [link 72204 1 18 team42 (ref sig2)],
+  shapeCase "conforms-to-non-signature" [link 72205 1 18 team42 (ref person)],
+  shapeCase "extends-signature" [link 72206 1 19 sig (ref sig2)],
+  shapeCase "extends-from-non-signature" [link 72207 1 19 person (ref sig)],
+  shapeCase "domain-ok" [link 72208 1 14 name (ref person)],
+  shapeCase "domain-from-atom-type" [link 72209 1 14 person (ref person)],
+  shapeCase "range-to-data" [link 72210 1 15 name (ref alice)],
+  shapeCase "card-on-membership-link" [link 72211 1 16 memLink (.val (.ofString "1..1"))],
+  shapeCase "card-on-data" [link 72212 1 16 alice (.val (.ofString "1..1"))],
+  shapeCase "card-open-max" [link 72213 1 16 name (.val (.ofString "3..*"))],
+  shapeCase "card-empty-min" [link 72214 1 16 name (.val (.ofString "..3"))],
+  shapeCase "card-letter-min" [link 72215 1 16 name (.val (.ofString "a..3"))],
+  shapeCase "succeeds-atoms" [link 72216 1 20 alice (ref bob)],
+  shapeCase "succeeds-from-link" [link 72217 1 20 70010 (ref alice)],
+  shapeCase "binding-ok" [link 72218 1 param conf (ref person)],
+  shapeCase "binding-from-data" [link 72219 1 param alice (ref person)],
+  shapeCase "membership-to-value" [link 72220 1 11 team42 (.val (.int 1))],
+  mk "coverage" "key-hash" "two-keys-without-card" [(moneySchema, 100), (moneyN [5, 6], 200)],
+  mk "coverage" "key-hash" "card-allows-two" [(moneySchema ++ [link 70102 1 16 70100 (.val (.ofString "1..2"))], 100),
+    (moneyN [5, 6], 200), (moneyN [1, 2, 3], 300)],
+  mk "coverage" "key-mark" "card-on-mark-with-instances" [(moneySchema, 100), (money5, 200),
+    ([link 70103 1 16 70100 (.val (.ofString "1..2"))], 300)],
+  shapeCase "card-empty-min-open-max" [link 72221 1 16 name (.val (.ofString "..*"))],
+  mk "coverage" "key-hash" "card-per-mark"
+    [(moneySchema ++ [atom 72600 1 currencyT, link 70102 1 16 70100 (.val (.ofString "1..2")),
+       link 70104 1 16 70101 (.val (.ofString "1..1"))], 100),
+     (let es : List KeyEntry := [⟨⟨amount⟩, .val (.dec 5 0), []⟩, ⟨⟨currency⟩, .ref ⟨eur⟩, []⟩, ⟨⟨currency⟩, .ref ⟨72600⟩, []⟩]
+      let i := contentId blake3 ⟨shop⟩ ⟨money⟩ es
+      .assert ⟨i, ⟨shop⟩, ⟨money⟩, none, none⟩ ::
+        es.map fun e => .assert ⟨keyLinkId blake3 i e, ⟨shop⟩, e.type, some (i, e.object), none⟩, 200)],
+  mk "coverage" "sub-cycle" "two-cycles-with-a-common-supertype"
+    [([atom 72700 1 2, atom 72701 1 2, atom 72702 1 2, atom 72703 1 2, atom 72704 1 2,
+       link 72710 1 12 72701 (ref 72700), link 72711 1 12 72703 (ref 72700)], 100),
+     ([link 72712 1 12 72701 (ref 72702), link 72713 1 12 72702 (ref 72701),
+       link 72714 1 12 72703 (ref 72704), link 72715 1 12 72704 (ref 72703)], 200)],
+  mk "coverage" "member-type" "retracted-with-a-domain-link"
+    [(base ++ [atom team42 1 10, atom 72800 1 3, link 72801 1 12 72800 (ref 11)], 100),
+     ([link 72802 1 72800 team42 (ref alice), link 72803 1 14 72800 (ref person)], 200),
+     ([retract 72801, retract 72803], 300)],
+  mk "coverage" "member-type" "unused-link-type-becomes-membership"
+    [(base ++ [atom knows 1 3], 100), ([link 72804 1 12 knows (ref 11)], 200)],
+  mk "coverage" "type-in-use" "unrelated-domain-link"
+    [(base ++ [atom t2 1 2, link 72805 1 14 name (ref t2), atom 72806 1 2], 100), ([retract 72806], 200)],
+  mk "coverage" "sub-cycle" "three-links-and-a-second-cycle"
+    [([atom 72500 1 2, atom 72501 1 2, atom 72502 1 2, atom 72503 1 2, atom 72504 1 2,
+       link 72512 1 12 72500 (ref 72501), link 72511 1 12 72501 (ref 72502), link 72513 1 12 72503 (ref 72504)], 100),
+     ([link 72510 1 12 72502 (ref 72500), link 72514 1 12 72504 (ref 72503)], 200)]
+]
+
 /-- A slug for a file or directory name. -/
 def slug (x : String) : String :=
   String.ofList (x.toList.filterMap fun c =>

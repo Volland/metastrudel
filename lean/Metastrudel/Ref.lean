@@ -31,6 +31,9 @@ def gen (args : List String) : IO UInt32 := do
   for n in Vectors.all do
     writeJson (out / n.capability / Vectors.slug n.requirement / (Vectors.slug n.scenario ++ ".json"))
       (vectorJ n.capability n.requirement n.scenario n.request)
+  for n in Vectors.coverage do
+    writeJson (out / "coverage" / Vectors.slug n.requirement / (Vectors.slug n.scenario ++ ".json"))
+      (vectorJ n.capability n.requirement n.scenario n.request)
   writeJson (out / "prelude.json") (Json.mkObj [("format", (formatVersion : Nat)),
     ("elements", Json.arr (prelude.map elementJ).toArray),
     ("names", Json.arr (preludeNames.map fun (i, n) => Json.mkObj [("id", Json.str (idHex i)), ("name", Json.str n)]).toArray)])

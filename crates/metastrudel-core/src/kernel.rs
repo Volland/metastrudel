@@ -183,6 +183,7 @@ pub fn sort_violations(mut vs: Vec<Violation>) -> Vec<Violation> {
 
 /// The elements present in some state (the live elements of a graph, or
 /// what a view shows), with lookups. Mirrors the `PS` namespace in Lean.
+#[allow(clippy::len_without_is_empty)]
 pub struct Present {
     pub elems: Vec<Element>,
     first: HashMap<Id, usize>,
@@ -227,9 +228,6 @@ impl Present {
     }
     pub fn len(&self) -> usize {
         self.elems.len()
-    }
-    pub fn is_empty(&self) -> bool {
-        self.elems.is_empty()
     }
     pub fn find(&self, x: Id) -> Option<&Element> {
         self.first.get(&x).map(|&i| &self.elems[i])
@@ -1599,14 +1597,6 @@ pub fn commit<T: crate::store::WriteTx>(
     Ok(result)
 }
 
-/// Content id helper re-exported for clients building content-addressed elements.
-pub fn content_id_bytes(home: Id, ty: Id) -> Vec<u8> {
-    let mut v = Vec::new();
-    enc_id(&mut v, home);
-    enc_id(&mut v, ty);
-    v
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1686,6 +1676,62 @@ mod tests {
                 .any(|v| v.rule == "id-collision" && v.elements == vec![second]),
             "{vs:?}"
         );
+    }
+
+    #[test]
+    fn wf_check_rejects_broken_graphs() {
+        let h: HashFn = crate::identity::blake3;
+        let mut g = p::prelude_graph();
+        assert!(wf_check(h, &g).is_ok());
+        // an element whose home is not a context
+        g.push(Element {
+            id: Id(70_000),
+            home: Id(70_001),
+            ty: p::TYPE,
+            link: None,
+            valid: Interval::from(1),
+            tx: Interval::from(1),
+        });
+        g.push(Element {
+            id: Id(70_001),
+            home: p::ROOT,
+            ty: Id(70_000),
+            link: None,
+            valid: Interval::from(1),
+            tx: Interval::from(1),
+        });
+        assert!(wf_check(h, &g).unwrap_err().contains("home"));
+        // a missing prelude element
+        assert!(wf_check(h, &p::prelude_graph()[1..]).is_err());
+        // two live versions of one id
+        let mut d = p::prelude_graph();
+        d.push(d[1].clone());
+        assert!(wf_check(h, &d).is_err());
+        // a sub_of cycle
+        let mut c = p::prelude_graph();
+        let a = |id: u128| Element {
+            id: Id(id),
+            home: p::ROOT,
+            ty: p::TYPE,
+            link: None,
+            valid: Interval::from(1),
+            tx: Interval::from(1),
+        };
+        let l = |id: u128, x: u128, y: u128| Element {
+            id: Id(id),
+            home: p::ROOT,
+            ty: p::SUB_OF,
+            link: Some((Id(x), Term::Ref(Id(y)))),
+            valid: Interval::from(1),
+            tx: Interval::from(1),
+        };
+        c.extend([
+            a(70_010),
+            a(70_011),
+            l(70_012, 70_010, 70_011),
+            l(70_013, 70_011, 70_010),
+        ]);
+        assert!(wf_check(h, &c).unwrap_err().contains("cycle"));
     }
 
     // @tg: verifies:: [[kernel-invariants#^cascade]] {level: unit}
