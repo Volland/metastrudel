@@ -1,0 +1,90 @@
+{"scenario": "Transaction-time view shows every valid time",
+ "requirement": "Read views as of a time",
+ "request":
+ {"scans": [],
+  "lookups":
+  [{"name": "tx",
+    "id": "0000000000000000000000000001174d",
+    "asOf": {"tx": "1767225600000000"}},
+   {"name": "now",
+    "id": "0000000000000000000000000001174d",
+    "asOf": {"valid": "1767225600000000", "tx": "last"}}],
+  "format": 1,
+  "decodes": [],
+  "commits":
+  [{"tx": "100",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "00000000000000000000000000011170",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000007",
+       "link": null,
+       "id": "00000000000000000000000000011173",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011173",
+       "link":
+       {"subject": "00000000000000000000000000011171",
+        "object": {"val": {"str": "QWxpY2U="}}},
+       "id": "0000000000000000000000000001117a",
+       "home": "00000000000000000000000000000001"}}]},
+   {"tx": "1767225600000000",
+    "delta":
+    [{"assert":
+      {"valid": {"start": "1798761600000000", "end": null},
+       "type": "00000000000000000000000000011173",
+       "link":
+       {"subject": "00000000000000000000000000011171",
+        "object": {"val": {"str": "QQ=="}}},
+       "id": "0000000000000000000000000001174d",
+       "home": "00000000000000000000000000000001"}}]}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits":
+  [{"scans": {},
+    "result":
+    {"ok":
+     {"tx": "100",
+      "retracted": [],
+      "noops": [],
+      "asserted":
+      ["00000000000000000000000000011170",
+       "00000000000000000000000000011171",
+       "00000000000000000000000000011173",
+       "0000000000000000000000000001117a"]}},
+    "lookups": {"tx": "future-view", "now": null}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "1767225600000000",
+      "retracted": [],
+      "noops": [],
+      "asserted": ["0000000000000000000000000001174d"]}},
+    "lookups":
+    {"tx":
+     {"valid": {"start": "1798761600000000", "end": null},
+      "type": "00000000000000000000000000011173",
+      "tx": {"start": "1767225600000000", "end": null},
+      "link":
+      {"subject": "00000000000000000000000000011171",
+       "object": {"val": {"str": "QQ=="}}},
+      "id": "0000000000000000000000000001174d",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQEAAAAAAAAAAAAAAAAAARdNAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXMABmP20jQgAAAABkdIRiBAAAAAAAAAAAAAAAAAAAAAARFxAQMAAAABQQ=="},
+     "now": null}}]},
+ "capability": "store"}

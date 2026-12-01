@@ -56,9 +56,9 @@ Notes on sections 3–5 (as implemented):
 
 ## 6. metastrudel-ref and the test-vector corpus
 
-- [ ] 6.1 Implement `Metastrudel/Ref.lean` with `metastrudel-ref gen --seed --count --out` and `metastrudel-ref serve` (line-delimited JSON, format 1, per design D9: sequences of commits from the prelude, hex ids, base64 bytes, decimal-string integers, storage bytes per version, results as sets). Verify that `lake exe metastrudel-ref serve` answers a hand-written request.
-- [ ] 6.2 Add named vectors, one per kernel and store scenario (`testvectors/v1/<capability>/<requirement>/<scenario>.json`), plus `testvectors/v1/prelude.json` and `testvectors/v1/golden-ids.json`. Verify that `metastrudel-ref gen` reproduces the corpus byte for byte (a determinism check).
-- [ ] 6.3 Add `metastrudel-ref check-small`: enumerate every graph reachable from the prelude with ≤ 6 client elements and every delta of ≤ 3 ops over a fixed small vocabulary, and check that every successful commit keeps every rule's Bool check true. Run it before 5.5's proof. Verify that it passes, and that it fails when the `context-type` check is disabled.
+- [x] 6.1 Implement `Metastrudel/Ref.lean` with `metastrudel-ref gen --seed --count --out` and `metastrudel-ref serve` (line-delimited JSON, format 1, per design D9: sequences of commits from the prelude, hex ids, base64 bytes, decimal-string integers, storage bytes per version, results as sets). Verify that `lake exe metastrudel-ref serve` answers a hand-written request.
+- [x] 6.2 Add named vectors, one per kernel and store scenario (`testvectors/v1/<capability>/<requirement>/<scenario>.json`), plus `testvectors/v1/prelude.json` and `testvectors/v1/golden-ids.json`. Verify that `metastrudel-ref gen` reproduces the corpus byte for byte (a determinism check).
+- [x] 6.3 Add `metastrudel-ref check-small`: enumerate every graph reachable from the prelude with ≤ 6 client elements and every delta of ≤ 3 ops over a fixed small vocabulary, and check that every successful commit keeps every rule's Bool check true. Run it before 5.5's proof. Verify that it passes, and that it fails when the `context-type` check is disabled.
 
 ## 7. Rust core types and codecs
 

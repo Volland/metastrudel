@@ -1,0 +1,81 @@
+{"scenario": "Subtype closure",
+ "requirement": "Pattern scans",
+ "request":
+ {"scans":
+  [{"pattern": {"type": {"withSubtypes": "00000000000000000000000000011170"}},
+    "name": "persons",
+    "asOf": {"tx": "last"}}],
+  "lookups": [],
+  "format": 1,
+  "decodes": [],
+  "commits":
+  [{"tx": "100",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "00000000000000000000000000011170",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "0000000000000000000000000001118b",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000c",
+       "link":
+       {"subject": "0000000000000000000000000001118b",
+        "object": {"ref": "00000000000000000000000000011170"}},
+       "id": "000000000000000000000000000117b4",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000001118b",
+       "link": null,
+       "id": "00000000000000000000000000011172",
+       "home": "00000000000000000000000000000001"}}]}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits":
+  [{"scans":
+    {"persons":
+     [{"valid": {"start": "100", "end": null},
+       "type": "00000000000000000000000000011170",
+       "tx": {"start": "100", "end": null},
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000000001",
+       "bytes":
+       "AQAAAAAAAAAAAAAAAAAAARFxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAAAAZAAAAAAAAAAAZAA="},
+      {"valid": {"start": "100", "end": null},
+       "type": "0000000000000000000000000001118b",
+       "tx": {"start": "100", "end": null},
+       "link": null,
+       "id": "00000000000000000000000000011172",
+       "home": "00000000000000000000000000000001",
+       "bytes":
+       "AQAAAAAAAAAAAAAAAAAAARFyAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEYsAAAAAAAAAZAAAAAAAAAAAZAA="}]},
+    "result":
+    {"ok":
+     {"tx": "100",
+      "retracted": [],
+      "noops": [],
+      "asserted":
+      ["00000000000000000000000000011170",
+       "00000000000000000000000000011171",
+       "00000000000000000000000000011172",
+       "0000000000000000000000000001118b",
+       "000000000000000000000000000117b4"]}},
+    "lookups": {}}]},
+ "capability": "store"}

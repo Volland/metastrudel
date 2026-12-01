@@ -1,0 +1,107 @@
+{"scenario": "No cross-primitive equality",
+ "requirement": "Primitive values",
+ "request":
+ {"scans":
+  [{"pattern": {"object": {"val": {"int": "1"}}},
+    "name": "int-1",
+    "asOf": {"tx": "last"}},
+   {"pattern": {"object": {"val": {"dec": {"s": 0, "m": "1"}}}},
+    "name": "dec-1",
+    "asOf": {"tx": "last"}}],
+  "lookups": [],
+  "format": 1,
+  "decodes": [],
+  "commits":
+  [{"tx": "100",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "00000000000000000000000000011170",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000007",
+       "link": null,
+       "id": "00000000000000000000000000011173",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011173",
+       "link":
+       {"subject": "00000000000000000000000000011171",
+        "object": {"val": {"str": "QWxpY2U="}}},
+       "id": "0000000000000000000000000001117a",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011172",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011173",
+       "link":
+       {"subject": "00000000000000000000000000011172",
+        "object": {"val": {"int": "1"}}},
+       "id": "00000000000000000000000000011940",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011173",
+       "link":
+       {"subject": "00000000000000000000000000011171",
+        "object": {"val": {"dec": {"s": 0, "m": "1"}}}},
+       "id": "00000000000000000000000000011941",
+       "home": "00000000000000000000000000000001"}}]}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits":
+  [{"scans":
+    {"int-1":
+     [{"valid": {"start": "100", "end": null},
+       "type": "00000000000000000000000000011173",
+       "tx": {"start": "100", "end": null},
+       "link":
+       {"subject": "00000000000000000000000000011172",
+        "object": {"val": {"int": "1"}}},
+       "id": "00000000000000000000000000011940",
+       "home": "00000000000000000000000000000001",
+       "bytes":
+       "AQEAAAAAAAAAAAAAAAAAARlAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXMAAAAAAAAAZAAAAAAAAAAAZAAAAAAAAAAAAAAAAAAAARFyAQEAAAAAAAAAAQ=="}],
+     "dec-1":
+     [{"valid": {"start": "100", "end": null},
+       "type": "00000000000000000000000000011173",
+       "tx": {"start": "100", "end": null},
+       "link":
+       {"subject": "00000000000000000000000000011171",
+        "object": {"val": {"dec": {"s": 0, "m": "1"}}}},
+       "id": "00000000000000000000000000011941",
+       "home": "00000000000000000000000000000001",
+       "bytes":
+       "AQEAAAAAAAAAAAAAAAAAARlBAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXMAAAAAAAAAZAAAAAAAAAAAZAAAAAAAAAAAAAAAAAAAARFxAQIAAAAAAAAAAAAAAAAAAAABAA=="}]},
+    "result":
+    {"ok":
+     {"tx": "100",
+      "retracted": [],
+      "noops": [],
+      "asserted":
+      ["00000000000000000000000000011170",
+       "00000000000000000000000000011171",
+       "00000000000000000000000000011172",
+       "00000000000000000000000000011173",
+       "0000000000000000000000000001117a",
+       "00000000000000000000000000011940",
+       "00000000000000000000000000011941"]}},
+    "lookups": {}}]},
+ "capability": "kernel"}

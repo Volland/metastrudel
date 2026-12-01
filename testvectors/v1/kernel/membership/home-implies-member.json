@@ -1,0 +1,57 @@
+{"scenario": "Home implies member",
+ "requirement": "Membership",
+ "request":
+ {"scans":
+  [{"pattern": {"memberOf": "00000000000000000000000000011174"},
+    "name": "team42",
+    "asOf": {"tx": "last"}}],
+  "lookups": [],
+  "format": 1,
+  "decodes": [],
+  "commits":
+  [{"tx": "100",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "00000000000000000000000000011170",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "00000000000000000000000000011174",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000011174"}}]}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits":
+  [{"scans":
+    {"team42":
+     [{"valid": {"start": "100", "end": null},
+       "type": "00000000000000000000000000011170",
+       "tx": {"start": "100", "end": null},
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000011174",
+       "bytes":
+       "AQAAAAAAAAAAAAAAAAAAARFxAAAAAAAAAAAAAAAAAAERdAAAAAAAAAAAAAAAAAABEXAAAAAAAAAAZAAAAAAAAAAAZAA="}]},
+    "result":
+    {"ok":
+     {"tx": "100",
+      "retracted": [],
+      "noops": [],
+      "asserted":
+      ["00000000000000000000000000011170",
+       "00000000000000000000000000011171",
+       "00000000000000000000000000011174"]}},
+    "lookups": {}}]},
+ "capability": "kernel"}

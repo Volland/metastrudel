@@ -778,3 +778,19 @@ def scan (g : Graph) (a : AsOf) (p : ScanPattern) : List Element :=
 def lookup (g : Graph) (a : AsOf) (x : Id) : Option Element := (view g a).find? (·.id == x)
 
 end Metastrudel
+
+namespace Metastrudel
+
+/-- `commit` with some rules switched off. Used only by `metastrudel-ref
+check-small` to show that the model check notices a missing rule. -/
+def commitWith (disabled : List RuleId) (H : Bytes → Bytes) (g : Graph) (d : Delta) (clock : Timestamp) :
+    Except (List Violation) (Graph × CommitResult) :=
+  let t := txTime g clock
+  let c := mkCand H g d t
+  match (Rules.all c).filter fun v => !disabled.contains v.rule with
+  | _ :: _ => .error ((Rules.all c).filter fun v => !disabled.contains v.rule)
+  | [] =>
+    if c.N.isEmpty && c.C.isEmpty then .ok (g, ⟨g.lastTx, [], [], c.noops⟩)
+    else .ok (c.post, ⟨t, sortIds (c.N.map (·.id)), c.C, c.noops⟩)
+
+end Metastrudel

@@ -1,0 +1,15 @@
+{"scenario": "Bytes with a subject and no object are rejected",
+ "requirement": "Element shapes",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "format": 1,
+  "decodes":
+  [{"name": "subject-no-object",
+    "bytes":
+    "AQEAAAAAAAAAAAAAAAAAARFwAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAoAAAAAAAAABQAAAAAAAAAABQAAAAAAAAAAAAAAAAAAARFw"}],
+  "commits": []},
+ "format": 1,
+ "expected":
+ {"format": 1, "decodes": {"subject-no-object": null}, "commits": []},
+ "capability": "kernel"}

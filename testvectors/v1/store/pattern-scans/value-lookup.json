@@ -1,0 +1,126 @@
+{"scenario": "Value lookup",
+ "requirement": "Pattern scans",
+ "request":
+ {"scans":
+  [{"pattern":
+    {"type": {"exact": "00000000000000000000000000011173"},
+     "object": {"val": {"str": "QWxpY2U="}}},
+    "name": "alice",
+    "asOf": {"tx": "last"}}],
+  "lookups": [],
+  "format": 1,
+  "decodes": [],
+  "commits":
+  [{"tx": "100",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "00000000000000000000000000011170",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000007",
+       "link": null,
+       "id": "00000000000000000000000000011173",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011173",
+       "link":
+       {"subject": "00000000000000000000000000011171",
+        "object": {"val": {"str": "QWxpY2U="}}},
+       "id": "0000000000000000000000000001117a",
+       "home": "00000000000000000000000000000001"}}]},
+   {"tx": "200",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011172",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011173",
+       "link":
+       {"subject": "00000000000000000000000000011172",
+        "object": {"val": {"str": "QWxpY2U="}}},
+       "id": "000000000000000000000000000117b0",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011173",
+       "link":
+       {"subject": "00000000000000000000000000011172",
+        "object": {"val": {"int": "1"}}},
+       "id": "000000000000000000000000000117b2",
+       "home": "00000000000000000000000000000001"}}]}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits":
+  [{"scans":
+    {"alice":
+     [{"valid": {"start": "100", "end": null},
+       "type": "00000000000000000000000000011173",
+       "tx": {"start": "100", "end": null},
+       "link":
+       {"subject": "00000000000000000000000000011171",
+        "object": {"val": {"str": "QWxpY2U="}}},
+       "id": "0000000000000000000000000001117a",
+       "home": "00000000000000000000000000000001",
+       "bytes":
+       "AQEAAAAAAAAAAAAAAAAAARF6AAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXMAAAAAAAAAZAAAAAAAAAAAZAAAAAAAAAAAAAAAAAAAARFxAQMAAAAFQWxpY2U="}]},
+    "result":
+    {"ok":
+     {"tx": "100",
+      "retracted": [],
+      "noops": [],
+      "asserted":
+      ["00000000000000000000000000011170",
+       "00000000000000000000000000011171",
+       "00000000000000000000000000011173",
+       "0000000000000000000000000001117a"]}},
+    "lookups": {}},
+   {"scans":
+    {"alice":
+     [{"valid": {"start": "100", "end": null},
+       "type": "00000000000000000000000000011173",
+       "tx": {"start": "100", "end": null},
+       "link":
+       {"subject": "00000000000000000000000000011171",
+        "object": {"val": {"str": "QWxpY2U="}}},
+       "id": "0000000000000000000000000001117a",
+       "home": "00000000000000000000000000000001",
+       "bytes":
+       "AQEAAAAAAAAAAAAAAAAAARF6AAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXMAAAAAAAAAZAAAAAAAAAAAZAAAAAAAAAAAAAAAAAAAARFxAQMAAAAFQWxpY2U="},
+      {"valid": {"start": "200", "end": null},
+       "type": "00000000000000000000000000011173",
+       "tx": {"start": "200", "end": null},
+       "link":
+       {"subject": "00000000000000000000000000011172",
+        "object": {"val": {"str": "QWxpY2U="}}},
+       "id": "000000000000000000000000000117b0",
+       "home": "00000000000000000000000000000001",
+       "bytes":
+       "AQEAAAAAAAAAAAAAAAAAARewAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXMAAAAAAAAAyAAAAAAAAAAAyAAAAAAAAAAAAAAAAAAAARFyAQMAAAAFQWxpY2U="}]},
+    "result":
+    {"ok":
+     {"tx": "200",
+      "retracted": [],
+      "noops": [],
+      "asserted":
+      ["00000000000000000000000000011172",
+       "000000000000000000000000000117b0",
+       "000000000000000000000000000117b2"]}},
+    "lookups": {}}]},
+ "capability": "store"}

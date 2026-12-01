@@ -1,0 +1,24 @@
+{"scenario": "Non-canonical bytes rejected",
+ "requirement": "Canonical byte encoding",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "format": 1,
+  "decodes":
+  [{"name": "trailing",
+    "bytes":
+    "AQAAAAAAAAAAAAAAAAAAARFwAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAoAAAAAAAAABQAAAAAAAAAABQAA"},
+   {"name": "dec-trailing-zero",
+    "bytes":
+    "AQEAAAAAAAAAAAAAAAAAARFxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAwAAAAAAAAABQAAAAAAAAAABQAAAAAAAAAAAAAAAAAAARFwAQIAAAAAAAAAAAAAAAAAAACWAg=="},
+   {"name": "invalid-utf8",
+    "bytes":
+    "AQEAAAAAAAAAAAAAAAAAARFxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAwAAAAAAAAABQAAAAAAAAAABQAAAAAAAAAAAAAAAAAAARFwAQMAAAAB/w=="}],
+  "commits": []},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes":
+  {"trailing": null, "invalid-utf8": null, "dec-trailing-zero": null},
+  "commits": []},
+ "capability": "kernel"}
