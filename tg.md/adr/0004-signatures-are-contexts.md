@@ -1,15 +1,22 @@
 ---
+type: [Decision, ADR]
 status: accepted
 date: 2026-11-30
 decision-makers: [Volodymyr Pavlyshyn]
 ---
 # Signatures are contexts; constraints are links on types
 
+A signature is a context whose members are types, and rules are links on link types.
+
 ## Context and Problem Statement
 
-The predesign stores a signature as a Lean `Sig` structure: a list of `Constraint` variants, which amounts to a second schema language next to the data. With a two-shape kernel ([ADR 0002](0002-two-shape-kernel.md)), schema can be expressed in the same model as data. That means one thing to learn, and one way to query, version and scope.
+The predesign stores a signature as a Lean `Sig` structure: a list of `Constraint` variants, which amounts to a second schema language next to the data.
+
+With a two-shape kernel ([ADR 0002](0002-two-shape-kernel.md)), schema can be expressed in the same model as data. That means one thing to learn, and one way to query, version and scope.
 
 ## Considered Options
+
+The options weighed, each with the reason it won or lost.
 
 <option id="sig-as-context" outcome="chosen">
 
@@ -29,6 +36,8 @@ Chosen option: "sig-as-context". The Lean `Sig`/`Constraint` types remain as the
 
 ### Consequences
 
+What becomes easier, harder or riskier because of this decision.
+
 <consequence kind="good">
 
 Schema is queryable ("which signatures allow `owns`?"), bitemporal and scoped by home and membership, exactly like data.
@@ -45,5 +54,7 @@ The FastChecker must compile signature contexts into an in-memory rule table, an
 
 Amended by [ADR 0013](0013-rules-scoped-by-home.md): rules are scoped to the signature that is their home.
 
+Terminology: "level 1" and "the level-2 meta-signature" above predate [ADR 0006](0006-three-named-layers.md) and [ADR 0017](0017-layer-assignment.md). Read them as the Schema and Meta layers. Meta is not described by a signature: the kernel implements it and checks the shape of its links ([ADR 0031](0031-meta-link-shapes-and-frozen-families.md)).
+
 - motivated_by:: [[concept-model#Concept model#Signature]] {weight: primary}
-- motivated_by:: [[adr:0002]] {weight: secondary}
+- motivated_by:: [[tg.md/adr/0002-two-shape-kernel]] {weight: secondary}

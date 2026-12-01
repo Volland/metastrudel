@@ -1,15 +1,22 @@
 ---
+type: [Decision, ADR]
 status: accepted
 date: 2026-11-30
 decision-makers: [Volodymyr Pavlyshyn]
 ---
 # Two-shape kernel: Atom and Link; everything else is a type
 
+The kernel stores two shapes, Atom and Link. Node, Edge, Context, Type and the rest are bootstrap types.
+
 ## Context and Problem Statement
 
-The predesign fixed six kernel kinds (`node | edge | inc | assert | ctx | ty`). Four of them have the same physical shape and differ only in classification. Every new "kind of thing" (hyperedge, event, rule) would need a change to the kernel, to Lean and to storage, and users would have to learn six structural concepts before they could write any data. We optimise the concept model for cognitive load and extensibility.
+The predesign fixed six kernel kinds (`node | edge | inc | assert | ctx | ty`).
+
+Four of them have the same physical shape and differ only in classification. Every new "kind of thing" (hyperedge, event, rule) would need a change to the kernel, to Lean and to storage, and users would have to learn six structural concepts before they could write any data. We optimise the concept model for cognitive load and extensibility.
 
 ## Considered Options
+
+The options weighed, each with the reason it won or lost.
 
 <option id="two-shapes" outcome="chosen">
 
@@ -31,9 +38,13 @@ Six closed kinds, as in the predesign. This mixes shape with classification, and
 
 ## Decision Outcome
 
-Chosen option: "two-shapes", because it gives the smallest model that still makes every relationship, including role-player and attribute ownership, a first-class element with identity. A row is `id, home, type, subject?, object?, time`, and a row is a link exactly when `subject` is present.
+Chosen option: "two-shapes", because it gives the smallest model that still makes every relationship, including role-player and attribute ownership, a first-class element with identity.
+
+A row is `id, home, type, subject?, object?, time`, and a row is a link exactly when `subject` is present.
 
 ### Consequences
+
+What becomes easier, harder or riskier because of this decision.
 
 <consequence kind="good">
 

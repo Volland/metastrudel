@@ -1,15 +1,20 @@
 ---
+type: [Decision, ADR]
 status: accepted
 date: 2026-11-30
 decision-makers: [Volodymyr Pavlyshyn]
 ---
 # Closed value primitives; no composite values
 
+Values come from eight fixed primitives. There are no composite values.
+
 ## Context and Problem Statement
 
 Users want domain value types (Email, Money, GeoPoint). Each kernel value type costs encoding, ordering, indexing and Lean work. Composite values would add a third storage thing next to atoms and links.
 
 ## Considered Options
+
+The options weighed, each with the reason it won or lost.
 
 <option id="closed-primitives" outcome="chosen">
 
@@ -29,6 +34,8 @@ Chosen option: "closed-primitives". `Duration` was added to the predesign's seve
 
 ### Consequences
 
+What becomes easier, harder or riskier because of this decision.
+
 <consequence kind="bad">
 
 Money-like data costs an atom plus links instead of one cell. Content-addressing recovers value equality, but not the row count.
@@ -36,5 +43,7 @@ Money-like data costs an atom plus links instead of one cell. Content-addressing
 </consequence>
 
 ## More Information
+
+Related records, and the concepts and constraints this decision rests on.
 
 - motivated_by:: [[concept-model#Concept model#Values]] {weight: primary}

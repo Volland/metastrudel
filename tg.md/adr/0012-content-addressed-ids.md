@@ -1,15 +1,22 @@
 ---
+type: [Decision, ADR]
 status: accepted
 date: 2026-11-30
 decision-makers: [Volodymyr Pavlyshyn]
 ---
 # Content-addressed ids via key links, with home in the hash
 
+A content-addressed id is the hash of the element's home, type and key links.
+
 ## Context and Problem Statement
 
-Predesign open question 1 asked whether stored queries should have content-addressed ids (identical queries collapse, which is good for caching) or random ids (per-query annotations). The same need comes up for value-like atoms such as Money ([ADR 0009](0009-closed-primitives.md)). Two forces make a naive content hash impossible. Every element has exactly one home ([ADR 0003](0003-home-implies-membership.md)), and elements are immutable ([ADR 0008](0008-immutable-elements.md)).
+Predesign open question 1 asked whether stored queries should have content-addressed ids (identical queries collapse, which is good for caching) or random ids (per-query annotations).
+
+The same need comes up for value-like atoms such as Money ([ADR 0009](0009-closed-primitives.md)). Two forces make a naive content hash impossible. Every element has exactly one home ([ADR 0003](0003-home-implies-membership.md)), and elements are immutable ([ADR 0008](0008-immutable-elements.md)).
 
 ## Considered Options
+
+The options weighed, each with the reason it won or lost.
 
 <option id="key-links-with-home" outcome="chosen">
 
@@ -35,6 +42,8 @@ Chosen option: "key-links-with-home". `encode` becomes a pure function, so deter
 
 ### Consequences
 
+What becomes easier, harder or riskier because of this decision.
+
 <consequence kind="good">
 
 Identical queries and equal Money values are one element per context. Sharing across contexts goes through Membership.
@@ -55,5 +64,9 @@ A key link cannot be retracted on its own. To correct content-addressed data, re
 
 ## More Information
 
+Amended by [ADR 0018](0018-versions-and-reassertion.md) (re-assertion), [ADR 0019](0019-key-marks-and-recursive-content-ids.md) (key marks, recursive key entries), [ADR 0020](0020-identifier-space.md) (no injectivity axiom, collision detection), [ADR 0029](0029-content-addressed-elements-are-timeless.md) (timeless values), [ADR 0030](0030-id-kinds-are-tagged.md) (id kind bit) and [ADR 0034](0034-key-marks-are-permanent-and-complete.md) (permanent, counted marks).
+
+See also [ADR 0025](0025-identity-and-storage-encodings.md).
+
 - motivated_by:: [[concept-model#Concept model#Values]] {weight: primary}
-- motivated_by:: [[adr:0003]] {weight: secondary}
+- motivated_by:: [[tg.md/adr/0003-home-implies-membership]] {weight: secondary}

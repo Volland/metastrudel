@@ -1,15 +1,22 @@
 ---
+type: [Decision, ADR]
 status: accepted
 date: 2026-11-30
 decision-makers: [Volodymyr Pavlyshyn]
 ---
 # Dependency means parameterised signatures; value dependency only via refinement
 
+Signatures take type parameters, bound per conforming context. A type depends on a value only through refinement.
+
 ## Context and Problem Statement
 
-"Dependently typed" could mean any of three things. (A) Types depend on the enclosing context, as in the predesign's `in_ctx`. (B) Signatures take type parameters. (C) Types depend on stored values. C is undecidable in general and conflicts with the requirement that write-time checking be decidable. We want one dependency concept that users already know from generics.
+"Dependently typed" could mean any of three things.
+
+(A) Types depend on the enclosing context, as in the predesign's `in_ctx`. (B) Signatures take type parameters. (C) Types depend on stored values. C is undecidable in general and conflicts with the requirement that write-time checking be decidable. We want one dependency concept that users already know from generics.
 
 ## Considered Options
+
+The options weighed, each with the reason it won or lost.
 
 <option id="params" outcome="chosen">
 
@@ -35,6 +42,8 @@ Chosen option: "params". Bindings hang off the `conforms_to` link, so one contex
 
 ### Consequences
 
+What becomes easier, harder or riskier because of this decision.
+
 <consequence kind="good">
 
 There is one new user concept (Parameter), the same idea as generics. `M ⊢ x : P` resolves by binding lookup, so FastChecker stays decidable.
@@ -49,5 +58,7 @@ Rebinding a parameter (a bitemporal change to a binding) re-checks every link in
 
 ## More Information
 
+Related records, and the concepts and constraints this decision rests on.
+
 - motivated_by:: [[concept-model#Concept model#Parameters and bindings]] {weight: primary}
-- motivated_by:: [[adr:0004]] {weight: secondary}
+- motivated_by:: [[tg.md/adr/0004-signatures-are-contexts]] {weight: secondary}

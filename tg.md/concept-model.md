@@ -1,38 +1,59 @@
 ---
 type: Concept
-specs: ["adr:0002", "adr:0003", "adr:0004", "adr:0005", "adr:0006", "adr:0007", "adr:0008", "adr:0009", "adr:0010", "adr:0011", "adr:0012", "adr:0013", "adr:0016"]
 ---
 # Concept model
 
-Nestor's data model in five terms: Element, Link, Type, Context, Signature. Everything else is a bootstrap type built from them. The glossary lives in `CONTEXT.md`.
+Metastrudel's data model in five terms: Element, Link, Type, Context, Signature. Everything else is a bootstrap type built from them. The glossary lives in `CONTEXT.md`.
 
 ## Element
 
 Anything stored with an identity, carrying one type, one home context and a bitemporal time. An element is either an Atom (pure identity) or a Link.
 
+- decided_by:: [[tg.md/adr/0002-two-shape-kernel]]
+
 ## Link
 
 An element connecting a subject element to an object (an element or a value), whose type is its predicate. Roles, attributes and memberships are all link types.
+
+- decided_by:: [[tg.md/adr/0002-two-shape-kernel]]
 
 ## Type
 
 An element that classifies elements in a lower layer (Data, Schema, Meta). Node, Edge, Context, Role, Attribute and Membership are bootstrap types.
 
+- decided_by:: [[tg.md/adr/0002-two-shape-kernel]] {aspect: "types are elements"}
+- decided_by:: [[tg.md/adr/0006-three-named-layers]] {aspect: "classifies a lower layer"}
+- decided_by:: [[tg.md/adr/0007-one-declared-type]] {aspect: "one declared type"}
+
 ## Context
 
 An element that groups elements and is the frame in which typing is judged (`M ⊢ x : T`). It is closed when it has a signature and open when it has none.
+
+- decided_by:: [[tg.md/adr/0002-two-shape-kernel]] {aspect: "a context is a type of atom"}
+- decided_by:: [[tg.md/adr/0004-signatures-are-contexts]] {aspect: "closed by a signature"}
 
 ## Home and Member
 
 Every element has exactly one home (the context it is asserted in), and it is a member of its home plus of any context that links it through a Membership link.
 
-Home ends the regress: a Membership link is itself an element, so it needs a home that is not given by another membership.
+Home ends the regress: a Membership link is itself an element, so it needs a home that is not given by another membership. Homes form a tree under the prelude context Root, which is its own home; a home is always a live context, and a context cannot be retracted while it is a home. A type whose instances are homes cannot leave the Context family. Membership is not transitive, so Root's members are only what is homed in it; the global view is the scope All, not a context.
+
+A Membership link is a link whose type is Membership or a subtype of it. A link type cannot enter or leave that family while it has live links.
+
+- decided_by:: [[tg.md/adr/0003-home-implies-membership]]
+- decided_by:: [[tg.md/adr/0021-root-context-and-home-integrity]] {aspect: "Root and home integrity"}
+- decided_by:: [[tg.md/adr/0022-membership-by-subtype]] {aspect: "membership through subtypes"}
+- decided_by:: [[tg.md/adr/0028-global-view-is-a-scope]] {aspect: "Root is not the global view"}
+- decided_by:: [[tg.md/adr/0031-meta-link-shapes-and-frozen-families]] {aspect: "Context family frozen while in use"}
 
 ## Signature
 
-A context whose members are the types another context may use: schema stored as level-1 data. A context is closed by a `conforms_to` link to a signature.
+A context whose members are the types, link types, parameters and rules another context may use: schema stored as data in the Schema layer. A context is closed by a `conforms_to` link to a signature.
 
 Link types carry their rules as links on themselves: `domain`, `range` and `card`. Each rule binds only the signature that is its home, so signatures can share a link type and differ in rules. `sub_of`, `refines` and `key` are global. `extends` and multiple conformance combine rules by intersection. The Lean `Constraint` list is the decoding of a signature context, not a separate store.
+
+- decided_by:: [[tg.md/adr/0004-signatures-are-contexts]]
+- decided_by:: [[tg.md/adr/0013-rules-scoped-by-home]] {aspect: "rules scoped by home"}
 
 ## Parameters and bindings
 
@@ -40,11 +61,19 @@ The only form of type dependency: a signature declares type parameters, and each
 
 A type depends on a value only through refinement by a decidable predicate. Anything stronger is a user Elpi rule that runs at commit time under a budget, or offline.
 
+- decided_by:: [[tg.md/adr/0005-parameterised-signatures]]
+
 ## Layers
 
 Three fixed, named tiers: Data, Schema and Meta. Schema types classify only Data, and Meta types classify any lower layer. Meta is axiomatic, so the checker implements it and nothing types it.
 
-Parameters range over Schema types only, so v1 needs no universe polymorphism. The Lean spec keeps `level : Fin 3` so that `universe_strict` holds.
+Parameters range over Schema types only, so v1 needs no universe polymorphism.
+
+The layer is one ordered function: a prelude element is Meta; a link has its subject's layer; an atom typed by Type, LinkType, Role, Attribute, Signature or Parameter is Schema; an atom typed by Node, Edge, Context or a Schema type is Data; anything else has no layer and is rejected. The kernel also checks the subject and object kinds of every Meta link. Outside Meta, a declared type is always in a strictly higher layer (`universe_strict`).
+
+- decided_by:: [[tg.md/adr/0006-three-named-layers]]
+- decided_by:: [[tg.md/adr/0017-layer-assignment]] {aspect: "the layer function"}
+- decided_by:: [[tg.md/adr/0031-meta-link-shapes-and-frozen-families]] {aspect: "Meta link shapes"}
 
 ## Declared and derived types
 
@@ -52,28 +81,62 @@ Every element has one declared type, stored and global. Other classifications ar
 
 A link in M may point at an element outside M. M types that endpoint by its declared type plus subtyping and bindings only. Refinements are evaluated over M's members alone.
 
+- decided_by:: [[tg.md/adr/0007-one-declared-type]]
+
 ## Assert and retract
 
 Elements are immutable. Assert creates one, and retract closes its transaction time. There is no update. Changing a value means retracting a link and asserting a new one, and reclassifying uses derived types or a `succeeds` link.
 
+An id has versions with disjoint transaction intervals, and at most one is live, meaning its transaction interval is open. A retracted id may be asserted again as a new version with the same home, type, subject and object; that is how a valid interval is corrected and how retracted content returns.
+
+A transaction is judged as a set against the previous commit. Links touching a retracted element cascade; a type in use, a home in use, a rule's type and a key link block the retract instead.
+
 Moving between contexts means adding or retracting a membership link. Home never changes, because provenance is permanent.
+
+- decided_by:: [[tg.md/adr/0008-immutable-elements]]
+- decided_by:: [[tg.md/adr/0018-versions-and-reassertion]] {aspect: "versions and re-assertion"}
+- decided_by:: [[tg.md/adr/0023-bitemporal-time-model]] {aspect: "time and liveness"}
+- decided_by:: [[tg.md/adr/0024-retraction-policy]] {aspect: "cascade and blocks"}
+- decided_by:: [[tg.md/adr/0026-store-isolation]] {aspect: "deltas judged against the previous commit"}
 
 ## Values
 
 Values come from eight fixed primitives (Bool, Int, Dec, Str, Bytes, Time, Duration, Iri), with no cross-primitive equality. Scalar user types are refinements, and structured ones are atoms.
 
-A type is content-addressed when some of its link types are marked `key`: id = hash(home, type, key links). Equal content collapses within a home. Stored queries use this Merkle-style, with α-normalised variables.
+A type is content-addressed when it carries a key mark, a `key` link from the type to a link type: id = hash(home, type, key entries), with the top bit set. A key entry covers a key link's type, its object and the key links on that link, recursively. Marks are permanent once the type has an instance, and each mark fixes how many key links an instance has. Content-addressed elements are timeless, so equal content collapses within a home whenever it is asserted. Stored queries use this Merkle-style, with α-normalised variables, one home per query and fixed ids for the `q:` vocabulary.
+
+The hash is not assumed injective: an assert whose content id already belongs to different content is rejected. Hashing uses a frozen identity encoding, separate from the storage encoding.
+
+- decided_by:: [[tg.md/adr/0009-closed-primitives]]
+- decided_by:: [[tg.md/adr/0012-content-addressed-ids]] {aspect: "content addressing"}
+- decided_by:: [[tg.md/adr/0019-key-marks-and-recursive-content-ids]] {aspect: "key marks and key entries"}
+- decided_by:: [[tg.md/adr/0020-identifier-space]] {aspect: "collisions"}
+- decided_by:: [[tg.md/adr/0025-identity-and-storage-encodings]] {aspect: "identity encoding"}
+- decided_by:: [[tg.md/adr/0029-content-addressed-elements-are-timeless]] {aspect: "timeless values"}
+- decided_by:: [[tg.md/adr/0030-id-kinds-are-tagged]] {aspect: "id kind bit"}
+- decided_by:: [[tg.md/adr/0034-key-marks-are-permanent-and-complete]] {aspect: "permanent, counted marks"}
 
 ## Scope and absence
 
-`not G` in scope M means G has no proof from M's members as of the query time: negation-as-failure over a snapshot, with stratification required. Closed and open describe typing only, never query meaning.
+`not G` in scope M means G has no proof from M's members as of the query's view: negation-as-failure over a snapshot, with stratification required.
+
+In the scope All, it means no proof from any visible element. Closed and open describe typing only, never query meaning.
 
 The planner may attach an informational note to a negation over an open context, but it never rejects the query.
 
+- decided_by:: [[tg.md/adr/0010-negation-is-scoped-absence]]
+- decided_by:: [[tg.md/adr/0028-global-view-is-a-scope]] {aspect: "the scope All"}
+
 ## Stored queries
 
-One language, one stored form, two engines: users write the Nestor DSL, every query is stored as the `q:` metagraph, and Datalog or lean-elpi run it per rule SCC.
+One language, one stored form, two engines: users write the Metastrudel DSL, every query is stored as the `q:` metagraph, and Datalog or lean-elpi run it per rule SCC.
 
 Queries are Data typed by the Schema-layer `q:` vocabulary. They are built from two atom forms: Match (a five-slot element pattern, mapping 1:1 onto a scan) and Call (a positional rule-defined predicate).
 
 A unary surface atom `p X` means derived typing in the current scope, not the declared type.
+
+- decided_by:: [[tg.md/adr/0011-match-and-call]] {aspect: "Match and Call"}
+- decided_by:: [[tg.md/adr/0016-one-language-one-stored-form]] {aspect: "one language, one stored form"}
+- decided_by:: [[tg.md/adr/0014-rely-on-lean-elpi]] {aspect: "lean-elpi engine"}
+- decided_by:: [[tg.md/adr/0015-two-reasoning-engines]] {aspect: "Datalog engine and routing"}
+- decided_by:: [[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]] {aspect: "query homes and vocabulary ids"}

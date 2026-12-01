@@ -1,15 +1,22 @@
 ---
+type: [Decision, ADR]
 status: accepted
 date: 2026-11-30
 decision-makers: [Volodymyr Pavlyshyn]
 ---
 # Stored queries use two atom forms: Match and Call
 
+A stored query is built from two atom forms: Match, an element pattern, and Call, a rule-defined predicate.
+
 ## Context and Problem Statement
 
-The predesign encoded every query atom as an edge with positional `q:arg/i` incidences, which assumed the six-kind kernel. Under the two-shape kernel ([ADR 0002](0002-two-shape-kernel.md)), every stored fact is one Element with five fields. Stored queries are persisted data, so their encoding is hard to change later.
+The predesign encoded every query atom as an edge with positional `q:arg/i` incidences, which assumed the six-kind kernel.
+
+Under the two-shape kernel ([ADR 0002](0002-two-shape-kernel.md)), every stored fact is one Element with five fields. Stored queries are persisted data, so their encoding is hard to change later.
 
 ## Considered Options
+
+The options weighed, each with the reason it won or lost.
 
 <option id="match-call" outcome="chosen">
 
@@ -29,6 +36,8 @@ Chosen option: "match-call". A unary surface atom `p X` means derived typing in 
 
 ### Consequences
 
+What becomes easier, harder or riskier because of this decision.
+
 <consequence kind="good">
 
 The planner has one scan form. "Which queries touch `owns`" is a plain query over `q:type` slots.
@@ -42,5 +51,7 @@ The round-trip law holds modulo surface sugar: `render` prints the canonical for
 </consequence>
 
 ## More Information
+
+Amended by [ADR 0019](0019-key-marks-and-recursive-content-ids.md): `q:pos` is key-marked on `q:arg`, so argument position is part of a Call's identity. Amended by [ADR 0032](0032-stored-query-homes-and-vocabulary-ids.md): every element of a stored query has one home, and the `q:` vocabulary has reserved ids.
 
 - motivated_by:: [[concept-model#Concept model#Stored queries]] {weight: primary}

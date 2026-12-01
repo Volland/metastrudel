@@ -1,15 +1,22 @@
 ---
+type: [Decision, ADR]
 status: accepted
 date: 2026-11-30
 decision-makers: [Volodymyr Pavlyshyn]
 ---
 # Immutable elements; assert and retract are the only writes
 
+Elements are immutable. Assert and retract are the only writes.
+
 ## Context and Problem Statement
 
-The predesign makes retraction non-destructive, but it does not say whether an element's fields can be edited. Allowing edits would add a third write verb, make bitemporal history depend on field-level versioning, and complicate the invalidation of compiled signatures.
+The predesign makes retraction non-destructive, but it does not say whether an element's fields can be edited.
+
+Allowing edits would add a third write verb, make bitemporal history depend on field-level versioning, and complicate the invalidation of compiled signatures.
 
 ## Considered Options
+
+The options weighed, each with the reason it won or lost.
 
 <option id="immutable" outcome="chosen">
 
@@ -29,6 +36,8 @@ Chosen option: "immutable". As-of queries become interval filters, and `retract_
 
 ### Consequences
 
+What becomes easier, harder or riskier because of this decision.
+
 <consequence kind="bad">
 
 High-churn attributes produce many link rows. Compaction must handle this.
@@ -36,5 +45,7 @@ High-churn attributes produce many link rows. Compaction must handle this.
 </consequence>
 
 ## More Information
+
+Amended by [ADR 0018](0018-versions-and-reassertion.md): an id may have several versions, and a valid-time correction keeps the id. See also [ADR 0023](0023-bitemporal-time-model.md) and [ADR 0024](0024-retraction-policy.md).
 
 - motivated_by:: [[concept-model#Concept model#Assert and retract]] {weight: primary}

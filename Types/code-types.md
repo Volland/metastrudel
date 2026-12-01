@@ -96,7 +96,7 @@ edgeTypes:
     to: [Requirement, Scenario]
     properties:
       since: {kind: text, description: Version or date from which it holds.}
-      level: {values: [proof, differential, unit, integration, e2e, manual], description: "How it is verified: proof = a Lean theorem with no sorry; differential = property tests of Rust against the Lean reference (nestor-ref); the rest are ordinary tests."}
+      level: {values: [proof, differential, unit, integration, e2e, manual], description: "How it is verified: proof = a Lean theorem with no sorry; differential = property tests of Rust against the Lean reference (metastrudel-ref); the rest are ordinary tests."}
   supersedes:
     description: Replaces an older decision, which stays as history.
     from: Decision
@@ -150,6 +150,13 @@ edgeTypes:
     to: Change
     properties:
       date: date
+      note: text
+  decided_by:
+    description: The decision record that settled this concept or rule. Written on the concept or requirement, so the graph leads from what the system is to why.
+    from: [Concept, Requirement]
+    to: [Decision]
+    properties:
+      aspect: {kind: text, description: Which part of the section the decision settles, when it is not the whole.}
       note: text
 ---
 # Code Ontology Schema

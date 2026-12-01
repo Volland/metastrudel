@@ -57,6 +57,7 @@ In code, above the declaration the edge starts at:
 | `refines` | Requirement, Scenario → Requirement | `note` | a more specific version |
 | `depends_on` | Requirement, code → Requirement | `strength` (hard, soft), `note` | a dependency of intent, not an import |
 | `defines` | Concept → anything | `note` | where a term gets its meaning |
+| `decided_by` | Concept, Requirement → Decision | `aspect`, `note` | the decision record that settled it |
 | `introduced_by`, `changed_by` | anything → Change | `date`, `note` | provenance |
 
 When requirements live in OpenSpec, target them as `[[openspec:<capability>#<Requirement>]]` and `[[openspec:<capability>#<Requirement>#<Scenario>]]`; they appear as `Requirement` and `Scenario` nodes and `tg trace` reports coverage.
@@ -79,7 +80,7 @@ Server sessions in Redis: one more stateful service to run.
 </option>
 ```
 
-The section `contains` the option, the `motivated_by` edge starts at the option, and code or other docs point at it as `[[decisions#^redis-sessions]]`; in spec files the form is `[[adr:0003#^redis]]` or `[[openspec:auth#^lockout]]`. A `<rule>` is also a `Requirement` node, so code can `implements::` one rule of a larger requirement and a test can `verifies::` it.
+The section `contains` the option, the `motivated_by` edge starts at the option, and code or other docs point at it as `[[decisions#^redis-sessions]]`; in spec files the form is `[[tg.md/adr/0003-home-implies-membership#^redis]]` or `[[openspec:auth#^lockout]]`. A `<rule>` is also a `Requirement` node, so code can `implements::` one rule of a larger requirement and a test can `verifies::` it.
 
 | The part | Write it as |
 | --- | --- |

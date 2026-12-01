@@ -1,15 +1,22 @@
 ---
+type: [Decision, ADR]
 status: accepted
 date: 2026-11-30
 decision-makers: [Volodymyr Pavlyshyn]
 ---
 # Type facts are global; rules are scoped to the signature that asserts them
 
+What a type is holds globally. Domain, range and cardinality rules bind only the signature that asserts them.
+
 ## Context and Problem Statement
 
-[ADR 0004](0004-signatures-are-contexts.md) puts rules (`domain`, `range`, `card`) as links on the link type. A link type is one global element, so two signatures sharing `owner` would overwrite each other's cardinality, and users would have to subtype just to change a number. Every link already has a home that says who asserted it.
+[ADR 0004](0004-signatures-are-contexts.md) puts rules (`domain`, `range`, `card`) as links on the link type.
+
+A link type is one global element, so two signatures sharing `owner` would overwrite each other's cardinality, and users would have to subtype just to change a number. Every link already has a home that says who asserted it.
 
 ## Considered Options
+
+The options weighed, each with the reason it won or lost.
 
 <option id="home-scoped-rules" outcome="chosen">
 
@@ -35,6 +42,8 @@ Chosen option: "home-scoped-rules". It reuses home (provenance) as the scoping m
 
 ### Consequences
 
+What becomes easier, harder or riskier because of this decision.
+
 <consequence kind="good">
 
 Link types are reusable vocabulary, and signatures are composable through `extends`.
@@ -49,5 +58,7 @@ Link types are reusable vocabulary, and signatures are composable through `exten
 
 ## More Information
 
-- amends:: [[adr:0004]] {since: "2026-11-30", note: "rules scoped by home"}
+Related records, and the concepts and constraints this decision rests on.
+
+- amends:: [[tg.md/adr/0004-signatures-are-contexts]] {since: "2026-11-30", note: "rules scoped by home"}
 - motivated_by:: [[concept-model#Concept model#Signature]] {weight: primary}
