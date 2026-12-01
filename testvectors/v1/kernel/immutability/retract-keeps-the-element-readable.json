@@ -6,6 +6,7 @@
   [{"name": "before",
     "id": "00000000000000000000000000011171",
     "asOf": {"tx": "150"}}],
+  "hash": "blake3",
   "format": 1,
   "decodes": [],
   "commits":

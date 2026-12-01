@@ -7,6 +7,7 @@
     "asOf": {"tx": "last"}},
    {"pattern": {}, "name": "all", "asOf": {"tx": "last"}}],
   "lookups": [],
+  "hash": "blake3",
   "format": 1,
   "decodes": [],
   "commits":

@@ -3,6 +3,7 @@
  "request":
  {"scans": [],
   "lookups": [],
+  "hash": "blake3",
   "format": 1,
   "decodes":
   [{"name": "subject-no-object",

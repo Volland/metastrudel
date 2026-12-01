@@ -6,6 +6,7 @@
   [{"name": "friday",
     "id": "0000000000000000000000000001174e",
     "asOf": {"valid": "1767571200000000", "tx": "last"}}],
+  "hash": "blake3",
   "format": 1,
   "decodes": [],
   "commits":

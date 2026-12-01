@@ -3,6 +3,7 @@
  "request":
  {"scans": [{"pattern": {}, "name": "future", "asOf": {"tx": "101"}}],
   "lookups": [],
+  "hash": "blake3",
   "format": 1,
   "decodes": [],
   "commits":

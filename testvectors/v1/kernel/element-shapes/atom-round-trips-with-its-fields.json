@@ -6,6 +6,7 @@
   [{"name": "alice",
     "id": "00000000000000000000000000011171",
     "asOf": {"tx": "last"}}],
+  "hash": "blake3",
   "format": 1,
   "decodes":
   [{"name": "atom",

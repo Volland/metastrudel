@@ -1,0 +1,1617 @@
+//! The kernel: one Bool check per rule id, the cascade, and the single commit
+//! driver (design D6). Every function mirrors its namesake in
+//! `lean/Metastrudel/Graph.lean` (the Bool side, never the Prop); the
+//! differential tests compare this module with `metastrudel-ref`.
+
+use crate::codec::enc_id;
+use crate::identity::{self, canon_entries, enc_ke, HashFn, KeyEntry};
+use crate::prelude::{self as p, is_prelude_id};
+use crate::types::*;
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+
+/// All versions of a graph, in insertion order (the prelude first, then each
+/// commit's new versions in the order of its normalised delta).
+pub type Graph = Vec<Element>;
+
+/// An operation of a delta.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub enum Op {
+    Assert(NewElement),
+    Retract(Id),
+}
+
+/// A delta, read as a set (`kernel-invariants#^delta-set`).
+pub type Delta = Vec<Op>;
+
+/// Rule ids: exactly the violation rules of `tg.md/kernel-invariants.md`.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum RuleId {
+    UnknownId,
+    Malformed,
+    DanglingRef,
+    IdKind,
+    Layer,
+    Prelude,
+    MetaShape,
+    SubCycle,
+    Home,
+    HomeInUse,
+    MemberType,
+    ContextType,
+    Containment,
+    TypeInUse,
+    KeyMark,
+    KeyHash,
+    KeyStable,
+    IdCollision,
+    DuplicateId,
+    NoUpdate,
+}
+
+impl RuleId {
+    pub const ALL: [RuleId; 20] = [
+        RuleId::UnknownId,
+        RuleId::Malformed,
+        RuleId::DanglingRef,
+        RuleId::IdKind,
+        RuleId::Layer,
+        RuleId::Prelude,
+        RuleId::MetaShape,
+        RuleId::SubCycle,
+        RuleId::Home,
+        RuleId::HomeInUse,
+        RuleId::MemberType,
+        RuleId::ContextType,
+        RuleId::Containment,
+        RuleId::TypeInUse,
+        RuleId::KeyMark,
+        RuleId::KeyHash,
+        RuleId::KeyStable,
+        RuleId::IdCollision,
+        RuleId::DuplicateId,
+        RuleId::NoUpdate,
+    ];
+    pub fn name(self) -> &'static str {
+        match self {
+            RuleId::UnknownId => "unknown-id",
+            RuleId::Malformed => "malformed",
+            RuleId::DanglingRef => "dangling-ref",
+            RuleId::IdKind => "id-kind",
+            RuleId::Layer => "layer",
+            RuleId::Prelude => "prelude",
+            RuleId::MetaShape => "meta-shape",
+            RuleId::SubCycle => "sub-cycle",
+            RuleId::Home => "home",
+            RuleId::HomeInUse => "home-in-use",
+            RuleId::MemberType => "member-type",
+            RuleId::ContextType => "context-type",
+            RuleId::Containment => "containment",
+            RuleId::TypeInUse => "type-in-use",
+            RuleId::KeyMark => "key-mark",
+            RuleId::KeyHash => "key-hash",
+            RuleId::KeyStable => "key-stable",
+            RuleId::IdCollision => "id-collision",
+            RuleId::DuplicateId => "duplicate-id",
+            RuleId::NoUpdate => "no-update",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<RuleId> {
+        RuleId::ALL.iter().copied().find(|r| r.name() == s)
+    }
+    pub fn index(self) -> u128 {
+        self as u128
+    }
+}
+
+/// Who reported a violation (ADR 0033).
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub enum Source {
+    Kernel,
+    Checker(String),
+}
+
+/// `(source, rule, elements, context?)`: primary element first, related ones sorted by id.
+// @tg: implements:: [[openspec:store#Invariant violations are reported precisely]]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct Violation {
+    pub source: Source,
+    /// A kernel rule id, or a checker's own rule name.
+    pub rule: String,
+    pub elements: Vec<Id>,
+    pub context: Option<Id>,
+}
+
+impl Violation {
+    fn key(&self) -> Vec<u128> {
+        let mut k = match &self.source {
+            Source::Kernel => vec![0],
+            Source::Checker(n) => {
+                let mut v = vec![1, n.len() as u128];
+                v.extend(n.bytes().map(|b| b as u128));
+                v
+            }
+        };
+        k.push(
+            RuleId::from_name(&self.rule)
+                .map(|r| r.index())
+                .unwrap_or(u128::MAX),
+        );
+        match self.context {
+            None => k.push(0),
+            Some(c) => k.extend([1, c.0]),
+        }
+        k.extend(self.elements.iter().map(|i| i.0));
+        k
+    }
+}
+
+/// Sorted by id, without duplicates.
+pub fn sort_ids(l: impl IntoIterator<Item = Id>) -> Vec<Id> {
+    let mut v: Vec<Id> = l.into_iter().collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Keep the first occurrence of each id.
+fn dedup_ids(l: impl IntoIterator<Item = Id>) -> Vec<Id> {
+    let mut seen = HashSet::new();
+    l.into_iter().filter(|x| seen.insert(*x)).collect()
+}
+
+fn kv(r: RuleId, primary: Id, related: impl IntoIterator<Item = Id>, ctx: Option<Id>) -> Violation {
+    let mut elements = vec![primary];
+    elements.extend(sort_ids(related.into_iter().filter(|x| *x != primary)));
+    Violation {
+        source: Source::Kernel,
+        rule: r.name().to_string(),
+        elements,
+        context: ctx,
+    }
+}
+
+/// A violation set: sorted, without duplicates.
+pub fn sort_violations(mut vs: Vec<Violation>) -> Vec<Violation> {
+    vs.sort_by_cached_key(Violation::key);
+    vs.dedup();
+    vs
+}
+
+/* ---------- present sets ---------- */
+
+/// The elements present in some state (the live elements of a graph, or
+/// what a view shows), with lookups. Mirrors the `PS` namespace in Lean.
+pub struct Present {
+    pub elems: Vec<Element>,
+    first: HashMap<Id, usize>,
+    /// subtype → supertypes, from present `sub_of` links with an element object.
+    up: HashMap<Id, Vec<Id>>,
+    /// type → link types it is key-marked with, in list order.
+    marks: HashMap<Id, Vec<Id>>,
+    marked: HashSet<Id>,
+    by_subject: HashMap<Id, Vec<usize>>,
+}
+
+impl Present {
+    pub fn new(elems: Vec<Element>) -> Present {
+        let mut first = HashMap::new();
+        let mut up: HashMap<Id, Vec<Id>> = HashMap::new();
+        let mut marks: HashMap<Id, Vec<Id>> = HashMap::new();
+        let mut marked = HashSet::new();
+        let mut by_subject: HashMap<Id, Vec<usize>> = HashMap::new();
+        for (i, e) in elems.iter().enumerate() {
+            first.entry(e.id).or_insert(i);
+            if let Some((s, o)) = &e.link {
+                by_subject.entry(*s).or_default().push(i);
+                if let Term::Ref(o) = o {
+                    if e.ty == p::SUB_OF {
+                        up.entry(*s).or_default().push(*o);
+                    }
+                    if e.ty == p::KEY {
+                        marks.entry(*s).or_default().push(*o);
+                        marked.insert(*o);
+                    }
+                }
+            }
+        }
+        Present {
+            elems,
+            first,
+            up,
+            marks,
+            marked,
+            by_subject,
+        }
+    }
+    pub fn len(&self) -> usize {
+        self.elems.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.elems.is_empty()
+    }
+    pub fn find(&self, x: Id) -> Option<&Element> {
+        self.first.get(&x).map(|&i| &self.elems[i])
+    }
+    pub fn has(&self, x: Id) -> bool {
+        self.first.contains_key(&x)
+    }
+    pub fn type_of(&self, x: Id) -> Option<Id> {
+        self.find(x).map(|e| e.ty)
+    }
+    fn type_is(&self, x: Id, t: Id) -> bool {
+        self.type_of(x) == Some(t)
+    }
+    /// `x` and every supertype of `x`.
+    pub fn supers(&self, x: Id) -> Vec<Id> {
+        let mut seen = vec![x];
+        let mut set: HashSet<Id> = [x].into();
+        let mut i = 0;
+        while i < seen.len() {
+            if let Some(ss) = self.up.get(&seen[i]) {
+                for s in ss {
+                    if set.insert(*s) {
+                        seen.push(*s);
+                    }
+                }
+            }
+            i += 1;
+        }
+        seen
+    }
+    /// `x` is `y` or descends from `y` through `sub_of`.
+    pub fn descends(&self, x: Id, y: Id) -> bool {
+        x == y || self.supers(x).contains(&y)
+    }
+    pub fn is_atom_type(&self, x: Id) -> bool {
+        self.type_is(x, p::TYPE)
+    }
+    pub fn is_link_type(&self, x: Id) -> bool {
+        matches!(self.type_of(x), Some(t) if [p::LINK_TYPE, p::ROLE, p::ATTRIBUTE, p::PARAMETER].contains(&t))
+    }
+    pub fn is_type(&self, x: Id) -> bool {
+        self.is_atom_type(x) || self.is_link_type(x)
+    }
+    pub fn is_context(&self, x: Id) -> bool {
+        matches!(self.type_of(x), Some(t) if self.descends(t, p::CONTEXT))
+    }
+    pub fn is_membership_type(&self, t: Id) -> bool {
+        self.descends(t, p::MEMBERSHIP)
+    }
+    fn is_atom_id(&self, x: Id) -> bool {
+        matches!(self.find(x), Some(e) if e.is_atom())
+    }
+    pub fn marks(&self, t: Id) -> &[Id] {
+        self.marks.get(&t).map(|v| v.as_slice()).unwrap_or(&[])
+    }
+    fn is_marked_link_type(&self, l: Id) -> bool {
+        self.marked.contains(&l)
+    }
+    /// `e` is a key Link of its subject: its type is key-marked on the subject's type.
+    pub fn is_key_link(&self, e: &Element) -> bool {
+        match e.subject().and_then(|s| self.type_of(s)) {
+            Some(st) => self.marks(st).contains(&e.ty),
+            None => false,
+        }
+    }
+    /// An Atom of a key-marked type, or a key Link.
+    pub fn is_content_addressed(&self, e: &Element) -> bool {
+        (e.is_atom() && !self.marks(e.ty).is_empty()) || self.is_key_link(e)
+    }
+    fn links_on(&self, x: Id) -> impl Iterator<Item = &Element> {
+        self.by_subject
+            .get(&x)
+            .into_iter()
+            .flatten()
+            .map(|&i| &self.elems[i])
+    }
+}
+
+/* ---------- cardinality ---------- */
+
+/// A `card` object: `min..max`, decimal naturals with `min ≤ max`, or `max = *`.
+pub fn parse_card(v: &Value) -> Option<(u128, Option<u128>)> {
+    let Value::Str(s) = v else { return None };
+    let (l, r) = s.split_once("..")?;
+    let nat = |x: &str| -> Option<u128> {
+        if x.is_empty() || !x.bytes().all(|c| c.is_ascii_digit()) {
+            None
+        } else {
+            x.parse().ok().or(Some(u128::MAX))
+        }
+    };
+    let lo = nat(l)?;
+    if r == "*" {
+        return Some((lo, None));
+    }
+    let hi = nat(r)?;
+    if lo <= hi {
+        Some((lo, Some(hi)))
+    } else {
+        None
+    }
+}
+
+fn mark_card(s: &Present, t: Id, l: Id) -> (u128, Option<u128>) {
+    let k = s
+        .elems
+        .iter()
+        .find(|e| e.ty == p::KEY && e.link == Some((t, Term::Ref(l))));
+    let Some(k) = k else { return (1, Some(1)) };
+    match s
+        .elems
+        .iter()
+        .find(|e| e.ty == p::CARD && e.subject() == Some(k.id))
+    {
+        Some(c) => match c.object() {
+            Some(Term::Val(v)) => parse_card(v).unwrap_or((1, Some(1))),
+            _ => (1, Some(1)),
+        },
+        None => (1, Some(1)),
+    }
+}
+
+/* ---------- key entries ---------- */
+
+/// Key entries of `x` (of type `xt`) among the selected links of `s`, with marks `m`.
+fn entries_f(
+    s: &[Element],
+    m: &dyn Fn(Id) -> Vec<Id>,
+    sel: &dyn Fn(&Element) -> bool,
+    fuel: usize,
+    x: Id,
+    xt: Id,
+) -> Vec<KeyEntry> {
+    if fuel == 0 {
+        return vec![];
+    }
+    let ms = m(xt);
+    s.iter()
+        .filter(|l| sel(l) && l.subject() == Some(x) && ms.contains(&l.ty))
+        .map(|l| KeyEntry {
+            ty: l.ty,
+            object: l.object().cloned().unwrap_or(Term::Ref(Id(0))),
+            subs: entries_f(s, m, sel, fuel - 1, l.id, l.ty),
+        })
+        .collect()
+}
+
+fn key_entry_of(
+    s: &[Element],
+    m: &dyn Fn(Id) -> Vec<Id>,
+    sel: &dyn Fn(&Element) -> bool,
+    l: &Element,
+) -> KeyEntry {
+    KeyEntry {
+        ty: l.ty,
+        object: l.object().cloned().unwrap_or(Term::Ref(Id(0))),
+        subs: entries_f(s, m, sel, s.len() + 1, l.id, l.ty),
+    }
+}
+
+type KeyContent = (Id, Id, Option<(Id, Term)>, Vec<u8>);
+
+fn key_content(
+    s: &[Element],
+    m: &dyn Fn(Id) -> Vec<Id>,
+    sel: &dyn Fn(&Element) -> bool,
+    e: &Element,
+) -> KeyContent {
+    let es = canon_entries(&entries_f(s, m, sel, s.len() + 1, e.id, e.ty));
+    let mut b = Vec::new();
+    for k in &es {
+        enc_ke(&mut b, k);
+    }
+    (e.home, e.ty, e.link.clone(), b)
+}
+
+/* ---------- layers, home, membership, shapes ---------- */
+
+/// The three named layers (ADR 0006).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Layer {
+    Data,
+    Schema,
+    Meta,
+}
+
+impl Layer {
+    pub fn rank(self) -> u8 {
+        self as u8
+    }
+}
+
+const SCHEMA_TYPES: [Id; 6] = [
+    p::TYPE,
+    p::LINK_TYPE,
+    p::ROLE,
+    p::ATTRIBUTE,
+    p::SIGNATURE,
+    p::PARAMETER,
+];
+const DATA_TYPES: [Id; 3] = [p::NODE, p::EDGE, p::CONTEXT];
+
+fn layer_f(s: &Present, fuel: usize, e: &Element) -> Option<Layer> {
+    if fuel == 0 {
+        return None;
+    }
+    if is_prelude_id(e.id) {
+        return Some(Layer::Meta);
+    }
+    match &e.link {
+        Some((sub, _)) => s.find(*sub).and_then(|se| layer_f(s, fuel - 1, se)),
+        None => {
+            if SCHEMA_TYPES.contains(&e.ty) {
+                Some(Layer::Schema)
+            } else if DATA_TYPES.contains(&e.ty) {
+                Some(Layer::Data)
+            } else {
+                match s.find(e.ty) {
+                    Some(te) if layer_f(s, fuel - 1, te) == Some(Layer::Schema) => {
+                        Some(Layer::Data)
+                    }
+                    _ => None,
+                }
+            }
+        }
+    }
+}
+
+/// The five ordered cases of `kernel-invariants#^layer-fn`.
+// @tg: implements:: [[openspec:kernel#Layers]]
+pub fn layer(s: &Present, e: &Element) -> Option<Layer> {
+    layer_f(s, s.len() + 1, e)
+}
+
+/// `kernel-invariants#^layer`.
+// @tg: implements:: [[openspec:kernel#Layer rule]]
+pub fn layer_ok(s: &Present, e: &Element) -> bool {
+    let Some(l) = layer(s, e) else { return false };
+    let kind = if e.is_atom() {
+        s.is_atom_type(e.ty)
+    } else {
+        s.is_link_type(e.ty)
+    };
+    kind && (l == Layer::Meta
+        || match s.find(e.ty) {
+            Some(te) => matches!(layer(s, te), Some(lt) if l.rank() < lt.rank()),
+            None => false,
+        })
+}
+
+fn home_reach(s: &Present, fuel: usize, x: Id) -> bool {
+    let (mut x, mut fuel) = (x, fuel);
+    loop {
+        if fuel == 0 {
+            return false;
+        }
+        if x == p::ROOT {
+            return true;
+        }
+        match s.find(x) {
+            Some(e) => {
+                x = e.home;
+                fuel -= 1;
+            }
+            None => return false,
+        }
+    }
+}
+
+/// `kernel-invariants#^home`.
+// @tg: implements:: [[openspec:kernel#Home]]
+pub fn home_ok(s: &Present, e: &Element) -> bool {
+    s.is_context(e.home) && home_reach(s, s.len() + 1, e.home)
+}
+
+/// Membership: home, or the object of a present Membership link.
+// @tg: implements:: [[openspec:kernel#Membership]]
+pub fn member(s: &Present, m: Id, x: Id) -> bool {
+    matches!(s.find(x), Some(e) if e.home == m)
+        || (s.has(x)
+            && s.links_on(m)
+                .any(|l| l.link == Some((m, Term::Ref(x))) && s.is_membership_type(l.ty)))
+}
+
+const CLASSIFIERS: [Id; 6] = [
+    p::TYPE,
+    p::LINK_TYPE,
+    p::ROLE,
+    p::ATTRIBUTE,
+    p::PARAMETER,
+    p::SIGNATURE,
+];
+const PRELUDE_LINK_TYPES: [Id; 10] = [
+    p::MEMBERSHIP,
+    p::SUB_OF,
+    p::REFINES,
+    p::DOMAIN,
+    p::RANGE,
+    p::CARD,
+    p::KEY,
+    p::CONFORMS_TO,
+    p::EXTENDS,
+    p::SUCCEEDS,
+];
+
+fn same_kind(s: &Present, a: Id, b: Id) -> bool {
+    (s.is_atom_type(a) && s.is_atom_type(b)) || (s.is_link_type(a) && s.is_link_type(b))
+}
+
+fn needs_shape(s: &Present, e: &Element) -> bool {
+    e.is_link()
+        && (PRELUDE_LINK_TYPES.contains(&e.ty)
+            || s.is_membership_type(e.ty)
+            || s.type_is(e.ty, p::PARAMETER))
+}
+
+/// `kernel-invariants#^meta-shape`.
+// @tg: implements:: [[openspec:kernel#Meta link shapes]]
+fn shape_ok(s: &Present, e: &Element) -> bool {
+    let Some((sub, o)) = &e.link else { return true };
+    let sub = *sub;
+    let r = match o {
+        Term::Ref(i) => Some(*i),
+        Term::Val(_) => None,
+    };
+    let ref_is = |f: &dyn Fn(Id) -> bool| r.is_some_and(f);
+    let t = e.ty;
+    if t == p::SUB_OF {
+        s.is_type(sub) && ref_is(&|x| same_kind(s, sub, x) && !CLASSIFIERS.contains(&x))
+    } else if t == p::REFINES {
+        s.is_type(sub) && ref_is(&|x| same_kind(s, sub, x))
+    } else if t == p::KEY {
+        s.is_type(sub) && ref_is(&|x| s.is_link_type(x))
+    } else if t == p::CONFORMS_TO {
+        s.is_context(sub) && ref_is(&|x| s.type_is(x, p::SIGNATURE))
+    } else if t == p::EXTENDS {
+        s.type_is(sub, p::SIGNATURE) && ref_is(&|x| s.type_is(x, p::SIGNATURE))
+    } else if t == p::DOMAIN || t == p::RANGE {
+        s.is_link_type(sub) && ref_is(&|x| s.is_type(x))
+    } else if t == p::CARD {
+        (s.is_link_type(sub)
+            || matches!(s.type_of(sub), Some(st) if s.is_membership_type(st))
+            || s.type_is(sub, p::KEY))
+            && matches!(o, Term::Val(v) if parse_card(v).is_some())
+    } else if t == p::SUCCEEDS {
+        s.is_atom_id(sub) && ref_is(&|x| s.is_atom_id(x))
+    } else if s.is_membership_type(t) {
+        s.is_context(sub) && r.is_some()
+    } else if s.type_is(t, p::PARAMETER) {
+        s.type_is(sub, p::CONFORMS_TO) && ref_is(&|x| s.is_type(x))
+    } else {
+        true
+    }
+}
+
+/* ---------- graph basics, normalisation, cascade ---------- */
+
+pub fn live_set(g: &[Element]) -> Vec<Element> {
+    g.iter().filter(|e| e.live()).cloned().collect()
+}
+
+pub fn last_tx(g: &[Element]) -> Timestamp {
+    g.iter().fold(0, |m, e| {
+        m.max(e.tx.start.max(e.tx.end.unwrap_or(e.tx.start)))
+    })
+}
+
+/// `max(clock, last + 1)` (`openspec:store#Transaction time`).
+// @tg: implements:: [[openspec:store#Transaction time]]
+pub fn tx_time(g: &[Element], clock: Timestamp) -> Timestamp {
+    clock.max(last_tx(g) + 1)
+}
+
+/// A signed integer compared numerically, for the operation sort key.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Num {
+    Neg(u128),
+    Pos(u128),
+}
+
+impl Ord for Num {
+    fn cmp(&self, o: &Num) -> Ordering {
+        match (self, o) {
+            (Num::Neg(a), Num::Neg(b)) => b.cmp(a),
+            (Num::Neg(_), Num::Pos(_)) => Ordering::Less,
+            (Num::Pos(_), Num::Neg(_)) => Ordering::Greater,
+            (Num::Pos(a), Num::Pos(b)) => a.cmp(b),
+        }
+    }
+}
+impl PartialOrd for Num {
+    fn partial_cmp(&self, o: &Num) -> Option<Ordering> {
+        Some(self.cmp(o))
+    }
+}
+
+fn num(i: i128) -> Num {
+    if i < 0 {
+        Num::Neg(i.unsigned_abs())
+    } else {
+        Num::Pos(i as u128)
+    }
+}
+
+fn bytes_k(k: &mut Vec<Num>, b: &[u8]) {
+    k.push(Num::Pos(b.len() as u128));
+    k.extend(b.iter().map(|x| Num::Pos(*x as u128)));
+}
+
+fn value_k(k: &mut Vec<Num>, v: &Value) {
+    match v {
+        Value::Bool(b) => k.extend([Num::Pos(0), Num::Pos(*b as u128)]),
+        Value::Int(i) => k.extend([Num::Pos(1), num(*i as i128)]),
+        Value::Dec(d) => k.extend([Num::Pos(2), num(d.mantissa), Num::Pos(d.scale as u128)]),
+        Value::Str(s) => {
+            k.push(Num::Pos(3));
+            bytes_k(k, s.as_bytes())
+        }
+        Value::Bytes(b) => {
+            k.push(Num::Pos(4));
+            bytes_k(k, b)
+        }
+        Value::Time(t) => k.extend([Num::Pos(5), num(*t as i128)]),
+        Value::Duration(d) => k.extend([Num::Pos(6), num(*d as i128)]),
+        Value::Iri(s) => {
+            k.push(Num::Pos(7));
+            bytes_k(k, s.as_bytes())
+        }
+    }
+}
+
+fn interval_k(k: &mut Vec<Num>, i: &Interval) {
+    k.push(num(i.start as i128));
+    match i.end {
+        None => k.push(Num::Pos(0)),
+        Some(e) => k.extend([Num::Pos(1), num(e as i128)]),
+    }
+}
+
+/// The structural sort key of an operation (`Op.key` in Lean, proved injective).
+fn op_key(op: &Op) -> Vec<Num> {
+    let mut k = Vec::new();
+    match op {
+        Op::Assert(n) => {
+            k.extend([
+                Num::Pos(0),
+                Num::Pos(n.id.0),
+                Num::Pos(n.home.0),
+                Num::Pos(n.ty.0),
+            ]);
+            match &n.valid {
+                None => k.push(Num::Pos(0)),
+                Some(i) => {
+                    k.push(Num::Pos(1));
+                    interval_k(&mut k, i)
+                }
+            }
+            match &n.link {
+                None => k.push(Num::Pos(0)),
+                Some((s, o)) => {
+                    k.extend([Num::Pos(1), Num::Pos(s.0)]);
+                    match o {
+                        Term::Ref(i) => k.extend([Num::Pos(0), Num::Pos(i.0)]),
+                        Term::Val(v) => {
+                            k.push(Num::Pos(1));
+                            value_k(&mut k, v)
+                        }
+                    }
+                }
+            }
+        }
+        Op::Retract(i) => k.extend([Num::Pos(1), Num::Pos(i.0)]),
+    }
+    k
+}
+
+/// The normal form of a delta: sorted by the operation key, identical operations collapsed.
+// @tg: implements:: [[openspec:kernel#Delta semantics]]
+pub fn normalize(d: &[Op]) -> Delta {
+    let mut v: Delta = d.to_vec();
+    v.sort_by_cached_key(op_key);
+    v.dedup();
+    v
+}
+
+/// The cascade of retracting `r` in `g` (`kernel-invariants#^cascade`), with `r`, sorted.
+// @tg: implements:: [[openspec:kernel#Cascading retract]]
+pub fn cascade(g: &[Element], r: &[Id]) -> Vec<Id> {
+    let live: Vec<&Element> = g.iter().filter(|e| e.live()).collect();
+    let live_ids: HashSet<Id> = live.iter().map(|e| e.id).collect();
+    let mut set: HashSet<Id> = HashSet::new();
+    let mut out: Vec<Id> = Vec::new();
+    for x in r.iter().filter(|x| live_ids.contains(x)) {
+        if set.insert(*x) {
+            out.push(*x);
+        }
+    }
+    for _ in 0..live.len() + 1 {
+        let new: Vec<Id> = dedup_ids(
+            live.iter()
+                .filter(|l| {
+                    !set.contains(&l.id)
+                        && match &l.link {
+                            Some((s, o)) => {
+                                set.contains(s)
+                                    || matches!(o, Term::Ref(x) if set.contains(x) && !(l.ty == p::DOMAIN || l.ty == p::RANGE))
+                            }
+                            None => false,
+                        }
+                })
+                .map(|l| l.id),
+        );
+        if new.is_empty() {
+            break;
+        }
+        for x in new {
+            set.insert(x);
+            out.push(x);
+        }
+    }
+    sort_ids(out)
+}
+
+fn close_at(c: &HashSet<Id>, t: Timestamp, e: &Element) -> Element {
+    if e.live() && c.contains(&e.id) {
+        Element {
+            tx: Interval::new(e.tx.start, Some(t)),
+            ..e.clone()
+        }
+    } else {
+        e.clone()
+    }
+}
+
+/* ---------- the candidate ---------- */
+
+/// Everything a commit judges (`Cand` in Lean).
+pub struct Cand {
+    pub h: HashFn,
+    pub g: Graph,
+    pub t: Timestamp,
+    pub d: Delta,
+    pub r: Vec<Id>,
+    /// The full retract set, cascade included (sorted).
+    pub c: Vec<Id>,
+    /// Resolved asserts that are not no-ops.
+    pub n: Vec<Element>,
+    pub noops: Vec<Id>,
+    pub post: Graph,
+    /// Live after the delta.
+    pub pp: Present,
+    /// Live before the delta.
+    pub gg: Present,
+    c_set: HashSet<Id>,
+}
+
+fn resolve_valid(content: bool, t: Timestamp, v: Option<Interval>) -> Interval {
+    v.unwrap_or(if content {
+        Interval::ALWAYS
+    } else {
+        Interval::from(t)
+    })
+}
+
+/// Build the candidate of committing `d` on `g` at time `t`.
+pub fn mk_cand(h: HashFn, g: &[Element], d: &[Op], t: Timestamp) -> Cand {
+    let d = normalize(d);
+    let asserts: Vec<&NewElement> = d
+        .iter()
+        .filter_map(|o| if let Op::Assert(n) = o { Some(n) } else { None })
+        .collect();
+    let r: Vec<Id> = d
+        .iter()
+        .filter_map(|o| {
+            if let Op::Retract(i) = o {
+                Some(*i)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let c = cascade(g, &r);
+    let c_set: HashSet<Id> = c.iter().copied().collect();
+    let closed: Vec<Element> = g.iter().map(|e| close_at(&c_set, t, e)).collect();
+    let skel = asserts.iter().map(|n| Element {
+        id: n.id,
+        home: n.home,
+        ty: n.ty,
+        link: n.link.clone(),
+        valid: n.valid.unwrap_or(Interval::from(t)),
+        tx: Interval::from(t),
+    });
+    let s0_list: Vec<Element> = closed
+        .iter()
+        .cloned()
+        .chain(skel)
+        .filter(|e| e.live())
+        .collect();
+    let s0 = Present::new(s0_list);
+    let gg = Present::new(live_set(g));
+    let m0 = |x: Id| s0.marks(x).to_vec();
+    let resolved: Vec<Element> = asserts
+        .iter()
+        .map(|n| {
+            let e0 = Element {
+                id: n.id,
+                home: n.home,
+                ty: n.ty,
+                link: n.link.clone(),
+                valid: Interval::ALWAYS,
+                tx: Interval::from(t),
+            };
+            let content = s0.is_content_addressed(&e0);
+            Element {
+                valid: resolve_valid(content, t, n.valid),
+                ..e0
+            }
+        })
+        .collect();
+    let is_noop = |e: &Element| -> bool {
+        s0.is_content_addressed(e)
+            && !c_set.contains(&e.id)
+            && match gg.find(e.id) {
+                Some(old) => {
+                    old.home == e.home
+                        && old.ty == e.ty
+                        && old.link == e.link
+                        && old.valid == e.valid
+                        && key_content(&gg.elems, &m0, &|_| true, old)
+                            == key_content(&s0.elems, &m0, &|l: &Element| l.tx.start == t, e)
+                }
+                None => false,
+            }
+    };
+    let noops = sort_ids(resolved.iter().filter(|e| is_noop(e)).map(|e| e.id));
+    let mut n: Vec<Element> = Vec::new();
+    for e in resolved.iter().filter(|e| !is_noop(e)) {
+        if !n.contains(e) {
+            n.push(e.clone());
+        }
+    }
+    let post: Graph = closed.into_iter().chain(n.iter().cloned()).collect();
+    let pp = Present::new(live_set(&post));
+    Cand {
+        h,
+        g: g.to_vec(),
+        t,
+        d,
+        r,
+        c,
+        n,
+        noops,
+        post,
+        pp,
+        gg,
+        c_set,
+    }
+}
+
+/* ---------- the rules ---------- */
+
+fn malformed_el(s: &Present, e: &Element) -> bool {
+    !(e.valid.nonempty()
+        && match &e.link {
+            None | Some((_, Term::Ref(_))) => true,
+            Some((_, Term::Val(v))) => v.in_bounds() && !s.is_membership_type(e.ty),
+        })
+}
+
+fn chain_atom(s: &Present, fuel: usize, x: Id) -> bool {
+    let (mut x, mut fuel) = (x, fuel);
+    loop {
+        if fuel == 0 {
+            return false;
+        }
+        match s.find(x) {
+            None => return false,
+            Some(e) => match e.subject() {
+                None => return true,
+                Some(sub) => {
+                    x = sub;
+                    fuel -= 1
+                }
+            },
+        }
+    }
+}
+
+fn dangling_of(s: &Present, e: &Element) -> Vec<Id> {
+    let mut named = vec![e.ty, e.home];
+    match &e.link {
+        Some((sub, Term::Ref(o))) => named.extend([*sub, *o]),
+        Some((sub, Term::Val(_))) => named.push(*sub),
+        None => {}
+    }
+    let mut out: Vec<Id> = named.into_iter().filter(|x| !s.has(*x)).collect();
+    if let Some(sub) = e.subject() {
+        if s.has(sub) && !chain_atom(s, s.len() + 1, sub) {
+            out.push(sub);
+        }
+    }
+    out
+}
+
+fn link_ends(e: &Element) -> (Id, Id) {
+    match &e.link {
+        Some((s, Term::Ref(o))) => (*s, *o),
+        _ => (Id(0), Id(0)),
+    }
+}
+
+fn scc_rep(s: &Present, x: Id) -> Id {
+    s.supers(x)
+        .into_iter()
+        .filter(|y| s.descends(x, *y) && s.descends(*y, x))
+        .fold(x, |m, y| if y.0 < m.0 { y } else { m })
+}
+
+fn version_at(g: &[Element], x: Id, t: Timestamp) -> Option<&Element> {
+    g.iter().find(|v| v.id == x && v.tx.contains(t))
+}
+
+fn exceeded(post: &[Element], s: &Present, e: &Element) -> Vec<Id> {
+    let Some((sub, o)) = &e.link else {
+        return vec![];
+    };
+    let within = |x: Id, valid_too: bool| match version_at(post, x, e.tx.start) {
+        Some(v) => (!valid_too || e.valid.sub(&v.valid)) && e.tx.sub(&v.tx),
+        None => false,
+    };
+    let key = s.is_key_link(e);
+    let mut out = vec![];
+    if !within(*sub, true) {
+        out.push(*sub);
+    }
+    if let Term::Ref(x) = o {
+        if !within(*x, !key) {
+            out.push(*x);
+        }
+    }
+    out
+}
+
+fn marked_type(s: &Present, e: &Element) -> Option<Id> {
+    if e.ty == p::KEY {
+        e.subject()
+    } else if e.ty == p::CARD {
+        let k = s.find(e.subject()?)?;
+        if k.ty == p::KEY {
+            k.subject()
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// `kernel-invariants#^key-hash` for one element.
+fn key_hash_ok(h: HashFn, s: &Present, e: &Element) -> bool {
+    let m = |x: Id| s.marks(x).to_vec();
+    let marked_ok = match &e.link {
+        Some(_) => !s.is_marked_link_type(e.ty) || s.is_key_link(e),
+        None => true,
+    };
+    let counts_ok = s.marks(e.ty).iter().all(|l| {
+        let n = s.links_on(e.id).filter(|x| x.ty == *l).count() as u128;
+        let (lo, hi) = mark_card(s, e.ty, *l);
+        lo <= n && hi.is_none_or(|h| n <= h)
+    });
+    let id_ok = if e.is_atom() && !s.marks(e.ty).is_empty() {
+        e.valid == Interval::ALWAYS
+            && e.id
+                == identity::content_id(
+                    h,
+                    e.home,
+                    e.ty,
+                    &entries_f(&s.elems, &m, &|_| true, s.len() + 1, e.id, e.ty),
+                )
+    } else if s.is_key_link(e) {
+        e.valid == Interval::ALWAYS
+            && match e.subject() {
+                Some(sub) => {
+                    matches!(s.find(sub), Some(se) if se.home == e.home)
+                        && e.id
+                            == identity::key_link_id(
+                                h,
+                                sub,
+                                &key_entry_of(&s.elems, &m, &|_| true, e),
+                            )
+                }
+                None => false,
+            }
+    } else {
+        true
+    };
+    marked_ok && counts_ok && id_ok
+}
+
+impl Cand {
+    /// Asserted elements evaluated by the rules after `malformed` and `dangling-ref`.
+    fn n_prime(&self) -> Vec<&Element> {
+        self.n
+            .iter()
+            .filter(|e| !malformed_el(&self.pp, e) && dangling_of(&self.pp, e).is_empty())
+            .collect()
+    }
+
+    fn survivors(&self, f: impl Fn(&Element) -> bool) -> Vec<Id> {
+        self.gg
+            .elems
+            .iter()
+            .filter(|y| !self.c_set.contains(&y.id) && f(y))
+            .map(|y| y.id)
+            .collect()
+    }
+
+    fn frozen_blockers(&self, root: Id, inst: &dyn Fn(Id) -> bool, s: &Element) -> Vec<Id> {
+        let a = link_ends(s).0;
+        dedup_ids(self.gg.elems.iter().map(|e| e.id))
+            .into_iter()
+            .filter(|t| {
+                (self.gg.descends(*t, a) || self.pp.descends(*t, a))
+                    && self.gg.descends(*t, root) != self.pp.descends(*t, root)
+                    && inst(*t)
+            })
+            .collect()
+    }
+
+    /// Every kernel violation of the candidate, as a set.
+    // @tg: implements:: [[openspec:store#Invariant violations are reported precisely]]
+    pub fn violations(&self) -> Vec<Violation> {
+        let (pp, gg) = (&self.pp, &self.gg);
+        let n1 = self.n_prime();
+        let mut v: Vec<Violation> = Vec::new();
+        let g_live = |x: Id| self.g.iter().any(|e| e.live() && e.id == x);
+
+        // unknown-id
+        // @tg: implements:: [[openspec:kernel#Retract needs a live element]]
+        for r in &self.r {
+            if !g_live(*r) {
+                v.push(kv(RuleId::UnknownId, *r, [], None));
+            }
+        }
+        // malformed, dangling-ref
+        // @tg: implements:: [[openspec:kernel#Reference integrity]]
+        for e in &self.n {
+            if malformed_el(pp, e) {
+                v.push(kv(RuleId::Malformed, e.id, [], None));
+            } else {
+                let d = dangling_of(pp, e);
+                if !d.is_empty() {
+                    v.push(kv(RuleId::DanglingRef, e.id, d, None));
+                }
+            }
+        }
+        // id-kind
+        // @tg: implements:: [[openspec:kernel#Id kinds]]
+        for e in &n1 {
+            if pp.is_content_addressed(e) != e.id.is_hashed() {
+                v.push(kv(RuleId::IdKind, e.id, [], None));
+            }
+        }
+        // layer
+        for e in &n1 {
+            if !layer_ok(pp, e) {
+                v.push(kv(RuleId::Layer, e.id, [e.ty], None));
+            }
+        }
+        // prelude
+        // @tg: implements:: [[openspec:kernel#Closed Meta]]
+        for x in &self.c {
+            if is_prelude_id(*x) {
+                v.push(kv(RuleId::Prelude, *x, [], None));
+            }
+        }
+        for e in &n1 {
+            if e.id.is_reserved() || e.subject().is_some_and(|s| s.is_reserved()) {
+                v.push(kv(RuleId::Prelude, e.id, [], None));
+            }
+        }
+        // meta-shape
+        for e in &n1 {
+            if needs_shape(pp, e) && !shape_ok(pp, e) {
+                v.push(kv(RuleId::MetaShape, e.id, [], None));
+            }
+        }
+        // sub-cycle
+        // @tg: implements:: [[openspec:kernel#Subtype acyclicity]]
+        {
+            let on_cycle: Vec<&Element> = pp
+                .elems
+                .iter()
+                .filter(|e| e.ty == p::SUB_OF && matches!(e.link, Some((_, Term::Ref(_)))))
+                .filter(|l| {
+                    let (s, o) = link_ends(l);
+                    pp.descends(o, s)
+                })
+                .collect();
+            let reps = dedup_ids(on_cycle.iter().map(|l| scc_rep(pp, link_ends(l).0)));
+            for r in reps {
+                let ids = sort_ids(
+                    on_cycle
+                        .iter()
+                        .filter(|l| scc_rep(pp, link_ends(l).0) == r)
+                        .map(|l| l.id),
+                );
+                if let Some((first, rest)) = ids.split_first() {
+                    v.push(kv(RuleId::SubCycle, *first, rest.to_vec(), None));
+                }
+            }
+        }
+        // home
+        for e in &n1 {
+            if !home_ok(pp, e) {
+                v.push(kv(RuleId::Home, e.id, [e.home], None));
+            }
+        }
+        // home-in-use
+        // @tg: implements:: [[openspec:kernel#Home in use]]
+        for x in &self.c {
+            if gg.is_context(*x) {
+                let bs = self.survivors(|y| y.home == *x && y.id != *x);
+                if !bs.is_empty() {
+                    v.push(kv(RuleId::HomeInUse, *x, bs, Some(*x)));
+                }
+            }
+        }
+        // member-type, context-type
+        let changed: Vec<&Element> = n1
+            .iter()
+            .copied()
+            .filter(|e| e.ty == p::SUB_OF)
+            .chain(
+                gg.elems
+                    .iter()
+                    .filter(|e| e.ty == p::SUB_OF && self.c_set.contains(&e.id)),
+            )
+            .collect();
+        // @tg: implements:: [[openspec:kernel#Membership types are frozen while in use]]
+        for s in &changed {
+            let bs = self.frozen_blockers(
+                p::MEMBERSHIP,
+                &|t| pp.elems.iter().any(|l| l.is_link() && l.ty == t),
+                s,
+            );
+            if !bs.is_empty() {
+                v.push(kv(RuleId::MemberType, s.id, bs, None));
+            }
+        }
+        // @tg: implements:: [[openspec:kernel#Context types are frozen while in use]]
+        for s in &changed {
+            let bs = self.frozen_blockers(p::CONTEXT, &|t| pp.elems.iter().any(|l| l.ty == t), s);
+            if !bs.is_empty() {
+                v.push(kv(RuleId::ContextType, s.id, bs, None));
+            }
+        }
+        // containment
+        // @tg: implements:: [[openspec:kernel#Lifetime containment]]
+        for e in &n1 {
+            let x = exceeded(&self.post, pp, e);
+            if !x.is_empty() {
+                v.push(kv(RuleId::Containment, e.id, x, None));
+            }
+        }
+        // type-in-use
+        // @tg: implements:: [[openspec:kernel#Type in use]]
+        for x in &self.c {
+            if gg.is_type(*x) {
+                let bs = self.survivors(|y| {
+                    y.ty == *x
+                        || ((y.ty == p::DOMAIN || y.ty == p::RANGE)
+                            && y.object() == Some(&Term::Ref(*x)))
+                });
+                if !bs.is_empty() {
+                    v.push(kv(RuleId::TypeInUse, *x, bs, None));
+                }
+            }
+        }
+        // key-mark
+        // @tg: implements:: [[openspec:kernel#Key marks]]
+        {
+            let changed: Vec<(&Element, Option<Id>)> = n1
+                .iter()
+                .map(|e| (*e, marked_type(pp, e)))
+                .chain(
+                    gg.elems
+                        .iter()
+                        .filter(|e| self.c_set.contains(&e.id))
+                        .map(|e| (e, marked_type(gg, e))),
+                )
+                .collect();
+            for (e, t) in changed {
+                if let Some(t) = t {
+                    if self.g.iter().any(|v| v.ty == t) {
+                        v.push(kv(RuleId::KeyMark, e.id, [t], None));
+                    }
+                }
+            }
+        }
+        // key-hash
+        // @tg: implements:: [[openspec:kernel#Content-addressed identity]]
+        // @tg: implements:: [[openspec:kernel#Key-link counts]]
+        for e in &n1 {
+            if !key_hash_ok(self.h, pp, e) {
+                v.push(kv(RuleId::KeyHash, e.id, [], None));
+            }
+        }
+        // id-collision
+        // @tg: implements:: [[openspec:kernel#Content id collisions are detected]]
+        {
+            let marks = |x: Id| pp.marks(x).to_vec();
+            for e in &n1 {
+                if pp.is_content_addressed(e) {
+                    let mine =
+                        key_content(&self.post, &marks, &|l: &Element| l.tx.start == self.t, e);
+                    let clash = self.g.iter().any(|old| {
+                        old.id == e.id
+                            && key_content(
+                                &self.g,
+                                &marks,
+                                &|l: &Element| l.tx.start == old.tx.start,
+                                old,
+                            ) != mine
+                    });
+                    if clash {
+                        v.push(kv(RuleId::IdCollision, e.id, [], None));
+                    }
+                }
+            }
+        }
+        // key-stable
+        // @tg: implements:: [[openspec:kernel#Key stability]]
+        {
+            let n_ids: HashSet<Id> = self.n.iter().map(|e| e.id).collect();
+            for e in &n1 {
+                if let Some(s) = e.subject() {
+                    if pp.is_key_link(e) && !n_ids.contains(&s) {
+                        v.push(kv(RuleId::KeyStable, e.id, [s], None));
+                    }
+                }
+            }
+            for e in gg.elems.iter().filter(|e| self.c_set.contains(&e.id)) {
+                if let Some(s) = e.subject() {
+                    if gg.is_key_link(e) && !self.c_set.contains(&s) {
+                        v.push(kv(RuleId::KeyStable, e.id, [s], None));
+                    }
+                }
+            }
+        }
+        // duplicate-id
+        // @tg: implements:: [[openspec:kernel#Id uniqueness]]
+        for x in dedup_ids(n1.iter().map(|e| e.id)) {
+            if (g_live(x) && !self.c_set.contains(&x))
+                || n1.iter().filter(|e| e.id == x).count() > 1
+            {
+                v.push(kv(RuleId::DuplicateId, x, [], None));
+            }
+        }
+        // no-update
+        // @tg: implements:: [[openspec:kernel#Re-assertion creates a version]]
+        for e in &n1 {
+            if self.g.iter().any(|old| {
+                old.id == e.id && !(old.home == e.home && old.ty == e.ty && old.link == e.link)
+            }) {
+                v.push(kv(RuleId::NoUpdate, e.id, [], None));
+            }
+        }
+        sort_violations(v)
+    }
+
+    /// Ids asserted by `n`, sorted.
+    pub fn asserted(&self) -> Vec<Id> {
+        sort_ids(self.n.iter().map(|e| e.id))
+    }
+
+    /// The delta handed to a checker: the normalised delta plus the cascaded retracts.
+    pub fn checker_delta(&self) -> Delta {
+        let mut d = self.d.clone();
+        for x in &self.c {
+            if !self.r.contains(x) {
+                d.push(Op::Retract(*x));
+            }
+        }
+        d
+    }
+}
+
+/* ---------- well-formedness, for tests ---------- */
+
+/// The executable well-formedness check (`WF.check` in Lean), for tests.
+pub fn wf_check(h: HashFn, g: &[Element]) -> Result<(), String> {
+    let s = Present::new(live_set(g));
+    for pe in p::prelude() {
+        if !g.contains(&pe) {
+            return Err(format!("prelude element {:?} missing", pe.id));
+        }
+    }
+    let mut live_ids = HashSet::new();
+    for e in &s.elems {
+        if !live_ids.insert(e.id) {
+            return Err(format!("{:?} has two live versions", e.id));
+        }
+    }
+    for e in &s.elems {
+        let ok = !malformed_el(&s, e)
+            && dangling_of(&s, e).is_empty()
+            && layer_ok(&s, e)
+            && home_ok(&s, e)
+            && exceeded(g, &s, e).is_empty()
+            && (is_prelude_id(e.id)
+                || (!e.id.is_reserved()
+                    && (!needs_shape(&s, e) || shape_ok(&s, e))
+                    && s.is_content_addressed(e) == e.id.is_hashed()
+                    && key_hash_ok(h, &s, e)));
+        if !ok {
+            return Err(format!("element {:?} breaks a rule", e.id));
+        }
+    }
+    for l in s.elems.iter().filter(|e| e.ty == p::SUB_OF) {
+        let (a, b) = link_ends(l);
+        if l.object_ref().is_some() && s.descends(b, a) {
+            return Err(format!("sub_of cycle through {:?}", l.id));
+        }
+    }
+    Ok(())
+}
+
+/* ---------- views ---------- */
+
+/// The elements of `g` visible in the view `a` (`AsOf::Now` is the live set).
+pub fn view(g: &[Element], a: AsOf) -> Vec<Element> {
+    g.iter().filter(|e| a.visible(e)).cloned().collect()
+}
+
+/// The scan semantics of `ScanPattern.matches` over the visible set `v`.
+pub fn matches(v: &Present, pat: &ScanPattern, e: &Element) -> bool {
+    pat.shape.is_none_or(|s| match s {
+        Shape::Atom => e.is_atom(),
+        Shape::Link => e.is_link(),
+    }) && pat.home.is_none_or(|h| e.home == h)
+        && pat.ty.is_none_or(|t| match t {
+            TyFilter::Exact(t) => e.ty == t,
+            TyFilter::WithSubtypes(t) => v.descends(e.ty, t),
+        })
+        && pat.subject.is_none_or(|s| e.subject() == Some(s))
+        && pat.object.as_ref().is_none_or(|o| e.object() == Some(o))
+        && pat.member_of.is_none_or(|m| member(v, m, e.id))
+}
+
+/// Reference scan over a list of versions (used by tests and the post-delta view).
+pub fn scan_list(g: &[Element], a: AsOf, pat: &ScanPattern) -> Vec<Element> {
+    let v = Present::new(view(g, a));
+    v.elems
+        .iter()
+        .filter(|e| matches(&v, pat, e))
+        .cloned()
+        .collect()
+}
+
+/* ---------- commit ---------- */
+
+/// A delta the kernel has checked. Only `commit` can construct one, so a store
+/// cannot apply an unchecked delta.
+// @tg: implements:: [[openspec:store#Commit order is fixed by the kernel]]
+pub struct CheckedDelta {
+    pub(crate) closes: Vec<Id>,
+    pub(crate) versions: Vec<Element>,
+    pub(crate) t: Timestamp,
+}
+
+impl CheckedDelta {
+    /// Ids whose live version closes at `t` (cascade included).
+    pub fn closes(&self) -> &[Id] {
+        &self.closes
+    }
+    /// New versions, each with transaction interval `[t, ∞)`, in order.
+    pub fn versions(&self) -> &[Element] {
+        &self.versions
+    }
+    pub fn tx(&self) -> Timestamp {
+        self.t
+    }
+}
+
+/// The outcome of evaluating a delta, before the store applies it.
+pub enum Evaluated {
+    /// Nothing changes; the result carries the last commit's time and the no-ops.
+    Unchanged(crate::store::CommitResult),
+    Apply(CheckedDelta, crate::store::CommitResult),
+}
+
+/// The pure part of commit: normalise, cascade, check every kernel rule.
+pub fn evaluate(
+    h: HashFn,
+    g: &[Element],
+    d: &[Op],
+    clock: Timestamp,
+) -> Result<(Cand, bool), Vec<Violation>> {
+    let t = tx_time(g, clock);
+    let c = mk_cand(h, g, d, t);
+    let vs = c.violations();
+    if !vs.is_empty() {
+        return Err(vs);
+    }
+    let changes = !(c.n.is_empty() && c.c.is_empty());
+    Ok((c, changes))
+}
+
+/// Pure commit over a list of versions (the Lean `commit`), for tests and replay.
+pub fn commit_graph(
+    h: HashFn,
+    g: &[Element],
+    d: &[Op],
+    clock: Timestamp,
+) -> Result<(Graph, crate::store::CommitResult), Vec<Violation>> {
+    let (c, changes) = evaluate(h, g, d, clock)?;
+    if !changes {
+        let last = last_tx(g);
+        return Ok((
+            g.to_vec(),
+            crate::store::CommitResult {
+                tx: last,
+                asserted: vec![],
+                retracted: vec![],
+                noops: c.noops,
+            },
+        ));
+    }
+    let r = crate::store::CommitResult {
+        tx: c.t,
+        asserted: c.asserted(),
+        retracted: c.c.clone(),
+        noops: c.noops.clone(),
+    };
+    Ok((c.post, r))
+}
+
+/// The single commit driver (design D6): normalise, cascade, check the kernel
+/// rules over one post-delta view, run the checker over the same view, then
+/// let the store apply the checked delta. Nothing is written on any violation.
+// @tg: implements:: [[openspec:store#Commit order is fixed by the kernel]]
+// @tg: implements:: [[openspec:store#Atomic commit]]
+pub fn commit<T: crate::store::WriteTx>(
+    tx: T,
+    checker: &dyn crate::store::Checker,
+) -> Result<crate::store::CommitResult, crate::store::CommitError> {
+    use crate::store::{CommitError, CommitResult, PostDeltaView};
+    let g = tx.snapshot();
+    let (c, changes) =
+        evaluate(tx.hash(), &g, tx.delta(), tx.clock_now()).map_err(CommitError::Violations)?;
+    let checker_delta = c.checker_delta();
+    let view = PostDeltaView::new(&c);
+    let vs = checker.check_delta(&view, &checker_delta);
+    if !vs.is_empty() {
+        return Err(CommitError::Violations(sort_violations(vs)));
+    }
+    if !changes {
+        return Ok(CommitResult {
+            tx: last_tx(&g),
+            asserted: vec![],
+            retracted: vec![],
+            noops: c.noops,
+        });
+    }
+    let result = CommitResult {
+        tx: c.t,
+        asserted: c.asserted(),
+        retracted: c.c.clone(),
+        noops: c.noops.clone(),
+    };
+    let checked = CheckedDelta {
+        closes: c.c,
+        versions: c.n,
+        t: c.t,
+    };
+    tx.apply(checked);
+    Ok(result)
+}
+
+/// Content id helper re-exported for clients building content-addressed elements.
+pub fn content_id_bytes(home: Id, ty: Id) -> Vec<u8> {
+    let mut v = Vec::new();
+    enc_id(&mut v, home);
+    enc_id(&mut v, ty);
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::identity::{content_id, key_link_id, weak8};
+
+    fn atom(id: u128, home: Id, ty: Id) -> Op {
+        Op::Assert(NewElement {
+            id: Id(id),
+            home,
+            ty,
+            link: None,
+            valid: None,
+        })
+    }
+    fn link(id: u128, ty: Id, s: Id, o: Term) -> Op {
+        Op::Assert(NewElement {
+            id: Id(id),
+            home: p::ROOT,
+            ty,
+            link: Some((s, o)),
+            valid: None,
+        })
+    }
+
+    const MONEY: Id = Id(70007);
+    const AMOUNT: Id = Id(70008);
+    const SHOP: Id = Id(70013);
+
+    fn money(h: HashFn, amt: i128) -> (Id, Delta) {
+        let e = KeyEntry {
+            ty: AMOUNT,
+            object: Term::Val(Value::dec(amt, 0)),
+            subs: vec![],
+        };
+        let id = content_id(h, SHOP, MONEY, std::slice::from_ref(&e));
+        let kl = key_link_id(h, id, &e);
+        let d = vec![
+            Op::Assert(NewElement {
+                id,
+                home: SHOP,
+                ty: MONEY,
+                link: None,
+                valid: None,
+            }),
+            Op::Assert(NewElement {
+                id: kl,
+                home: SHOP,
+                ty: AMOUNT,
+                link: Some((id, e.object.clone())),
+                valid: None,
+            }),
+        ];
+        (id, d)
+    }
+
+    // @tg: verifies:: [[openspec:kernel#Content id collisions are detected#Colliding content is rejected]] {level: unit}
+    #[test]
+    fn colliding_content_is_rejected() {
+        let h: HashFn = weak8;
+        let schema = vec![
+            atom(70007, p::ROOT, p::TYPE),
+            atom(70008, p::ROOT, p::ATTRIBUTE),
+            atom(70013, p::ROOT, p::CONTEXT),
+            link(70100, p::KEY, MONEY, Term::Ref(AMOUNT)),
+        ];
+        let (first, d1) = money(h, 1);
+        let (amt, (second, d2)) = (2..10_000)
+            .map(|a| (a, money(h, a)))
+            .find(|(_, (id, _))| *id == first)
+            .expect("a weak8 collision");
+        assert_ne!(amt, 1);
+        let (g, _) = commit_graph(h, &p::prelude_graph(), &schema, 100).unwrap();
+        let (g, _) = commit_graph(h, &g, &d1, 200).unwrap();
+        let vs = commit_graph(h, &g, &d2, 300).unwrap_err();
+        assert!(
+            vs.iter()
+                .any(|v| v.rule == "id-collision" && v.elements == vec![second]),
+            "{vs:?}"
+        );
+    }
+
+    #[test]
+    fn cascade_retracts_links_transitively() {
+        let h: HashFn = crate::identity::blake3;
+        let d = vec![
+            atom(70000, p::ROOT, p::TYPE),
+            atom(70003, p::ROOT, p::ATTRIBUTE),
+            atom(70001, p::ROOT, Id(70000)),
+            link(70010, Id(70003), Id(70001), Term::Val(Value::str("Alice"))),
+            link(70011, Id(70003), Id(70010), Term::Val(Value::str("x"))),
+        ];
+        let (g, _) = commit_graph(h, &p::prelude_graph(), &d, 100).unwrap();
+        assert_eq!(
+            cascade(&g, &[Id(70001)]),
+            vec![Id(70001), Id(70010), Id(70011)]
+        );
+    }
+}

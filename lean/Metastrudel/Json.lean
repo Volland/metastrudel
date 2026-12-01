@@ -155,14 +155,24 @@ structure LookupSpec where
   asOf : AsOfSpec
   id : Id
 
+/-- A deliberately weak hash for generated tests: the first byte of BLAKE3,
+then zeros, so content ids collide often and `id-collision` is reachable. -/
+def weak8 (b : Bytes) : Bytes := (blake3 b).take 1 ++ List.replicate 31 0
+
+def hashNamed : String → Option (Bytes → Bytes)
+  | "blake3" => some blake3
+  | "weak8" => some weak8
+  | _ => none
+
 structure Request where
+  hash : String := "blake3"
   commits : List (Delta × Timestamp)
   scans : List ScanSpec := []
   lookups : List LookupSpec := []
   decodes : List (String × Bytes) := []
 
 def requestJ (r : Request) : Json :=
-  Json.mkObj [("format", (formatVersion : Nat)),
+  Json.mkObj [("format", (formatVersion : Nat)), ("hash", Json.str r.hash),
     ("commits", Json.arr (r.commits.map fun (d, t) =>
       Json.mkObj [("tx", intStr t), ("delta", Json.arr (d.map opJ).toArray)]).toArray),
     ("scans", Json.arr (r.scans.map fun s =>
@@ -186,10 +196,11 @@ def resolveAsOf (g : Graph) (a : AsOfSpec) : Option AsOf :=
 def futureView : Json := Json.str "future-view"
 
 def runRequest (r : Request) : Json := Id.run do
+  let H := (hashNamed r.hash).getD blake3
   let mut g := prelude
   let mut outs : Array Json := #[]
   for (d, clock) in r.commits do
-    let res ← match commit blake3 g d clock with
+    let res ← match commit H g d clock with
       | .ok (g', cr) => do g := g'; pure (Json.mkObj [("ok", resultJ cr)])
       | .error vs => pure (Json.mkObj [("err", Json.arr (vs.map violationJ).toArray)])
     let scans := r.scans.map fun s => (s.name, match resolveAsOf g s.asOf with
@@ -281,6 +292,12 @@ def arrOr (j : Json) (k : String) : Array Json :=
 def parseRequest (j : Json) : Except String Request := do
   let fmt ← (← j.getObjVal? "format").getNat?
   unless fmt == formatVersion do throw s!"unknown format {fmt}"
+  let hash ← match getOpt j "hash" with
+    | none => pure "blake3"
+    | some h => do
+      let n ← h.getStr?
+      if (hashNamed n).isNone then throw s!"unknown hash {n}"
+      pure n
   let commits ← (arrOr j "commits").toList.mapM fun c => do
     let d ← (arrOr c "delta").toList.mapM parseOp
     pure (d, ← parseInt (← c.getObjVal? "tx"))
@@ -292,7 +309,7 @@ def parseRequest (j : Json) : Except String Request := do
            id := ← parseIdJ (← l.getObjVal? "id") : LookupSpec }
   let decodes ← (arrOr j "decodes").toList.mapM fun d => do
     pure (← (← d.getObjVal? "name").getStr?, ← b64dec (← (← d.getObjVal? "bytes").getStr?))
-  pure { commits, scans, lookups, decodes }
+  pure { hash, commits, scans, lookups, decodes }
 
 /-- Round trip check of the codec helpers. -/
 example : True := trivial

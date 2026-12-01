@@ -3,6 +3,7 @@
  "request":
  {"scans": [{"pattern": {}, "name": "all", "asOf": {"tx": "last"}}],
   "lookups": [],
+  "hash": "blake3",
   "format": 1,
   "decodes":
   [{"name": "atom",

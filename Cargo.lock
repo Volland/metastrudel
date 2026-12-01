@@ -302,6 +302,7 @@ dependencies = [
  "blake3",
  "proptest",
  "rust_decimal",
+ "serde_json",
  "smol_str",
 ]
 
@@ -332,6 +333,7 @@ dependencies = [
  "metastrudel-core",
  "serde",
  "serde_json",
+ "smol_str",
 ]
 
 [[package]]

@@ -9,6 +9,7 @@
    {"name": "t3",
     "id": "00000000000000000000000000011171",
     "asOf": {"tx": "300"}}],
+  "hash": "blake3",
   "format": 1,
   "decodes": [],
   "commits":

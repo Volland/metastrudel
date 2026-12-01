@@ -8,6 +8,7 @@
     "name": "alice",
     "asOf": {"tx": "last"}}],
   "lookups": [],
+  "hash": "blake3",
   "format": 1,
   "decodes": [],
   "commits":

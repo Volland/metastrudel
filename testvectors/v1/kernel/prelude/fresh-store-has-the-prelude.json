@@ -1,7 +1,12 @@
 {"scenario": "Fresh store has the prelude",
  "requirement": "Prelude",
  "request":
- {"scans": [], "lookups": [], "format": 1, "decodes": [], "commits": []},
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": []},
  "format": 1,
  "expected": {"format": 1, "decodes": {}, "commits": []},
  "capability": "kernel"}

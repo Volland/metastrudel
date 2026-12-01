@@ -5,6 +5,7 @@
   [{"pattern": {}, "name": "all", "asOf": {"tx": "last"}},
    {"pattern": {}, "name": "past", "asOf": {"tx": "250"}}],
   "lookups": [],
+  "hash": "blake3",
   "format": 1,
   "decodes": [],
   "commits":

@@ -9,6 +9,7 @@
    {"name": "now",
     "id": "0000000000000000000000000001174d",
     "asOf": {"valid": "1767225600000000", "tx": "last"}}],
+  "hash": "blake3",
   "format": 1,
   "decodes": [],
   "commits":
