@@ -215,6 +215,7 @@ pub enum Term {
     Val(Value),
 }
 
+// @tg: implements:: [[openspec:store#Asserted elements carry no transaction interval]]
 /// What a client asserts: no transaction interval, an optional valid interval.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct NewElement {
@@ -257,6 +258,8 @@ impl Element {
             _ => None,
         }
     }
+    /// Live: the transaction interval is open; valid time plays no part.
+    // @tg: implements:: [[openspec:kernel#Versions and liveness]]
     pub fn live(&self) -> bool {
         self.tx.is_open()
     }
@@ -272,6 +275,8 @@ pub enum AsOf {
 }
 
 impl AsOf {
+    // @tg: implements:: [[openspec:kernel#Commits preserve the past]]
+    // @tg: implements:: [[openspec:store#Read views as of a time]]
     pub fn visible(&self, e: &Element) -> bool {
         match *self {
             AsOf::Tx(t) => e.tx.contains(t),

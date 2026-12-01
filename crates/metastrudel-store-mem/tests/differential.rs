@@ -617,14 +617,7 @@ fn check(ch: &[u32]) -> Result<(), TestCaseError> {
     let hash = vectors::hash_named(&case.request.hash).unwrap();
     let mut h = Harness::new(&|clock| <MemStore as OpenStore>::open(clock, hash));
     let rust = vectors::normalise(vectors::run_request(&mut h, &case.request));
-    if lean != rust {
-        let vector = serde_json::json!({ "format": 1, "capability": "regressions", "requirement": "generated",
-            "scenario": "divergence", "request": req, "expected": lean });
-        return Err(TestCaseError::fail(format!(
-            "Rust and metastrudel-ref diverge.\nVECTOR: {}",
-            vector
-        )));
-    }
+    compare(&req, &lean, &rust).map_err(TestCaseError::fail)?;
     let mut t = TALLY.lock().unwrap();
     let t = t.get_or_insert_with(Tally::default);
     t.commits += case.commits;
@@ -637,6 +630,47 @@ fn check(ch: &[u32]) -> Result<(), TestCaseError> {
         }
     }
     Ok(())
+}
+
+/// Compare the two replies; on a divergence, the message carries the case in vector format.
+fn compare(
+    req: &serde_json::Value,
+    lean: &serde_json::Value,
+    rust: &serde_json::Value,
+) -> Result<(), String> {
+    if lean == rust {
+        return Ok(());
+    }
+    let vector = serde_json::json!({ "format": 1, "capability": "regressions", "requirement": "generated",
+        "scenario": "divergence", "request": req, "expected": lean });
+    Err(format!(
+        "Rust and metastrudel-ref diverge.\nVECTOR: {}",
+        vector
+    ))
+}
+
+// @tg: verifies:: [[openspec:store#Generated differential testing#Divergence is captured]] {level: differential}
+#[test]
+fn divergence_is_captured() {
+    let ch: Vec<u32> = (0..256u32).map(|i| i.wrapping_mul(2_654_435_761)).collect();
+    let case = generate(&ch).unwrap();
+    let req = vectors::request_j(&case.request);
+    let lean = vectors::normalise(metastrudel_ref_bridge::ask(&req));
+    let mut tampered = lean.clone();
+    tampered["commits"][0]["result"] =
+        serde_json::json!({ "ok": { "tx": "-1", "asserted": [], "retracted": [], "noops": [] } });
+    let msg = compare(&req, &lean, &tampered).unwrap_err();
+    let json = msg.split_once("VECTOR: ").unwrap().1;
+    let v: serde_json::Value = serde_json::from_str(json).unwrap();
+    // the printed vector replays the case, and its expected outcome is the reference's
+    let request = vectors::parse_request(&v["request"]).unwrap();
+    let hash = vectors::hash_named(&request.hash).unwrap();
+    let mut h = Harness::new(&|clock| <MemStore as OpenStore>::open(clock, hash));
+    assert_eq!(
+        vectors::normalise(vectors::run_request(&mut h, &request)),
+        v["expected"]
+    );
+    assert_ne!(v["expected"], tampered);
 }
 
 // @tg: verifies:: [[openspec:store#Generated differential testing]] {level: differential}

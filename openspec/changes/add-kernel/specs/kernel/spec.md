@@ -128,7 +128,7 @@ Verification: unit and property tests (monotonicity, range and top bit over gene
 - **THEN** the second id is greater than the first, and both have bit 127 clear
 
 ### Requirement: Key marks
-A type T SHALL be content-addressed exactly when a live `key` Link has T as its subject; the object of that Link is the key Link type, and it MAY carry a `card` Link. Key marks SHALL NOT be inherited through `sub_of`. Asserting or retracting a key mark on T, or its `card` Link, SHALL be rejected with rule `key-mark` while T has an instance in any version, live or retracted. Asserting a key mark from T to L SHALL also be rejected with rule `key-mark` while L is the declared type of a live Link that is not a key Link of its subject after the delta. See [[kernel-invariants#^key-mark]].
+A type T SHALL be content-addressed exactly when a live `key` Link (a mark, which MAY carry a `card` Link) has T as its subject. Marks SHALL NOT be inherited through `sub_of`. Rule `key-mark` SHALL reject changing a mark on T, or its `card`, while T has an instance in any version, and asserting a mark T → L while L types a live non-key Link. See [[kernel-invariants#^key-mark]].
 Verification: proof (`keyMark_check_iff`); differential.
 
 #### Scenario: Marking a type with instances is rejected

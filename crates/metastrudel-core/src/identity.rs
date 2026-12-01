@@ -71,6 +71,8 @@ pub fn canon_entries(es: &[KeyEntry]) -> Vec<KeyEntry> {
     sort_ke(es.iter().map(KeyEntry::canon).collect())
 }
 
+/// Domain tags of `metastrudel/v1`: the identity encoding never changes with the storage version.
+// @tg: implements:: [[openspec:kernel#Identity encoding is versioned apart from storage]]
 pub const DOMAIN_EL: &[u8] = b"metastrudel/v1/el";
 pub const DOMAIN_KL: &[u8] = b"metastrudel/v1/kl";
 

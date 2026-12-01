@@ -756,6 +756,8 @@ pub fn cascade(g: &[Element], r: &[Id]) -> Vec<Id> {
     sort_ids(out)
 }
 
+/// A retract only closes the transaction interval of the live version.
+// @tg: implements:: [[openspec:kernel#Immutability]]
 fn close_at(c: &HashSet<Id>, t: Timestamp, e: &Element) -> Element {
     if e.live() && c.contains(&e.id) {
         Element {
@@ -1450,6 +1452,7 @@ pub fn view(g: &[Element], a: AsOf) -> Vec<Element> {
     g.iter().filter(|e| a.visible(e)).cloned().collect()
 }
 
+// @tg: implements:: [[openspec:kernel#Global view]]
 /// The scan semantics of `ScanPattern.matches` over the visible set `v`.
 pub fn matches(v: &Present, pat: &ScanPattern, e: &Element) -> bool {
     pat.shape.is_none_or(|s| match s {
@@ -1507,6 +1510,7 @@ pub enum Evaluated {
     Apply(CheckedDelta, crate::store::CommitResult),
 }
 
+// @tg: implements:: [[openspec:kernel#Well-formed graphs]]
 /// The pure part of commit: normalise, cascade, check every kernel rule.
 pub fn evaluate(
     h: HashFn,
