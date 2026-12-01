@@ -1,6 +1,6 @@
 ---
 type: [Decision, ADR]
-status: proposed
+status: accepted
 date: 2026-12-01
 decision-makers: [Volodymyr Pavlyshyn]
 ---

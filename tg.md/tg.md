@@ -7,3 +7,4 @@ This directory defines the high-level concepts, business logic and architecture 
 - [[kernel-invariants]] — the single list of kernel rules (deltas, shape, layers, home, containment, content identity, immutability)
 - [[adr]] — architecture decision records, one typed Decision note per decision
 - [[constraints]] — upstream platform rules: lean-elpi version, literal set, trust boundary
+- [[decisions]] — local design decisions of the M0 kernel (one Lean model, one commit driver, crates, store concurrency, bridge, scans)

@@ -3,3 +3,8 @@
 .claude/settings.local.json
 node_modules/
 .env*
+/target
+/lean/.lake
+/fuzz/target
+/fuzz/corpus
+/fuzz/artifacts

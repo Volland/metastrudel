@@ -8,8 +8,8 @@ A review of the specs (`docs/review/SPEC_REVIEW-r1.md`) found that the kernel co
 
 ## What Changes
 
-- **ADRs 0017–0027** (`tg.md/adr/`, status `proposed`): layer assignment, versions and re-assertion, key marks and recursive content ids, the identifier space, the root context and home integrity, membership by subtype, the bitemporal time model, the retraction policy, the two encodings, store isolation, and the proof-first policy with source precedence.
-- **ADRs 0028–0034** (status `proposed`): the global view as a scope, timeless content-addressed elements, id kinds tagged by the top bit, Meta link shapes and the frozen Context family, stored-query homes and vocabulary ids, the violation model and post-delta view, and permanent, counted key marks.
+- **ADRs 0017–0027** (`tg.md/adr/`, status `accepted`): layer assignment, versions and re-assertion, key marks and recursive content ids, the identifier space, the root context and home integrity, membership by subtype, the bitemporal time model, the retraction policy, the two encodings, store isolation, and the proof-first policy with source precedence.
+- **ADRs 0028–0034** (status `accepted`): the global view as a scope, timeless content-addressed elements, id kinds tagged by the top bit, Meta link shapes and the frozen Context family, stored-query homes and vocabulary ids, the violation model and post-delta view, and permanent, counted key marks.
 - **Lean package `Metastrudel`** (`lean/`, Lean 4.35.0 pinned to match lean-elpi; no Mathlib):
   - `Kernel.lean`: `Id`, `Value` (8 primitives with bounds), `Term`, `TimeIv`, `NewElement`, `Element` with `link : Option (Id × Term)`.
   - `Prelude.lean`: the 32 Meta elements of `[[kernel-invariants#^prelude-table]]`, with fixed ids, and Root as its own home.

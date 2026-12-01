@@ -1,0 +1,15 @@
+[package]
+name = "metastrudel-core"
+description = "Kernel types, codecs, store traits and the single commit driver. No I/O, no clock, no randomness."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blake3.workspace = true
+smol_str.workspace = true
+rust_decimal.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

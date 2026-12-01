@@ -1,0 +1,13 @@
+[package]
+name = "metastrudel-store-conformance"
+description = "Store-agnostic conformance suite: run_all over any S: Store."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+metastrudel-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true

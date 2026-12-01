@@ -1,0 +1,18 @@
+[package]
+name = "metastrudel-store-mem"
+description = "In-memory Metastrudel store."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+metastrudel-core.workspace = true
+
+[dev-dependencies]
+metastrudel-store-conformance.workspace = true
+metastrudel-id.workspace = true
+proptest.workspace = true
+
+[features]
+differential = []

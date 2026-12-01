@@ -8,14 +8,14 @@ Each task follows the order Lean statement → Lean definition → Lean proof �
 
 ## 0. Decisions
 
-- [ ] 0.1 Review ADRs 0017–0034 and set each to `accepted`, or change it and the requirements that cite it. This gates every task from 2.1 on. Verify that `grep -l "status: proposed" tg.md/adr/00*.md` prints nothing.
+- [x] 0.1 Review ADRs 0017–0034 and set each to `accepted`, or change it and the requirements that cite it. This gates every task from 2.1 on. Verify that `grep -l "status: proposed" tg.md/adr/00*.md` prints nothing.
 
 ## 1. Scaffolding and recorded decisions
 
-- [ ] 1.1 Create `lean/` with `lakefile.lean` (package `Metastrudel`, targets `metastrudel-ref` and lib `Metastrudel`) and `lean-toolchain` = `leanprover/lean4:v4.35.0`, with no dependencies. Verify that `lake build` succeeds on an empty `Metastrudel.lean`.
-- [ ] 1.2 Create the Cargo workspace with `crates/metastrudel-core`, `crates/metastrudel-id`, `crates/metastrudel-store-conformance`, `crates/metastrudel-store-mem` and `crates/metastrudel-ref-bridge` (dev-only), plus the dependencies from proposal Impact. Verify that `cargo build --workspace` succeeds, and that `cargo tree -p metastrudel-core` shows no store crate, no `ulid` and no `rand`.
-- [ ] 1.3 Add `scripts/sorry-count.sh`, which counts `sorry` in `lean/Metastrudel` and compares it with `lean/.sorry-baseline` (initially 0), failing if the count grew, and which fails if `grep -rn "^axiom" lean/Metastrudel` finds anything. Verify that it exits 0 now, 1 after a test `sorry` is inserted, and 1 after a test `axiom` is inserted.
-- [ ] 1.4 Record the local design decisions D1, D6, D7, D8, D9 and D10 as typed sections in `tg.md/decisions.md` (`type: Decision`, each with `<option>` elements and `motivated_by::` edges to `[[concept-model#…]]`, `[[constraints#…]]` or an ADR), and list the file in `tg.md/tg.md`. D2, D3, D4 and D5 are ADRs 0023, 0019, 0020 and 0025 and are not copied. Verify that `tg check` and `tg ontology check` pass.
+- [x] 1.1 Create `lean/` with `lakefile.lean` (package `Metastrudel`, targets `metastrudel-ref` and lib `Metastrudel`) and `lean-toolchain` = `leanprover/lean4:v4.35.0`, with no dependencies. Verify that `lake build` succeeds on an empty `Metastrudel.lean`.
+- [x] 1.2 Create the Cargo workspace with `crates/metastrudel-core`, `crates/metastrudel-id`, `crates/metastrudel-store-conformance`, `crates/metastrudel-store-mem` and `crates/metastrudel-ref-bridge` (dev-only), plus the dependencies from proposal Impact. Verify that `cargo build --workspace` succeeds, and that `cargo tree -p metastrudel-core` shows no store crate, no `ulid` and no `rand`.
+- [x] 1.3 Add `scripts/sorry-count.sh`, which counts `sorry` in `lean/Metastrudel` and compares it with `lean/.sorry-baseline` (initially 0), failing if the count grew, and which fails if `grep -rn "^axiom" lean/Metastrudel` finds anything. Verify that it exits 0 now, 1 after a test `sorry` is inserted, and 1 after a test `axiom` is inserted.
+- [x] 1.4 Record the local design decisions D1, D6, D7, D8, D9 and D10 as typed sections in `tg.md/decisions.md` (`type: Decision`, each with `<option>` elements and `motivated_by::` edges to `[[concept-model#…]]`, `[[constraints#…]]` or an ADR), and list the file in `tg.md/tg.md`. D2, D3, D4 and D5 are ADRs 0023, 0019, 0020 and 0025 and are not copied. Verify that `tg check` and `tg ontology check` pass.
 
 ## 2. Lean kernel types and encodings
 

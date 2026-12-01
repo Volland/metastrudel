@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/metastrudel-core",
+  "crates/metastrudel-id",
+  "crates/metastrudel-store-conformance",
+  "crates/metastrudel-store-mem",
+  "crates/metastrudel-ref-bridge",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+metastrudel-core = { path = "crates/metastrudel-core" }
+metastrudel-id = { path = "crates/metastrudel-id" }
+metastrudel-store-conformance = { path = "crates/metastrudel-store-conformance" }
+metastrudel-store-mem = { path = "crates/metastrudel-store-mem" }
+metastrudel-ref-bridge = { path = "crates/metastrudel-ref-bridge" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+blake3 = "1"
+ulid = "1"
+smol_str = "0.3"
+rust_decimal = "1"
+proptest = "1"
+loom = "0.7"
+base64 = "0.22"

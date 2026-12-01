@@ -1,0 +1,13 @@
+[package]
+name = "metastrudel-ref-bridge"
+description = "Dev-only bridge to the Lean reference metastrudel-ref (serve mode)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+metastrudel-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true

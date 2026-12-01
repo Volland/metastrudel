@@ -172,4 +172,4 @@ Greenfield: there is nothing to migrate. Rollback means reverting the change.
 ## Open Questions
 
 - The exact shape of the `Stats` trait that the planner will need (M3). For M0 it holds element counts per index and a "versions touched" counter, which the index requirement test uses.
-- ADRs 0017–0034 are `proposed`. Each records a default chosen in the review; the author accepts or changes them before the Lean work starts.
+- ADRs 0017–0034 were accepted as written on 2026-12-01 (task 0.1).
