@@ -3,3 +3,9 @@ import Metastrudel.Encoding
 import Metastrudel.Blake3
 import Metastrudel.Axioms
 import Metastrudel.Identity
+import Metastrudel.Prelude
+import Metastrudel.Graph
+import Metastrudel.Scenarios
+
+
+import Metastrudel.ScenarioTests

@@ -1,0 +1,84 @@
+import Metastrudel.Kernel
+
+/-!
+# The Meta prelude
+
+The 32 Meta elements of [[kernel-invariants#^prelude-table]], with fixed ids.
+Every one has home Root, valid interval `[min Timestamp, ∞)` and transaction
+interval `[0, ∞)`. This file is the source of the prelude: `metastrudel-ref`
+writes `testvectors/v1/prelude.json` from it, and the Rust table is generated
+from that file.
+-/
+namespace Metastrudel
+namespace P
+
+def Root : Id := 1
+def Type_ : Id := 2
+def LinkType : Id := 3
+def Signature : Id := 4
+def Parameter : Id := 5
+def Role : Id := 6
+def Attribute : Id := 7
+def Node : Id := 8
+def Edge : Id := 9
+def Context : Id := 10
+def Membership : Id := 11
+def sub_of : Id := 12
+def refines : Id := 13
+def domain : Id := 14
+def range : Id := 15
+def card : Id := 16
+def key : Id := 17
+def conforms_to : Id := 18
+def extends_ : Id := 19
+def succeeds : Id := 20
+def Bool_ : Id := 21
+def Int_ : Id := 22
+def Dec : Id := 23
+def Str : Id := 24
+def Bytes : Id := 25
+def Time : Id := 26
+def Duration : Id := 27
+def Iri : Id := 28
+
+end P
+
+def preludeTx : Interval := ⟨0, none⟩
+
+def preludeAtom (id type : Id) : Element := ⟨id, P.Root, type, none, Interval.always, preludeTx⟩
+def preludeSubOf (id sub sup : Id) : Element :=
+  ⟨id, P.Root, P.sub_of, some (sub, .ref sup), Interval.always, preludeTx⟩
+
+/-- Names of the prelude elements, in id order (for vectors and docs). -/
+def preludeNames : List (Id × String) :=
+  [(1, "Root"), (2, "Type"), (3, "LinkType"), (4, "Signature"), (5, "Parameter"), (6, "Role"),
+   (7, "Attribute"), (8, "Node"), (9, "Edge"), (10, "Context"), (11, "Membership"), (12, "sub_of"),
+   (13, "refines"), (14, "domain"), (15, "range"), (16, "card"), (17, "key"), (18, "conforms_to"),
+   (19, "extends"), (20, "succeeds"), (21, "Bool"), (22, "Int"), (23, "Dec"), (24, "Str"),
+   (25, "Bytes"), (26, "Time"), (27, "Duration"), (28, "Iri"),
+   (64, "Signature sub_of Context"), (65, "Parameter sub_of LinkType"),
+   (66, "Role sub_of LinkType"), (67, "Attribute sub_of LinkType")]
+
+/-- The prelude graph. -/
+def prelude : List Element :=
+  [preludeAtom P.Root P.Context] ++
+  ([P.Type_, P.LinkType, P.Signature, P.Parameter, P.Role, P.Attribute, P.Node, P.Edge, P.Context].map
+    fun i => preludeAtom i P.Type_) ++
+  ([P.Membership, P.sub_of, P.refines, P.domain, P.range, P.card, P.key, P.conforms_to, P.extends_,
+    P.succeeds].map fun i => preludeAtom i P.LinkType) ++
+  ([P.Bool_, P.Int_, P.Dec, P.Str, P.Bytes, P.Time, P.Duration, P.Iri].map fun i => preludeAtom i P.Type_) ++
+  [preludeSubOf 64 P.Signature P.Context, preludeSubOf 65 P.Parameter P.LinkType,
+   preludeSubOf 66 P.Role P.LinkType, preludeSubOf 67 P.Attribute P.LinkType]
+
+def preludeIds : List Id := prelude.map (·.id)
+
+def isPreludeId (i : Id) : Bool := preludeIds.contains i
+
+#guard prelude.length == 32
+#guard preludeIds.eraseDups.length == 32
+#guard preludeIds.all fun i => 0 < i.raw && i.raw < 65536
+#guard preludeIds.all fun i => i.raw < 2 ^ 15
+#guard (preludeNames.map (·.1)) == preludeIds
+#guard prelude.all fun e => e.home == P.Root && e.valid == Interval.always && e.tx == preludeTx
+
+end Metastrudel
