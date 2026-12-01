@@ -37,7 +37,7 @@ def Id.isHashed (i : Id) : Bool := i.raw / Id.kindBit % 2 == 1
 def Id.isReserved (i : Id) : Bool := i.raw < Id.reservedEnd
 
 /-- Microseconds since 1970-01-01T00:00:00Z (UTC), an `i64`. -/
-abbrev Timestamp := Int
+notation "Timestamp" => Int
 
 def Timestamp.min : Int := -(2 ^ 63)
 def Timestamp.max : Int := 2 ^ 63 - 1

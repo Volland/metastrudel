@@ -9,3 +9,7 @@ import Metastrudel.Scenarios
 
 
 import Metastrudel.ScenarioTests
+import Metastrudel.Laws
+import Metastrudel.Wf
+import Metastrudel.Perm
+import Metastrudel.Cascade
