@@ -9,6 +9,9 @@ publish.workspace = true
 [dependencies]
 metastrudel-core.workspace = true
 
+[target.'cfg(loom)'.dependencies]
+loom.workspace = true
+
 [dev-dependencies]
 metastrudel-store-conformance.workspace = true
 metastrudel-id.workspace = true
@@ -16,3 +19,6 @@ proptest.workspace = true
 
 [features]
 differential = []
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)'] }

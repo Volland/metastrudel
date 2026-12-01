@@ -1,0 +1,143 @@
+//! A second store type, defined here, run through the suite with no test code
+//! specific to it: a naive list of versions with no indexes.
+use metastrudel_core::identity::{blake3, HashFn};
+use metastrudel_core::kernel::{self, CheckedDelta, Delta};
+use metastrudel_core::*;
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+
+struct ListStore {
+    versions: RwLock<Vec<Element>>,
+    writer: Mutex<()>,
+    clock: Arc<dyn Clock>,
+    hash: HashFn,
+}
+
+struct ListView<'a>(&'a ListStore, AsOf);
+struct ListTx<'a>(&'a ListStore, MutexGuard<'a, ()>, Delta);
+
+impl Store for ListStore {
+    type View<'a> = ListView<'a>;
+    type Tx<'a> = ListTx<'a>;
+    fn view(&self, at: AsOf) -> Result<ListView<'_>, StoreError> {
+        let last = self.last_commit();
+        let at = match at {
+            AsOf::Now => AsOf::Bitemporal {
+                tx: last,
+                valid: self.clock.now().max(last),
+            },
+            a => a,
+        };
+        let t = match at {
+            AsOf::Tx(t) | AsOf::Bitemporal { tx: t, .. } => t,
+            AsOf::Now => last,
+        };
+        if t > last {
+            return Err(StoreError::FutureView { asked: t, last });
+        }
+        Ok(ListView(self, at))
+    }
+    fn write(&self) -> Result<ListTx<'_>, StoreError> {
+        Ok(ListTx(
+            self,
+            self.writer.try_lock().map_err(|_| StoreError::WriteBusy)?,
+            Vec::new(),
+        ))
+    }
+    fn durable(&self) -> bool {
+        false
+    }
+    fn last_commit(&self) -> Timestamp {
+        kernel::last_tx(&self.versions.read().unwrap())
+    }
+    fn stats(&self) -> Stats {
+        let n = self.versions.read().unwrap().len() as u64;
+        Stats {
+            versions: n,
+            versions_touched: 0,
+        }
+    }
+}
+
+impl ReadView for ListView<'_> {
+    fn as_of(&self) -> AsOf {
+        self.1
+    }
+    fn get(&self, id: Id) -> Option<Element> {
+        kernel::view(&self.0.versions.read().unwrap(), self.1)
+            .into_iter()
+            .find(|e| e.id == id)
+    }
+    fn scan(&self, p: &ScanPattern) -> Vec<Element> {
+        kernel::scan_list(&self.0.versions.read().unwrap(), self.1, p)
+    }
+}
+
+impl WriteTx for ListTx<'_> {
+    fn put(&mut self, e: NewElement) {
+        self.2.push(Op::Assert(e))
+    }
+    fn retract(&mut self, id: Id) {
+        self.2.push(Op::Retract(id))
+    }
+    fn delta(&self) -> &Delta {
+        &self.2
+    }
+    fn get(&self, id: Id) -> Option<Element> {
+        self.0
+            .versions
+            .read()
+            .unwrap()
+            .iter()
+            .find(|e| e.id == id && e.live())
+            .cloned()
+    }
+    fn snapshot(&self) -> Vec<Element> {
+        self.0.versions.read().unwrap().clone()
+    }
+    fn clock_now(&self) -> Timestamp {
+        self.0.clock.now()
+    }
+    fn hash(&self) -> HashFn {
+        self.0.hash
+    }
+    fn apply(self, d: CheckedDelta) {
+        let mut v = self.0.versions.write().unwrap();
+        for e in v.iter_mut() {
+            if e.live() && d.closes().contains(&e.id) {
+                e.tx.end = Some(d.tx());
+            }
+        }
+        v.extend(d.versions().iter().cloned());
+    }
+}
+
+// @tg: verifies:: [[openspec:store#Store conformance suite#Suite is store-agnostic]] {level: integration}
+#[test]
+fn suite_runs_against_a_second_store_type() {
+    // The index-bound tests read the versions-touched counter, which this
+    // store does not keep (it reports 0), so they pass trivially here.
+    metastrudel_store_conformance::run_all(|clock| ListStore {
+        versions: RwLock::new(metastrudel_core::prelude::prelude()),
+        writer: Mutex::new(()),
+        clock,
+        hash: blake3,
+    });
+}
+
+// @tg: verifies:: [[openspec:store#Lean reference and test vectors#Format version mismatch]] {level: integration}
+#[test]
+fn unknown_format_fails_naming_file_and_version() {
+    let dir = std::env::temp_dir().join(format!("ms-vec-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = metastrudel_store_conformance::vectors::corpus_dir()
+        .join("kernel/home/first-user-context.json");
+    let mut j: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(src).unwrap()).unwrap();
+    j["format"] = serde_json::json!(2);
+    let f = dir.join("doctored.json");
+    std::fs::write(&f, j.to_string()).unwrap();
+    let err = metastrudel_store_conformance::vectors::read_vector(&f)
+        .err()
+        .expect("must fail, not skip");
+    assert!(err.contains("doctored.json") && err.contains('2'), "{err}");
+}

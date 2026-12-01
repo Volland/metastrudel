@@ -783,6 +783,19 @@ pub struct Cand {
     /// Live before the delta.
     pub gg: Present,
     c_set: HashSet<Id>,
+    /// Positions of every version of an id in `g` and in `post`.
+    g_by_id: HashMap<Id, Vec<usize>>,
+    post_by_id: HashMap<Id, Vec<usize>>,
+    /// Types with an instance in some version of `g`.
+    g_types: HashSet<Id>,
+}
+
+fn index_by_id(g: &[Element]) -> HashMap<Id, Vec<usize>> {
+    let mut m: HashMap<Id, Vec<usize>> = HashMap::new();
+    for (i, e) in g.iter().enumerate() {
+        m.entry(e.id).or_default().push(i);
+    }
+    m
 }
 
 fn resolve_valid(content: bool, t: Timestamp, v: Option<Interval>) -> Interval {
@@ -865,13 +878,17 @@ pub fn mk_cand(h: HashFn, g: &[Element], d: &[Op], t: Timestamp) -> Cand {
     };
     let noops = sort_ids(resolved.iter().filter(|e| is_noop(e)).map(|e| e.id));
     let mut n: Vec<Element> = Vec::new();
+    let mut n_seen: HashSet<&Element> = HashSet::new();
     for e in resolved.iter().filter(|e| !is_noop(e)) {
-        if !n.contains(e) {
+        if n_seen.insert(e) {
             n.push(e.clone());
         }
     }
     let post: Graph = closed.into_iter().chain(n.iter().cloned()).collect();
     let pp = Present::new(live_set(&post));
+    let g_by_id = index_by_id(g);
+    let post_by_id = index_by_id(&post);
+    let g_types = g.iter().map(|e| e.ty).collect();
     Cand {
         h,
         g: g.to_vec(),
@@ -885,6 +902,9 @@ pub fn mk_cand(h: HashFn, g: &[Element], d: &[Op], t: Timestamp) -> Cand {
         pp,
         gg,
         c_set,
+        g_by_id,
+        post_by_id,
+        g_types,
     }
 }
 
@@ -947,15 +967,30 @@ fn scc_rep(s: &Present, x: Id) -> Id {
         .fold(x, |m, y| if y.0 < m.0 { y } else { m })
 }
 
-fn version_at(g: &[Element], x: Id, t: Timestamp) -> Option<&Element> {
-    g.iter().find(|v| v.id == x && v.tx.contains(t))
+fn version_at<'a>(
+    g: &'a [Element],
+    by_id: &HashMap<Id, Vec<usize>>,
+    x: Id,
+    t: Timestamp,
+) -> Option<&'a Element> {
+    by_id
+        .get(&x)
+        .into_iter()
+        .flatten()
+        .map(|&i| &g[i])
+        .find(|v| v.tx.contains(t))
 }
 
-fn exceeded(post: &[Element], s: &Present, e: &Element) -> Vec<Id> {
+fn exceeded(
+    post: &[Element],
+    by_id: &HashMap<Id, Vec<usize>>,
+    s: &Present,
+    e: &Element,
+) -> Vec<Id> {
     let Some((sub, o)) = &e.link else {
         return vec![];
     };
-    let within = |x: Id, valid_too: bool| match version_at(post, x, e.tx.start) {
+    let within = |x: Id, valid_too: bool| match version_at(post, by_id, x, e.tx.start) {
         Some(v) => (!valid_too || e.valid.sub(&v.valid)) && e.tx.sub(&v.tx),
         None => false,
     };
@@ -1064,7 +1099,14 @@ impl Cand {
         let (pp, gg) = (&self.pp, &self.gg);
         let n1 = self.n_prime();
         let mut v: Vec<Violation> = Vec::new();
-        let g_live = |x: Id| self.g.iter().any(|e| e.live() && e.id == x);
+        let g_versions = |x: Id| {
+            self.g_by_id
+                .get(&x)
+                .into_iter()
+                .flatten()
+                .map(|&i| &self.g[i])
+        };
+        let g_live = |x: Id| g_versions(x).any(|e| e.live());
 
         // unknown-id
         // @tg: implements:: [[openspec:kernel#Retract needs a live element]]
@@ -1189,7 +1231,7 @@ impl Cand {
         // containment
         // @tg: implements:: [[openspec:kernel#Lifetime containment]]
         for e in &n1 {
-            let x = exceeded(&self.post, pp, e);
+            let x = exceeded(&self.post, &self.post_by_id, pp, e);
             if !x.is_empty() {
                 v.push(kv(RuleId::Containment, e.id, x, None));
             }
@@ -1223,7 +1265,7 @@ impl Cand {
                 .collect();
             for (e, t) in changed {
                 if let Some(t) = t {
-                    if self.g.iter().any(|v| v.ty == t) {
+                    if self.g_types.contains(&t) {
                         v.push(kv(RuleId::KeyMark, e.id, [t], None));
                     }
                 }
@@ -1338,7 +1380,7 @@ pub fn wf_check(h: HashFn, g: &[Element]) -> Result<(), String> {
             && dangling_of(&s, e).is_empty()
             && layer_ok(&s, e)
             && home_ok(&s, e)
-            && exceeded(g, &s, e).is_empty()
+            && exceeded(g, &index_by_id(g), &s, e).is_empty()
             && (is_prelude_id(e.id)
                 || (!e.id.is_reserved()
                     && (!needs_shape(&s, e) || shape_ok(&s, e))
