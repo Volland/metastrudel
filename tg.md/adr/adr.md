@@ -36,3 +36,38 @@ Numbered decision records in MADR form, typed `Decision`. Cite one by its full n
 - [[0032-stored-query-homes-and-vocabulary-ids]] — Every element of a stored query has the home of the context that stores it, and the q: vocabulary has fixed ids in a reserved sub-range.
 - [[0033-violation-model-and-post-delta-view]] — A violation names its source with a fixed granularity, and kernel checks and checkers judge one read-only view of the last commit plus the delta.
 - [[0034-key-marks-are-permanent-and-complete]] — A key mark cannot change while its type has any instance, each mark fixes how many key links an instance has, and a marked link is always a key link.
+- [[0035-typing-violations-and-rule-ids]] — Typing violations come from checker "fast", with their own rule ids
+- [[0036-rule-intersection-and-conflicts]] — Every rule Link must hold, and rule conflicts are found wherever rules meet
+- [[0037-value-refinement-link-types]] — Value refinements are five prelude Link types on the refined type
+- [[0038-one-pattern-dialect]] — One pattern dialect, matched by partial derivatives in Lean and Rust
+- [[0039-external-refinements-fail-closed]] — The FastChecker defers External predicates, and commit mode fails closed without an ElpiChecker
+- [[0040-query-constants-are-nodes]] — Every term of a stored query is a node, and a constant is a q:Const atom
+- [[0041-surface-names-resolve-through-q-name-atoms]] — Surface names resolve through q:Name atoms in the encoding scope
+- [[0042-predicates-are-keyed-by-home-name-and-arity]] — A rule-defined predicate is a q:Pred atom keyed by its home, name and arity
+- [[0043-one-lean-decoder-and-a-canonical-query-ast]] — One decoder in Lean produces a canonical query AST that every engine consumes
+- [[0044-match-type-slot-exact-or-with-subtypes]] — A Match names its type exactly or with subtypes, and may fix the shape
+- [[0045-query-answers-are-sets]] — Query answers are sets, with no order and no duplicates
+- [[0046-scopes-do-not-accumulate]] — Scopes do not accumulate: a goal is judged in its innermost scope
+- [[0047-query-time-is-a-run-parameter]] — Query time is a run parameter: one view per run
+- [[0048-statistics-are-advisory]] — Planner statistics are advisory, and every valid plan has the same answers
+- [[0049-history-scans-on-a-transaction-time-index]] — History scans read a transaction-time index of asserts and retracts
+- [[0050-derived-facts-are-not-stored]] — Derived facts are answers, not stored elements
+- [[0051-predicate-clauses-are-homed-with-their-predicate]] — A predicate's clauses share its home, and a rule set reads the caller's scope
+- [[0052-host-predicates-in-sliced-runs]] — lean-elpi gains host predicates in sliced runs on its stable Host API
+- [[0053-lean-runtime-on-a-dedicated-pool]] — Lean runs on a dedicated thread pool, and a solve stays on one worker
+- [[0054-datalog-safety-is-judged-left-to-right]] — Datalog-fragment safety is judged in stored order
+- [[0055-compaction-horizon]] — Compaction removes history below a horizon, and views below it are refused
+- [[0056-kernel-judges-retained-history]] — After compaction, the kernel judges only retained versions
+- [[0057-one-process-per-database]] — A database is opened by one process at a time
+- [[0058-store-reads-are-fallible]] — Store reads are fallible, and a storage fault stops writes until reopen
+- [[0059-on-disk-format-versioning]] — Durable stores keep canonical version bytes under a versioned format, and rebuild derived indexes
+- [[0060-commit-mode-fails-closed]] — Commit-mode External predicates fail closed, with fuel counted per obligation
+- [[0061-offline-verdicts-are-data]] — Offline verdicts are ordinary data in a Ledger, and a failure never undoes a commit
+- [[0062-external-rules-read-a-judging-view]] — Checking predicates read only the judging view of their context
+- [[0063-certificates-state-derivability-from-listed-facts]] — A Certificate proves derivability from its listed facts, checked by the Lean kernel with no new axiom
+- [[0064-external-predicates-are-prelude-links]] — An External predicate is a prelude `external` Link with a mode, and may refine an atom type
+- [[0065-query-front-ends-are-translators]] — Query front-ends are read-only translators into the Metastrudel DSL
+- [[0066-foreign-graph-concepts-map-onto-elements]] — RDF and property-graph concepts map onto Links, derived typing and scopes
+- [[0067-front-end-answers-are-sets]] — Front-end answers are sets; ordering and slicing are request modifiers; no aggregation
+- [[0068-front-end-values-follow-closed-primitives]] — Front-end literals and comparisons follow the closed primitives, with no promotion
+- [[0069-optional-patterns-compile-to-binding-shapes]] — Optional patterns compile to binding shapes; null never becomes a Value

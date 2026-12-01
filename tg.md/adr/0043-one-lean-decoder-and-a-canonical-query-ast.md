@@ -1,0 +1,65 @@
+---
+type: [Decision, ADR]
+status: proposed
+date: 2026-12-01
+decision-makers: [Volodymyr Pavlyshyn]
+---
+# One decoder in Lean produces a canonical query AST that every engine consumes
+
+Stored queries are decoded only by `Codec.lean`, into a canonical AST with ids for names and binding-order indices for variables, which Rust receives through the ABI as bytes.
+
+## Context and Problem Statement
+
+[ADR 0016](0016-one-language-one-stored-form.md) expects two decoders of the `q:` metagraph, one in Lean for lean-elpi and one in Rust for the Datalog engine, kept in agreement by a differential test. Every engine and the planner need the same reading of a stored query.
+
+The round-trip law (predesign §9, `decode_encode`, `encode_alpha`) is stated in Lean. A second decoder would be a second place where meaning is defined, and it would need its own law.
+
+## Considered Options
+
+The options weighed, each with the reason it won or lost.
+
+<option id="lean-decoder" outcome="chosen">
+
+`Codec.lean` is the only code that reads or writes the `q:` metagraph. It decodes to a canonical AST (`Query.lean`): names are ids, Value syntax is Values, sugar is gone, and variables are numbered in the order their binding sites are reached (de Bruijn levels by first binding), so α-equivalent programs have one AST. The AST crosses the ABI in a fixed byte format and is mirrored as plain Rust types in `metastrudel-core`, with no logic. Variable names are kept only as a non-key `q:hints` Str on each clause, used for printing.
+
+</option>
+
+<option id="two-decoders" outcome="rejected">
+
+A Rust decoder for Datalog beside the Lean one (ADR 0016's consequence). Two definitions of meaning, one of them without a proof, joined by a differential test.
+
+</option>
+
+<option id="hints-on-variables" outcome="rejected">
+
+A `q:hint` attribute on each `q:Var` (predesign §7.3). A variable atom is shared by every clause of the home that uses the same index, so one variable would collect the names of unrelated clauses.
+
+</option>
+
+## Decision Outcome
+
+Chosen option: "lean-decoder". Engines and the planner consume the decoded AST; lean-elpi receives it as `Elpi.Host.Ast` from the same module.
+
+### Consequences
+
+What becomes easier, harder or riskier because of this decision.
+
+<consequence kind="good">
+
+One proved reading of every stored query. A Datalog engine needs only a lowering from the decoded AST, not a parser of elements.
+
+</consequence>
+
+<consequence kind="bad">
+
+Decoding needs the Lean runtime in-process; a Rust-only build cannot read stored queries.
+
+</consequence>
+
+## More Information
+
+Related records, and the concepts and constraints this decision rests on.
+
+- amends:: [[tg.md/adr/0016-one-language-one-stored-form]] {since: "2026-12-01", note: "one decoder, in Lean; Rust holds the decoded AST as data"}
+- motivated_by:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {weight: primary}
+- motivated_by:: [[constraints#Constraints#lean-elpi trust boundary]] {weight: secondary}
