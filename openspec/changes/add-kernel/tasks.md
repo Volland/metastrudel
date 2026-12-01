@@ -26,11 +26,11 @@ Each task follows the order Lean statement → Lean definition → Lean proof �
 
 ## 3. Lean identity
 
-- [ ] 3.1 Implement `Metastrudel/Blake3.lean` (hash mode only) and add the official BLAKE3 test vectors as `#guard`s. Verify that `lake build` evaluates every guard.
-- [ ] 3.2 Create `Metastrudel/Axioms.lean`, empty apart from a comment that says why ([[tg.md/adr/0020-identifier-space]]). Verify with `scripts/sorry-count.sh`.
-- [ ] 3.3 Define `KeyEntry`, `keyEntry`, `contentId` and `keyLinkId` per design D3, parameterised by the hash, and prove `contentId_perm`, annotated `verifies:: [[openspec:kernel#Content-addressed identity]] {level: proof}`. Verify `#guard`s for each scenario of that requirement, including "A key link on a key link changes the id", and pin the golden ids for `[[openspec:kernel#Identity encoding is versioned apart from storage]]`.
+- [x] 3.1 Implement `Metastrudel/Blake3.lean` (hash mode only) and add the official BLAKE3 test vectors as `#guard`s. Verify that `lake build` evaluates every guard.
+- [x] 3.2 Create `Metastrudel/Axioms.lean`, empty apart from a comment that says why ([[tg.md/adr/0020-identifier-space]]). Verify with `scripts/sorry-count.sh`.
+- [x] 3.3 Define `KeyEntry`, `keyEntry`, `contentId` and `keyLinkId` per design D3, parameterised by the hash, and prove `contentId_perm`, annotated `verifies:: [[openspec:kernel#Content-addressed identity]] {level: proof}`. Verify `#guard`s for each scenario of that requirement, including "A key link on a key link changes the id", and pin the golden ids for `[[openspec:kernel#Identity encoding is versioned apart from storage]]`.
 - [ ] 3.4 Define the Props and checks for `key-mark` (marks frozen while any version of an instance exists, optional `card`), `key-hash` (timeless valid interval, key-link counts, marked links are key links), `id-kind`, `key-stable` and `id-collision`, with `NoCollision`, and prove their `check_iff` theorems, annotated `verifies::` the matching requirements `{level: proof}`. Verify `lake build` with no new `sorry`.
-- [ ] 3.5 Prove `identityBytes_injective` (the identity encoding of (home, type, sorted key entries) and of (subject, key entry) is injective, because it is prefix-free), annotated `verifies:: [[openspec:kernel#Content id collisions are detected]] {level: proof}`. Verify `lake build` with no new `sorry`.
+- [x] 3.5 Prove `identityBytes_injective` (the identity encoding of (home, type, sorted key entries) and of (subject, key entry) is injective, because it is prefix-free), annotated `verifies:: [[openspec:kernel#Content id collisions are detected]] {level: proof}`. Verify `lake build` with no new `sorry`.
 
 ## 4. Lean layers, prelude, home and membership
 
