@@ -127,7 +127,7 @@ fn suite_runs_against_a_second_store_type() {
     // The index-bound tests read the versions-touched counter, which this
     // store does not keep (it reports 0), so they pass trivially here.
     metastrudel_store_conformance::run_all(|clock| ListStore {
-        versions: RwLock::new(metastrudel_core::prelude::prelude()),
+        versions: RwLock::new(metastrudel_core::vocab::base()),
         last_checker: RwLock::new(None),
         id: StoreId::fresh(),
         writer: Mutex::new(()),

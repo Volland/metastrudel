@@ -39,6 +39,12 @@ def gen (args : List String) : IO UInt32 := do
   writeJson (out / "prelude.json") (Json.mkObj [("format", (formatVersion : Nat)),
     ("elements", Json.arr (prelude.map elementJ).toArray),
     ("names", Json.arr (preludeNames.map fun (i, n) => Json.mkObj [("id", Json.str (idHex i)), ("name", Json.str n)]).toArray)])
+  -- @tg: implements:: [[openspec:query-codec#Shipped q: vocabulary]]
+  writeJson (out / "q-vocab.json") (Json.mkObj [("format", (formatVersion : Nat)),
+    ("elements", Json.arr (qVocab.map elementJ).toArray),
+    ("names", Json.arr (qVocabNames.map fun (i, n) => Json.mkObj [("id", Json.str (idHex i)), ("name", Json.str n)]).toArray),
+    ("builtins", Json.arr (builtinSpellings.map fun (i, n) =>
+      Json.mkObj [("id", Json.str (idHex i)), ("spelling", Json.str n)]).toArray)])
   writeJson (out / "golden-ids.json") (Json.mkObj [("format", (formatVersion : Nat)), ("hash", Json.str "blake3"),
     ("ids", Json.arr (IdentityExamples.golden.map fun (n, i) =>
       Json.mkObj [("name", Json.str n), ("id", Json.str (idHex i))]).toArray)])

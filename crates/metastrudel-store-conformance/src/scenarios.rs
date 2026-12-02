@@ -53,6 +53,21 @@ pub fn kernel_closed_meta_prelude_cannot_be_retracted<S: Store>(make: Make<S>) {
     replay_named(make, "kernel/closed-meta/prelude-cannot-be-retracted.json");
 }
 
+// @tg: verifies:: [[openspec:kernel#Closed Meta#Shipped vocabulary cannot be retracted]] {level: differential}
+pub fn kernel_closed_meta_shipped_vocabulary_cannot_be_retracted<S: Store>(make: Make<S>) {
+    replay_named(make, "kernel/closed-meta/shipped-vocabulary-cannot-be-retracted.json");
+}
+
+// @tg: verifies:: [[openspec:kernel#Closed Meta#Shipped vocabulary cannot be extended]] {level: differential}
+pub fn kernel_closed_meta_shipped_vocabulary_cannot_be_extended<S: Store>(make: Make<S>) {
+    replay_named(make, "kernel/closed-meta/shipped-vocabulary-cannot-be-extended.json");
+}
+
+// @tg: verifies:: [[openspec:kernel#Prelude#Fresh store has the shipped vocabularies]] {level: differential}
+pub fn kernel_prelude_fresh_store_has_the_shipped_vocabularies<S: Store>(make: Make<S>) {
+    replay_named(make, "kernel/prelude/fresh-store-has-the-shipped-vocabularies.json");
+}
+
 // @tg: verifies:: [[openspec:kernel#Closed Meta#Reserved id]] {level: differential}
 pub fn kernel_closed_meta_reserved_id<S: Store>(make: Make<S>) {
     replay_named(make, "kernel/closed-meta/reserved-id.json");
@@ -803,6 +818,9 @@ pub fn run_scenarios<S: Store>(make: Make<S>) {
     kernel_closed_meta_meta_cannot_be_extended(make);
     kernel_closed_meta_prelude_cannot_be_retracted(make);
     kernel_closed_meta_reserved_id(make);
+    kernel_closed_meta_shipped_vocabulary_cannot_be_retracted(make);
+    kernel_closed_meta_shipped_vocabulary_cannot_be_extended(make);
+    kernel_prelude_fresh_store_has_the_shipped_vocabularies(make);
     kernel_commits_preserve_the_past_past_as_of_read_is_stable(make);
     kernel_content_addressed_identity_a_bounded_value_is_rejected(make);
     kernel_content_addressed_identity_a_key_link_on_a_key_link_changes_the_id(make);

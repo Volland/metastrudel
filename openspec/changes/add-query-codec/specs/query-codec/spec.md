@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Shipped q: vocabulary
-The store SHALL contain from creation the 141 `q:` vocabulary Elements of the vocabulary table (design D1; task 1.5 moves it to `tg.md/kernel-invariants.md`), with their fixed ids, homed in Root with the prelude's intervals ([[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]]). `Vocab.lean` SHALL be the source of the table.
+The store SHALL contain from creation the 141 `q:` vocabulary Elements of [[kernel-invariants#^q-vocab-table]], with their fixed ids, homed in Root with the prelude's intervals ([[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]]). `Vocab.lean` SHALL be the source of the table.
 Verification: proof (`base_wf : WF blake3 (prelude ++ qVocab)`, by `decide +kernel`); unit (`#guard`s on the ids; a Rust fresh-store test).
 
 #### Scenario: Fresh store has the q: vocabulary

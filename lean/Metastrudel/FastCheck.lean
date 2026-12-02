@@ -200,9 +200,10 @@ inductive RunStep (H : Bytes → Bytes) : Graph × Option String → Graph × Op
       {chk : Cand → List Violation} {name : String} :
       commitChecked chk H g d clock = .ok (g', r) → name ≠ "fast" → RunStep H (g, last) (g', some name)
 
-/-- The states a store reaches from the prelude, whatever Checkers its commits used. -/
+/-- The states a store reaches from its initial graph `base` (the prelude and the
+shipped vocabulary), whatever Checkers its commits used. -/
 inductive RunReachable (H : Bytes → Bytes) : Graph × Option String → Prop
-  | init : RunReachable H (prelude, none)
+  | init : RunReachable H (base, none)
   | step {s s' : Graph × Option String} : RunReachable H s → RunStep H s s' → RunReachable H s'
 
 /-! ## Generic lemmas -/
@@ -628,6 +629,32 @@ theorem prelude_fullCheck : fullCheckS (Graph.liveSet prelude) = [] := by decide
 /-- The prelude is typed-well-formed (by decision). -/
 theorem prelude_typedwf : TypedWF holdsAll (Graph.liveSet prelude) := fullCheckS_iff.1 prelude_fullCheck
 
+/-- No live Element of the initial graph is a content-addressed Atom or a key Link,
+so its key-hash check does not read the hash. -/
+theorem base_no_keys : (Graph.liveSet base).all (fun e =>
+    !(e.isAtom && !(PS.marks (Graph.liveSet base) e.type).isEmpty) &&
+    !PS.isKeyLink (Graph.liveSet base) e) = true := by decide +kernel
+
+theorem keyHashOk_base (H H' : Bytes → Bytes) {e : Element} (he : e ∈ Graph.liveSet base) :
+    Rules.keyHashOk H (Graph.liveSet base) e = Rules.keyHashOk H' (Graph.liveSet base) e := by
+  have h := List.all_eq_true.1 base_no_keys e he
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+  simp only [Rules.keyHashOk, h.1, h.2, Bool.false_eq_true, ite_false]
+
+/-- The initial graph is well-formed whatever the hash. -/
+theorem base_wf_any (H : Bytes → Bytes) : WF H base := by
+  obtain ⟨h1, h2, h3, h4, h5⟩ := base_wf
+  refine ⟨h1, h2, fun e he => ?_, h4, h5⟩
+  have := h3 e he
+  simp only [wfEl] at this ⊢
+  rw [keyHashOk_base H blake3 he]; exact this
+
+theorem base_fullCheck : fullCheckS (Graph.liveSet base) = [] := by decide +kernel
+
+-- @tg: verifies:: [[openspec:typing#Reachable graphs are typed-well-formed]] {level: proof}
+/-- The initial graph is typed-well-formed (by decision). -/
+theorem base_typedwf : TypedWF holdsAll (Graph.liveSet base) := fullCheckS_iff.1 base_fullCheck
+
 -- @tg: verifies:: [[openspec:typing#Reachable graphs are typed-well-formed]] {level: proof}
 -- @tg: verifies:: [[openspec:typing#Full check after another checker's commit]] {level: proof}
 /-- Per store ([[tg.md/adr/0080-checker-lifetime-per-store]]): after a FastChecker
@@ -639,7 +666,7 @@ theorem commitChecked_typedwf {H : Bytes → Bytes} {g : Graph} (h : RunReachabl
     exact ⟨(this _ h).1, (this _ h).2 rfl⟩
   intro s hs
   induction hs with
-  | init => exact ⟨prelude_wf_any H, fun h => by cases h⟩
+  | init => exact ⟨base_wf_any H, fun h => by cases h⟩
   | step _ hst ih =>
     cases hst with
     | @fast g g' last d clock r hc =>
@@ -751,7 +778,7 @@ def runC (steps : List (Delta × String)) : (Graph × Option String) × List (Li
       else commitChecked (fun _ => []) blake3 st.1 d (100 * (i + 1))
     match r with
     | .ok (g', _) => ((g', some chk), outs ++ [[]])
-    | .error vs => (st, outs ++ [vs.map toV])) ((prelude, none), [])
+    | .error vs => (st, outs ++ [vs.map toV])) ((base, none), [])
 
 -- @tg: verifies:: [[openspec:typing#FastChecker verdict#Acceptance keeps every closed context conforming]] {level: unit}
 -- (proved for every run by `commitChecked_typedwf`; here one run with each accepted commit checked)

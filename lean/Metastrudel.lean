@@ -4,6 +4,7 @@ import Metastrudel.Blake3
 import Metastrudel.Axioms
 import Metastrudel.Identity
 import Metastrudel.Prelude
+import Metastrudel.Vocab
 import Metastrudel.Graph
 import Metastrudel.Scenarios
 

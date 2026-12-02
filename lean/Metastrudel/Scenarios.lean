@@ -1,4 +1,5 @@
 import Metastrudel.Graph
+import Metastrudel.Vocab
 
 /-!
 # Scenario helpers
@@ -22,12 +23,12 @@ inductive Outcome
   | err (vs : List Violation)
   deriving DecidableEq, Repr
 
-/-- Replay commits from the prelude; a failed commit leaves the graph unchanged. -/
+/-- Replay commits from the initial graph `base`; a failed commit leaves the graph unchanged. -/
 def replay (H : Bytes → Bytes) (steps : List (Delta × Timestamp)) : Graph × List Outcome :=
   steps.foldl (fun (g, outs) (d, clock) =>
     match commit H g d clock with
     | .ok (g', r) => (g', outs ++ [.ok r])
-    | .error vs => (g, outs ++ [.err vs])) (prelude, [])
+    | .error vs => (g, outs ++ [.err vs])) (base, [])
 
 def run (steps : List (Delta × Timestamp)) : Graph × List Outcome := replay blake3 steps
 def outcomes (steps : List (Delta × Timestamp)) : List Outcome := (run steps).2

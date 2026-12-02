@@ -7,7 +7,7 @@
 
 use metastrudel_core::identity::blake3;
 use metastrudel_core::kernel::{self, Cand, Delta, Graph};
-use metastrudel_core::prelude::prelude_graph;
+use metastrudel_core::vocab::base;
 use metastrudel_core::{Id, Term, Value, Violation};
 use metastrudel_types::fixture::*;
 use metastrudel_types::rules::{closed_b, closed_contexts, refinement_violations, signatures};
@@ -69,7 +69,7 @@ fn check(steps: &[Delta], w: &[kernel::Op]) -> bool {
 /// by `fast_check_after`, any other name by the no-op Checker. A failed commit
 /// leaves the state unchanged.
 fn run_c(steps: &[(Delta, &str)]) -> ((Graph, Option<String>), Vec<Vec<V>>) {
-    let mut g = prelude_graph();
+    let mut g = base();
     let mut last: Option<String> = None;
     let mut outs = Vec::new();
     for (i, (d, chk)) in steps.iter().enumerate() {
@@ -278,7 +278,7 @@ fn back_to_incremental_checking() {
 // @tg: verifies:: [[openspec:typing#Reachable graphs are typed-well-formed#Fresh store is typed-well-formed]] {level: unit}
 #[test]
 fn fresh_store_is_typed_well_formed() {
-    let g = prelude_graph();
+    let g = base();
     let c = kernel::mk_cand(blake3, &g, &[], 1);
     let cv = Cv::of(&c);
     assert!(closed_contexts(&cv.p).is_empty() && signatures(&cv.p).is_empty());

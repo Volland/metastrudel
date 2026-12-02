@@ -45,7 +45,7 @@ def nextYear : Timestamp := 1798761600000000
 def y2020 : Timestamp := 1577836800000000
 
 /-- Person, name, alice with a name Link. -/
-def base : Delta := basic
+def baseDelta : Delta := basic
 
 /-- Money key-marked with amount and currency; EUR; the shop context. -/
 def moneySchema : Delta :=
@@ -78,29 +78,29 @@ def lastResult (steps : List (Delta × Timestamp)) : Option CommitResult :=
 /-! ## Kernel: Primitive values -/
 
 -- Out-of-bounds value is rejected
-#guard lastViols [(base, 100), ([link 70200 1 name alice (.val (.str (List.replicate 1048577 65)))], 200)] ==
+#guard lastViols [(baseDelta, 100), ([link 70200 1 name alice (.val (.str (List.replicate 1048577 65)))], 200)] ==
   [("malformed", [70200])]
-#guard lastViols [(base, 100), ([link 70200 1 name alice (.val (.dec 1 29))], 200)] == [("malformed", [70200])]
+#guard lastViols [(baseDelta, 100), ([link 70200 1 name alice (.val (.dec 1 29))], 200)] == [("malformed", [70200])]
 
 /-! ## Kernel: Versions and liveness -/
 
 -- Future-valid element is live
-#guard lastViols [(base, 100), ([atom bob 1 person (some ⟨nextYear, none⟩)], 200), ([retract person], 300)] ==
+#guard lastViols [(baseDelta, 100), ([atom bob 1 person (some ⟨nextYear, none⟩)], 200), ([retract person], 300)] ==
   [("type-in-use", [person, alice, bob])]
 -- Retracted element is not live
-#guard let g := finalGraph [(base, 100), ([retract alice], 200)]
+#guard let g := finalGraph [(baseDelta, 100), ([retract alice], 200)]
   !g.isLive ⟨alice⟩ && g.any fun e => e.id == ⟨alice⟩ && e.tx == ⟨100, some 200⟩
 
 /-! ## Kernel: Id uniqueness -/
 
 -- Reusing a live fresh id is rejected
-#guard lastViols [(base, 100), ([atom alice 1 person], 200)] == [("duplicate-id", [alice])]
+#guard lastViols [(baseDelta, 100), ([atom alice 1 person], 200)] == [("duplicate-id", [alice])]
 -- Same content asserted later is a no-op
 #guard let s := [(moneySchema, 100), (money5, 200), (money5, 300)]
   lastResult s == some ⟨200, [], [], sortIds [moneyId shop 5, amountLinkId shop 5, currencyLinkId shop 5]⟩ &&
   ((finalGraph s).filter fun e => e.id == moneyId shop 5).length == 1
 -- Two different elements with one id in one delta
-#guard lastViols [(base, 100), ([atom bob 1 person, atom bob 1 2], 200)] == [("duplicate-id", [bob])]
+#guard lastViols [(baseDelta, 100), ([atom bob 1 person, atom bob 1 2], 200)] == [("duplicate-id", [bob])]
 
 /-! ## Kernel: Re-assertion creates a version -/
 
@@ -109,17 +109,17 @@ def lastResult (steps : List (Delta × Timestamp)) : Option CommitResult :=
     ([.retract (moneyId shop 5)], 300), (money5, 400)]
   okAt s && ((finalGraph s).filter fun e => e.id == moneyId shop 5).map (·.tx) == [⟨200, some 300⟩, ⟨400, none⟩]
 -- Valid-time correction keeps identity
-#guard let s := [(base, 100), ([retract alice, atom alice 1 person (some ⟨50, none⟩)], 200)]
+#guard let s := [(baseDelta, 100), ([retract alice, atom alice 1 person (some ⟨50, none⟩)], 200)]
   okAt s && (lookup (finalGraph s) (.tx 200) ⟨alice⟩).map (·.valid) == some ⟨50, none⟩ &&
     (lookup (finalGraph s) (.tx 150) ⟨alice⟩).map (·.valid) == some ⟨100, none⟩
 -- A version may not change fields
-#guard lastViols [(base ++ [atom robot 1 2], 100), ([retract alice, retract 70010], 200), ([atom alice 1 robot], 300)] ==
+#guard lastViols [(baseDelta ++ [atom robot 1 2], 100), ([retract alice, retract 70010], 200), ([atom alice 1 robot], 300)] ==
   [("no-update", [alice])]
 
 /-! ## Kernel: Id kinds -/
 
 -- Squatting a content id is rejected
-#guard lastViols [(base ++ moneySchema, 100), ([.assert ⟨moneyId shop 5, ⟨1⟩, ⟨person⟩, none, none⟩], 200)] ==
+#guard lastViols [(baseDelta ++ moneySchema, 100), ([.assert ⟨moneyId shop 5, ⟨1⟩, ⟨person⟩, none, none⟩], 200)] ==
   [("id-kind", [(moneyId shop 5).raw])]
 -- Content id with the top bit clear is rejected
 #guard hasRule "id-kind" (lastViols [(moneySchema, 100), ([atom 70300 shop money], 200)])
@@ -131,7 +131,7 @@ def lastResult (steps : List (Delta × Timestamp)) : Option CommitResult :=
   [("key-mark", [70301, money])]
 #guard hasRule "key-mark" (lastViols [(moneySchema, 100), (money5, 200), ([retract 70101], 300)])
 -- Marking a link type that is used outside its key position is rejected
-#guard lastViols [(moneySchema ++ base ++ [atom 70306 1 7], 100),
+#guard lastViols [(moneySchema ++ baseDelta ++ [atom 70306 1 7], 100),
   ([link 70307 1 70306 alice (.val (.int 1))], 200), ([link 70308 1 17 money (ref 70306)], 300)] ==
   [("key-mark", [70308, money])]
 -- Marks stay fixed after instances are retracted
@@ -146,7 +146,7 @@ def lastResult (steps : List (Delta × Timestamp)) : Option CommitResult :=
 #guard let s := [(moneySchema, 100), (money5, 200), (money5, 300)]
   okAt s && (lastResult s).map (·.noops.length) == some 3
 -- A value is timeless
-#guard let s := [(moneySchema ++ base, 100), (money5, 200),
+#guard let s := [(moneySchema ++ baseDelta, 100), (money5, 200),
     ([atom 70304 1 7, link 70305 1 70304 alice (.ref (moneyId shop 5)) (some ⟨y2020, none⟩)], 300)]
   okAt s && ((finalGraph s).filter fun e => e.id == moneyId shop 5 || e.id == amountLinkId shop 5).all
     (·.valid == Interval.always)
@@ -217,12 +217,12 @@ def constHash (b : Bytes) : Bytes := if b.take domainEl.length == domainEl then 
 /-! ## Kernel: Reference integrity -/
 
 -- Unknown subject
-#guard lastViols [(base, 100), ([link 70500 1 name 99999 (.val (.ofString "x"))], 200)] == [("dangling-ref", [70500, 99999])]
+#guard lastViols [(baseDelta, 100), ([link 70500 1 name 99999 (.val (.ofString "x"))], 200)] == [("dangling-ref", [70500, 99999])]
 -- Subject in the same delta
-#guard okAt [(base, 100), ([link 70501 1 name bob (.val (.ofString "Bob")), atom bob 1 person], 200)]
-#guard okAt [(base, 100), ([atom bob 1 person, link 70501 1 name bob (.val (.ofString "Bob"))], 200)]
+#guard okAt [(baseDelta, 100), ([link 70501 1 name bob (.val (.ofString "Bob")), atom bob 1 person], 200)]
+#guard okAt [(baseDelta, 100), ([atom bob 1 person, link 70501 1 name bob (.val (.ofString "Bob"))], 200)]
 -- Links that are each other's subject
-#guard lastViols [(base, 100), ([link 70502 1 name 70503 (ref alice), link 70503 1 name 70502 (ref alice)], 200)] ==
+#guard lastViols [(baseDelta, 100), ([link 70502 1 name 70503 (ref alice), link 70503 1 name 70502 (ref alice)], 200)] ==
   [("dangling-ref", [70502, 70503]), ("dangling-ref", [70503, 70502])]
 
 /-! ## Kernel: Layers -/
@@ -231,7 +231,7 @@ def layerOf (g : Graph) (x : Nat) : Option Layer :=
   (g.liveSet.find? (·.id == ⟨x⟩)).bind (layer g.liveSet)
 
 -- Schema and Data atoms
-#guard let g := finalGraph [(base, 100)]; layerOf g person == some .schema && layerOf g alice == some .data
+#guard let g := finalGraph [(baseDelta, 100)]; layerOf g person == some .schema && layerOf g alice == some .data
 -- Atom of a Meta base type is Data
 #guard layerOf (finalGraph [([atom team42 1 10], 100)]) team42 == some .data
 -- Link takes subject's layer
@@ -242,18 +242,22 @@ def layerOf (g : Graph) (x : Nat) : Option Layer :=
 /-! ## Kernel: Layer rule -/
 
 -- Schema link type on a Schema subject is rejected
-#guard lastViols [(base, 100), ([link 70602 1 name person (.val (.ofString "x"))], 200)] == [("layer", [70602, name])]
+#guard lastViols [(baseDelta, 100), ([link 70602 1 name person (.val (.ofString "x"))], 200)] == [("layer", [70602, name])]
 -- Data element as a type is rejected
-#guard lastViols [(base, 100), ([atom 70603 1 alice], 200)] == [("layer", [70603, alice])]
+#guard lastViols [(baseDelta, 100), ([atom 70603 1 alice], 200)] == [("layer", [70603, alice])]
 -- Link type as an atom's type is rejected
-#guard lastViols [(base, 100), ([atom 70604 1 name], 200)] == [("layer", [70604, name])]
+#guard lastViols [(baseDelta, 100), ([atom 70604 1 name], 200)] == [("layer", [70604, name])]
 -- Meta classifies both lower layers
 #guard okAt [([atom team42 1 10, atom team 1 4, link 70600 1 11 team42 (ref 1), link 70601 1 11 team (ref 1)], 100)]
 
 /-! ## Kernel: Prelude -/
 
 -- Fresh store has the prelude; Root is its own home
-#guard (finalGraph []).length == 37 && (lookup prelude (.tx 0) P.Root).map (·.home) == some P.Root
+#guard (finalGraph []).length == 178 && (lookup prelude (.tx 0) P.Root).map (·.home) == some P.Root
+-- @tg: verifies:: [[openspec:kernel#Prelude#Fresh store has the shipped vocabularies]] {level: unit}
+#guard (lookup (finalGraph []) (.tx 0) Q.Program).map (fun e => (e.isAtom, e.type, e.home)) ==
+    some (true, P.Type_, P.Root) &&
+  ((lookup (finalGraph []) (.tx 0) Q.Program).bind (layerF (Graph.liveSet (finalGraph [])) 10)) == some .schema
 
 /-! ## Kernel: Closed Meta -/
 
@@ -261,6 +265,12 @@ def layerOf (g : Graph) (x : Nat) : Option Layer :=
 #guard hasRule "prelude" (lastViols [([retract 10], 100)])
 -- Meta cannot be extended
 #guard lastViols [([link 70700 1 12 8 (ref 9)], 100)] == [("prelude", [70700])]
+-- @tg: verifies:: [[openspec:kernel#Closed Meta#Shipped vocabulary cannot be retracted]] {level: unit}
+-- (the cascade to its marks 33098–33099 and their card Link 33161 is reported too)
+#guard let vs := lastViols [([retract 32772], 100)]
+  vs.contains ("prelude", [32772]) && vs.all (·.1 == "prelude") -- q:Call
+-- @tg: verifies:: [[openspec:kernel#Closed Meta#Shipped vocabulary cannot be extended]] {level: unit}
+#guard lastViols [([link 70701 1 14 32812 (ref 8)], 100)] == [("prelude", [70701])] -- domain on q:arg
 -- Reserved id
 #guard lastViols [([atom 500 1 2], 100)] == [("prelude", [500])]
 
@@ -270,7 +280,7 @@ def layerOf (g : Graph) (x : Nat) : Option Layer :=
 #guard lastViols [(moneySchema, 100), ([link 70800 1 17 money (.val (.ofString "amount"))], 200)] ==
   [("meta-shape", [70800])]
 -- Membership from a non-context
-#guard lastViols [(base, 100), ([atom bob 1 person], 200), ([link 70801 1 11 alice (ref bob)], 300)] ==
+#guard lastViols [(baseDelta, 100), ([atom bob 1 person], 200), ([link 70801 1 11 alice (ref bob)], 300)] ==
   [("meta-shape", [70801])]
 -- Subtyping a classifier type
 #guard lastViols [([atom 70802 1 2], 100), ([link 70803 1 12 70802 (ref 2)], 200)] == [("meta-shape", [70803])]
@@ -295,9 +305,9 @@ def age := 70811
 #guard lastViols [([atom code 1 2], 100), ([link 70812 1 33 code (.val (.ofString "[a-"))], 200)] ==
   [("meta-shape", [70812])]
 -- Predicate on a link type
-#guard lastViols [(base, 100), ([link 70813 1 29 name (.val (.int 0))], 200)] == [("meta-shape", [70813])]
+#guard lastViols [(baseDelta, 100), ([link 70813 1 29 name (.val (.int 0))], 200)] == [("meta-shape", [70813])]
 -- Element as a bound
-#guard lastViols [(base, 100), ([atom age 1 2], 200), ([link 70814 1 30 age (ref alice)], 300)] ==
+#guard lastViols [(baseDelta, 100), ([atom age 1 2], 200), ([link 70814 1 30 age (ref alice)], 300)] ==
   [("meta-shape", [70814])]
 -- Each predicate row accepts its shape
 #guard isOk (last [([atom age 1 2, atom code 1 2], 100),
@@ -314,7 +324,7 @@ def age := 70811
 #guard lastViols [([atom code 1 2], 100), ([link 70823 1 33 code (.val (.ofString "^[a-z]+$"))], 200)] ==
   [("meta-shape", [70823])]
 -- A predicate's subject is an atom type, not an instance
-#guard lastViols [(base, 100), ([link 70824 1 31 alice (.val (.ofString "x"))], 200)] == [("meta-shape", [70824])]
+#guard lastViols [(baseDelta, 100), ([link 70824 1 31 alice (.val (.ofString "x"))], 200)] == [("meta-shape", [70824])]
 
 /-! ## Kernel: Subtype acyclicity -/
 
@@ -325,7 +335,7 @@ def age := 70811
 /-! ## Kernel: Home -/
 
 -- Home that is not a context
-#guard lastViols [(base, 100), ([atom bob alice person], 200)] == [("home", [bob, alice])]
+#guard lastViols [(baseDelta, 100), ([atom bob alice person], 200)] == [("home", [bob, alice])]
 -- First user context
 #guard okAt [([atom team42 1 10], 100)]
 -- Contexts that are each other's home
@@ -364,7 +374,7 @@ def teamSetup : Delta := [atom person 1 2, atom team42 1 10, atom alice team42 p
 /-! ## Kernel: Membership types are frozen while in use -/
 
 -- Turning a used link type into a membership
-#guard lastViols [(base ++ [atom knows 1 3, atom bob 1 person, link 71100 1 knows alice (ref bob)], 100),
+#guard lastViols [(baseDelta ++ [atom knows 1 3, atom bob 1 person, link 71100 1 knows alice (ref bob)], 100),
   ([link 71101 1 12 knows (ref 11)], 200)] == [("member-type", [71101, knows])]
 
 /-! ## Kernel: Context types are frozen while in use -/
@@ -377,13 +387,13 @@ def teamSetup : Delta := [atom person 1 2, atom team42 1 10, atom alice team42 p
 /-! ## Kernel: Lifetime containment -/
 
 -- Link outliving its subject is rejected
-#guard lastViols [(base, 100), ([link 71300 1 name alice (.val (.ofString "x")) (some ⟨50, none⟩)], 200)] ==
+#guard lastViols [(baseDelta, 100), ([link 71300 1 name alice (.val (.ofString "x")) (some ⟨50, none⟩)], 200)] ==
   [("containment", [71300, alice])]
 
 /-! ## Kernel: Cascading retract -/
 
 def ownsSetup : Delta :=
-  base ++ [atom owns 1 2, atom owner 1 6, atom confidence 1 7, atom owns7 1 owns,
+  baseDelta ++ [atom owns 1 2, atom owner 1 6, atom confidence 1 7, atom owns7 1 owns,
     link 71400 1 owner owns7 (ref alice), link 71401 1 confidence 71400 (.val (.dec 9 1))]
 -- Retracting an atom retracts its links
 #guard lastResult [(ownsSetup, 100), ([retract alice], 200)] == some ⟨200, [], sortIds [⟨alice⟩, ⟨70010⟩, ⟨71400⟩, ⟨71401⟩], []⟩
@@ -395,11 +405,11 @@ def ownsSetup : Delta :=
 /-! ## Kernel: Type in use -/
 
 -- Type with live instances
-#guard lastViols [(base, 100), ([retract person], 200)] == [("type-in-use", [person, alice])]
+#guard lastViols [(baseDelta, 100), ([retract person], 200)] == [("type-in-use", [person, alice])]
 -- Type and instances together
-#guard okAt [(base, 100), ([retract person, retract alice], 200)]
+#guard okAt [(baseDelta, 100), ([retract person, retract alice], 200)]
 -- Instances removed by the cascade
-#guard okAt [(base, 100), ([retract alice, retract name], 200)]
+#guard okAt [(baseDelta, 100), ([retract alice, retract name], 200)]
 -- Type named by a rule
 #guard lastViols [([atom owner 1 6, atom person 1 2, link 71405 1 15 owner (ref person)], 100), ([retract person], 200)] ==
   [("type-in-use", [person, 71405])]
@@ -407,23 +417,23 @@ def ownsSetup : Delta :=
 /-! ## Kernel: Immutability -/
 
 -- Retract keeps the element readable
-#guard let s := [(base, 100), ([retract alice], 200)]
+#guard let s := [(baseDelta, 100), ([retract alice], 200)]
   (lookup (finalGraph s) (.tx 150) ⟨alice⟩).map (fun e => (e.id, e.home, e.type, e.link, e.valid)) ==
-  (lookup (finalGraph [(base, 100)]) (.tx 150) ⟨alice⟩).map (fun e => (e.id, e.home, e.type, e.link, e.valid))
+  (lookup (finalGraph [(baseDelta, 100)]) (.tx 150) ⟨alice⟩).map (fun e => (e.id, e.home, e.type, e.link, e.valid))
 
 /-! ## Kernel: Commits preserve the past -/
 
-#guard let before := finalGraph [(base, 100)]
-  let after := finalGraph [(base, 100), ([retract alice, atom bob 1 person], 200)]
+#guard let before := finalGraph [(baseDelta, 100)]
+  let after := finalGraph [(baseDelta, 100), ([retract alice, atom bob 1 person], 200)]
   (scan before (.tx 150) {}).map (·.id) == (scan after (.tx 150) {}).map (·.id)
 
 /-! ## Kernel: Delta semantics -/
 
 -- Order does not matter
-#guard outcomes [(base, 100), ([retract alice, atom bob 1 person], 200)] ==
-  outcomes [(base, 100), ([atom bob 1 person, retract alice], 200)]
+#guard outcomes [(baseDelta, 100), ([retract alice, atom bob 1 person], 200)] ==
+  outcomes [(baseDelta, 100), ([atom bob 1 person, retract alice], 200)]
 -- Empty delta
-#guard outcomes [(base, 100), ([], 200), ([atom bob 1 person], 150)] ==
+#guard outcomes [(baseDelta, 100), ([], 200), ([atom bob 1 person], 150)] ==
   [.ok ⟨100, [⟨person⟩, ⟨alice⟩, ⟨name⟩, ⟨70010⟩].foldr insertId [], [], []⟩, .ok ⟨100, [], [], []⟩,
    .ok ⟨150, [⟨bob⟩], [], []⟩]
 -- Delta of no-ops
@@ -432,36 +442,36 @@ def ownsSetup : Delta :=
 /-! ## Kernel: Retract needs a live element -/
 
 #guard lastViols [([retract 99999], 100)] == [("unknown-id", [99999])]
-#guard lastViols [(base, 100), ([retract bob], 200)] == [("unknown-id", [bob])]
-#guard lastViols [(base, 100), ([retract alice, retract 70010], 200), ([retract alice], 300)] == [("unknown-id", [alice])]
+#guard lastViols [(baseDelta, 100), ([retract bob], 200)] == [("unknown-id", [bob])]
+#guard lastViols [(baseDelta, 100), ([retract alice, retract 70010], 200), ([retract alice], 300)] == [("unknown-id", [alice])]
 -- Retract of an element asserted in the same delta
-#guard hasRule "unknown-id" (lastViols [(base, 100), ([atom bob 1 person, retract bob], 200)])
+#guard hasRule "unknown-id" (lastViols [(baseDelta, 100), ([atom bob 1 person, retract bob], 200)])
 
 /-! ## Store: Transaction time, default valid interval -/
 
 -- Clock steps back
-#guard (outcomes [(base, 100), ([atom bob 1 person], 50)]).map (match · with | .ok r => r.tx | _ => 0) == [100, 101]
+#guard (outcomes [(baseDelta, 100), ([atom bob 1 person], 50)]).map (match · with | .ok r => r.tx | _ => 0) == [100, 101]
 -- Default valid interval
-#guard (lookup (finalGraph [(base, 100)]) (.tx 100) ⟨alice⟩).map (·.valid) == some ⟨100, none⟩
+#guard (lookup (finalGraph [(baseDelta, 100)]) (.tx 100) ⟨alice⟩).map (·.valid) == some ⟨100, none⟩
 
 /-! ## Store: Read views -/
 
 -- As-of transaction time
-#guard let g := finalGraph [(base, 100), ([atom bob 1 person], 200), ([retract alice, retract 70010], 300),
+#guard let g := finalGraph [(baseDelta, 100), ([atom bob 1 person], 200), ([retract alice, retract 70010], 300),
     ([atom 71500 1 person], 400)]
   (lookup g (.tx 250) ⟨alice⟩).isSome && (lookup g (.tx 400) ⟨alice⟩).isNone
 -- Bitemporal view
-#guard let g := finalGraph [(base, 100), ([link 71501 1 name alice (.val (.ofString "A")) (some ⟨mar2026, none⟩)], jan2026)]
+#guard let g := finalGraph [(baseDelta, 100), ([link 71501 1 name alice (.val (.ofString "A")) (some ⟨mar2026, none⟩)], jan2026)]
   (lookup g (.bitemporal feb2026 jan2026) ⟨71501⟩).isNone
 -- Transaction-time view shows every valid time
-#guard let g := finalGraph [(base, 100), ([link 71501 1 name alice (.val (.ofString "A")) (some ⟨nextYear, none⟩)], jan2026)]
+#guard let g := finalGraph [(baseDelta, 100), ([link 71501 1 name alice (.val (.ofString "A")) (some ⟨nextYear, none⟩)], jan2026)]
   (lookup g (.tx jan2026) ⟨71501⟩).isSome && (lookup g (.bitemporal jan2026 jan2026) ⟨71501⟩).isNone
 
 /-! ## Store: Point lookup -/
 
-#guard (lookup (finalGraph [(base, 100)]) (.tx 100) ⟨99999⟩).isNone
+#guard (lookup (finalGraph [(baseDelta, 100)]) (.tx 100) ⟨99999⟩).isNone
 -- Re-asserted id
-#guard let g := finalGraph [(base, 100), ([retract alice, retract 70010], 200), ([atom alice 1 person], 300)]
+#guard let g := finalGraph [(baseDelta, 100), ([retract alice, retract 70010], 200), ([atom alice 1 person], 300)]
   (lookup g (.tx 150) ⟨alice⟩).map (·.tx) == some ⟨100, some 200⟩ && (lookup g (.tx 300) ⟨alice⟩).map (·.tx) == some ⟨300, none⟩
 
 /-! ## Store: Pattern scans -/
@@ -469,7 +479,7 @@ def ownsSetup : Delta :=
 -- Outgoing links
 #guard (scan (finalGraph [(ownsSetup, 100)]) (.tx 100) { subject := some ⟨owns7⟩ }).map (·.id.raw) == [71400]
 -- Value lookup
-#guard let g := finalGraph [(base, 100), ([atom bob 1 person, link 71600 1 name bob (.val (.ofString "Alice")),
+#guard let g := finalGraph [(baseDelta, 100), ([atom bob 1 person, link 71600 1 name bob (.val (.ofString "Alice")),
     atom 71601 1 7, link 71602 1 name bob (.val (.int 1))], 200)]
   (scan g (.tx 200) { type := some (.exact ⟨name⟩), object := some (.val (.ofString "Alice")) }).map (·.id.raw) ==
     [70010, 71600]
@@ -484,18 +494,18 @@ def ownsSetup : Delta :=
 /-! ## Store: Commit result, violations, retraction -/
 
 -- Cascade is reported
-#guard lastResult [(base, 100), ([retract alice], 200)] == some ⟨200, [], [⟨alice⟩, ⟨70010⟩], []⟩
+#guard lastResult [(baseDelta, 100), ([retract alice], 200)] == some ⟨200, [], [⟨alice⟩, ⟨70010⟩], []⟩
 -- One violation per retracted type
-#guard lastViols [(base ++ [atom bob 1 person], 100), ([retract person], 200)] == [("type-in-use", [person, alice, bob])]
+#guard lastViols [(baseDelta ++ [atom bob 1 person], 100), ([retract person], 200)] == [("type-in-use", [person, alice, bob])]
 -- Two violations
-#guard lastViols [(base, 100), ([retract person, retract 99999], 200)] ==
+#guard lastViols [(baseDelta, 100), ([retract person, retract 99999], 200)] ==
   [("unknown-id", [99999]), ("type-in-use", [person, alice])]
 -- Retracted element in history
-#guard (lookup (finalGraph [(base, 100), ([retract alice], 200)]) (.tx 150) ⟨alice⟩).isSome
+#guard (lookup (finalGraph [(baseDelta, 100), ([retract alice], 200)]) (.tx 150) ⟨alice⟩).isSome
 -- Failed commit leaves no trace
-#guard let s := [(base, 100), ([atom bob 1 person, atom 71700 1 person,
+#guard let s := [(baseDelta, 100), ([atom bob 1 person, atom 71700 1 person,
     link 71701 1 name bob (.val (.ofString "B")) (some ⟨50, none⟩)], 200)]
-  (finalGraph s).length == (finalGraph [(base, 100)]).length
+  (finalGraph s).length == (finalGraph [(baseDelta, 100)]).length
 
 end Sc
 end Metastrudel

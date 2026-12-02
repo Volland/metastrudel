@@ -100,7 +100,7 @@ An element that no case covers has no layer.
 
 <rule id="prelude-table" strength="must">
 
-The ids `[0, 2^16)` are reserved: the prelude uses `[1, 2^15)`, shipped vocabularies (such as the `q:` query vocabulary) use `[2^15, 2^16)`, and 0 is never an id. The prelude is exactly the elements below. Each has home Root, a valid interval from the minimum Timestamp and a transaction interval from 0, both open.
+The ids `[0, 2^16)` are reserved: the prelude uses `[1, 2^15)`, shipped vocabularies (such as the `q:` query vocabulary) use `[2^15, 2^16)`, and 0 is never an id. The prelude is exactly the elements below, and the initial graph of every store is the prelude followed by the shipped vocabularies: `q:` from M2 ([[kernel-invariants#^q-vocab-table]]) and `chk:` from M6. Each has home Root, a valid interval from the minimum Timestamp and a transaction interval from 0, both open.
 
 | Id | Element | Shape | Declared type |
 |---|---|---|---|
@@ -122,9 +122,72 @@ The ids `[0, 2^16)` are reserved: the prelude uses `[1, 2^15)`, shipped vocabula
 | 66 | Role `sub_of` LinkType | Link | sub_of |
 | 67 | Attribute `sub_of` LinkType | Link | sub_of |
 
-Ids 29–33 are the refinement predicate link types of M1 ([[tg.md/adr/0037-value-refinement-link-types]]). Id 34 is reserved for M6's `external` (Atom, LinkType, home Root, [[tg.md/adr/0064-external-predicates-are-prelude-links]]) and stays unused until M6 adds its row. The shipped `q:` vocabulary (M2) is 141 Elements, including `q:HypClause` 32788, its `sub_of` Link 33037, its marks 33127–33128 and its `card` Link 33170.
+Ids 29–33 are the refinement predicate link types of M1 ([[tg.md/adr/0037-value-refinement-link-types]]). Id 34 is reserved for M6's `external` (Atom, LinkType, home Root, [[tg.md/adr/0064-external-predicates-are-prelude-links]]) and stays unused until M6 adds its row. The shipped `q:` vocabulary (M2) is the 141 Elements of [[kernel-invariants#^q-vocab-table]].
 
 An atom type is an element whose declared type is Type. A link type is an element whose declared type is LinkType, Role, Attribute or Parameter. A **type** is an atom type or a link type. A **context** is an element whose declared type is Context or a subtype of it. Membership and the other Meta link types are used directly as the declared type of links, and users extend Membership with `sub_of`.
+
+</rule>
+
+<rule id="q-vocab-table" strength="must">
+
+The shipped `q:` vocabulary (M2) is exactly the 141 Elements below: 21 atom types, 25 link types, 21 `q:Builtin` atoms, 14 `sub_of` Links, 41 key marks and 19 `card` Links. Each has home Root and the prelude's intervals. Ids are append-only: an id is never reused or reassigned, and a later Element takes an id from the free part of `[2^15, 2^16)` ([[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]], [[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]). `lean/Metastrudel/Vocab.lean` is the source of the table.
+
+Atom types (declared type Type). The ten marked "(C)" each have a `sub_of` Link to Context: ids 33024–33032 for the first nine in this order, and 33037 for `q:HypClause`:
+
+| Id | Type | | Id | Type |
+|---|---|---|---|---|
+| 32768 | `q:Library` (C) | | 32778 | `q:Or` |
+| 32769 | `q:Program` (C) | | 32779 | `q:Not` (C) |
+| 32770 | `q:Clause` (C) | | 32780 | `q:Pi` (C) |
+| 32771 | `q:Match` | | 32781 | `q:Sigma` (C) |
+| 32772 | `q:Call` | | 32782 | `q:Hyp` (C) |
+| 32773 | `q:Var` | | 32783 | `q:Within` (C) |
+| 32774 | `q:Const` | | 32784 | `q:Pred` |
+| 32775 | `q:App` | | 32785 | `q:Sym` |
+| 32776 | `q:Lam` | | 32786 | `q:Builtin` |
+| 32777 | `q:And` (C) | | 32787 | `q:Name` |
+| | | | 32788 | `q:HypClause` (C) |
+
+Link types. `q:clause`, `q:head`, `q:body` and `q:assume` have declared type LinkType and a `sub_of` Link to Membership, ids 33033–33036 in this order. The six marked "attr" have declared type Attribute; the rest have declared type LinkType:
+
+| Id | Link type | | Id | Link type | | Id | Link type |
+|---|---|---|---|---|---|---|---|
+| 32800 | `q:clause` | | 32809 | `q:object` | | 32818 | `q:right` |
+| 32801 | `q:head` | | 32810 | `q:shape` | | 32819 | `q:scope` |
+| 32802 | `q:body` | | 32811 | `q:pred` | | 32820 | `q:pos` (attr, Int) |
+| 32803 | `q:assume` | | 32812 | `q:arg` | | 32821 | `q:index` (attr, Int) |
+| 32804 | `q:id` | | 32813 | `q:fun` | | 32822 | `q:symbol` (attr, Str) |
+| 32805 | `q:home` | | 32814 | `q:target` | | 32823 | `q:arity` (attr, Int) |
+| 32806 | `q:type` | | 32815 | `q:binder` | | 32824 | `q:hints` (attr, Str) |
+| 32807 | `q:isa` | | 32816 | `q:term` | | | |
+| 32808 | `q:subject` | | 32817 | `q:left` | | | |
+
+Key marks, ids 33088–33128 in this order (T → L, with the `card` of the mark where it has one). Each `card` Link has its own id, 33152–33170, in the order of the marks that carry one:
+
+| Ids | Marks |
+|---|---|
+| 33088–33090 | `q:Program` → `q:clause` `0..*`; `q:Clause` → `q:head`; `q:Clause` → `q:body` `0..*` |
+| 33091–33097 | `q:Match` → `q:id`, `q:home`, `q:type`, `q:isa`, `q:subject`, `q:object`, `q:shape`, each `0..1` |
+| 33098–33101 | `q:Call` → `q:pred`; `q:Call` → `q:arg` `0..*`; `q:App` → `q:fun`; `q:App` → `q:arg` `0..*` |
+| 33102–33105 | `q:Var` → `q:index`; `q:Const` → `q:target`; `q:Lam` → `q:binder`; `q:Lam` → `q:term` |
+| 33106–33108 | `q:And` → `q:body` `0..*`; `q:Or` → `q:left`; `q:Or` → `q:right` |
+| 33109–33117 | `q:Not` → `q:body` `0..*`; `q:Pi` → `q:binder`; `q:Pi` → `q:body` `0..*`; `q:Sigma` → `q:binder`; `q:Sigma` → `q:body` `0..*`; `q:Hyp` → `q:assume` `0..*`; `q:Hyp` → `q:body` `0..*`; `q:Within` → `q:scope`; `q:Within` → `q:body` `0..*` |
+| 33118–33120 | `q:Pred` → `q:symbol`; `q:Pred` → `q:arity`; `q:Sym` → `q:symbol` |
+| 33121–33124 | `q:clause` → `q:pos`; `q:body` → `q:pos`; `q:arg` → `q:pos`; `q:assume` → `q:pos` |
+| 33125–33126 | `q:Name` → `q:symbol`; `q:Name` → `q:target` |
+| 33127–33128 | `q:HypClause` → `q:head`; `q:HypClause` → `q:body` `0..*` |
+
+Shipped `q:Builtin` atoms (declared type `q:Builtin`), with their surface spelling:
+
+| Id | Spelling | | Id | Spelling | | Id | Spelling |
+|---|---|---|---|---|---|---|---|
+| 32896 | `fail` | | 32903 | `=` | | 32910 | `+` |
+| 32897 | `!` (cut) | | 32904 | `!=` | | 32911 | `-` |
+| 32898 | `of` | | 32905 | `<` | | 32912 | `*` |
+| 32899 | `q.answer` | | 32906 | `=<` | | 32913 | `div` |
+| 32900 | `q.here` | | 32907 | `>` | | 32914 | `mod` |
+| 32901 | `q.atom` | | 32908 | `>=` | | 32915 | `[]` |
+| 32902 | `q.link` | | 32909 | `is` | | 32916 | `::` |
 
 </rule>
 
@@ -136,7 +199,7 @@ The layer function assigns Meta, Schema or Data to the element, an Atom's declar
 
 <rule id="prelude" strength="must">
 
-Prelude elements are never retracted. No client element has an id in the reserved range, and no client Link has an element of the reserved range as its subject.
+No element of the reserved range (the prelude or a shipped vocabulary) is ever retracted. No client element has an id in the reserved range, and no client Link has an element of the reserved range as its subject.
 
 </rule>
 

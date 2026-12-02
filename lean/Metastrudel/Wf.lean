@@ -1,4 +1,5 @@
 import Metastrudel.Laws
+import Metastrudel.Vocab
 
 /-!
 # Well-formedness and the laws of commit
@@ -94,8 +95,8 @@ def wfEl (H : Bytes → Bytes) (g : Graph) (S : List Element) (e : Element) : Bo
   !Rules.malformedEl S e && (Rules.danglingOf S e).isEmpty && layerOk S e && homeOk S e &&
   (Rules.exceeded g S e).isEmpty &&
   (isPreludeId e.id ||
-    (!e.id.isReserved && (needsShape S e → shapeOk S e) && (PS.isContentAddressed S e == e.id.isHashed) &&
-     Rules.keyHashOk H S e))
+    ((!e.id.isReserved || qVocab.contains e) && (needsShape S e → shapeOk S e) &&
+     (PS.isContentAddressed S e == e.id.isHashed) && Rules.keyHashOk H S e))
 
 /-- Content ids: every version of a content-addressed id has one key content. -/
 def noCollisionB (g : Graph) (S : List Element) : Bool :=
@@ -136,6 +137,12 @@ instance (H : Bytes → Bytes) (g : Graph) : Decidable (WF H g) :=
 -- @tg: verifies:: [[openspec:typing#Refinement predicates]] {level: proof}
 /-- The shipped prelude is well-formed (by decision, evaluated by the kernel). -/
 theorem prelude_wf : WF blake3 prelude := by decide +kernel
+
+-- @tg: verifies:: [[openspec:query-codec#Shipped q: vocabulary]] {level: proof}
+-- @tg: verifies:: [[openspec:kernel#Prelude]] {level: proof}
+/-- The initial graph, the prelude followed by the shipped `q:` vocabulary, is
+well-formed (by decision, evaluated by the kernel). -/
+theorem base_wf : WF blake3 base := by decide +kernel
 
 -- @tg: verifies:: [[openspec:kernel#Layers]] {level: proof}
 /-- Every live element of a well-formed graph has a layer. -/

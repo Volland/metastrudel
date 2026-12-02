@@ -2,11 +2,11 @@
 type: Decision
 status: accepted
 date: 2026-12-01
-openspec: [kernel, store, typing]
+openspec: [kernel, store, typing, query-codec]
 ---
 # Decisions
 
-Local design decisions of the M0 kernel (add-kernel D1, D6–D10) and M1 typing (add-typing D1, D2, D5, D7, D9). The other design decisions are ADRs and are not copied here.
+Local design decisions of the M0 kernel (add-kernel D1, D6–D10), M1 typing (add-typing D1, D2, D5, D7, D9) and M2 codec (add-query-codec D1, D2, D4, D6, D7, D9). The other design decisions are ADRs and are not copied here.
 
 ## One list-based Lean model for spec and reference
 
@@ -286,5 +286,146 @@ Decode every affected Signature on every commit. Simple, but a Signature with ma
 <option id="tx-range-scan" outcome="deferred">
 
 Ask the store what changed since the tag through a transaction-time range scan. That index arrives at M3; revisit then.
+
+</option>
+
+## Shipped vocabulary as the initial graph
+
+The `q:` vocabulary is 141 shipped Elements with fixed ids in `[2^15, 2^16)`, and every store starts from `base := prelude ++ qVocab` (add-query-codec D1).
+
+- motivated_by:: [[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0078-hypothetical-clauses-are-not-rules]] {weight: secondary, note: "q:HypClause takes a free id: the table is append-only"}
+- motivated_by:: [[constraints#lean-elpi platform]] {weight: secondary, note: "base_wf by decide +kernel, as prelude_wf"}
+
+`WF` accepts a reserved id only for an Element of `qVocab`, which must still pass the shape, content-id and key checks; the `prelude` rule rejects a retract of any reserved id. Layers are unchanged: `q:Match` is Schema and a builtin is Data.
+
+In Rust, `metastrudel_core::vocab::base` is the one seed of every store and of every test graph that stands for a fresh store; `prelude::prelude` alone is the prelude table and nothing more. `vocab::base_version` hashes the base tables (the prelude, then `q`), each length-prefixed, for the database header of [[tg.md/adr/0072-base-version-on-disk]].
+
+<option id="shipped-base" outcome="chosen">
+
+`Vocab.lean` is the source; `metastrudel-ref` writes `q-vocab.json`, Rust generates its table from it and seeds every store after the prelude.
+
+</option>
+
+<option id="client-asserted" outcome="rejected">
+
+Clients assert the vocabulary into each store: reserved ids cannot be asserted by clients, and fresh ids would make query ids differ between stores.
+
+</option>
+
+<option id="in-prelude" outcome="rejected">
+
+Add the vocabulary to the prelude: the prelude is Meta, and the glossary puts the `q:` vocabulary in Schema.
+
+</option>
+
+## Query node shapes
+
+Every node of a stored query is a content-addressed atom of the query's home, whose key Links its marks list, so a node's id depends only on its children's ids (add-query-codec D2).
+
+- motivated_by:: [[tg.md/adr/0040-query-constants-are-nodes]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0044-match-type-slot-exact-or-with-subtypes]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0077-query-references-pin-their-targets]] {weight: secondary, note: "q:target, q:pred and q:fun stay key Links"}
+
+The ten "(C)" node types are subtypes of Context and `q:clause`, `q:head`, `q:body`, `q:assume` are subtypes of Membership, so the goals of a clause are a member scan.
+
+<option id="within-node" outcome="chosen">
+
+`M |- G` is its own node `q:Within`, and `q:Hyp` keeps only real hypothetical clauses (`q:HypClause`).
+
+</option>
+
+<option id="hyp-facts" outcome="rejected">
+
+The predesign's `q:Hyp` with a "facts of M" assumption: the planner would have to recognise a scope change inside a hypothetical.
+
+</option>
+
+## Parse and print through Elpi.Host
+
+Only the shell `Surface.lean` touches lean-elpi's parser and printer; the codec laws stop at `Elpi.Host.Ast` (add-query-codec D4).
+
+- motivated_by:: [[tg.md/adr/0014-rely-on-lean-elpi]] {weight: primary}
+- motivated_by:: [[constraints#lean-elpi platform]] {weight: primary, note: "0.4.2 has no printer and no parse that reports unrepresented constructs"}
+
+Text is scanned once for bracket depth before the Host parser runs, so the unverified parser never recurses past the worker's stack. LF declarations are `unsupported-construct` until M6.
+
+<option id="upstream-host-api" outcome="chosen">
+
+Request `Host.parseAst` (parse without compiling, listing every construct outside the view with its position) and `Host.Ast.print` from lean-elpi, and use them from a release.
+
+</option>
+
+<option id="ast-fallback" outcome="rejected">
+
+Keep `Host.ast`, which compiles first and silently omits CHR, macros and clause attributes: allowed only as the temporary parse fallback, rejecting every program with declarations.
+
+</option>
+
+<option id="local-printer" outcome="rejected">
+
+A printer in `Surface.lean`: it keeps a second copy of the grammar; allowed only as a temporary fallback with a `-contradicts::` edge to ADR 0014.
+
+</option>
+
+## Name resolution and predicates on use
+
+A surface name resolves through shipped names, explicit ids, the `q:Name` atoms of the encoding scope and then library predicates; a predicate-position name nothing resolves becomes a predicate of the library (add-query-codec D6).
+
+- motivated_by:: [[tg.md/adr/0041-surface-names-resolve-through-q-name-atoms]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0042-predicates-are-keyed-by-home-name-and-arity]] {weight: primary}
+
+The shipped builtin table is closed (21 builtins); a new builtin is a new shipped Element. A clause head must be a local predicate of the home.
+
+<option id="unknown-constant-error" outcome="chosen">
+
+An unknown constant is `unknown-name`; only function symbols in compound terms become `q:Sym`, where the head position makes the intent clear.
+
+</option>
+
+<option id="unknown-constant-sym" outcome="rejected">
+
+Make every unknown constant a fresh `q:Sym`: a typo of `team42` would silently become a new symbol.
+
+</option>
+
+## Variable numbering and hints
+
+Variables are numbered by binding order within the outermost clause, and the user's names travel as one `q:hints` string per clause, outside every id (add-query-codec D7).
+
+- motivated_by:: [[tg.md/adr/0043-one-lean-decoder-and-a-canonical-query-ast]] {weight: primary}
+
+A `q:Var` is keyed by its index only and is shared by every clause of its home, so names cannot live on it. `normalize` returns the hints and Rust asserts a `q:hints` Link only when the clause has none, which keeps `encode` pure.
+
+<option id="per-clause-hints" outcome="chosen">
+
+One hint string per clause, returned by `parse` and asserted by Rust.
+
+</option>
+
+<option id="hint-per-var" outcome="rejected">
+
+The predesign's `q:hint` on each `q:Var`: a shared node cannot carry clause-specific names.
+
+</option>
+
+## Codec ABI and the Lean worker pool
+
+The codec crosses a C ABI of byte buffers (`metastrudel_<f>`) through a shim with a three-state lifecycle, and `metastrudel-lean-sys` owns the Lean worker pool with one worker reserved for commit-path checks and codec calls (add-query-codec D9).
+
+- motivated_by:: [[tg.md/adr/0088-lean-pool-ownership-and-priority]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0053-lean-runtime-on-a-dedicated-pool]] {weight: secondary}
+
+No `lean_object*` leaves the shim; the ABI `encode` checks `isEncodable` and `isLocalsOk` first, since a Rust caller can build any program. Every Rust function Lean calls (from M4) is an `extern "C"` trampoline in `catch_unwind`.
+
+<option id="worker-pool" outcome="chosen">
+
+Rust callers send requests over a channel to registered Lean workers (default `min(4, cores)`, 64 MiB stacks).
+
+</option>
+
+<option id="any-thread" outcome="rejected">
+
+Call Lean from any Rust thread after `lean_initialize_thread`: every caller would need registration, and M4's sessions must stay on one worker anyway.
 
 </option>

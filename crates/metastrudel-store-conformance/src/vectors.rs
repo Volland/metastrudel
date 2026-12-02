@@ -657,7 +657,7 @@ pub struct PureGraph {
 impl PureGraph {
     pub fn new(hash: HashFn) -> Self {
         PureGraph {
-            g: prelude::prelude(),
+            g: metastrudel_core::vocab::base(),
             hash,
         }
     }
@@ -852,7 +852,7 @@ pub fn vector_paths(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
                 } else if p.extension().is_some_and(|x| x == "json")
                     && !matches!(
                         p.file_name().and_then(|n| n.to_str()),
-                        Some("prelude.json" | "golden-ids.json")
+                        Some("prelude.json" | "golden-ids.json" | "q-vocab.json")
                     )
                 {
                     out.push(p);

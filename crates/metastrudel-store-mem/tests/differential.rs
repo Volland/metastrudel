@@ -9,7 +9,7 @@
 
 use metastrudel_core::identity::{content_id, key_link_id, HashFn};
 use metastrudel_core::kernel::{self, live_set, Graph, Present};
-use metastrudel_core::prelude::{self as p, is_prelude_id};
+use metastrudel_core::prelude as p;
 use metastrudel_core::*;
 use metastrudel_store_conformance::suite::Harness;
 use metastrudel_store_conformance::vectors::{self, AsOfSpec, Request, ScanSpec};
@@ -85,7 +85,8 @@ impl World {
     fn client(&self) -> Vec<Element> {
         live_set(&self.g)
             .into_iter()
-            .filter(|e| !is_prelude_id(e.id))
+            // the generator's pool leaves out the prelude and the shipped vocabulary
+            .filter(|e| !e.id.is_reserved())
             .collect()
     }
     fn retracted(&self) -> Vec<Element> {
@@ -517,7 +518,7 @@ fn generate(ch: &[u32]) -> Result<Case, String> {
     let mut c = Choices { ch, i: 0 };
     let hash_name = if c.chance(30) { "weak8" } else { "blake3" };
     let mut w = World {
-        g: p::prelude(),
+        g: metastrudel_core::vocab::base(),
         hash: vectors::hash_named(hash_name).unwrap(),
         next: 1_000_000,
         clock: 0,
@@ -734,7 +735,7 @@ fn replay_choices() {
     let mut c = Choices { ch: &ch, i: 0 };
     let hash_name = if c.chance(30) { "weak8" } else { "blake3" };
     let mut w = World {
-        g: p::prelude(),
+        g: metastrudel_core::vocab::base(),
         hash: vectors::hash_named(hash_name).unwrap(),
         next: 1_000_000,
         clock: 0,

@@ -54,11 +54,6 @@ pub fn prelude() -> Vec<Element> {
         .collect()
 }
 
-/// The prelude as a graph (all versions).
-pub fn prelude_graph() -> Vec<Element> {
-    prelude()
-}
-
 pub fn is_prelude_id(i: Id) -> bool {
     PRELUDE_ROWS.iter().any(|r| r.0 == i.0)
 }

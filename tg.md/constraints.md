@@ -29,6 +29,12 @@ Coverage verified for the §7 DSL:
 | host callbacks into Rust | `leanelpi_declare` / `leanelpi_solve_host`: JSON term trees, synchronous on the calling thread |
 | bulk ground facts | `Host.addFacts` (proved atomic) |
 | dependent signatures and proofs | LF layer: λΠ checker, modes, totality, proof terms, export to Lean inductives, kernel-checked certificates |
+| source printer | missing in 0.4.2: `Host.Ast.print` requested by M2 (add-query-codec D4) |
+| parse without compiling, reporting unrepresented constructs | missing in 0.4.2 (`Host.ast` compiles first and omits CHR, macros and clause attributes): `Host.parseAst` requested by M2 |
+
+The two requested additions are being built on the lean-elpi branch `host-parse-print` (2026-12-02); Metastrudel raises its pin when a release ships them.
+
+This constraint binds the query-codec requirement "Parsing through Elpi.Host only" (must); the typed `constrains` edge to it is added when `add-query-codec` is archived, because doc links resolve only against archived specs.
 
 ## lean-elpi literal set
 

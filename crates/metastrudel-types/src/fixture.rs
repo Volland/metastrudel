@@ -4,7 +4,7 @@
 
 use metastrudel_core::identity::blake3;
 use metastrudel_core::kernel::{commit_graph, Delta, Graph, Op};
-use metastrudel_core::prelude::prelude_graph;
+use metastrudel_core::vocab::base;
 use metastrudel_core::{Id, NewElement, Term, Timestamp, Value};
 
 pub const LIB: u128 = 71000;
@@ -140,7 +140,7 @@ pub fn clock(i: usize) -> Timestamp {
 /// `Fx.graphOf`: commit the fixture and `steps` with the no-op Checker; `None`
 /// if a commit fails.
 pub fn graph_of(steps: &[Delta]) -> Option<Graph> {
-    let mut g = prelude_graph();
+    let mut g = base();
     let all = std::iter::once(fixture()).chain(steps.iter().cloned());
     for (i, d) in all.enumerate() {
         g = commit_graph(blake3, &g, &d, clock(i)).ok()?.0;

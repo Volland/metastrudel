@@ -121,7 +121,7 @@ fn per_rule_decisions_agree_with_the_judgments() {
     let mut one_ofs = 0;
     for p in &paths {
         let v = read_vector(p).unwrap();
-        let mut g = metastrudel_core::prelude::prelude();
+        let mut g = metastrudel_core::vocab::base();
         for (d, clock) in &v.request.commits {
             let Ok((g2, _)) = kernel::commit_graph(blake3, &g, d, *clock) else {
                 continue;

@@ -1301,7 +1301,7 @@ impl Cand {
         // @tg: implements:: [[kernel-invariants#^prelude]]
         // @tg: implements:: [[openspec:kernel#Closed Meta]]
         for x in &self.c {
-            if is_prelude_id(*x) {
+            if x.is_reserved() {
                 v.push(kv(RuleId::Prelude, *x, [], None));
             }
         }
@@ -1548,9 +1548,9 @@ impl Cand {
 /// The executable well-formedness check (`WF.check` in Lean), for tests.
 pub fn wf_check(h: HashFn, g: &[Element]) -> Result<(), String> {
     let s = Present::new(live_set(g));
-    for pe in p::prelude() {
+    for pe in crate::vocab::base() {
         if !g.contains(&pe) {
-            return Err(format!("prelude element {:?} missing", pe.id));
+            return Err(format!("base element {:?} missing", pe.id));
         }
     }
     let mut live_ids = HashSet::new();
@@ -1567,7 +1567,10 @@ pub fn wf_check(h: HashFn, g: &[Element]) -> Result<(), String> {
             ("layer", layer_ok(&s, e)),
             ("home", home_ok(&s, e)),
             ("containment", exceeded(g, &by_id, &s, e).is_empty()),
-            ("prelude", is_prelude_id(e.id) || !e.id.is_reserved()),
+            (
+                "prelude",
+                is_prelude_id(e.id) || !e.id.is_reserved() || crate::vocab::is_shipped_element(e),
+            ),
             (
                 "meta-shape",
                 is_prelude_id(e.id) || !needs_shape(&s, e) || shape_ok(&s, e),
@@ -1847,7 +1850,7 @@ mod tests {
             .find(|(_, (id, _))| *id == first)
             .expect("a weak8 collision");
         assert_ne!(amt, 1);
-        let (g, _) = commit_graph(h, &p::prelude_graph(), &schema, 100).unwrap();
+        let (g, _) = commit_graph(h, &crate::vocab::base(), &schema, 100).unwrap();
         let (g, _) = commit_graph(h, &g, &d1, 200).unwrap();
         let vs = commit_graph(h, &g, &d2, 300).unwrap_err();
         assert!(
@@ -1860,7 +1863,7 @@ mod tests {
     #[test]
     fn wf_check_rejects_broken_graphs() {
         let h: HashFn = crate::identity::blake3;
-        let mut g = p::prelude_graph();
+        let mut g = crate::vocab::base();
         assert!(wf_check(h, &g).is_ok());
         // an element whose home is not a context
         g.push(Element {
@@ -1881,13 +1884,13 @@ mod tests {
         });
         assert!(wf_check(h, &g).unwrap_err().contains("home"));
         // a missing prelude element
-        assert!(wf_check(h, &p::prelude_graph()[1..]).is_err());
+        assert!(wf_check(h, &crate::vocab::base()[1..]).is_err());
         // two live versions of one id
-        let mut d = p::prelude_graph();
+        let mut d = crate::vocab::base();
         d.push(d[1].clone());
         assert!(wf_check(h, &d).is_err());
         // a sub_of cycle
-        let mut c = p::prelude_graph();
+        let mut c = crate::vocab::base();
         let a = |id: u128| Element {
             id: Id(id),
             home: p::ROOT,
@@ -1945,7 +1948,7 @@ mod tests {
             atom(70001, p::ROOT, p::LINK_TYPE), // a link type
             atom(70002, p::ROOT, Id(70000)),    // an Element of Code
         ];
-        let (g, _) = commit_graph(h, &p::prelude_graph(), &base, 100).unwrap();
+        let (g, _) = commit_graph(h, &crate::vocab::base(), &base, 100).unwrap();
         let shape = |op: Op| -> Vec<String> {
             match commit_graph(h, &g, &[op], 200) {
                 Ok(_) => vec![],
@@ -2005,7 +2008,7 @@ mod tests {
             link(70010, Id(70003), Id(70001), Term::Val(Value::str("Alice"))),
             link(70011, Id(70003), Id(70010), Term::Val(Value::str("x"))),
         ];
-        let (g, _) = commit_graph(h, &p::prelude_graph(), &d, 100).unwrap();
+        let (g, _) = commit_graph(h, &crate::vocab::base(), &d, 100).unwrap();
         assert_eq!(
             cascade(&g, &[Id(70001)]),
             vec![Id(70001), Id(70010), Id(70011)]

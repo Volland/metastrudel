@@ -131,18 +131,18 @@ def layer.check : Bool := (layer c).isEmpty
 theorem layer.check_iff : layer.check c = true ↔ Layer_ c := by
   simp only [layer.check, layer, violIf_isEmpty, Layer_, Bool.not_eq_false']
 
-/-- [[kernel-invariants#^prelude]]: no prelude element is retracted, no
-client element has a reserved id or a reserved subject. -/
+/-- [[kernel-invariants#^prelude]]: no element of the reserved range (the
+prelude or a shipped vocabulary) is retracted, no client element has a
+reserved id or a reserved subject. -/
 def Prelude_ : Prop :=
-  (∀ x ∈ c.C, x ∉ preludeIds) ∧
+  (∀ x ∈ c.C, x.isReserved = false) ∧
   ∀ e ∈ N' c, e.id.isReserved = false ∧ ∀ s o, e.link = some (s, o) → s.isReserved = false
 def prelude.check : Bool := (prelude c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Closed Meta]] {level: proof}
 -- @tg: verifies:: [[kernel-invariants#^prelude]] {level: proof}
 theorem prelude.check_iff : prelude.check c = true ↔ Prelude_ c := by
-  simp only [prelude.check, prelude, List.isEmpty_iff, List.append_eq_nil_iff, violIf_eq_nil, Prelude_,
-    isPreludeId]
+  simp only [prelude.check, prelude, List.isEmpty_iff, List.append_eq_nil_iff, violIf_eq_nil, Prelude_]
   apply and_congr
   · simp
   · apply forall_congr'; intro e; apply imp_congr_right; intro _

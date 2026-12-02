@@ -573,7 +573,7 @@ def layer : List Violation := violIf (N' c) (fun e => !layerOk c.P e) (fun e => 
 
 /-- [[kernel-invariants#^prelude]] -/
 def prelude : List Violation :=
-  violIf c.C isPreludeId (fun x => kv .prelude x []) ++
+  violIf c.C Id.isReserved (fun x => kv .prelude x []) ++
   violIf (N' c) (fun e => e.id.isReserved || match e.link with | some (s, _) => s.isReserved | none => false)
     (fun e => kv .prelude e.id [])
 

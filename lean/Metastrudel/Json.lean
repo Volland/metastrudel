@@ -6,7 +6,7 @@ import Metastrudel.FastCheck
 
 Executable shell code (design D9): ids are 32-hex strings, bytes are base64,
 64-bit and larger integers are decimal strings. A request replays commits
-from the prelude and runs named scans and lookups after each commit; a reply
+from the initial graph (`base`) and runs named scans and lookups after each commit; a reply
 holds, per commit, the result or the violation set, and the scan results as
 sets (sorted by id, then transaction start). Every version carries its
 storage bytes, so the codec is checked on every vector.
@@ -277,7 +277,7 @@ def matchAnswer (q : MatchQ) : String :=
 def runRequest (r : Request) : Json := Id.run do
   let H := (hashNamed r.hash).getD blake3
   let v2 := r.format ≥ 2
-  let mut g := prelude
+  let mut g := base
   let mut last : Option String := none
   let mut outs : Array Json := #[]
   for ((d, clock), i) in r.commits.zipIdx do

@@ -750,6 +750,17 @@ pub fn fresh_store_has_the_prelude<S: Store>(make: Make<S>) {
     assert_eq!(h.get(AsOf::Tx(0), p::ROOT).unwrap().home, p::ROOT);
 }
 
+// @tg: verifies:: [[openspec:kernel#Prelude#Fresh store has the shipped vocabularies]] {level: unit}
+// @tg: verifies:: [[openspec:query-codec#Shipped q: vocabulary#Fresh store has the q: vocabulary]] {level: unit}
+pub fn fresh_store_has_the_shipped_vocabularies<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    for e in vocab::vocab() {
+        assert_eq!(h.get(AsOf::Tx(0), e.id), Some(e));
+    }
+    let program = h.get(AsOf::Tx(0), vocab::Q_PROGRAM).unwrap();
+    assert_eq!((program.ty, program.home), (p::TYPE, p::ROOT));
+}
+
 /// How a vector went on a store.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Replay {
@@ -1078,6 +1089,10 @@ pub fn run_all<S: Store>(make: impl Fn(Arc<dyn Clock>) -> S) {
         (
             "fresh_store_has_the_prelude",
             fresh_store_has_the_prelude::<S>,
+        ),
+        (
+            "fresh_store_has_the_shipped_vocabularies",
+            fresh_store_has_the_shipped_vocabularies::<S>,
         ),
         ("reader_during_commit", reader_during_commit::<S>),
         ("vector_replay", vector_replay::<S>),

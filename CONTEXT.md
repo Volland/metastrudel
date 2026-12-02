@@ -215,8 +215,32 @@ The one language users write queries, rules and signatures in: Elpi syntax with 
 _Avoid_: TSL, query language (generic), Elpi (that is the syntax and an engine), Datalog (that is a fragment and an engine)
 
 **Stored query**:
-A query or rule set kept as ordinary Data: a **Context** of type `q:Program`, built from only two atom forms, **Match** and **Call**. Every element of a stored query has one home, the context that stores it (by convention a `q:Library` context), and the `q:` vocabulary has fixed ids reserved for shipped vocabularies.
-_Avoid_: saved query, query object, QueryGraph (that is the in-memory form)
+A query or rule set kept as ordinary Data: a **Context** of type `q:Program`, built from only two atom forms, **Match** and **Call**. Every element of a stored query has one home, the context that stores it (by convention a **Library**), and its types come from the `q:` **Shipped vocabulary**.
+_Avoid_: saved query, query object, QueryGraph (that is the set of stored elements)
+
+**Shipped vocabulary**:
+Schema elements with fixed ids in `[2^15, 2^16)`, homed in Root and present from store creation, like the prelude but not part of Meta. The shipped vocabularies are `q:` (from M2) and `chk:` (from M6). Their ids are append-only. Clients cannot retract them or link from them.
+_Avoid_: built-in schema, system types
+
+**Library**:
+A **Context** of type `q:Library` that is the home of stored queries, the predicates they define and the **Names** they use.
+_Avoid_: module, package, namespace
+
+**Name**:
+A `q:Name` atom that gives an **Element** a surface spelling for the queries of the scope it is a member of.
+_Avoid_: label, alias, identifier
+
+**Canonical program**:
+The decoded form of a **Stored query**: names replaced by ids, sugar removed, and variables numbered by binding order. Engines read only this form.
+_Avoid_: AST (unqualified), parse tree, QueryGraph (that is the set of stored elements)
+
+**Codec**:
+The Lean functions that turn DSL text into a **Stored query** and back (parse, encode, decode, print).
+_Avoid_: compiler, serializer
+
+**Hypothetical clause**:
+A clause assumed by `=>` inside a goal, stored as a `q:HypClause` atom. It holds only while its goal runs and is never a rule of its head's predicate.
+_Avoid_: local rule, assumption clause
 
 **Match**:
 A query atom that stands for "an **Element** like this": up to five slots (id, home, type, subject, object), each a variable, a reference or a value.
@@ -287,18 +311,9 @@ _Avoid_: same_as, becomes, migrates to
 - **EDB / IDB**: allowed only when describing engines (stored facts and rule-defined predicates). The query atoms are **Match** and **Call**.
 - **"Edge"** in the predesign also meant the row that links a player. That row is now a **Link** (of a **Role** type). An **Edge** is only ever the atom being linked.
 
-## Proposed terms (milestones M2–M7)
+## Proposed terms (milestones M3–M7)
 
 Terms introduced by the proposed changes in `openspec/changes/`. They are binding vocabulary for those specs now; each change's glossary task moves its terms into the sections above when it is implemented, and a change that is dropped removes them.
-
-### M2 Codec (`add-query-codec`)
-
-- **Shipped vocabulary**: Schema elements with fixed ids in `[2^15, 2^16)`, homed in Root and present from store creation, like the prelude but not part of Meta. The shipped vocabularies are `q:` (from M2) and `chk:` (from M6). Their ids are append-only. Clients cannot retract them or link from them. _Avoid_: built-in schema, system types.
-- **Library**: a **Context** of type `q:Library` that is the home of stored queries, the predicates they define and the **Names** they use. _Avoid_: module, package, namespace.
-- **Name**: a `q:Name` atom that gives an **Element** a surface spelling for the queries of the scope it is a member of. _Avoid_: label, alias, identifier.
-- **Canonical program**: the decoded form of a **Stored query**: names replaced by ids, sugar removed, and variables numbered by binding order. Engines read only this form. _Avoid_: AST (unqualified), parse tree, QueryGraph (that is the in-memory form).
-- **Codec**: the Lean functions that turn DSL text into a **Stored query** and back (parse, encode, decode, print). _Avoid_: compiler, serializer.
-- **Hypothetical clause**: a clause assumed by `=>` inside a goal, stored as a `q:HypClause` atom. It holds only while its goal runs and is never a rule of its head's predicate. _Avoid_: local rule, assumption clause.
 
 ### M3 Query (`add-query-engine`)
 

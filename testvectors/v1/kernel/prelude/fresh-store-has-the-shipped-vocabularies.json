@@ -1,0 +1,30 @@
+{"scenario": "Fresh store has the shipped vocabularies",
+ "requirement": "Prelude",
+ "request":
+ {"scans": [],
+  "lookups":
+  [{"name": "q:Program",
+    "id": "00000000000000000000000000008001",
+    "asOf": {"tx": "last"}}],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [{"tx": "100", "delta": []}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits":
+  [{"scans": {},
+    "result": {"ok": {"tx": "0", "retracted": [], "noops": [], "asserted": []}},
+    "lookups":
+    {"q:Program":
+     {"valid": {"start": "-9223372036854775808", "end": null},
+      "type": "00000000000000000000000000000002",
+      "tx": {"start": "0", "end": null},
+      "link": null,
+      "id": "00000000000000000000000000008001",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAAIABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAAAAAAAAAAAAAAA="}}}]},
+ "capability": "kernel"}

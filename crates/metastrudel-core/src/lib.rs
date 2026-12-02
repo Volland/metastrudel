@@ -10,6 +10,7 @@ pub mod pattern;
 pub mod prelude;
 pub mod store;
 pub mod types;
+pub mod vocab;
 
 pub use identity::{HashFn, KeyEntry};
 pub use kernel::{CheckedDelta, Delta, Op, Rule, RuleId, Source, TypingRuleId, Violation};

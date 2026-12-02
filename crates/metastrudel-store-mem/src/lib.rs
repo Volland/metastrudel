@@ -115,7 +115,7 @@ pub struct MemStore {
 impl OpenStore for MemStore {
     fn open(clock: Arc<dyn Clock>, hash: HashFn) -> MemStore {
         let mut st = State::default();
-        for e in p::prelude() {
+        for e in metastrudel_core::vocab::base() {
             st.insert(e);
         }
         MemStore {
