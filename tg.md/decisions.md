@@ -449,6 +449,8 @@ The codec crosses a C ABI of byte buffers (`metastrudel_<f>`) through a shim wit
 
 `lake build metastrudel_lean` merges the Metastrudel modules, the shim (`lean/ffi/metastrudel.c`, passed to the `Metastrudel` lib as `moreLinkObjs`) and lean-elpi's `Elpi` library into one `libmetastrudel_lean.a`. The `build.rs` of `metastrudel-lean-sys` runs that build and links the archive statically with the Lean runtime libraries found by `lean --print-prefix`, so a Rust binary has no Lean shared library to ship.
 
+Each `metastrudel_*_impl` returns one ByteArray: a status byte, then the response payloads. The shim splits it, so Lean decides statuses 0, 1, 2 and 4, and the shim alone decides status 3 (not ready) and the 64 MiB refusal, before any Lean code runs.
+
 No `lean_object*` leaves the shim; the ABI `encode` checks `isEncodable` and `isLocalsOk` first, since a Rust caller can build any program. Every Rust function Lean calls (from M4) is an `extern "C"` trampoline in `catch_unwind`.
 
 `Wire.lean` decodes the recursive AST payloads with fuel, one unit per nesting level, so a buffer nested deeper than `maxDepth` stops a structurally recursive decoder instead of needing a separate prescan. Its validity predicates are structural only (bounds, ids, Values, depth); the codec rules of `isEncodable` stay in the ABI `encode`. A `CodecError` code travels as its wire number, 1–16.

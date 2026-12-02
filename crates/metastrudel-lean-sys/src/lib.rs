@@ -1,17 +1,62 @@
 //! The raw C ABI of the Lean codec (`lean/ffi/metastrudel.c`, design D9 of the
 //! query codec), linked statically with the Lean runtime.
 //!
-//! Task 1.2 links the library and exposes the ABI version. The worker pool,
-//! the lifecycle and the codec entry points come with task 7.1.
+//! Every codec entry point takes a request (payloads in the wire format of
+//! `Wire.lean`) and writes a malloc'd response that the caller frees with
+//! [`metastrudel_buf_free`]. The status is one of the `STATUS_*` constants.
+//! The lifecycle is Uninitialised → Ready → Finalised, with no
+//! re-initialisation. The worker pool that owns these calls comes with task 7.1.
 
 // @tg: implements:: [[openspec:query-codec#Codec exported over the C ABI]] {confidence: partial}
 
 /// The ABI version this crate is written against.
 pub const ABI_VERSION: u32 = 1;
 
+pub const STATUS_OK: i32 = 0;
+pub const STATUS_CODEC_ERROR: i32 = 1;
+pub const STATUS_MALFORMED: i32 = 2;
+pub const STATUS_NOT_READY: i32 = 3;
+pub const STATUS_INTERNAL: i32 = 4;
+
+/// A codec entry point: request bytes in, a malloc'd response out.
+pub type EntryPoint =
+    unsafe extern "C" fn(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+
 extern "C" {
-    /// The ABI version of the linked library. Safe before `metastrudel_init`.
+    /// The ABI version of the linked library. Safe in every state.
     pub fn metastrudel_abi_version() -> u32;
+    /// Uninitialised → Ready (0); 0 in Ready; 3 when Finalised; 4 if a module initialiser fails.
+    pub fn metastrudel_init() -> i32;
+    /// Ready → Finalised (0); 0 when Finalised; 3 when Uninitialised.
+    pub fn metastrudel_finalize() -> i32;
+    /// Frees a response buffer. Safe in every state, and on null.
+    pub fn metastrudel_buf_free(buf: *mut u8);
+    /// `[id h, program q, locals ls]` → `[newElements]`.
+    pub fn metastrudel_encode(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[id h, id root, elements g]` → `[program, locals]`.
+    pub fn metastrudel_decode(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[id h, id pred, elements g]` → `[clauses]`.
+    pub fn metastrudel_clauses(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// Any payloads, written back.
+    pub fn metastrudel_echo(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+}
+
+/// Calls an entry point and copies the response out: the status and the response bytes.
+///
+/// # Safety
+/// `f` must be one of the codec entry points of this crate.
+pub unsafe fn call_raw(f: EntryPoint, req: &[u8]) -> (i32, Vec<u8>) {
+    let mut out: *mut u8 = std::ptr::null_mut();
+    let mut out_len: usize = 0;
+    let status = f(req.as_ptr(), req.len(), &mut out, &mut out_len);
+    let bytes = if out.is_null() {
+        Vec::new()
+    } else {
+        let v = std::slice::from_raw_parts(out, out_len).to_vec();
+        metastrudel_buf_free(out);
+        v
+    };
+    (status, bytes)
 }
 
 /// The ABI version of the linked Lean library.
