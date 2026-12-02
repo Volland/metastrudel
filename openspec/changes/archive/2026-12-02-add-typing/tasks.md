@@ -85,6 +85,7 @@ Each group follows the order Lean statement → Lean definition → Lean proof (
     - `ref_touched` `|| → &&` at 258 drops `is_primitive(e.ty)`, which never holds: the kernel rejects every Element whose type is a Primitive.
     - `ref_touched` `|| → &&` at 259 needs both `base_of` sides, but a base changes only through a touched `refines` Link, which `ref_link_type` already catches. Removing an atom's type instead is `type-in-use`.
     - `links_to → vec![]` and `links_to_elem → vec![]` drop clause 1's Contexts reached through Membership Links. Clause 2 always names them: Membership Links to a new Element are asserted with it, and a retraction cascades to every Link naming the Element.
+    - The four mutants at 258, 259, `links_to` and `links_to_elem` also survive the differential comparison with `metastrudel-ref` (`--features differential`).
   - **`pattern.rs`:** 152 mutants, 142 caught, 3 unviable, 3 timeouts, 4 missed.
     - 2 real gaps, now killed by new guards in `Pattern.lean` and their Rust mirrors (all 30 mutants of `parse_num` and `quant` caught):
       - deleting `parse_num`'s `[]` arm (`a{}` and `a{,2}` must not parse);
