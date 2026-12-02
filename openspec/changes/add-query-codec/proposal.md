@@ -73,7 +73,7 @@ The predesign's `q:hint` on each `q:Var` (§7.3) becomes one `q:hints` per claus
 
 ### Modified Capabilities
 
-- `kernel`: *Prelude* (rebased on the typing change's text, so M1's refinement rows and scenario stay; the store also holds the shipped vocabularies, `q:` from M2 and `chk:` from M6, from creation, and reserved ids are append-only) and *Closed Meta* (no client retracts any Element of the reserved range).
+- `kernel`: *Prelude* (rebased on the typing change's text, so M1's refinement rows and scenario stay; the store also holds the shipped vocabularies, `q:` from M2 and `chk:` from M6, from creation, and reserved ids are append-only) and *Closed Meta* (no client retracts any Element of the reserved range). Merge note: add-typing (M1, which lands first) also MODIFIES `kernel` *Prelude*; this change's text is the union of both (M1's refinement rows and scenario plus the shipped vocabularies), per [[tg.md/adr/0073-test-vector-format-registry]].
 
 ## Impact
 

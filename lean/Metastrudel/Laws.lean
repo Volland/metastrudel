@@ -156,6 +156,7 @@ def metaShape.check : Bool := (metaShape c).isEmpty
 
 -- @tg: verifies:: [[openspec:kernel#Meta link shapes]] {level: proof}
 -- @tg: verifies:: [[kernel-invariants#^meta-shape]] {level: proof}
+-- @tg: verifies:: [[openspec:typing#Refinement predicates]] {level: proof}
 theorem metaShape.check_iff : metaShape.check c = true ↔ MetaShape c := by
   simp only [metaShape.check, metaShape, violIf_isEmpty, MetaShape, Bool.and_eq_false_iff,
     Bool.not_eq_false']

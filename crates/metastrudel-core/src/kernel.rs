@@ -3,7 +3,6 @@
 //! `lean/Metastrudel/Graph.lean` (the Bool side, never the Prop); the
 //! differential tests compare this module with `metastrudel-ref`.
 
-use crate::codec::enc_id;
 use crate::identity::{self, canon_entries, enc_ke, HashFn, KeyEntry};
 use crate::prelude::{self as p, is_prelude_id};
 use crate::types::*;
@@ -104,6 +103,117 @@ impl RuleId {
     }
 }
 
+/// Typing rule ids: the checker rule ids of category `fast` in
+/// `tg.md/typing-rules.md` (ADR 0035, add-typing design D8).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum TypingRuleId {
+    AllowedType,
+    Domain,
+    Range,
+    Card,
+    MemberCard,
+    Binding,
+    RuleConflict,
+    ForeignParameter,
+    Refinement,
+    RefinedInstance,
+}
+
+impl TypingRuleId {
+    pub const ALL: [TypingRuleId; 10] = [
+        TypingRuleId::AllowedType,
+        TypingRuleId::Domain,
+        TypingRuleId::Range,
+        TypingRuleId::Card,
+        TypingRuleId::MemberCard,
+        TypingRuleId::Binding,
+        TypingRuleId::RuleConflict,
+        TypingRuleId::ForeignParameter,
+        TypingRuleId::Refinement,
+        TypingRuleId::RefinedInstance,
+    ];
+    pub fn name(self) -> &'static str {
+        match self {
+            TypingRuleId::AllowedType => "allowed-type",
+            TypingRuleId::Domain => "domain",
+            TypingRuleId::Range => "range",
+            TypingRuleId::Card => "card",
+            TypingRuleId::MemberCard => "member-card",
+            TypingRuleId::Binding => "binding",
+            TypingRuleId::RuleConflict => "rule-conflict",
+            TypingRuleId::ForeignParameter => "foreign-parameter",
+            TypingRuleId::Refinement => "refinement",
+            TypingRuleId::RefinedInstance => "refined-instance",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<TypingRuleId> {
+        TypingRuleId::ALL.iter().copied().find(|r| r.name() == s)
+    }
+    pub fn index(self) -> u128 {
+        self as u128
+    }
+}
+
+/// The rule a violation names: a kernel rule or a typing rule (`RuleRef` in
+/// Lean, add-typing design D8). The two name sets are disjoint, so a rule
+/// name in JSON is unambiguous.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum Rule {
+    Kernel(RuleId),
+    Typing(TypingRuleId),
+}
+
+impl Rule {
+    pub fn name(self) -> &'static str {
+        match self {
+            Rule::Kernel(r) => r.name(),
+            Rule::Typing(r) => r.name(),
+        }
+    }
+    pub fn from_name(s: &str) -> Option<Rule> {
+        RuleId::from_name(s)
+            .map(Rule::Kernel)
+            .or_else(|| TypingRuleId::from_name(s).map(Rule::Typing))
+    }
+    /// Kernel rules first, in `RuleId::ALL` order, then typing rules.
+    pub fn index(self) -> u128 {
+        match self {
+            Rule::Kernel(r) => r.index(),
+            Rule::Typing(r) => RuleId::ALL.len() as u128 + r.index(),
+        }
+    }
+}
+
+impl From<RuleId> for Rule {
+    fn from(r: RuleId) -> Rule {
+        Rule::Kernel(r)
+    }
+}
+
+impl From<TypingRuleId> for Rule {
+    fn from(r: TypingRuleId) -> Rule {
+        Rule::Typing(r)
+    }
+}
+
+impl std::fmt::Display for Rule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl PartialEq<str> for Rule {
+    fn eq(&self, o: &str) -> bool {
+        self.name() == o
+    }
+}
+
+impl PartialEq<&str> for Rule {
+    fn eq(&self, o: &&str) -> bool {
+        self.name() == *o
+    }
+}
+
 /// Who reported a violation (ADR 0033).
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Source {
@@ -116,8 +226,8 @@ pub enum Source {
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Violation {
     pub source: Source,
-    /// A kernel rule id, or a checker's own rule name.
-    pub rule: String,
+    /// A kernel rule or a typing rule.
+    pub rule: Rule,
     pub elements: Vec<Id>,
     pub context: Option<Id>,
 }
@@ -132,17 +242,31 @@ impl Violation {
                 v
             }
         };
-        k.push(
-            RuleId::from_name(&self.rule)
-                .map(|r| r.index())
-                .unwrap_or(u128::MAX),
-        );
+        k.push(self.rule.index());
         match self.context {
             None => k.push(0),
             Some(c) => k.extend([1, c.0]),
         }
         k.extend(self.elements.iter().map(|i| i.0));
         k
+    }
+}
+
+/// A typing violation of the FastChecker (`tv` in Lean): source
+/// `checker "fast"`, primary element first, related elements sorted by id.
+pub fn tv(
+    r: TypingRuleId,
+    primary: Id,
+    related: impl IntoIterator<Item = Id>,
+    ctx: Option<Id>,
+) -> Violation {
+    let mut elements = vec![primary];
+    elements.extend(sort_ids(related));
+    Violation {
+        source: Source::Checker("fast".to_string()),
+        rule: Rule::Typing(r),
+        elements,
+        context: ctx,
     }
 }
 
@@ -165,7 +289,7 @@ fn kv(r: RuleId, primary: Id, related: impl IntoIterator<Item = Id>, ctx: Option
     elements.extend(sort_ids(related.into_iter().filter(|x| *x != primary)));
     Violation {
         source: Source::Kernel,
-        rule: r.name().to_string(),
+        rule: Rule::Kernel(r),
         elements,
         context: ctx,
     }
@@ -521,7 +645,10 @@ const CLASSIFIERS: [Id; 6] = [
     p::PARAMETER,
     p::SIGNATURE,
 ];
-const PRELUDE_LINK_TYPES: [Id; 10] = [
+/// The refinement predicate link types, ids 29–33 (ADR 0037).
+const PREDICATE_LINK_TYPES: [Id; 5] =
+    [p::MIN_VALUE, p::MAX_VALUE, p::ONE_OF, p::LENGTH, p::PATTERN];
+const PRELUDE_LINK_TYPES: [Id; 15] = [
     p::MEMBERSHIP,
     p::SUB_OF,
     p::REFINES,
@@ -532,7 +659,22 @@ const PRELUDE_LINK_TYPES: [Id; 10] = [
     p::CONFORMS_TO,
     p::EXTENDS,
     p::SUCCEEDS,
+    PREDICATE_LINK_TYPES[0],
+    PREDICATE_LINK_TYPES[1],
+    PREDICATE_LINK_TYPES[2],
+    PREDICATE_LINK_TYPES[3],
+    PREDICATE_LINK_TYPES[4],
 ];
+
+/// A `pattern` object: a Str that parses as a pattern of add-typing design D6
+/// (ADR 0038).
+// @tg: implements:: [[openspec:typing#Pattern syntax]]
+pub fn pattern_ok(v: &Value) -> bool {
+    match v {
+        Value::Str(s) => crate::pattern::parses(s),
+        _ => false,
+    }
+}
 
 fn same_kind(s: &Present, a: Id, b: Id) -> bool {
     (s.is_atom_type(a) && s.is_atom_type(b)) || (s.is_link_type(a) && s.is_link_type(b))
@@ -575,6 +717,12 @@ fn shape_ok(s: &Present, e: &Element) -> bool {
             && matches!(o, Term::Val(v) if parse_card(v).is_some())
     } else if t == p::SUCCEEDS {
         s.is_atom_id(sub) && ref_is(&|x| s.is_atom_id(x))
+    } else if t == p::MIN_VALUE || t == p::MAX_VALUE || t == p::ONE_OF {
+        s.is_atom_type(sub) && r.is_none()
+    } else if t == p::LENGTH {
+        s.is_atom_type(sub) && matches!(o, Term::Val(v) if parse_card(v).is_some())
+    } else if t == p::PATTERN {
+        s.is_atom_type(sub) && matches!(o, Term::Val(v) if pattern_ok(v))
     } else if s.is_membership_type(t) {
         s.is_context(sub) && r.is_some()
     } else if s.type_is(t, p::PARAMETER) {
@@ -1485,6 +1633,7 @@ pub struct CheckedDelta {
     pub(crate) closes: Vec<Id>,
     pub(crate) versions: Vec<Element>,
     pub(crate) t: Timestamp,
+    pub(crate) checker: String,
 }
 
 impl CheckedDelta {
@@ -1498,6 +1647,11 @@ impl CheckedDelta {
     }
     pub fn tx(&self) -> Timestamp {
         self.t
+    }
+    /// The name of the Checker that judged the commit; the store records it
+    /// as its last checker (`openspec:store#Commits record their checker`).
+    pub fn checker(&self) -> &str {
+        &self.checker
     }
 }
 
@@ -1543,6 +1697,7 @@ pub fn commit_graph(
                 asserted: vec![],
                 retracted: vec![],
                 noops: c.noops,
+                checker: crate::store::NONE_CHECKER.to_string(),
             },
         ));
     }
@@ -1551,35 +1706,52 @@ pub fn commit_graph(
         asserted: c.asserted(),
         retracted: c.c.clone(),
         noops: c.noops.clone(),
+        checker: crate::store::NONE_CHECKER.to_string(),
     };
     Ok((c.post, r))
+}
+
+/// The transaction time of the last commit of `g`, `None` for a graph that
+/// holds only the prelude (every commit's time is at least 1).
+pub fn last_commit(g: &[Element]) -> Option<Timestamp> {
+    let t = last_tx(g);
+    (t > p::PRELUDE_TX.start).then_some(t)
 }
 
 /// The single commit driver (design D6): normalise, cascade, check the kernel
 /// rules over one post-delta view, run the checker over the same view, then
 /// let the store apply the checked delta. Nothing is written on any violation.
+/// After a commit that changed a version, the checker is notified
+/// (`Checker::committed`); a rejected or unchanged commit is not.
 // @tg: implements:: [[openspec:store#Commit order is fixed by the kernel]]
 // @tg: implements:: [[openspec:store#Atomic commit]]
+// @tg: implements:: [[openspec:store#Checker sees the commits it builds on]]
+// @tg: implements:: [[openspec:store#Commits record their checker]]
 pub fn commit<T: crate::store::WriteTx>(
     tx: T,
     checker: &dyn crate::store::Checker,
 ) -> Result<crate::store::CommitResult, crate::store::CommitError> {
-    use crate::store::{CommitError, CommitResult, PostDeltaView};
+    use crate::store::{CommitError, CommitNotice, CommitResult, PostDeltaView};
     let g = tx.snapshot();
     let (c, changes) =
         evaluate(tx.hash(), &g, tx.delta(), tx.clock_now()).map_err(CommitError::Violations)?;
+    let store = tx.store_id();
+    let base = last_commit(&g);
+    let last_checker = tx.last_checker();
     let checker_delta = c.checker_delta();
-    let view = PostDeltaView::new(&c);
+    let view = PostDeltaView::new(&c, store, base, last_checker);
     let vs = checker.check_delta(&view, &checker_delta);
     if !vs.is_empty() {
         return Err(CommitError::Violations(sort_violations(vs)));
     }
+    let name = checker.name().to_string();
     if !changes {
         return Ok(CommitResult {
             tx: last_tx(&g),
             asserted: vec![],
             retracted: vec![],
             noops: c.noops,
+            checker: name,
         });
     }
     let result = CommitResult {
@@ -1587,13 +1759,20 @@ pub fn commit<T: crate::store::WriteTx>(
         asserted: c.asserted(),
         retracted: c.c.clone(),
         noops: c.noops.clone(),
+        checker: name.clone(),
     };
     let checked = CheckedDelta {
         closes: c.c,
         versions: c.n,
         t: c.t,
+        checker: name,
     };
     tx.apply(checked);
+    checker.committed(&CommitNotice {
+        store,
+        base,
+        result: result.clone(),
+    });
     Ok(result)
 }
 
@@ -1732,6 +1911,87 @@ mod tests {
             l(70_013, 70_011, 70_010),
         ]);
         assert!(wf_check(h, &c).unwrap_err().contains("cycle"));
+    }
+
+    #[test]
+    fn rule_names_are_disjoint_and_indexed() {
+        assert!(RuleId::ALL
+            .iter()
+            .all(|k| TypingRuleId::from_name(k.name()).is_none()));
+        let names: HashSet<&str> = TypingRuleId::ALL.iter().map(|r| r.name()).collect();
+        assert_eq!(names.len(), 10);
+        for r in RuleId::ALL
+            .map(Rule::Kernel)
+            .into_iter()
+            .chain(TypingRuleId::ALL.map(Rule::Typing))
+        {
+            assert_eq!(Rule::from_name(r.name()), Some(r));
+        }
+        assert_eq!(Rule::Typing(TypingRuleId::AllowedType).index(), 20);
+        assert!(
+            Rule::Kernel(RuleId::NoUpdate).index()
+                < Rule::Typing(TypingRuleId::AllowedType).index()
+        );
+    }
+
+    // @tg: verifies:: [[openspec:kernel#Meta link shapes#Unparsable pattern]] {level: unit}
+    // @tg: verifies:: [[openspec:kernel#Meta link shapes#Predicate on a link type]] {level: unit}
+    // @tg: verifies:: [[openspec:kernel#Meta link shapes#Element as a bound]] {level: unit}
+    #[test]
+    fn predicate_link_shapes() {
+        let h: HashFn = crate::identity::blake3;
+        let base = vec![
+            atom(70000, p::ROOT, p::TYPE),      // Code
+            atom(70001, p::ROOT, p::LINK_TYPE), // a link type
+            atom(70002, p::ROOT, Id(70000)),    // an Element of Code
+        ];
+        let (g, _) = commit_graph(h, &p::prelude_graph(), &base, 100).unwrap();
+        let shape = |op: Op| -> Vec<String> {
+            match commit_graph(h, &g, &[op], 200) {
+                Ok(_) => vec![],
+                Err(vs) => vs.iter().map(|v| v.rule.name().to_string()).collect(),
+            }
+        };
+        let str_ = |s: &str| Term::Val(Value::str(s));
+        assert_eq!(
+            shape(link(71000, p::PATTERN, Id(70000), str_("[a-"))),
+            vec!["meta-shape"]
+        );
+        assert_eq!(
+            shape(link(71000, p::PATTERN, Id(70000), str_("^[a-z]+$"))),
+            vec!["meta-shape"]
+        );
+        assert!(shape(link(71000, p::PATTERN, Id(70000), str_("[a-z]+"))).is_empty());
+        assert_eq!(
+            shape(link(
+                71000,
+                p::MIN_VALUE,
+                Id(70001),
+                Term::Val(Value::Int(0))
+            )),
+            vec!["meta-shape"]
+        );
+        assert!(shape(link(
+            71000,
+            p::MIN_VALUE,
+            Id(70000),
+            Term::Val(Value::Int(0))
+        ))
+        .is_empty());
+        assert_eq!(
+            shape(link(71000, p::MAX_VALUE, Id(70000), Term::Ref(Id(70002)))),
+            vec!["meta-shape"]
+        );
+        assert!(shape(link(71000, p::ONE_OF, Id(70000), str_("x"))).is_empty());
+        assert!(shape(link(71000, p::LENGTH, Id(70000), str_("1..8"))).is_empty());
+        assert_eq!(
+            shape(link(71000, p::LENGTH, Id(70000), str_("8..1"))),
+            vec!["meta-shape"]
+        );
+        assert_eq!(
+            shape(link(71000, p::PATTERN, Id(70000), Term::Val(Value::Int(1)))),
+            vec!["meta-shape"]
+        );
     }
 
     // @tg: verifies:: [[kernel-invariants#^cascade]] {level: unit}

@@ -1,6 +1,6 @@
 ---
 type: Concept
-openspec: [kernel, store]
+openspec: [kernel, store, typing]
 ---
 # Concept model
 
@@ -53,8 +53,14 @@ A context whose members are the types, link types, parameters and rules another 
 
 Link types carry their rules as links on themselves: `domain`, `range` and `card`. Each rule binds only the signature that is its home, so signatures can share a link type and differ in rules. `sub_of`, `refines` and `key` are global. `extends` and multiple conformance combine rules by intersection. The Lean `Constraint` list is the decoding of a signature context, not a separate store.
 
+The rules that bind a closed Context form its **rule table**: the union, over its `conforms_to` Links, of each Signature's extension closure, read through the signature view (`decodeSig`). Every rule Link must hold, and rules that no type can meet together are a rule conflict ([[typing-rules#^rule-conflict]]). The **FastChecker** (checker `fast`) enforces the rule table at commit over the affected Contexts, with the typing rule ids of [[typing-rules]]; after a commit made with another checker it checks the whole graph.
+
 - decided_by:: [[tg.md/adr/0004-signatures-are-contexts]]
 - decided_by:: [[tg.md/adr/0013-rules-scoped-by-home]] {aspect: "rules scoped by home"}
+- decided_by:: [[tg.md/adr/0036-rule-intersection-and-conflicts]] {aspect: "rule table and rule conflicts"}
+- decided_by:: [[tg.md/adr/0082-card-on-exact-subject-and-domain-narrowing]] {aspect: "card conflicts on one exact link type"}
+- decided_by:: [[tg.md/adr/0035-typing-violations-and-rule-ids]] {aspect: "the FastChecker's violations and rule ids"}
+- decided_by:: [[tg.md/adr/0080-checker-lifetime-per-store]] {aspect: "full check after a foreign checker's commit"}
 
 ## Parameters and bindings
 
@@ -62,7 +68,10 @@ The only form of type dependency: a signature declares type parameters, and each
 
 A type depends on a value only through refinement by a decidable predicate. Anything stronger is a user Elpi rule that runs at commit time under a budget, or offline.
 
+Parameters are inherited through `extends`, and each `conforms_to` Link carries exactly one Binding per Parameter ([[typing-rules#^binding]]). A closed Context **conforms** when it breaks no rule of its rule table (`Conforms`); a graph is typed-well-formed when every closed Context conforms, every Signature is consistent and every refinement is well-formed.
+
 - decided_by:: [[tg.md/adr/0005-parameterised-signatures]]
+- decided_by:: [[tg.md/adr/0036-rule-intersection-and-conflicts]] {aspect: "conformance: every rule Link must hold"}
 
 ## Layers
 
@@ -82,7 +91,11 @@ Every element has one declared type, stored and global. Other classifications ar
 
 A link in M may point at an element outside M. M types that endpoint by its declared type plus subtyping and bindings only. Refinements are evaluated over M's members alone.
 
+Derived typing is one judgment, `Typed` (`M ⊢ x : T`), used by the FastChecker and by queries. A refined type classifies Values only: no Element has it as declared type ([[typing-rules#^refined-instance]]), and a type enters it by `sub_of` only if it refines it ([[typing-rules#^refinement]]). External predicates are deferred by the FastChecker until M6.
+
 - decided_by:: [[tg.md/adr/0007-one-declared-type]]
+- decided_by:: [[tg.md/adr/0081-refined-value-types]] {aspect: "refined types classify Values only"}
+- decided_by:: [[tg.md/adr/0039-external-refinements-fail-closed]] {aspect: "External predicates deferred before M6"}
 
 ## Assert and retract
 
@@ -108,6 +121,8 @@ A type is content-addressed when it carries a key mark, a `key` link from the ty
 
 The hash is not assumed injective: an assert whose content id already belongs to different content is rejected. Hashing uses a frozen identity encoding, separate from the storage encoding.
 
+A refined type narrows the Values of its base primitive with **refinement predicates**: `min_value`, `max_value`, `one_of`, `length` and `pattern` Links from the refined type (prelude ids 29–33). A `pattern` is matched against the whole Value in Metastrudel's one pattern dialect, by partial derivatives ([[typing-rules#^refinement]]).
+
 - decided_by:: [[tg.md/adr/0009-closed-primitives]]
 - decided_by:: [[tg.md/adr/0012-content-addressed-ids]] {aspect: "content addressing"}
 - decided_by:: [[tg.md/adr/0019-key-marks-and-recursive-content-ids]] {aspect: "key marks and key entries"}
@@ -116,6 +131,8 @@ The hash is not assumed injective: an assert whose content id already belongs to
 - decided_by:: [[tg.md/adr/0029-content-addressed-elements-are-timeless]] {aspect: "timeless values"}
 - decided_by:: [[tg.md/adr/0030-id-kinds-are-tagged]] {aspect: "id kind bit"}
 - decided_by:: [[tg.md/adr/0034-key-marks-are-permanent-and-complete]] {aspect: "permanent, counted marks"}
+- decided_by:: [[tg.md/adr/0037-value-refinement-link-types]] {aspect: "refinement predicates"}
+- decided_by:: [[tg.md/adr/0038-one-pattern-dialect]] {aspect: "the pattern dialect"}
 
 ## Scope and absence
 

@@ -39,7 +39,7 @@ The layer of user atoms and links, including stored queries.
 The layer of user-defined **Types**, **Link types**, **Signatures** and **Parameters**, including the query vocabulary (`q:`).
 
 **Meta**:
-The fixed bootstrap prelude shipped by Metastrudel: **Root**, the base types (Type, Link type, Signature, Parameter, Role, Attribute, Node, Edge, Context), the Meta link types (Membership, Subtype of, Refines, domain/range/card, key, Conforms to, Extends, Succeeds) and the eight **Primitives**. The kernel implements it, and users cannot extend it in v1: no client link may have a Meta element as its subject.
+The fixed bootstrap prelude shipped by Metastrudel: **Root**, the base types (Type, Link type, Signature, Parameter, Role, Attribute, Node, Edge, Context), the Meta link types (Membership, Subtype of, Refines, domain/range/card, key, Conforms to, Extends, Succeeds, and the five **Refinement predicate** link types min_value, max_value, one_of, length and pattern) and the eight **Primitives**. The kernel implements it, and users cannot extend it in v1: no client link may have a Meta element as its subject.
 _Avoid_: meta-schema, prelude (as a user-facing word)
 
 ### Built from the core
@@ -122,8 +122,23 @@ A proof term, produced by a checking predicate written in LF on lean-elpi, that 
 _Avoid_: proof object, witness, attestation
 
 **Subtype of** / **Refines**:
-Links between **Types** of the same kind. *Subtype of* adds a type to a hierarchy. *Refines* narrows a type with a decidable predicate, which attaches through a link type added to the prelude at M1. Both are global: what a type *is* does not depend on context. Clients cannot subtype Type, Link type, Role, Attribute, Parameter or Signature. A refined type classifies Values only, and a type may be `sub_of` a refined type only if it refines it (ADR 0081). From M6 a type may instead refine an atom type with External predicates only (ADR 0064).
+Links between **Types** of the same kind. *Subtype of* adds a type to a hierarchy. *Refines* narrows a type with a decidable predicate, which attaches through a link type added to the prelude at M1. Both are global: what a type *is* does not depend on context. Clients cannot subtype Type, Link type, Role, Attribute, Parameter or Signature. A refined type classifies Values only, and a type may be `sub_of` a Primitive or a refined type only if it refines it, so `Person sub_of Str` is rejected (ADR 0081). From M6 a type may instead refine an atom type with External predicates only (ADR 0064).
 _Avoid_: extends, inherits, isa
+
+**Refined type**:
+A type with a base primitive. It classifies Values only: no Element has it, or a Primitive, as declared type, and a type may be `sub_of` it, or a Primitive, only if it refines it (ADR 0081).
+_Avoid_: facet type, restricted type
+
+**Base primitive**:
+The one Primitive that a refined type's `refines` chain ends at.
+
+**Refinement predicate**:
+A `min_value`, `max_value`, `one_of`, `length` or `pattern` Link from a refined type, narrowing the Values it admits. External predicates (M6) are not Refinement predicates.
+_Avoid_: facet, constraint
+
+**Pattern**:
+The Str object of a `pattern` Link, in Metastrudel's own regular-expression syntax, matched against a whole Value.
+_Avoid_: regex flavour
 
 Typing is **dependent** in exactly one way: a context fills its signature's parameters. A type may depend on a value only through **Refines**.
 
@@ -136,6 +151,40 @@ _Avoid_: rdf:type, class, label, primary type
 **Derived type**:
 A **Type** that an element has *inside* a given context (`M ⊢ x : T`), obtained through **Subtype of**, **Bindings**, **Refines** or a user rule. "alice is an Employee" always means "an Employee in some context".
 _Avoid_: secondary type, inferred class, role (a role is a link type), multi-typing
+
+### Judging typing
+
+**FastChecker**:
+The Checker named `fast` that enforces a Context's Signatures at commit over the decidable fragment, in Lean (`fastCheck`) and in Rust.
+
+**Signature view**:
+The rules, member types, Parameters and member cardinalities of one Signature, decoded from its Members and the rule Links homed in it (`decodeSig`).
+
+**Rule table**:
+The rules that bind one closed Context: the union, over its `conforms_to` Links, of each Signature's extension closure, with Parameters read through that Link's Bindings.
+
+**Conformance**:
+A closed Context conforms when it breaks no rule of its rule table (`Conforms`).
+_Avoid_: validity, compliance
+
+**Rule conflict**:
+Rules that no type can meet together: `domain` or `range` types with no common lower type, or cardinalities with an empty intersection.
+
+**Affected context**:
+A Context or Signature whose typing a delta can change, and so the only kind the FastChecker judges for that delta.
+
+**Typed-well-formed**:
+A graph in which every closed Context conforms, every Signature is free of rule conflicts and foreign Parameters, every refinement is well-formed, and no Element has a refined type as declared type.
+
+**Checker rule id**:
+The id of a violation that a Checker reports, from the one list in `tg.md/typing-rules.md`, grouped by category (`fast` for the FastChecker's typing rule ids; `tx` from M6). Disjoint from kernel rule ids.
+
+**Carrier**:
+The Element whose typing raises an External obligation: the subject itself, or the Link whose subject or object the subject is.
+
+**External obligation**:
+One need, found by the FastChecker, for a subject to have a refined type with an External predicate, in one Context. M1 defines its type (`Obligation`); M6 judges it.
+_Avoid_: task, job, deferred check
 
 ### Being in a context
 
@@ -238,28 +287,9 @@ _Avoid_: same_as, becomes, migrates to
 - **EDB / IDB**: allowed only when describing engines (stored facts and rule-defined predicates). The query atoms are **Match** and **Call**.
 - **"Edge"** in the predesign also meant the row that links a player. That row is now a **Link** (of a **Role** type). An **Edge** is only ever the atom being linked.
 
-## Proposed terms (milestones M1–M7)
+## Proposed terms (milestones M2–M7)
 
 Terms introduced by the proposed changes in `openspec/changes/`. They are binding vocabulary for those specs now; each change's glossary task moves its terms into the sections above when it is implemented, and a change that is dropped removes them.
-
-### M1 Typing (`add-typing`)
-
-Terms for `CONTEXT.md` (task 1.3), each with one line:
-
-- **FastChecker**: the Checker named `fast` that enforces a Context's Signatures at commit over the decidable fragment, in Lean (`fastCheck`) and in Rust.
-- **Signature view**: the rules, member types, Parameters and member cardinalities of one Signature, decoded from its Members and the rule Links homed in it (`decodeSig`).
-- **Rule table**: the rules that bind one closed Context: the union, over its `conforms_to` Links, of each Signature's extension closure, with Parameters read through that Link's Bindings.
-- **Conformance**: a closed Context conforms when it breaks no rule of its rule table (`Conforms`). _Avoid_: validity, compliance.
-- **Affected context**: a Context or Signature whose typing a delta can change, and so the only kind the FastChecker judges for that delta.
-- **Rule conflict**: rules that no type can meet together: `domain` or `range` types with no common lower type, or cardinalities with an empty intersection.
-- **Refinement predicate**: a `min_value`, `max_value`, `one_of`, `length` or `pattern` Link from a refined type, narrowing the Values it admits. External predicates (M6) are not Refinement predicates. _Avoid_: facet, constraint.
-- **Base primitive**: the one Primitive that a refined type's `refines` chain ends at.
-- **Pattern**: the Str object of a `pattern` Link, in Metastrudel's own regular-expression syntax, matched against a whole Value. _Avoid_: regex flavour.
-- **Typed-well-formed**: a graph in which every closed Context conforms, every Signature is free of rule conflicts and foreign Parameters, every refinement is well-formed, and no Element has a refined type as declared type.
-- **Refined type**: a type with a base primitive. It classifies Values only: no Element has it as declared type. _Avoid_: facet type, restricted type.
-- **Checker rule id**: the id of a violation that a Checker reports, from the one list in `tg.md/typing-rules.md`, grouped by category (`fast` for the FastChecker's typing rule ids; `tx` from M6). Disjoint from kernel rule ids.
-- **Carrier**: the Element whose typing raises an External obligation: the subject itself, or the Link whose subject or object the subject is.
-- **External obligation**: one need, found by the FastChecker, for a subject to have a refined type with an External predicate, in one Context. M1 defines its type (`Obligation`); M6 judges it. _Avoid_: task, job, deferred check.
 
 ### M2 Codec (`add-query-codec`)
 

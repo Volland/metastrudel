@@ -13,3 +13,9 @@ import Metastrudel.Laws
 import Metastrudel.Wf
 import Metastrudel.Perm
 import Metastrudel.Cascade
+import Metastrudel.Pattern
+import Metastrudel.Sig
+import Metastrudel.Typing
+import Metastrudel.FastCheck
+import Metastrudel.CheckSmallTyping
+import Metastrudel.TypingVectors

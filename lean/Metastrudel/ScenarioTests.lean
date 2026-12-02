@@ -196,7 +196,7 @@ def constHash (b : Bytes) : Bytes := if b.take domainEl.length == domainEl then 
      .assert ⟨keyLinkId H i ⟨⟨amount⟩, .val (.dec amt 0), []⟩, ⟨shop⟩, ⟨amount⟩, some (i, .val (.dec amt 0)), none⟩,
      .assert ⟨keyLinkId H i ⟨⟨currency⟩, .ref ⟨eur⟩, []⟩, ⟨shop⟩, ⟨currency⟩, some (i, .ref ⟨eur⟩), none⟩]
   match (replay H [(moneySchema, 100), (m 5, 200), (m 6, 300)]).2 with
-  | [_, .ok _, .err vs] => vs.any fun v => v.rule == .idCollision && v.elements == [contentId H ⟨shop⟩ ⟨money⟩ (entries 6)]
+  | [_, .ok _, .err vs] => vs.any fun v => v.rule == .kernel .idCollision && v.elements == [contentId H ⟨shop⟩ ⟨money⟩ (entries 6)]
   | _ => false
 
 /-! ## Kernel: Key stability -/
@@ -253,7 +253,7 @@ def layerOf (g : Graph) (x : Nat) : Option Layer :=
 /-! ## Kernel: Prelude -/
 
 -- Fresh store has the prelude; Root is its own home
-#guard (finalGraph []).length == 32 && (lookup prelude (.tx 0) P.Root).map (·.home) == some P.Root
+#guard (finalGraph []).length == 37 && (lookup prelude (.tx 0) P.Root).map (·.home) == some P.Root
 
 /-! ## Kernel: Closed Meta -/
 
@@ -277,6 +277,44 @@ def layerOf (g : Graph) (x : Nat) : Option Layer :=
 -- Malformed cardinality
 #guard lastViols [([atom owner 1 6], 100), ([link 70804 1 16 owner (.val (.ofString "2..1"))], 200)] ==
   [("meta-shape", [70804])]
+
+/-! ### Refinement predicate link types (M1, [[tg.md/adr/0037-value-refinement-link-types]]) -/
+
+def code := 70810
+def age := 70811
+
+-- Refinement predicate link types are in the prelude: ids 29–33, Atoms of type LinkType, home Root
+#guard [29, 30, 31, 32, 33].all fun i =>
+  (lookup prelude (.tx 0) ⟨i⟩).map (fun e => (e.isAtom, e.type, e.home)) == some (true, P.LinkType, P.Root)
+#guard ([29, 30, 31, 32, 33].map fun i => (preludeNames.lookup ⟨i⟩)) ==
+  [some "min_value", some "max_value", some "one_of", some "length", some "pattern"]
+-- id 34 is reserved until M6: no Element has it
+#guard (lookup prelude (.tx 0) 34).isNone
+#guard lastViols [([atom 34 1 3], 100)] == [("prelude", [34])]
+-- Unparsable pattern
+#guard lastViols [([atom code 1 2], 100), ([link 70812 1 33 code (.val (.ofString "[a-"))], 200)] ==
+  [("meta-shape", [70812])]
+-- Predicate on a link type
+#guard lastViols [(base, 100), ([link 70813 1 29 name (.val (.int 0))], 200)] == [("meta-shape", [70813])]
+-- Element as a bound
+#guard lastViols [(base, 100), ([atom age 1 2], 200), ([link 70814 1 30 age (ref alice)], 300)] ==
+  [("meta-shape", [70814])]
+-- Each predicate row accepts its shape
+#guard isOk (last [([atom age 1 2, atom code 1 2], 100),
+  ([link 70815 1 29 age (.val (.int 0)), link 70816 1 30 age (.val (.int 150)),
+    link 70817 1 31 code (.val (.ofString "A")), link 70818 1 32 code (.val (.ofString "1..8")),
+    link 70819 1 33 code (.val (.ofString "[A-Z]{1,3}\\d*"))], 200)])
+-- A `length` object follows the `card` syntax; a `pattern` object is a parsable Str
+#guard lastViols [([atom code 1 2], 100), ([link 70820 1 32 code (.val (.ofString "2..1"))], 200)] ==
+  [("meta-shape", [70820])]
+#guard lastViols [([atom code 1 2], 100), ([link 70821 1 32 code (.val (.int 3))], 200)] ==
+  [("meta-shape", [70821])]
+#guard lastViols [([atom code 1 2], 100), ([link 70822 1 33 code (.val (.int 3))], 200)] ==
+  [("meta-shape", [70822])]
+#guard lastViols [([atom code 1 2], 100), ([link 70823 1 33 code (.val (.ofString "^[a-z]+$"))], 200)] ==
+  [("meta-shape", [70823])]
+-- A predicate's subject is an atom type, not an instance
+#guard lastViols [(base, 100), ([link 70824 1 31 alice (.val (.ofString "x"))], 200)] == [("meta-shape", [70824])]
 
 /-! ## Kernel: Subtype acyclicity -/
 

@@ -1,6 +1,6 @@
 ---
 type: [Decision, ADR]
-status: proposed
+status: accepted
 date: 2026-12-01
 decision-makers: [Volodymyr Pavlyshyn]
 ---
@@ -38,7 +38,7 @@ Allow Elements of refined types and judge the predicates on their attribute Link
 
 ## Decision Outcome
 
-Chosen option: "values-only-no-bypass". M6's [ADR 0064](0064-external-predicates-are-prelude-links.md) amends this for atom-type refinements through External predicates.
+Chosen option: "values-only-no-bypass", with its `sub_of` condition covering a Primitive object as well as a refined one (amended below). M6's [ADR 0064](0064-external-predicates-are-prelude-links.md) amends this for atom-type refinements through External predicates.
 
 ### Consequences
 
@@ -65,6 +65,8 @@ M6 must amend this rule for atom-type refinements without weakening `refined_sou
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Amended (2026-12-01, M1 implementation): the `sub_of` condition also covers a Primitive object. A `sub_of` Link into a Primitive needs a subject that refines it, so `Person sub_of Str` is a `refinement` violation naming Person. Without it, Teen `refines` Str with Teen `sub_of` Int gives Int Values the type Str through Teen, and `refined_sound` fails; proving it found the gap ([[typing-rules#^refinement]], task 5.2 of add-typing).
 
 - amends:: [[tg.md/adr/0037-value-refinement-link-types]] {since: "2026-12-01", note: "refined types classify Values only; sub_of into a refined type needs a refining subject"}
 - motivated_by:: [[tg.md/adr/0005-parameterised-signatures]] {weight: primary}

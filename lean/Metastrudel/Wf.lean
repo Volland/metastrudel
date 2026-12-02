@@ -133,6 +133,7 @@ instance (H : Bytes → Bytes) (g : Graph) : Decidable (WF H g) :=
 -- @tg: verifies:: [[openspec:kernel#Prelude]] {level: proof}
 -- @tg: verifies:: [[openspec:kernel#Well-formed graphs]] {level: proof}
 -- @tg: verifies:: [[kernel-invariants#^prelude-table]] {level: proof}
+-- @tg: verifies:: [[openspec:typing#Refinement predicates]] {level: proof}
 /-- The shipped prelude is well-formed (by decision, evaluated by the kernel). -/
 theorem prelude_wf : WF blake3 prelude := by decide +kernel
 

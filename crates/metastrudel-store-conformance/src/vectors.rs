@@ -1,15 +1,29 @@
-//! The JSON format of `metastrudel-ref` (format 1, design D9): requests,
-//! replies and vector files, and replay against a pure kernel graph or a store.
-//! Replies are built exactly as `lean/Metastrudel/Json.lean` builds them.
+//! The JSON format of `metastrudel-ref` (formats 1 and 2; M0 design D9,
+//! add-typing design D10, ADR 0073): requests, replies and vector files, and
+//! replay against a pure kernel graph or a store. Replies are built exactly as
+//! `lean/Metastrudel/Json.lean` builds them.
+//!
+//! Format 2 is format 1 with optional entries: a request-level `checker`
+//! (`none` or `fast`, default `none`) and, per commit, a `checker` that
+//! overrides it, `typed` and `matches` queries and `affected: true`. A reply
+//! adds the checker name to each `ok` result, the query answers and the
+//! affected set. The store conformance suite replays only vectors whose
+//! checkers are all `none`; checker-named vectors are left to their checker.
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use metastrudel_core::identity::{blake3, weak8, HashFn};
 use metastrudel_core::kernel::{self, Graph};
+use metastrudel_core::pattern;
 use metastrudel_core::*;
 use serde_json::{json, Map, Value as J};
 use smol_str::SmolStr;
 
+/// The format of the M0 corpus (`testvectors/v1`).
 pub const FORMAT: u64 = 1;
+/// The formats this harness reads.
+pub const FORMATS: [u64; 2] = [1, 2];
+/// The checker names a format 2 request may give.
+pub const CHECKER_NAMES: [&str; 2] = ["none", "fast"];
 
 pub fn hash_named(n: &str) -> Option<HashFn> {
     match n {
@@ -78,7 +92,7 @@ pub fn op_j(o: &Op) -> J {
 
 pub fn violation_j(v: &Violation) -> J {
     json!({ "source": match &v.source { Source::Kernel => json!("kernel"), Source::Checker(n) => json!({ "checker": n }) },
-            "rule": v.rule, "elements": v.elements.iter().map(|i| id_j(*i)).collect::<Vec<_>>(),
+            "rule": v.rule.name(), "elements": v.elements.iter().map(|i| id_j(*i)).collect::<Vec<_>>(),
             "context": v.context.map(id_j).unwrap_or(J::Null) })
 }
 
@@ -86,8 +100,16 @@ fn ids_j(l: &[Id]) -> J {
     J::Array(l.iter().map(|i| id_j(*i)).collect())
 }
 
+/// A commit result as format 1 writes it (no checker name).
 pub fn result_j(r: &CommitResult) -> J {
     json!({ "tx": int_j(r.tx as i128), "asserted": ids_j(&r.asserted), "retracted": ids_j(&r.retracted), "noops": ids_j(&r.noops) })
+}
+
+/// A commit result as format 2 writes it: format 1 plus the checker name.
+pub fn result_j2(r: &CommitResult) -> J {
+    let mut j = result_j(r);
+    j["checker"] = json!(r.checker);
+    j
 }
 
 /* ---------- decoding ---------- */
@@ -321,14 +343,132 @@ pub struct LookupSpec {
     pub id: Id,
 }
 
+/// A format 2 `typed` query: is `term` of type `ty` in Context `context`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypedQ {
+    pub name: String,
+    pub context: Id,
+    pub term: Term,
+    pub ty: Id,
+}
+
+/// A format 2 `matches` query: `match`, `nomatch`, or `invalid` when the pattern does not parse.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchQ {
+    pub name: String,
+    pub pattern: String,
+    pub input: String,
+}
+
+/// The format 2 entries of one commit.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommitQ {
+    pub checker: Option<String>,
+    pub typed: Vec<TypedQ>,
+    pub matches: Vec<MatchQ>,
+    pub affected: bool,
+}
+
+impl CommitQ {
+    pub fn is_default(&self) -> bool {
+        self == &CommitQ::default()
+    }
+}
+
 /// A request: commits replayed from a fresh store, and named reads after each commit.
 #[derive(Clone, Debug)]
 pub struct Request {
+    pub format: u64,
     pub hash: String,
+    /// Format 2: the checker of every commit without its own.
+    pub checker: String,
     pub commits: Vec<(Delta, Timestamp)>,
+    /// Format 2: per commit, by position (a missing entry is the default).
+    pub queries: Vec<CommitQ>,
     pub scans: Vec<ScanSpec>,
     pub lookups: Vec<LookupSpec>,
     pub decodes: Vec<(String, Vec<u8>)>,
+}
+
+impl Default for Request {
+    fn default() -> Request {
+        Request {
+            format: FORMAT,
+            hash: "blake3".into(),
+            checker: "none".into(),
+            commits: vec![],
+            queries: vec![],
+            scans: vec![],
+            lookups: vec![],
+            decodes: vec![],
+        }
+    }
+}
+
+impl Request {
+    /// The format 2 entries of commit `i`.
+    pub fn query_at(&self, i: usize) -> CommitQ {
+        self.queries.get(i).cloned().unwrap_or_default()
+    }
+    /// The checker of commit `i`.
+    pub fn checker_at(&self, i: usize) -> String {
+        self.queries
+            .get(i)
+            .and_then(|q| q.checker.clone())
+            .unwrap_or_else(|| self.checker.clone())
+    }
+    /// Whether every commit is judged by the no-op Checker, so that any store
+    /// can replay the request (`openspec:store#Lean reference and test vectors`).
+    pub fn checkers_all_none(&self) -> bool {
+        (0..self.commits.len()).all(|i| self.checker_at(i) == "none")
+    }
+}
+
+fn parse_checker_name(j: &J) -> R<String> {
+    let n = j.as_str().ok_or("checker must be a string")?;
+    if !CHECKER_NAMES.contains(&n) {
+        return Err(format!("unknown checker {n}"));
+    }
+    Ok(n.to_string())
+}
+
+fn str_field(j: &J, k: &str) -> R<String> {
+    Ok(req(j, k)?
+        .as_str()
+        .ok_or_else(|| format!("{k} must be a string"))?
+        .to_string())
+}
+
+/// The format 2 entries of one commit object.
+fn parse_commit_q(c: &J) -> R<CommitQ> {
+    Ok(CommitQ {
+        checker: get(c, "checker").map(parse_checker_name).transpose()?,
+        typed: arr(c, "typed")
+            .iter()
+            .map(|t| {
+                Ok(TypedQ {
+                    name: str_field(t, "name")?,
+                    context: parse_id(req(t, "context")?)?,
+                    term: parse_term(req(t, "term")?)?,
+                    ty: parse_id(req(t, "type")?)?,
+                })
+            })
+            .collect::<R<Vec<_>>>()?,
+        matches: arr(c, "matches")
+            .iter()
+            .map(|m| {
+                Ok(MatchQ {
+                    name: str_field(m, "name")?,
+                    pattern: str_field(m, "pattern")?,
+                    input: str_field(m, "input")?,
+                })
+            })
+            .collect::<R<Vec<_>>>()?,
+        affected: match get(c, "affected") {
+            None => false,
+            Some(b) => b.as_bool().ok_or("affected must be a bool")?,
+        },
+    })
 }
 
 fn arr<'a>(j: &'a J, k: &str) -> &'a [J] {
@@ -342,7 +482,7 @@ pub fn parse_request(j: &J) -> R<Request> {
     let fmt = req(j, "format")?
         .as_u64()
         .ok_or("format must be a number")?;
-    if fmt != FORMAT {
+    if !FORMATS.contains(&fmt) {
         return Err(format!("unknown format {fmt}"));
     }
     let hash = get(j, "hash")
@@ -351,6 +491,17 @@ pub fn parse_request(j: &J) -> R<Request> {
         .to_string();
     if hash_named(&hash).is_none() {
         return Err(format!("unknown hash {hash}"));
+    }
+    let checker = match get(j, "checker") {
+        None => "none".to_string(),
+        Some(n) => parse_checker_name(n)?,
+    };
+    let queries = arr(j, "commits")
+        .iter()
+        .map(parse_commit_q)
+        .collect::<R<Vec<_>>>()?;
+    if fmt == 1 && (get(j, "checker").is_some() || queries.iter().any(|q| !q.is_default())) {
+        return Err("format 1 request with format 2 entries".into());
     }
     let commits = arr(j, "commits")
         .iter()
@@ -394,34 +545,108 @@ pub fn parse_request(j: &J) -> R<Request> {
         })
         .collect::<R<Vec<_>>>()?;
     Ok(Request {
+        format: fmt,
         hash,
+        checker,
         commits,
+        queries: if fmt == 1 { vec![] } else { queries },
         scans,
         lookups,
         decodes,
     })
 }
 
+fn typed_q_j(q: &TypedQ) -> J {
+    json!({ "name": q.name, "context": id_j(q.context), "term": term_j(&q.term), "type": id_j(q.ty) })
+}
+
+fn match_q_j(q: &MatchQ) -> J {
+    json!({ "name": q.name, "pattern": q.pattern, "input": q.input })
+}
+
+/// The format 2 entries of a commit, only those that are not defaults.
+fn commit_q_j(m: &mut Map<String, J>, q: &CommitQ) {
+    if let Some(c) = &q.checker {
+        m.insert("checker".into(), json!(c));
+    }
+    if !q.typed.is_empty() {
+        m.insert("typed".into(), q.typed.iter().map(typed_q_j).collect());
+    }
+    if !q.matches.is_empty() {
+        m.insert("matches".into(), q.matches.iter().map(match_q_j).collect());
+    }
+    if q.affected {
+        m.insert("affected".into(), json!(true));
+    }
+}
+
 pub fn request_j(r: &Request) -> J {
-    json!({
-        "format": FORMAT, "hash": r.hash,
-        "commits": r.commits.iter().map(|(d, t)| json!({ "tx": int_j(*t as i128), "delta": d.iter().map(op_j).collect::<Vec<_>>() })).collect::<Vec<_>>(),
+    let v2 = r.format >= 2;
+    let mut j = json!({
+        "format": r.format, "hash": r.hash,
+        "commits": r.commits.iter().enumerate().map(|(i, (d, t))| {
+            let mut m = Map::new();
+            m.insert("tx".into(), int_j(*t as i128));
+            m.insert("delta".into(), d.iter().map(op_j).collect());
+            if v2 {
+                commit_q_j(&mut m, &r.query_at(i));
+            }
+            J::Object(m)
+        }).collect::<Vec<_>>(),
         "scans": r.scans.iter().map(|s| json!({ "name": s.name, "asOf": as_of_j(&s.as_of), "pattern": pattern_j(&s.pattern) })).collect::<Vec<_>>(),
         "lookups": r.lookups.iter().map(|l| json!({ "name": l.name, "asOf": as_of_j(&l.as_of), "id": id_j(l.id) })).collect::<Vec<_>>(),
         "decodes": r.decodes.iter().map(|(n, b)| json!({ "name": n, "bytes": B64.encode(b) })).collect::<Vec<_>>(),
-    })
+    });
+    if v2 {
+        j["checker"] = json!(r.checker);
+    }
+    j
 }
 
 /* ---------- replay ---------- */
 
 /// What a request runs against: the pure kernel, or a store.
 pub trait Target {
-    fn commit(&mut self, d: &Delta, clock: Timestamp) -> Result<CommitResult, Vec<Violation>>;
+    /// Commit `d` with the Checker named `checker` (`none` is the no-op Checker).
+    fn commit(
+        &mut self,
+        d: &Delta,
+        clock: Timestamp,
+        checker: &str,
+    ) -> Result<CommitResult, Vec<Violation>>;
     fn last(&self) -> Timestamp;
     /// `None` for a future view.
     fn scan(&self, at: AsOf, p: &ScanPattern) -> Option<Vec<Element>>;
     fn lookup(&self, at: AsOf, id: Id) -> Option<Option<Element>>;
+    /// The answer to a format 2 `typed` query on the live set, or `None` if
+    /// this target cannot type (the store suite cannot: it does not depend
+    /// on `metastrudel-types`).
+    fn typed(&self, _q: &TypedQ) -> Option<bool> {
+        None
+    }
+    /// The affected set of committing `d` now, `Some(None)` when the kernel
+    /// rejects it, or `None` if this target cannot compute it.
+    fn affected(&self, _d: &Delta, _clock: Timestamp) -> Option<Option<Vec<Id>>> {
+        None
+    }
 }
+
+/// The answer to a `matches` query (`matchAnswer` in Lean).
+pub fn match_answer(q: &MatchQ) -> &'static str {
+    match pattern::parse(&q.pattern) {
+        None => "invalid",
+        Some(re) => {
+            if pattern::match_b(&re, &q.input) {
+                "match"
+            } else {
+                "nomatch"
+            }
+        }
+    }
+}
+
+/// Written where a target cannot answer a query, so the reply differs from the vector's.
+pub const UNSUPPORTED: &str = "unsupported";
 
 /// The pure kernel over a list of versions (`kernel::commit_graph`).
 pub struct PureGraph {
@@ -439,7 +664,16 @@ impl PureGraph {
 }
 
 impl Target for PureGraph {
-    fn commit(&mut self, d: &Delta, clock: Timestamp) -> Result<CommitResult, Vec<Violation>> {
+    fn commit(
+        &mut self,
+        d: &Delta,
+        clock: Timestamp,
+        checker: &str,
+    ) -> Result<CommitResult, Vec<Violation>> {
+        assert_eq!(
+            checker, "none",
+            "the pure kernel runs only the no-op Checker"
+        );
         let (g, r) = kernel::commit_graph(self.hash, &self.g, d, clock)?;
         self.g = g;
         Ok(r)
@@ -473,9 +707,22 @@ pub fn sort_versions(mut v: Vec<Element>) -> Vec<Element> {
 
 /// Run a request and build the reply exactly as `Js.runRequest` does.
 pub fn run_request<T: Target>(t: &mut T, r: &Request) -> J {
+    let v2 = r.format >= 2;
     let mut commits = Vec::new();
-    for (d, clock) in &r.commits {
-        let result = match t.commit(d, *clock) {
+    for (i, (d, clock)) in r.commits.iter().enumerate() {
+        let q = r.query_at(i);
+        let chk = r.checker_at(i);
+        let affected = if q.affected {
+            match t.affected(d, *clock) {
+                None => json!(UNSUPPORTED),
+                Some(None) => J::Null,
+                Some(Some(ids)) => ids_j(&ids),
+            }
+        } else {
+            J::Null
+        };
+        let result = match t.commit(d, *clock, &chk) {
+            Ok(cr) if v2 => json!({ "ok": result_j2(&cr) }),
             Ok(cr) => json!({ "ok": result_j(&cr) }),
             Err(vs) => json!({ "err": vs.iter().map(violation_j).collect::<Vec<_>>() }),
         };
@@ -496,7 +743,35 @@ pub fn run_request<T: Target>(t: &mut T, r: &Request) -> J {
             };
             lookups.insert(l.name.clone(), v);
         }
-        commits.push(json!({ "result": result, "scans": scans, "lookups": lookups }));
+        let mut c = Map::new();
+        c.insert("result".into(), result);
+        c.insert("scans".into(), J::Object(scans));
+        c.insert("lookups".into(), J::Object(lookups));
+        if v2 {
+            if !q.typed.is_empty() {
+                let m: Map<String, J> = q
+                    .typed
+                    .iter()
+                    .map(|tq| {
+                        let a = t.typed(tq).map(J::Bool).unwrap_or(json!(UNSUPPORTED));
+                        (tq.name.clone(), a)
+                    })
+                    .collect();
+                c.insert("typed".into(), J::Object(m));
+            }
+            if !q.matches.is_empty() {
+                let m: Map<String, J> = q
+                    .matches
+                    .iter()
+                    .map(|mq| (mq.name.clone(), json!(match_answer(mq))))
+                    .collect();
+                c.insert("matches".into(), J::Object(m));
+            }
+            if q.affected {
+                c.insert("affected".into(), affected);
+            }
+        }
+        commits.push(J::Object(c));
     }
     let mut decodes = Map::new();
     for (n, b) in &r.decodes {
@@ -505,7 +780,7 @@ pub fn run_request<T: Target>(t: &mut T, r: &Request) -> J {
             codec::decode(b).map(|e| element_j(&e)).unwrap_or(J::Null),
         );
     }
-    json!({ "format": FORMAT, "commits": commits, "decodes": decodes })
+    json!({ "format": r.format, "commits": commits, "decodes": decodes })
 }
 
 /// Normalise a reply for comparison: violation lists as sets.
@@ -528,13 +803,14 @@ pub struct VectorFile {
     pub expected: J,
 }
 
-/// Read one vector file. An unknown format fails, naming the file and the version.
+/// Read one vector file of format 1 or 2. Any other format fails, naming the
+/// file and the version; it is never skipped.
 // @tg: implements:: [[openspec:store#Lean reference and test vectors]]
 pub fn read_vector(path: &std::path::Path) -> R<VectorFile> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let j: J = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     let fmt = j.get("format").and_then(|f| f.as_u64());
-    if fmt != Some(FORMAT) {
+    if !fmt.is_some_and(|f| FORMATS.contains(&f)) {
         return Err(format!(
             "{}: unknown vector format {}",
             path.display(),
@@ -548,6 +824,14 @@ pub fn read_vector(path: &std::path::Path) -> R<VectorFile> {
         j["scenario"].as_str().unwrap_or("")
     );
     let request = parse_request(&j["request"]).map_err(|e| format!("{}: {e}", path.display()))?;
+    if Some(request.format) != fmt {
+        return Err(format!(
+            "{}: file format {} but request format {}",
+            path.display(),
+            j["format"],
+            request.format
+        ));
+    }
     Ok(VectorFile {
         path: path.to_path_buf(),
         name,
@@ -581,7 +865,20 @@ pub fn vector_paths(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     out
 }
 
-/// The corpus directory of this repository.
+/// The format 1 corpus directory of this repository (`testvectors/v1`).
 pub fn corpus_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v1")
+}
+
+/// The format 2 corpus directory of this repository (`testvectors/v2`).
+pub fn corpus_v2_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v2")
+}
+
+/// Whether a store with only the no-op Checker replays `v`: its request
+/// checker and every per-commit checker are `none`. Checker-named vectors are
+/// left to their checker (`openspec:store#Lean reference and test vectors`).
+// @tg: implements:: [[openspec:store#Lean reference and test vectors]]
+pub fn replayable(v: &VectorFile) -> bool {
+    v.request.checkers_all_none()
 }

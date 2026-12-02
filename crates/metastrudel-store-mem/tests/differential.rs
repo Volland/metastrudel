@@ -276,7 +276,7 @@ fn action(w: &mut World, c: &mut Choices, fault: bool) -> Delta {
     } else {
         // rare rules get extra weight: 20–27 map to id-collision, member-type, context-type, sub-cycle
         let k = match c.next(32) {
-            20 | 21 | 22 => 17,
+            20..=22 => 17,
             23 | 24 => 10,
             25 => 11,
             26 | 27 => 7,
@@ -540,14 +540,11 @@ fn generate(ch: &[u32]) -> Result<Case, String> {
         if live_set(&w.g).len() > 230 {
             d.clear();
         }
-        match kernel::commit_graph(w.hash, &w.g, &d, w.clock) {
-            Ok((g, _)) => {
-                kernel::wf_check(w.hash, &g)
-                    .map_err(|e| format!("Rust state not well-formed after {d:?}: {e}"))?;
-                w.g = g;
-                accepted += 1;
-            }
-            Err(_) => {}
+        if let Ok((g, _)) = kernel::commit_graph(w.hash, &w.g, &d, w.clock) {
+            kernel::wf_check(w.hash, &g)
+                .map_err(|e| format!("Rust state not well-formed after {d:?}: {e}"))?;
+            w.g = g;
+            accepted += 1;
         }
         commits.push((d, w.clock));
     }
@@ -593,6 +590,7 @@ fn generate(ch: &[u32]) -> Result<Case, String> {
             scans,
             lookups: vec![],
             decodes: vec![],
+            ..Request::default()
         },
         accepted,
         commits: n_commits,
@@ -759,9 +757,10 @@ fn replay_choices() {
             "commit at {}: {:?}\n  -> {:?}",
             w.clock,
             d,
-            r.as_ref()
-                .map(|x| &x.1)
-                .map_err(|v| v.iter().map(|v| v.rule.clone()).collect::<Vec<_>>())
+            r.as_ref().map(|x| &x.1).map_err(|v| v
+                .iter()
+                .map(|v| v.rule.name().to_string())
+                .collect::<Vec<_>>())
         );
         if let Ok((g, _)) = r {
             if let Err(e) = kernel::wf_check(w.hash, &g) {

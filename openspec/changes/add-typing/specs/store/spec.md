@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Checker sees the commits it builds on
-The post-delta view SHALL name the store's identity and the transaction time of the last commit it builds on. After applying a commit that changed a version, the kernel SHALL notify the checker with a commit notice: the store identity, the base transaction time and the commit result (transaction time, asserted and retracted ids, cascade included). A rejected commit, or one that changed no version, SHALL NOT be notified.
+The post-delta view SHALL name the store's identity, the transaction time of the last commit it builds on, and the candidate it judges (live sets before and after, resolved asserts, retract set with cascade). After a commit that changed a version, the kernel SHALL notify the checker with the store identity, the base transaction time and the commit result. A rejected commit, or one that changed no version, SHALL NOT be notified.
 Verification: integration (a recording test checker).
 
 #### Scenario: Checker is notified of applied commits only

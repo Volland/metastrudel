@@ -82,8 +82,8 @@ No accepted ADR is contradicted. The predesign's `[check] elpi_commit_budget_ste
 
 ### Modified Capabilities
 
-- `kernel`: "Prelude" (MODIFIED) adds id 34 `external` and the `chk:` vocabulary beside `q:`, retiring M1's "id 34 is not used". "Meta link shapes" cites `tg.md/kernel-invariants.md` for its table, so the new `external` row lands there without changing requirement text.
-- `typing`: "External refinements without an ElpiChecker" (MODIFIED) retires the scenario "No stored form in M1" and adds the Element case; "Refinement well-formedness" (MODIFIED) allows refined atom types that carry only External predicates; "Refined types classify values" (MODIFIED) limits `refined-instance` to refined types with a Primitive base.
+- `kernel`: "Prelude" (MODIFIED) adds id 34 `external` and the `chk:` vocabulary beside `q:`, retiring M1's "id 34 is not used". "Meta link shapes" cites `tg.md/kernel-invariants.md` for its table, so the new `external` row lands there without changing requirement text. Merge note: add-typing (M1) and add-query-codec (M2) also MODIFY `kernel` "Prelude"; this change's text is the union of both (M1's refinement rows, M2's shipped vocabularies), with M1's "id 34 reserved until M6" replaced by `external`, per [[tg.md/adr/0073-test-vector-format-registry]].
+- `typing`: "External refinements without an ElpiChecker" (MODIFIED) retires the scenario "No stored form in M1" and adds the Element case; "Refinement well-formedness" (MODIFIED) allows refined atom types that carry only External predicates; "Refined types classify values" (MODIFIED) limits `refined-instance` to refined types with a Primitive base; "Refined values meet their predicates" (MODIFIED) speaks of Values only, since an Element may have a refined atom type. "Subtyping into a value type" is not modified.
 - The store's commit order is used, not changed.
 
 ## Impact

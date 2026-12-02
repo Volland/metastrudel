@@ -1,8 +1,8 @@
 import Lean.Data.Json
-import Metastrudel.Cascade
+import Metastrudel.FastCheck
 
 /-!
-# The JSON format of `metastrudel-ref` (format 1)
+# The JSON format of `metastrudel-ref` (formats 1 and 2)
 
 Executable shell code (design D9): ids are 32-hex strings, bytes are base64,
 64-bit and larger integers are decimal strings. A request replays commits
@@ -10,11 +10,24 @@ from the prelude and runs named scans and lookups after each commit; a reply
 holds, per commit, the result or the violation set, and the scan results as
 sets (sorted by id, then transaction start). Every version carries its
 storage bytes, so the codec is checked on every vector.
+
+Format 2 (design D10 of `add-typing`, [[tg.md/adr/0073-test-vector-format-registry]])
+is format 1 with optional entries: a request-level `checker` (`none` or
+`fast`, default `none`) and, per commit, a `checker` that overrides it,
+`typed` queries (`name`, `context`, `term`, `type`), `matches` queries
+(`name`, `pattern`, `input`) and `affected: true`. A reply adds, per commit,
+the checker name in an `ok` result, the query answers (`true`/`false`;
+`match`/`nomatch`/`invalid`) and the affected set of the commit's candidate
+(`null` when the kernel rejected it). A commit with checker `fast` runs
+`commitChecked (fastCheckAfter last)`, where `last` is the checker of the
+last commit that changed a version (ADR 0080); `none` runs `commit`.
 -/
 namespace Metastrudel.Js
 open Lean
 
 def formatVersion : Nat := 1
+/-- The formats this reference reads and writes. -/
+def formatVersions : List Nat := [1, 2]
 
 /-! ## Hex, base64, integers -/
 
@@ -164,23 +177,72 @@ def hashNamed : String → Option (Bytes → Bytes)
   | "weak8" => some weak8
   | _ => none
 
+/-- A format 2 `typed` query: is `term` of type `type` in Context `context`
+(`typedB holdsAll`, with the term's Element, or the Context for a Value, as carrier). -/
+structure TypedQ where
+  name : String
+  context : Id
+  term : Term
+  type : Id
+
+/-- A format 2 `matches` query: `match`, `nomatch`, or `invalid` when the pattern does not parse. -/
+structure MatchQ where
+  name : String
+  pattern : String
+  input : String
+
+/-- The format 2 entries of one commit. -/
+structure CommitQ where
+  checker : Option String := none
+  typed : List TypedQ := []
+  matchQs : List MatchQ := []
+  affected : Bool := false
+
+def CommitQ.isDefault (q : CommitQ) : Bool :=
+  q.checker.isNone && q.typed.isEmpty && q.matchQs.isEmpty && !q.affected
+
+def checkerNames : List String := ["none", "fast"]
+
 structure Request where
+  format : Nat := 1
   hash : String := "blake3"
+  /-- Format 2: the checker of every commit without its own. -/
+  checker : String := "none"
   commits : List (Delta × Timestamp)
+  /-- Format 2: per commit, by position (a missing entry is the default). -/
+  queries : List CommitQ := []
   scans : List ScanSpec := []
   lookups : List LookupSpec := []
   decodes : List (String × Bytes) := []
 
+def Request.queryAt (r : Request) (i : Nat) : CommitQ := (r.queries[i]?).getD {}
+
+def typedQJ (q : TypedQ) : Json :=
+  Json.mkObj [("name", Json.str q.name), ("context", Json.str (idHex q.context)), ("term", termJ q.term),
+    ("type", Json.str (idHex q.type))]
+
+def matchQJ (q : MatchQ) : Json :=
+  Json.mkObj [("name", Json.str q.name), ("pattern", Json.str q.pattern), ("input", Json.str q.input)]
+
+/-- The format 2 entries of a commit, only those that are not defaults. -/
+def commitQJ (q : CommitQ) : List (String × Json) :=
+  (match q.checker with | some c => [("checker", Json.str c)] | none => []) ++
+  (if q.typed.isEmpty then [] else [("typed", Json.arr (q.typed.map typedQJ).toArray)]) ++
+  (if q.matchQs.isEmpty then [] else [("matches", Json.arr (q.matchQs.map matchQJ).toArray)]) ++
+  (if q.affected then [("affected", Json.bool true)] else [])
+
 def requestJ (r : Request) : Json :=
-  Json.mkObj [("format", (formatVersion : Nat)), ("hash", Json.str r.hash),
-    ("commits", Json.arr (r.commits.map fun (d, t) =>
-      Json.mkObj [("tx", intStr t), ("delta", Json.arr (d.map opJ).toArray)]).toArray),
+  Json.mkObj ([("format", toJson r.format), ("hash", Json.str r.hash)] ++
+    (if r.format ≥ 2 then [("checker", Json.str r.checker)] else []) ++ [
+    ("commits", Json.arr (r.commits.zipIdx.map fun ((d, t), i) =>
+      Json.mkObj ([("tx", intStr t), ("delta", Json.arr (d.map opJ).toArray)] ++
+        (if r.format ≥ 2 then commitQJ (r.queryAt i) else []))).toArray),
     ("scans", Json.arr (r.scans.map fun s =>
       Json.mkObj [("name", Json.str s.name), ("asOf", asOfSpecJ s.asOf), ("pattern", patternJ s.pattern)]).toArray),
     ("lookups", Json.arr (r.lookups.map fun l =>
       Json.mkObj [("name", Json.str l.name), ("asOf", asOfSpecJ l.asOf), ("id", Json.str (idHex l.id))]).toArray),
     ("decodes", Json.arr (r.decodes.map fun (n, b) =>
-      Json.mkObj [("name", Json.str n), ("bytes", Json.str (b64enc b))]).toArray)]
+      Json.mkObj [("name", Json.str n), ("bytes", Json.str (b64enc b))]).toArray)])
 
 /-! ## Running a request -/
 
@@ -195,13 +257,42 @@ def resolveAsOf (g : Graph) (a : AsOfSpec) : Option AsOf :=
 
 def futureView : Json := Json.str "future-view"
 
+/-- The Checker a format 2 commit names, given the checker of the last commit. -/
+def checkerFn : String → Option String → Cand → List Violation
+  | "fast", last => Typing.fastCheckAfter last
+  | _, _ => fun _ => []
+
+/-- The answer to a `typed` query on the live set `S`. -/
+def typedAnswer (S : List Element) (q : TypedQ) : Bool :=
+  let k := match q.term with | .ref x => x | .val _ => q.context
+  Typing.typedB Typing.holdsAll S q.context k q.term q.type
+
+/-- The answer to a `matches` query. -/
+def matchAnswer (q : MatchQ) : String :=
+  match Pattern.parse q.pattern with
+  | none => "invalid"
+  | some re => if Pattern.matchB re q.input.toList then "match" else "nomatch"
+
+-- @tg: implements:: [[openspec:typing#Typing reference and differential testing]]
 def runRequest (r : Request) : Json := Id.run do
   let H := (hashNamed r.hash).getD blake3
+  let v2 := r.format ≥ 2
   let mut g := prelude
+  let mut last : Option String := none
   let mut outs : Array Json := #[]
-  for (d, clock) in r.commits do
-    let res ← match commit H g d clock with
-      | .ok (g', cr) => do g := g'; pure (Json.mkObj [("ok", resultJ cr)])
+  for ((d, clock), i) in r.commits.zipIdx do
+    let q := r.queryAt i
+    let chk := q.checker.getD r.checker
+    let affected : Json := if !q.affected then Json.null else
+      let cand := mkCand H g d (txTime g clock)
+      if (Rules.all cand).isEmpty then idsJ (Typing.affected cand) else Json.null
+    let outcome := if v2 then Typing.commitChecked (checkerFn chk last) H g d clock else commit H g d clock
+    let res ← match outcome with
+      | .ok (g', cr) => do
+        g := g'
+        if !(cr.asserted.isEmpty && cr.retracted.isEmpty) then last := some chk
+        let rj := resultJ cr
+        pure (Json.mkObj [("ok", if v2 then rj.setObjVal! "checker" (Json.str chk) else rj)])
       | .error vs => pure (Json.mkObj [("err", Json.arr (vs.map violationJ).toArray)])
     let scans := r.scans.map fun s => (s.name, match resolveAsOf g s.asOf with
       | none => futureView
@@ -209,9 +300,16 @@ def runRequest (r : Request) : Json := Id.run do
     let lookups := r.lookups.map fun l => (l.name, match resolveAsOf g l.asOf with
       | none => futureView
       | some a => match lookup g a l.id with | some e => elementJ e | none => Json.null)
-    outs := outs.push (Json.mkObj [("result", res), ("scans", Json.mkObj scans), ("lookups", Json.mkObj lookups)])
+    let S := Graph.liveSet g
+    let extra : List (String × Json) := if !v2 then [] else
+      (if q.typed.isEmpty then [] else
+        [("typed", Json.mkObj (q.typed.map fun t => (t.name, Json.bool (typedAnswer S t))))]) ++
+      (if q.matchQs.isEmpty then [] else
+        [("matches", Json.mkObj (q.matchQs.map fun m => (m.name, Json.str (matchAnswer m))))]) ++
+      (if q.affected then [("affected", affected)] else [])
+    outs := outs.push (Json.mkObj ([("result", res), ("scans", Json.mkObj scans), ("lookups", Json.mkObj lookups)] ++ extra))
   let decodes := r.decodes.map fun (n, b) => (n, match decodeBytes b with | some e => elementJ e | none => Json.null)
-  return Json.mkObj [("format", (formatVersion : Nat)), ("commits", Json.arr outs), ("decodes", Json.mkObj decodes)]
+  return Json.mkObj [("format", (r.format : Nat)), ("commits", Json.arr outs), ("decodes", Json.mkObj decodes)]
 
 /-! ## Decoding requests -/
 
@@ -289,18 +387,50 @@ def arrOr (j : Json) (k : String) : Array Json :=
   | .ok (Json.arr a) => a
   | _ => #[]
 
+def parseTypedQ (j : Json) : Except String TypedQ := do
+  pure { name := ← (← j.getObjVal? "name").getStr?, context := ← parseIdJ (← j.getObjVal? "context"),
+         term := ← parseTerm (← j.getObjVal? "term"), type := ← parseIdJ (← j.getObjVal? "type") }
+
+def parseMatchQ (j : Json) : Except String MatchQ := do
+  pure { name := ← (← j.getObjVal? "name").getStr?, pattern := ← (← j.getObjVal? "pattern").getStr?,
+         input := ← (← j.getObjVal? "input").getStr? }
+
+def parseCheckerName (j : Json) : Except String String := do
+  let n ← j.getStr?
+  unless checkerNames.contains n do throw s!"unknown checker {n}"
+  pure n
+
+/-- The format 2 entries of one commit object. -/
+def parseCommitQ (c : Json) : Except String CommitQ := do
+  let checker ← match getOpt c "checker" with
+    | none => pure none
+    | some n => some <$> parseCheckerName n
+  let typed ← (arrOr c "typed").toList.mapM parseTypedQ
+  let matchQs ← (arrOr c "matches").toList.mapM parseMatchQ
+  let affected ← match getOpt c "affected" with
+    | none => pure false
+    | some b => b.getBool?
+  pure { checker, typed, matchQs, affected }
+
 def parseRequest (j : Json) : Except String Request := do
   let fmt ← (← j.getObjVal? "format").getNat?
-  unless fmt == formatVersion do throw s!"unknown format {fmt}"
+  unless formatVersions.contains fmt do throw s!"unknown format {fmt}"
   let hash ← match getOpt j "hash" with
     | none => pure "blake3"
     | some h => do
       let n ← h.getStr?
       if (hashNamed n).isNone then throw s!"unknown hash {n}"
       pure n
-  let commits ← (arrOr j "commits").toList.mapM fun c => do
+  let checker ← match getOpt j "checker" with
+    | none => pure "none"
+    | some n => parseCheckerName n
+  let cs := (arrOr j "commits").toList
+  let commits ← cs.mapM fun c => do
     let d ← (arrOr c "delta").toList.mapM parseOp
     pure (d, ← parseInt (← c.getObjVal? "tx"))
+  let queries ← cs.mapM parseCommitQ
+  if fmt == 1 && ((getOpt j "checker").isSome || queries.any (!·.isDefault)) then
+    throw "format 1 request with format 2 entries"
   let scans ← (arrOr j "scans").toList.mapM fun s => do
     pure { name := ← (← s.getObjVal? "name").getStr?, asOf := ← parseAsOf (← s.getObjVal? "asOf"),
            pattern := ← parsePattern (← s.getObjVal? "pattern") : ScanSpec }
@@ -309,7 +439,7 @@ def parseRequest (j : Json) : Except String Request := do
            id := ← parseIdJ (← l.getObjVal? "id") : LookupSpec }
   let decodes ← (arrOr j "decodes").toList.mapM fun d => do
     pure (← (← d.getObjVal? "name").getStr?, ← b64dec (← (← d.getObjVal? "bytes").getStr?))
-  pure { hash, commits, scans, lookups, decodes }
+  pure { format := fmt, hash, checker, commits, queries := if fmt == 1 then [] else queries, scans, lookups, decodes }
 
 /-- Round trip check of the codec helpers. -/
 example : True := trivial

@@ -39,6 +39,8 @@ struct State {
     /// context, member, row id, row tx start: home rows and Membership-link rows
     members: BTreeSet<(Id, Id, Id, Timestamp)>,
     last: Timestamp,
+    /// The checker name of the last commit that changed a version.
+    last_checker: Option<String>,
 }
 
 impl State {
@@ -107,6 +109,7 @@ pub struct MemStore {
     clock: Arc<dyn Clock>,
     hash: HashFn,
     touched: AtomicU64,
+    id: StoreId,
 }
 
 impl OpenStore for MemStore {
@@ -121,6 +124,7 @@ impl OpenStore for MemStore {
             clock,
             hash,
             touched: AtomicU64::new(0),
+            id: StoreId::fresh(),
         }
     }
 }
@@ -220,7 +224,14 @@ impl WriteTx for MemTx<'_> {
     fn hash(&self) -> HashFn {
         self.store.hash
     }
+    fn store_id(&self) -> StoreId {
+        self.store.id
+    }
+    fn last_checker(&self) -> Option<String> {
+        self.store.state.read().unwrap().last_checker.clone()
+    }
     // @tg: implements:: [[openspec:store#Retraction never deletes]]
+    // @tg: implements:: [[openspec:store#Commits record their checker]]
     fn apply(self, d: CheckedDelta) {
         let mut st = self.store.state.write().unwrap();
         let t = d.tx();
@@ -238,6 +249,7 @@ impl WriteTx for MemTx<'_> {
             st.insert(e.clone());
         }
         st.last = t;
+        st.last_checker = Some(d.checker().to_string());
     }
 }
 

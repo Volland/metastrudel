@@ -1,0 +1,10 @@
+[package]
+name = "metastrudel-types"
+description = "The FastChecker (checker `fast`): signature views, derived typing, the typing rules, affected contexts and the rule-table cache. Mirrors lean/Metastrudel/{Sig,Typing,FastCheck}.lean."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+metastrudel-core.workspace = true

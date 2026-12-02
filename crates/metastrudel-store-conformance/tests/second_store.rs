@@ -7,13 +7,16 @@ use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
 struct ListStore {
     versions: RwLock<Vec<Element>>,
+    last_checker: RwLock<Option<String>>,
+    id: StoreId,
     writer: Mutex<()>,
     clock: Arc<dyn Clock>,
     hash: HashFn,
 }
 
 struct ListView<'a>(&'a ListStore, AsOf);
-struct ListTx<'a>(&'a ListStore, MutexGuard<'a, ()>, Delta);
+/// The store, the writer lock (held, never read) and the pending delta.
+struct ListTx<'a>(&'a ListStore, #[allow(dead_code)] MutexGuard<'a, ()>, Delta);
 
 impl Store for ListStore {
     type View<'a> = ListView<'a>;
@@ -100,7 +103,14 @@ impl WriteTx for ListTx<'_> {
     fn hash(&self) -> HashFn {
         self.0.hash
     }
+    fn store_id(&self) -> StoreId {
+        self.0.id
+    }
+    fn last_checker(&self) -> Option<String> {
+        self.0.last_checker.read().unwrap().clone()
+    }
     fn apply(self, d: CheckedDelta) {
+        *self.0.last_checker.write().unwrap() = Some(d.checker().to_string());
         let mut v = self.0.versions.write().unwrap();
         for e in v.iter_mut() {
             if e.live() && d.closes().contains(&e.id) {
@@ -118,13 +128,15 @@ fn suite_runs_against_a_second_store_type() {
     // store does not keep (it reports 0), so they pass trivially here.
     metastrudel_store_conformance::run_all(|clock| ListStore {
         versions: RwLock::new(metastrudel_core::prelude::prelude()),
+        last_checker: RwLock::new(None),
+        id: StoreId::fresh(),
         writer: Mutex::new(()),
         clock,
         hash: blake3,
     });
 }
 
-// @tg: verifies:: [[openspec:store#Lean reference and test vectors#Format version mismatch]] {level: integration}
+// @tg: verifies:: [[openspec:store#Lean reference and test vectors#Format version mismatch]] {level: differential}
 #[test]
 fn unknown_format_fails_naming_file_and_version() {
     let dir = std::env::temp_dir().join(format!("ms-vec-{}", std::process::id()));
@@ -133,11 +145,11 @@ fn unknown_format_fails_naming_file_and_version() {
         .join("kernel/home/first-user-context.json");
     let mut j: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(src).unwrap()).unwrap();
-    j["format"] = serde_json::json!(2);
+    j["format"] = serde_json::json!(99);
     let f = dir.join("doctored.json");
     std::fs::write(&f, j.to_string()).unwrap();
     let err = metastrudel_store_conformance::vectors::read_vector(&f)
         .err()
         .expect("must fail, not skip");
-    assert!(err.contains("doctored.json") && err.contains('2'), "{err}");
+    assert!(err.contains("doctored.json") && err.contains("99"), "{err}");
 }

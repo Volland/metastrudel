@@ -2,11 +2,11 @@
 type: Decision
 status: accepted
 date: 2026-12-01
-openspec: [kernel, store]
+openspec: [kernel, store, typing]
 ---
 # Decisions
 
-Local design decisions of the M0 kernel (add-kernel design D1, D6–D10). D2–D5 are ADRs 0023, 0019, 0020 and 0025 and are not copied here.
+Local design decisions of the M0 kernel (add-kernel D1, D6–D10) and M1 typing (add-typing D1, D2, D5, D7, D9). The other design decisions are ADRs and are not copied here.
 
 ## One list-based Lean model for spec and reference
 
@@ -101,7 +101,11 @@ Lock-free reads decided by interval containment: needs unsynchronised access to 
 
 - motivated_by:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {weight: primary, note: "differential testing against the Lean reference"}
 
-Ids are 32-hex strings, bytes base64, 64-bit integers decimal strings; vector files carry `"format": 1`.
+Ids are 32-hex strings, bytes base64, 64-bit integers decimal strings; vector files carry `"format": 1`, or `"format": 2` for the typing vectors of `testvectors/v2/`.
+
+Format 2 (`lean/Metastrudel/Json.lean`) adds a checker name per request and per commit (`none` runs `commit`, `fast` runs `commitChecked (fastCheckAfter last)`), `typed`, `matches` and `affected` entries, and the checker in each `ok` result. `last` is the checker of the last commit that changed a version. `lean/Metastrudel/TypingVectors.lean` builds the typing vectors from the scenario fixture of `specs/typing`.
+
+- motivated_by:: [[tg.md/adr/0073-test-vector-format-registry]] {weight: secondary, note: "format 2 as the registry assigns it to M1"}
 
 <option id="replay-from-prelude" outcome="chosen">
 
@@ -126,5 +130,161 @@ Ship arbitrary graphs: behaviour on ill-formed graphs is not defined, so compari
 <option id="global-closure" outcome="chosen">
 
 The closure depends only on the view's time, not on a Context.
+
+</option>
+
+## Typing judgments in Lean
+
+M1 typing is four total Lean modules (`Pattern`, `Sig`, `Typing`, `FastCheck`); each judgment is a Prop, a Bool function and a `check_iff` theorem, and `Typed` is defined over any present set.
+
+- motivated_by:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {weight: primary, note: "the Lean model is the specification and the executable reference"}
+- motivated_by:: [[constraints#lean-elpi platform]] {weight: secondary, note: "no Mathlib: List structures, structural or fuel recursion"}
+- motivated_by:: [[concept-model#Declared and derived types]] {weight: secondary, note: "one derived-typing judgment for checking and for queries"}
+
+`Typed ext S M k` takes an External judgment `ext` and a carrier `k`; M1's FastChecker passes `holdsAll`, and `typed_ext_mono` and `typed_carrier_irrel` are the laws M4 and M6 build on.
+
+<option id="typed-over-present-set" outcome="chosen">
+
+`Typed` over any present set `S`: the live set after a delta when checking, a view when querying.
+
+</option>
+
+<option id="typed-over-cand" outcome="rejected">
+
+`Typed` over the candidate `Cand` only. M3 and M4 need the same judgment over views, and a second definition would need its own agreement proof.
+
+</option>
+
+## Signature view and Parameters
+
+`decodeSig` reads a Signature's types, Parameters, rule Links homed in it and member cardinalities; Parameters are inherited through `extends` and bound only on `conforms_to` Links.
+
+- motivated_by:: [[tg.md/adr/0013-rules-scoped-by-home]] {weight: primary, note: "a rule Link homed outside a Signature binds nothing"}
+- motivated_by:: [[tg.md/adr/0005-parameterised-signatures]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0031-meta-link-shapes-and-frozen-families]] {weight: secondary, note: "meta-shape allows Bindings only on conforms_to Links"}
+- motivated_by:: [[concept-model#Parameters and bindings]] {weight: secondary}
+
+A Context binds a Parameter to one type, so two `conforms_to` Links that bind it differently are a [[typing-rules#^binding]] violation, and closing and binding are one delta. This departs from predesign §5.3, which let the extender re-declare or bind the extended Signature's Parameters.
+
+<option id="params-on-conforms-to" outcome="chosen">
+
+Bindings only on `conforms_to` Links; Parameters inherited through extension.
+
+</option>
+
+<option id="params-on-extends" outcome="rejected">
+
+Bindings also on `extends` Links. It needs a `meta-shape` change and a second resolution path, for a case no M1 requirement needs.
+
+</option>
+
+## Affected contexts
+
+The FastChecker judges only the affected Contexts and Signatures of a delta, found by five clauses over the touched Elements, before and after; clause 5 closes the touched types downward through `refines`.
+
+- motivated_by:: [[constraints#Decidable write-time checking]] {weight: primary, note: "every commit check is a terminating Bool function, with a cost that follows the delta"}
+- motivated_by:: [[tg.md/adr/0080-checker-lifetime-per-store]] {weight: primary, note: "the affected set suffices only after a FastChecker commit; otherwise a full check"}
+- motivated_by:: [[concept-model#Context]] {weight: secondary, note: "typing is judged per Context"}
+
+`affected_complete` says a Context outside the affected set keeps its violations, so `fastcheck_preserves_typedwf` holds on a typed-well-formed graph. The downward closure of clause 5 fixes review round 3, TY-01.
+
+In Lean (`lean/Metastrudel/FastCheck.lean`) the touched Elements are `c.N` and the live versions of `c.C`, and the laws hold for candidates shaped as `mkCand` builds them (`Cand.Shaped`). `affected_complete` is a tracked exception there, checked on every affected-set and FastChecker scenario; the other laws are proved.
+
+`metastrudel-ref check-small --typing` (`lean/Metastrudel/CheckSmallTyping.lean`) checks `affected_complete` and `fastCheck = fullCheck` by evaluation on every kernel-clean delta of at most 2 operations over three graph sources: exhaustive with at most 6 client Elements, `ext-chains` with at most 10 and `ref-chains` with at most 11. Removing any clause, or the downward closure of clause 5, makes it fail on a named witness vector in `testvectors/v2/typing/coverage/`.
+
+Mutation testing of `metastrudel-types` (add-typing task 10.5) found three parts that are redundant by construction rather than untested:
+
+- **Clause 1's Membership-Link part.** Clause 2 already covers it, because a new Element's Membership Links are asserted with it and a retraction cascades to the Links naming the Element.
+- **The `refTouched` guard.** It only saves work. A FastChecker builds on a typed-well-formed graph, and `refinement_untouched` keeps its refinement violations empty.
+- **`refTouched`'s Primitive test.** It never fires, because the kernel rejects Elements whose type is a Primitive.
+
+<option id="affected-set" outcome="chosen">
+
+Re-judge in full every closed Context and Signature in the affected set, plus the refinement rules when a refinement is touched.
+
+</option>
+
+<option id="rejudge-all" outcome="rejected">
+
+Re-judge every closed Context on every commit. Correct, but the cost grows with the store, not the delta.
+
+</option>
+
+<option id="rule-dependencies" outcome="rejected">
+
+Re-judge only the rules that mention touched types (predesign §6.3) as the specification. Its completeness proof would follow every rule's dependencies; it stays allowed as a Rust optimisation inside an affected Context.
+
+</option>
+
+## FastChecker crate
+
+The FastChecker lives in a new crate `metastrudel-types` that depends on `metastrudel-core` only, mirrors the Lean modules name for name, and plugs into the existing `Checker` slot as checker `fast`.
+
+- motivated_by:: [[constraints#Crate dependency rule]] {weight: primary, note: "the store conformance suite cannot call the FastChecker"}
+- motivated_by:: [[tg.md/adr/0033-violation-model-and-post-delta-view]] {weight: secondary, note: "the Checker interface and the post-delta view"}
+- motivated_by:: [[decisions#One commit driver in metastrudel-core]] {weight: secondary, note: "kernel::commit runs the supplied Checker"}
+
+The FastChecker reads the touched Elements and both live sets from `PostDeltaView::candidate()`, the kernel's candidate of the commit. The pattern parser and matcher live in `metastrudel-core::pattern`, because the kernel's `meta-shape` check parses `pattern` objects. `metastrudel-tx` is not created in M1, which departs from predesign §8.4.
+
+<option id="types-crate" outcome="chosen">
+
+`metastrudel-types` on `metastrudel-core`, handed to `kernel::commit` directly by the engine.
+
+</option>
+
+<option id="tx-from-m1" outcome="deferred">
+
+Create `metastrudel-tx` in M1 to compose checkers. With one checker there is nothing to compose; M6 creates it for the FastChecker and the ElpiChecker.
+
+</option>
+
+## Pattern engine in Rust
+
+`metastrudel-core::pattern` mirrors `Pattern.lean` name for name, but keeps every structure flat so that no input can exhaust the call stack.
+
+- motivated_by:: [[constraints#Decidable write-time checking]] {weight: primary, note: "the kernel parses every pattern object at commit"}
+- motivated_by:: [[tg.md/adr/0038-one-pattern-dialect]] {weight: primary}
+- motivated_by:: [[decisions#FastChecker crate]] {weight: secondary, note: "the kernel and the FastChecker share the parser"}
+
+The parser runs Lean's `pAlt`, `pAltTail`, `pCat` and `pAtom` with an explicit stack of open groups and no fuel: Lean's fuel of 4 · (length + 1) never runs out, since a call at depth d has used at most three calls per `(`, two per `|` and one per other character, so both accept the same patterns. A parsed `Pat` is an arena whose nodes follow their children, so the syntax count and the expansion are one pass in order. Core terms are hash-consed (`r{1000}` costs one node per copy), `pd` runs on an explicit stack, `dedup` keeps the last occurrence as Lean's does, and a matcher may cache transitions between held term sets (at most 4,096). One step is one `pd c` on one held term, counted for the step-bound test. The kernel's `meta-shape` check calls `parses`, which counts positions without expanding.
+
+<option id="flat-iterative" outcome="chosen">
+
+Flat arenas and explicit stacks, with the fuel argument above in place of Lean's fuel.
+
+</option>
+
+<option id="recursive-mirror" outcome="rejected">
+
+Recursive descent with fuel, as in Lean. A pattern of 2,047 nested groups overflows a 2 MiB test thread in a debug build, and the kernel parses client input at commit.
+
+</option>
+
+## Rule-table cache
+
+The FastChecker caches decoded Signatures, rule tables and the type order, tagged with the store and the last commit it reflects, and is told of each applied commit.
+
+- motivated_by:: [[tg.md/adr/0080-checker-lifetime-per-store]] {weight: primary, note: "store identity, last commit and Checker::committed"}
+- motivated_by:: [[decisions#Affected contexts]] {weight: secondary, note: "only affected entries are evicted"}
+
+A commit the cache was not told about (another checker, a race, a restart, another store) clears it, so a stale entry is never read.
+
+In Rust (`crates/metastrudel-types/src/cache.rs`) an entry is read for the live set before the delta always (the tag names that state), and for the live set after the delta only for a Signature or Context outside the affected set, and for the type order only when no `sub_of` or `refines` Link is touched. Clause 5 of `affected` reads the live set after the delta without the cache. A Signature's view changes only through a touched Element homed in it or a touched Membership Link from it, which clauses 1 and 2 put in the affected set, so evicting the affected entries on a matching notice leaves only entries that still hold.
+
+<option id="notify-and-tag" outcome="chosen">
+
+Notification after apply, with the `(store, last commit)` tag as a fallback that empties the cache.
+
+</option>
+
+<option id="no-cache" outcome="rejected">
+
+Decode every affected Signature on every commit. Simple, but a Signature with many conforming Contexts is decoded once per Context per commit.
+
+</option>
+
+<option id="tx-range-scan" outcome="deferred">
+
+Ask the store what changed since the tag through a transaction-time range scan. That index arrives at M3; revisit then.
 
 </option>

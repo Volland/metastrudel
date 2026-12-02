@@ -38,7 +38,7 @@ fn main() {
     fs::write(
         out,
         format!(
-            "/// (id, home, type, link (subject, object)) of every prelude element.\npub const PRELUDE_ROWS: &[(u128, u128, u128, Option<(u128, u128)>)] = &[\n{rows}];\n\
+            "/// (id, home, type, link (subject, object)) of a prelude element.\npub type PreludeRow = (u128, u128, u128, Option<(u128, u128)>);\n/// Every prelude element.\npub const PRELUDE_ROWS: &[PreludeRow] = &[\n{rows}];\n\
              pub const PRELUDE_NAMES: &[(u128, &str)] = &[\n{names}];\n"
         ),
     )

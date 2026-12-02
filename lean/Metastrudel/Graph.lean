@@ -1,5 +1,6 @@
 import Metastrudel.Prelude
 import Metastrudel.Identity
+import Metastrudel.Pattern
 
 /-!
 # Graph, deltas, views and commit
@@ -218,8 +219,19 @@ def inScope (S : List Element) : Scope → Id → Bool
 /-! ## Shapes of Meta links ([[kernel-invariants#^meta-shape]]) -/
 
 def classifierTypes : List Id := [P.Type_, P.LinkType, P.Role, P.Attribute, P.Parameter, P.Signature]
+/-- The refinement predicate link types, ids 29–33 ([[tg.md/adr/0037-value-refinement-link-types]]). -/
+def predicateLinkTypes : List Id := [P.min_value, P.max_value, P.one_of, P.length, P.pattern]
 def preludeLinkTypes : List Id :=
-  [P.Membership, P.sub_of, P.refines, P.domain, P.range, P.card, P.key, P.conforms_to, P.extends_, P.succeeds]
+  [P.Membership, P.sub_of, P.refines, P.domain, P.range, P.card, P.key, P.conforms_to, P.extends_, P.succeeds] ++
+  predicateLinkTypes
+
+/-- A `pattern` object: a Str whose UTF-8 parses as a pattern of design D6
+([[tg.md/adr/0038-one-pattern-dialect]]). -/
+def patternOk : Value → Bool
+  | .str b => match String.fromUTF8? ⟨b.toArray⟩ with
+    | some p => (Pattern.parse p).isSome
+    | none => false
+  | _ => false
 
 def sameKind (S : List Element) (a b : Id) : Bool :=
   (PS.isAtomType S a && PS.isAtomType S b) || (PS.isLinkType S a && PS.isLinkType S b)
@@ -245,6 +257,12 @@ def shapeOk (S : List Element) (e : Element) : Bool :=
         PS.typeIs S s P.key) &&
       match o with | .val v => (parseCard v).isSome | .ref _ => false
     else if e.type == P.succeeds then PS.isAtomId S s && refIs (PS.isAtomId S)
+    else if e.type == P.min_value || e.type == P.max_value || e.type == P.one_of then
+      PS.isAtomType S s && ref?.isNone
+    else if e.type == P.length then
+      PS.isAtomType S s && match o with | .val v => (parseCard v).isSome | .ref _ => false
+    else if e.type == P.pattern then
+      PS.isAtomType S s && match o with | .val v => patternOk v | .ref _ => false
     else if PS.isMembershipType S e.type then PS.isContext S s && ref?.isSome
     else if PS.typeIs S e.type P.Parameter then PS.typeIs S s P.conforms_to && refIs (PS.isType S)
     else true
@@ -342,6 +360,48 @@ def RuleId.name : RuleId → String
 
 def RuleId.index (r : RuleId) : Nat := (RuleId.all.idxOf r)
 
+/-- Typing rule ids: the checker rule ids of category `fast` in
+`tg.md/typing-rules.md` ([[tg.md/adr/0035-typing-violations-and-rule-ids]]). -/
+inductive TypingRuleId
+  | allowedType | domain | range | card | memberCard | binding | ruleConflict | foreignParameter
+  | refinement | refinedInstance
+  deriving DecidableEq, Repr, Hashable, Inhabited
+
+def TypingRuleId.all : List TypingRuleId :=
+  [.allowedType, .domain, .range, .card, .memberCard, .binding, .ruleConflict, .foreignParameter,
+   .refinement, .refinedInstance]
+
+def TypingRuleId.name : TypingRuleId → String
+  | .allowedType => "allowed-type" | .domain => "domain" | .range => "range" | .card => "card"
+  | .memberCard => "member-card" | .binding => "binding" | .ruleConflict => "rule-conflict"
+  | .foreignParameter => "foreign-parameter" | .refinement => "refinement"
+  | .refinedInstance => "refined-instance"
+
+def TypingRuleId.index (r : TypingRuleId) : Nat := (TypingRuleId.all.idxOf r)
+
+/-- The rule a violation names: a kernel rule or a typing rule (design D8). -/
+inductive RuleRef
+  | kernel (r : RuleId)
+  | typing (r : TypingRuleId)
+  deriving DecidableEq, Repr, Hashable, Inhabited
+
+def RuleRef.name : RuleRef → String
+  | .kernel r => r.name
+  | .typing r => r.name
+
+/-- Kernel rules first, in `RuleId.all` order, then typing rules. -/
+def RuleRef.index : RuleRef → Nat
+  | .kernel r => r.index
+  | .typing r => RuleId.all.length + r.index
+
+/-- The kernel and typing rule names are disjoint, so a rule name in JSON is unambiguous. -/
+theorem ruleNames_disjoint :
+    (RuleId.all.map RuleId.name).all (fun n => !(TypingRuleId.all.map TypingRuleId.name).contains n) = true := by
+  decide
+
+#guard (RuleId.all.map RuleId.name).all fun n => !(TypingRuleId.all.map TypingRuleId.name).contains n
+#guard TypingRuleId.all.length == 10 && (TypingRuleId.all.map TypingRuleId.name).eraseDups.length == 10
+
 /-- Who reported a violation (ADR 0033). -/
 inductive Source
   | kernel
@@ -350,14 +410,19 @@ inductive Source
 
 structure Violation where
   source : Source
-  rule : RuleId
+  rule : RuleRef
   elements : List Id
   context : Option Id
   deriving DecidableEq, Repr, Hashable, Inhabited
 
 /-- A kernel violation: primary element first, related elements sorted by id. -/
 def kv (r : RuleId) (primary : Id) (related : List Id) (ctx : Option Id := none) : Violation :=
-  ⟨.kernel, r, primary :: sortIds (related.filter (· != primary)), ctx⟩
+  ⟨.kernel, .kernel r, primary :: sortIds (related.filter (· != primary)), ctx⟩
+
+/-- A typing violation of the FastChecker: source `checker "fast"`, primary
+element first, related elements sorted by id (design D8). -/
+def tv (r : TypingRuleId) (primary : Id) (related : List Id) (ctx : Option Id := none) : Violation :=
+  ⟨.checker "fast", .typing r, primary :: sortIds related, ctx⟩
 
 def Violation.key (v : Violation) : List Int :=
   (match v.source with | .kernel => [0] | .checker n => 1 :: bytesK n.toUTF8.toList) ++
@@ -796,8 +861,8 @@ def commitWith (disabled : List RuleId) (H : Bytes → Bytes) (g : Graph) (d : D
     Except (List Violation) (Graph × CommitResult) :=
   let t := txTime g clock
   let c := mkCand H g d t
-  match (Rules.all c).filter fun v => !disabled.contains v.rule with
-  | _ :: _ => .error ((Rules.all c).filter fun v => !disabled.contains v.rule)
+  match (Rules.all c).filter fun v => !disabled.any (fun r => v.rule == .kernel r) with
+  | _ :: _ => .error ((Rules.all c).filter fun v => !disabled.any (fun r => v.rule == .kernel r))
   | [] =>
     if c.N.isEmpty && c.C.isEmpty then .ok (g, ⟨g.lastTx, [], [], c.noops⟩)
     else .ok (c.post, ⟨t, sortIds (c.N.map (·.id)), c.C, c.noops⟩)

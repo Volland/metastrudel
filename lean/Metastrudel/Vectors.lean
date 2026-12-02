@@ -149,6 +149,8 @@ def all : List Named := [
   -- Prelude, closed Meta, Meta link shapes
   mk k "Prelude" "Fresh store has the prelude" [] [] [] [],
   mk k "Prelude" "Root is its own home" [([], 100)] [] [lookAt "root" none none 1],
+  mk k "Prelude" "Refinement predicate link types are in the prelude" [([], 100)] []
+    ([29, 30, 31, 32, 33, 34].map fun i => lookAt s!"id-{i}" none none i),
   mk k "Closed Meta" "Prelude cannot be retracted" [([retract 10], 100)],
   mk k "Closed Meta" "Meta cannot be extended" [([link 70700 1 12 8 (ref 9)], 100)],
   mk k "Closed Meta" "Reserved id" [([atom 500 1 2], 100)],
@@ -156,6 +158,9 @@ def all : List Named := [
   mk k "Meta link shapes" "Membership from a non-context" [(base, 100), ([atom bob 1 person], 200), ([link 70801 1 11 alice (ref bob)], 300)],
   mk k "Meta link shapes" "Subtyping a classifier type" [([atom 70802 1 2], 100), ([link 70803 1 12 70802 (ref 2)], 200)],
   mk k "Meta link shapes" "Malformed cardinality" [([atom owner 1 6], 100), ([link 70804 1 16 owner (.val (.ofString "2..1"))], 200)],
+  mk k "Meta link shapes" "Unparsable pattern" [([atom 70810 1 2], 100), ([link 70812 1 33 70810 (.val (.ofString "[a-"))], 200)],
+  mk k "Meta link shapes" "Predicate on a link type" [(base, 100), ([link 70813 1 29 name (.val (.int 0))], 200)],
+  mk k "Meta link shapes" "Element as a bound" [(base, 100), ([atom 70811 1 2], 200), ([link 70814 1 30 70811 (ref alice)], 300)],
   -- Sub-cycle, home, membership
   mk k "Subtype acyclicity" "Cycle is rejected"
     [([atom tA 1 2, atom tB 1 2, link 70900 1 12 tA (ref tB)], 100), ([link 70901 1 12 tB (ref tA)], 200)],

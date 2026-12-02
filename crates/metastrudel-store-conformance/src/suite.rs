@@ -1,7 +1,7 @@
 //! One function per store requirement and scenario, generic over the store.
 
 use crate::vectors::{self, Target};
-use metastrudel_core::identity::HashFn;
+use metastrudel_core::identity::{self, HashFn};
 use metastrudel_core::kernel;
 use metastrudel_core::prelude as p;
 use metastrudel_core::*;
@@ -26,10 +26,13 @@ impl Clock for ScriptedClock {
     }
 }
 
-/// A store under test with its scripted clock.
+/// A store under test with its scripted clock, and the named Checkers a
+/// vector may ask for besides `none` (the store suite registers none: it
+/// cannot depend on the FastChecker).
 pub struct Harness<S> {
     pub store: S,
     pub clock: Arc<ScriptedClock>,
+    pub checkers: Vec<Box<dyn Checker>>,
 }
 
 impl<S: Store> Harness<S> {
@@ -38,7 +41,32 @@ impl<S: Store> Harness<S> {
         Harness {
             store: make(clock.clone()),
             clock,
+            checkers: Vec::new(),
         }
+    }
+
+    /// Register a Checker that vectors can name.
+    pub fn with_checker(mut self, c: Box<dyn Checker>) -> Self {
+        self.checkers.push(c);
+        self
+    }
+
+    /// Commit with the Checker named `name`: `none` is the no-op Checker.
+    pub fn commit_named(
+        &self,
+        d: &[Op],
+        at: Timestamp,
+        name: &str,
+    ) -> Result<CommitResult, Vec<Violation>> {
+        if name == NONE_CHECKER {
+            return self.commit_with(d, at, &NoopChecker);
+        }
+        let c = self
+            .checkers
+            .iter()
+            .find(|c| c.name() == name)
+            .unwrap_or_else(|| panic!("checker {name} is not registered with this harness"));
+        self.commit_with(d, at, c.as_ref())
     }
 
     pub fn commit_with(
@@ -74,8 +102,13 @@ impl<S: Store> Harness<S> {
 }
 
 impl<S: Store> Target for Harness<S> {
-    fn commit(&mut self, d: &Delta, clock: Timestamp) -> Result<CommitResult, Vec<Violation>> {
-        Harness::commit(self, d, clock)
+    fn commit(
+        &mut self,
+        d: &Delta,
+        clock: Timestamp,
+        checker: &str,
+    ) -> Result<CommitResult, Vec<Violation>> {
+        Harness::commit_named(self, d, clock, checker)
     }
     fn last(&self) -> Timestamp {
         self.store.last_commit()
@@ -136,6 +169,8 @@ fn ids(v: &[Element]) -> Vec<Id> {
 }
 
 pub type Make<'a, S> = &'a dyn Fn(Arc<dyn Clock>) -> S;
+/// One conformance test over a store constructor.
+pub type Test<S> = for<'a> fn(Make<'a, S>);
 
 /* ---------- requirements ---------- */
 
@@ -564,7 +599,7 @@ pub fn cascade_is_reported<S: Store>(make: Make<S>) {
 
 fn rules(vs: &[Violation]) -> Vec<(String, Vec<Id>)> {
     vs.iter()
-        .map(|v| (v.rule.clone(), v.elements.clone()))
+        .map(|v| (v.rule.name().to_string(), v.elements.clone()))
         .collect()
 }
 
@@ -600,12 +635,13 @@ pub fn violation_two<S: Store>(make: Make<S>) {
     let vs = h
         .commit(&[Op::Retract(PERSON), Op::Retract(Id(99_999))], 200)
         .unwrap_err();
-    let mut r: Vec<String> = vs.iter().map(|v| v.rule.clone()).collect();
+    let mut r: Vec<String> = vs.iter().map(|v| v.rule.name().to_string()).collect();
     r.sort();
     assert_eq!(r, vec!["type-in-use", "unknown-id"]);
 }
 
-/// Rejects any Link of type `owner`; records whether it ran.
+/// Rejects any Link of type `owner` (reported as an `allowed-type`
+/// violation); records whether it ran.
 pub struct OwnerVeto(pub AtomicBool);
 
 impl Checker for OwnerVeto {
@@ -619,7 +655,7 @@ impl Checker for OwnerVeto {
             .filter_map(|o| match o {
                 Op::Assert(n) if n.ty == OWNER => Some(Violation {
                     source: Source::Checker(self.name().into()),
-                    rule: "no-owner".into(),
+                    rule: Rule::Typing(TypingRuleId::AllowedType),
                     elements: vec![n.id],
                     context: None,
                 }),
@@ -714,20 +750,56 @@ pub fn fresh_store_has_the_prelude<S: Store>(make: Make<S>) {
     assert_eq!(h.get(AsOf::Tx(0), p::ROOT).unwrap().home, p::ROOT);
 }
 
-/// Replay every vector of the corpus with its transaction times.
+/// How a vector went on a store.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Replay {
+    Same,
+    Differs,
+    /// A checker-named vector, left to its checker.
+    Skipped,
+}
+
+/// Replay one vector on a fresh store, unless a commit names a checker other
+/// than `none` (`openspec:store#Lean reference and test vectors`).
+// @tg: implements:: [[openspec:store#Lean reference and test vectors]]
+pub fn replay_vector<S: Store>(make: Make<S>, v: &vectors::VectorFile) -> Replay {
+    if !vectors::replayable(v) {
+        return Replay::Skipped;
+    }
+    let mut h = Harness::new(make);
+    let got = vectors::normalise(vectors::run_request(&mut h, &v.request));
+    if got == vectors::normalise(v.expected.clone()) {
+        Replay::Same
+    } else {
+        Replay::Differs
+    }
+}
+
+/// Replay every vector of both corpora with its transaction times: every
+/// format 1 vector, and the format 2 vectors whose checkers are all `none`.
 // @tg: verifies:: [[openspec:store#Lean reference and test vectors#Vector replay]] {level: differential}
+// @tg: verifies:: [[openspec:store#Lean reference and test vectors]] {level: differential}
+// @tg: verifies:: [[openspec:store#Lean reference and test vectors#Format 1 vectors still replay]] {level: differential}
 pub fn vector_replay<S: Store>(make: Make<S>) {
-    let paths = vectors::vector_paths(&vectors::corpus_dir());
-    assert!(paths.len() > 100, "vector corpus not found");
+    let v1 = vectors::vector_paths(&vectors::corpus_dir());
+    assert!(v1.len() > 100, "vector corpus not found");
     let mut failures = Vec::new();
-    for p in &paths {
+    for p in v1
+        .iter()
+        .chain(&vectors::vector_paths(&vectors::corpus_v2_dir()))
+    {
         let v = vectors::read_vector(p).unwrap_or_else(|e| panic!("{e}"));
         if v.request.hash != "blake3" {
             continue;
         }
-        let mut h = Harness::new(make);
-        let got = vectors::normalise(vectors::run_request(&mut h, &v.request));
-        if got != vectors::normalise(v.expected.clone()) {
+        if p.starts_with(vectors::corpus_dir()) {
+            assert!(
+                v.request.format == 1 && vectors::replayable(&v),
+                "{}: the format 1 corpus replays with the checker none",
+                p.display()
+            );
+        }
+        if replay_vector(make, &v) == Replay::Differs {
             failures.push(v.name.clone());
         }
     }
@@ -739,6 +811,214 @@ pub fn vector_replay<S: Store>(make: Make<S>) {
     );
 }
 
+/// The format 2 vectors that name the FastChecker are read but not replayed;
+/// a format 1 vector rewritten to name `fast` is not replayed either.
+// @tg: verifies:: [[openspec:store#Lean reference and test vectors#Checker-named vectors are left to their checker]] {level: differential}
+pub fn checker_named_vectors_are_left<S: Store>(make: Make<S>) {
+    let v2 = vectors::vector_paths(&vectors::corpus_v2_dir());
+    for p in &v2 {
+        let v = vectors::read_vector(p).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(v.request.format, 2, "{}", p.display());
+        if !vectors::replayable(&v) {
+            assert_eq!(replay_vector(make, &v), Replay::Skipped, "{}", v.name);
+        }
+    }
+    let mut v =
+        vectors::read_vector(&vectors::corpus_dir().join("kernel/home/first-user-context.json"))
+            .unwrap();
+    assert_eq!(replay_vector(make, &v), Replay::Same);
+    v.request.format = 2;
+    v.request.checker = "fast".into();
+    v.expected = serde_json::json!(null);
+    assert_eq!(replay_vector(make, &v), Replay::Skipped);
+    v.request.checker = "none".into();
+    v.request.queries = vec![vectors::CommitQ {
+        checker: Some("fast".into()),
+        ..Default::default()
+    }];
+    assert_eq!(replay_vector(make, &v), Replay::Skipped);
+}
+
+/* ---------- the checker's view of commits (ADR 0080) ---------- */
+
+/// What a [`Recording`] checker saw in one `check_delta`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Seen {
+    pub store: StoreId,
+    pub last_commit: Option<Timestamp>,
+    pub last_checker: Option<String>,
+    pub tx: Timestamp,
+}
+
+/// A checker that records its views and notices, and rejects any delta that
+/// asserts `reject`.
+pub struct Recording {
+    pub name: String,
+    pub reject: Option<Id>,
+    pub seen: std::sync::Mutex<Vec<Seen>>,
+    pub notices: std::sync::Mutex<Vec<CommitNotice>>,
+}
+
+impl Recording {
+    pub fn new(name: &str) -> Recording {
+        Recording {
+            name: name.into(),
+            reject: None,
+            seen: Default::default(),
+            notices: Default::default(),
+        }
+    }
+    pub fn seen(&self) -> Vec<Seen> {
+        self.seen.lock().unwrap().clone()
+    }
+    pub fn notices(&self) -> Vec<CommitNotice> {
+        self.notices.lock().unwrap().clone()
+    }
+}
+
+impl Checker for Recording {
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn check_delta(&self, view: &PostDeltaView<'_>, delta: &Delta) -> Vec<Violation> {
+        self.seen.lock().unwrap().push(Seen {
+            store: view.store_id(),
+            last_commit: view.last_commit(),
+            last_checker: view.last_checker().map(str::to_string),
+            tx: view.tx(),
+        });
+        delta
+            .iter()
+            .filter_map(|o| match o {
+                Op::Assert(n) if Some(n.id) == self.reject => Some(Violation {
+                    source: Source::Checker(self.name.clone()),
+                    rule: Rule::Typing(TypingRuleId::AllowedType),
+                    elements: vec![n.id],
+                    context: None,
+                }),
+                _ => None,
+            })
+            .collect()
+    }
+    fn committed(&self, notice: &CommitNotice) {
+        self.notices.lock().unwrap().push(notice.clone());
+    }
+}
+
+/// A content-addressed Money atom with its key link (amount 1), for a store hashing with `h`.
+fn money(h: HashFn) -> (Delta, Delta) {
+    const MONEY: Id = Id(70007);
+    const AMOUNT: Id = Id(70008);
+    let schema = vec![
+        atom(MONEY, p::ROOT, p::TYPE),
+        atom(AMOUNT, p::ROOT, p::ATTRIBUTE),
+        link(Id(70100), p::KEY, MONEY, Term::Ref(AMOUNT), None),
+    ];
+    let e = identity::KeyEntry {
+        ty: AMOUNT,
+        object: Term::Val(Value::dec(1, 0)),
+        subs: vec![],
+    };
+    let id = identity::content_id(h, p::ROOT, MONEY, std::slice::from_ref(&e));
+    let kl = identity::key_link_id(h, id, &e);
+    let m = vec![
+        atom(id, p::ROOT, MONEY),
+        link(kl, AMOUNT, id, e.object.clone(), None),
+    ];
+    (schema, m)
+}
+
+fn store_hash<S: Store>(h: &Harness<S>) -> HashFn {
+    h.store.write().expect("writer free").hash()
+}
+
+// @tg: verifies:: [[openspec:store#Checker sees the commits it builds on#Checker is notified of applied commits only]] {level: integration}
+// @tg: verifies:: [[openspec:store#Checker sees the commits it builds on]] {level: integration}
+pub fn checker_notified_of_applied_commits_only<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    let (schema, m) = money(store_hash(&h));
+    h.commit(&schema, 50).unwrap();
+    h.commit(&m, 60).unwrap();
+    let mut rec = Recording::new("recorder");
+    rec.reject = Some(BOB);
+    let accepted = h.commit_with(&base(), 100, &rec).unwrap();
+    assert!(h
+        .commit_with(&[atom(BOB, p::ROOT, PERSON)], 200, &rec)
+        .is_err());
+    let unchanged = h.commit_with(&m, 300, &rec).unwrap();
+    assert!(unchanged.asserted.is_empty() && unchanged.retracted.is_empty());
+    assert_eq!(unchanged.noops.len(), 2);
+    let seen = rec.seen();
+    assert_eq!(seen.len(), 3, "the checker judged all three commits");
+    assert_eq!(
+        rec.notices(),
+        vec![CommitNotice {
+            store: seen[0].store,
+            base: Some(60),
+            result: accepted,
+        }]
+    );
+}
+
+// @tg: verifies:: [[openspec:store#Checker sees the commits it builds on#Post-delta view names its base]] {level: integration}
+pub fn post_delta_view_names_its_base<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    let rec = Recording::new("recorder");
+    let t1 = h.commit_with(&base(), 100, &rec).unwrap().tx;
+    h.commit_with(&[atom(BOB, p::ROOT, PERSON)], 200, &rec)
+        .unwrap();
+    let seen = rec.seen();
+    assert_eq!(
+        seen[0].last_commit, None,
+        "a fresh store has no last commit"
+    );
+    assert_eq!(seen[1].last_commit, Some(t1));
+    assert_eq!(seen[1].tx, 200);
+    assert_eq!(seen[0].store, seen[1].store);
+    let n = rec.notices();
+    assert_eq!(n[1].store, seen[1].store);
+    assert_eq!(n[1].base, Some(t1));
+}
+
+// @tg: verifies:: [[openspec:store#Checker sees the commits it builds on#Two stores have different identities]] {level: integration}
+pub fn two_stores_have_different_identities<S: Store>(make: Make<S>) {
+    let (a, b) = (Harness::new(make), Harness::new(make));
+    let (ra, rb) = (Recording::new("recorder"), Recording::new("recorder"));
+    for (d, t) in [(base(), 100), (vec![atom(BOB, p::ROOT, PERSON)], 200)] {
+        a.commit_with(&d, t, &ra).unwrap();
+        b.commit_with(&d, t, &rb).unwrap();
+    }
+    let (sa, sb) = (ra.seen(), rb.seen());
+    assert_eq!(sa[1].last_commit, sb[1].last_commit);
+    assert_eq!(sa[1].last_commit, Some(100));
+    assert_ne!(sa[1].store, sb[1].store);
+}
+
+// @tg: verifies:: [[openspec:store#Commits record their checker#Last checker is reported]] {level: integration}
+// @tg: verifies:: [[openspec:store#Commits record their checker]] {level: integration}
+pub fn last_checker_is_reported<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    let fast = Recording::new("fast");
+    assert_eq!(h.commit(&base(), 100).unwrap().checker, "none");
+    let r = h
+        .commit_with(&[atom(BOB, p::ROOT, PERSON)], 200, &fast)
+        .unwrap();
+    assert_eq!(r.checker, "fast");
+    h.commit_with(&[atom(Id(71600), p::ROOT, PERSON)], 300, &fast)
+        .unwrap();
+    let seen = fast.seen();
+    assert_eq!(seen[0].last_checker.as_deref(), Some("none"));
+    assert_eq!(seen[1].last_checker.as_deref(), Some("fast"));
+}
+
+// @tg: verifies:: [[openspec:store#Commits record their checker#Fresh store has no last checker]] {level: integration}
+pub fn fresh_store_has_no_last_checker<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    let rec = Recording::new("recorder");
+    h.commit_with(&base(), 100, &rec).unwrap();
+    assert_eq!(rec.seen()[0].last_checker, None);
+}
+
 /// The hash a store under test uses for content ids.
 pub fn default_hash() -> HashFn {
     metastrudel_core::identity::blake3
@@ -748,7 +1028,7 @@ pub fn default_hash() -> HashFn {
 // @tg: implements:: [[openspec:store#Store conformance suite]]
 pub fn run_all<S: Store>(make: impl Fn(Arc<dyn Clock>) -> S) {
     let make: Make<S> = &make;
-    let tests: Vec<(&str, fn(Make<S>))> = vec![
+    let tests: Vec<(&str, Test<S>)> = vec![
         (
             "transaction_time_clock_steps_back",
             transaction_time_clock_steps_back::<S>,
@@ -801,6 +1081,27 @@ pub fn run_all<S: Store>(make: impl Fn(Arc<dyn Clock>) -> S) {
         ),
         ("reader_during_commit", reader_during_commit::<S>),
         ("vector_replay", vector_replay::<S>),
+        (
+            "checker_named_vectors_are_left",
+            checker_named_vectors_are_left::<S>,
+        ),
+        (
+            "checker_notified_of_applied_commits_only",
+            checker_notified_of_applied_commits_only::<S>,
+        ),
+        (
+            "post_delta_view_names_its_base",
+            post_delta_view_names_its_base::<S>,
+        ),
+        (
+            "two_stores_have_different_identities",
+            two_stores_have_different_identities::<S>,
+        ),
+        ("last_checker_is_reported", last_checker_is_reported::<S>),
+        (
+            "fresh_store_has_no_last_checker",
+            fresh_store_has_no_last_checker::<S>,
+        ),
     ];
     for (name, t) in tests {
         eprintln!("conformance: {name}");

@@ -1,6 +1,6 @@
 ---
 type: [Decision, ADR]
-status: proposed
+status: accepted
 date: 2026-12-01
 decision-makers: [Volodymyr Pavlyshyn]
 ---
@@ -26,7 +26,7 @@ The options weighed, each with the reason it won or lost.
 
 The store records the checker name of each commit: `CommitResult.checker`, and `PostDeltaView::last_checker()` returns the name of the last commit's Checker, or unknown (a fresh store, or a reopened store that did not persist it). When the last commit was made by a Checker other than `fast`, or the name is unknown, the FastChecker judges every closed Context, every Signature and every refinement (`fullCheck`, a full `TypedWF` check) instead of the affected set. M5 durable stores persist the last checker name.
 
-The same change gives the `Checker` interface what the cache needs: `PostDeltaView::store_id()` and `PostDeltaView::last_commit()`, and `Checker::committed(&CommitNotice)`, where a notice carries the store identity, the base transaction time and the commit result. A `StoreId` is fixed when a store is created and differs between any two stores a process opens; M5 records it in the header.
+The same change gives the `Checker` interface what the cache and the FastChecker need: `PostDeltaView::store_id()` and `PostDeltaView::last_commit()`, `PostDeltaView::candidate() -> &Cand` (the candidate the kernel judges: the live sets before and after the delta, the resolved asserts and the retract set with its cascade, from which the FastChecker computes the touched Elements and the affected set), and `Checker::committed(&CommitNotice)`, where a notice carries the store identity, the base transaction time and the commit result. A `StoreId` is fixed when a store is created and differs between any two stores a process opens; M5 records it in the header.
 
 </option>
 
@@ -72,7 +72,7 @@ A durable store that does not persist the last checker name reports it as unknow
 
 Related records, and the concepts and constraints this decision rests on.
 
-- amends:: [[tg.md/adr/0033-violation-model-and-post-delta-view]] {since: "2026-12-01", note: "PostDeltaView gains store_id, last_commit and last_checker; Checker gains committed(CommitNotice); CommitResult names its checker"}
+- amends:: [[tg.md/adr/0033-violation-model-and-post-delta-view]] {since: "2026-12-01", note: "PostDeltaView gains store_id, last_commit, last_checker and candidate; Checker gains committed(CommitNotice); CommitResult names its checker"}
 - amends:: [[tg.md/adr/0026-store-isolation]] {since: "2026-12-01", note: "the store records each commit's checker name and its own identity"}
 - motivated_by:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0035-typing-violations-and-rule-ids]] {weight: secondary}

@@ -91,7 +91,7 @@ Verification: proof (`conforms_antitone`); differential.
 - **THEN** the commit succeeds, because owns#9 is not typed by Audited and so is outside the checked set of the `card` rule
 
 ### Requirement: Parameters and bindings
-The Parameters of S SHALL be the Parameter Members of S's extension closure. Each `conforms_to` Link c to S SHALL carry exactly one Binding per Parameter of S, and only those; rules naming a Parameter read its Binding on c. Breaches are typing rule `binding` (design D4), and a rule whose Parameter has no single Binding on c is not evaluated for c ([[tg.md/adr/0005-parameterised-signatures]]).
+The Parameters of S SHALL be the Parameter Members of S's extension closure. Each `conforms_to` Link c to S SHALL carry exactly one Binding per Parameter of S, and only those; rules naming a Parameter read its Binding on c. Breaches are typing rule [[typing-rules#^binding]], and a rule whose Parameter has no single Binding on c is not evaluated for c ([[tg.md/adr/0005-parameterised-signatures]]).
 Verification: proof (`binding_check_iff`); differential.
 
 #### Scenario: Bound parameter resolves a rule
@@ -162,7 +162,7 @@ Verification: proof (`ruleTable_union`); differential.
 - **THEN** the violation set is exactly one `card` violation naming owns#7, then the `card` rule Link, with Context team42
 
 ### Requirement: Rule conflicts
-Types SHALL be ordered by the closure of `sub_of` and `refines`. A `rule-conflict` SHALL be applicable `domain` (or `range`) types with no common lower type, or an empty intersection of the `card` intervals on exactly one link type or of the member cardinalities of one type, judged on every affected Signature (Parameter-free rule sets) and closed Context ([[tg.md/adr/0036-rule-intersection-and-conflicts]]).
+Types SHALL be ordered by the closure of `sub_of` and `refines`. A [[typing-rules#^rule-conflict]] SHALL be applicable `domain` (or `range`) types with no common lower type, or an empty intersection of the `card` intervals on exactly one link type or of the member cardinalities of one type, judged on every affected Signature (Parameter-free rule sets) and closed Context ([[tg.md/adr/0036-rule-intersection-and-conflicts]]).
 Verification: proof (`ruleConflict_check_iff`); differential.
 
 #### Scenario: Extending with an incompatible cardinality
@@ -173,7 +173,7 @@ Verification: proof (`ruleConflict_check_iff`); differential.
 #### Scenario: Conforming to incompatible signatures
 - **GIVEN** Team with the rule `owner range Person`, Fleet with the rule `owner range Robot`, no type below both Person and Robot, and team42 `conforms_to` Team
 - **WHEN** team42 `conforms_to` Fleet is asserted
-- **THEN** the violation set is exactly one `rule-conflict` violation naming owner, then both `range` rule Links sorted by id, with Context team42
+- **THEN** the violation set is exactly two `rule-conflict` violations, one naming owner and one naming co_owner (both rules apply to it through `sub_of`), each then both `range` rule Links sorted by id, with Context team42
 
 #### Scenario: A common subtype resolves the conflict
 - **GIVEN** the two `range` rules of the previous scenario, Cyborg `sub_of` Person and Cyborg `sub_of` Robot, and team42 `conforms_to` Team
@@ -183,7 +183,7 @@ Verification: proof (`ruleConflict_check_iff`); differential.
 #### Scenario: Retracting the common subtype raises the conflict
 - **GIVEN** the previous scenario committed, and no Cyborg instance
 - **WHEN** Cyborg `sub_of` Robot is retracted
-- **THEN** the violation set is exactly one `rule-conflict` violation naming owner, then both `range` rule Links sorted by id, with Context team42
+- **THEN** the violation set is exactly two `rule-conflict` violations, one naming owner and one naming co_owner, each then both `range` rule Links sorted by id, with Context team42
 
 #### Scenario: Cardinalities on different link types do not conflict
 - **GIVEN** Team with the rules `owner card 2..2` and `co_owner card 0..1`, co_owner `sub_of` owner, and team42 `conforms_to` Team
@@ -191,7 +191,7 @@ Verification: proof (`ruleConflict_check_iff`); differential.
 - **THEN** the commit succeeds: the two rules are not intersected, and both hold
 
 ### Requirement: Foreign parameters
-A `domain` or `range` rule Link, or a member cardinality, whose home is a Signature S SHALL name only Parameters of S. A rule that names another Parameter SHALL be reported as typing rule `foreign-parameter`, naming the rule Link, then the Parameter, with Context S.
+A `domain` or `range` rule Link, or a member cardinality, whose home is a Signature S SHALL name only Parameters of S. A rule that names another Parameter SHALL be reported as typing rule [[typing-rules#^foreign-parameter]], naming the rule Link, then the Parameter, with Context S.
 Verification: proof (`foreignParameter_check_iff`); differential.
 
 #### Scenario: Parameter of another signature
@@ -200,7 +200,7 @@ Verification: proof (`foreignParameter_check_iff`); differential.
 - **THEN** the violation set is exactly one `foreign-parameter` violation naming the `range` rule Link, then Pilot, with Context Team
 
 ### Requirement: Allowed member types
-In a closed Context M, for each `conforms_to` Link c of M, every Member of M SHALL have a declared type below a type that is a Member of c's Signature closure, or below a Binding object on c, else typing rule `allowed-type`. Members whose declared type is a prelude Element (so Atoms of declared type Node, Edge, Context or Type, and every Meta Link) or a Parameter (Bindings) are exempt.
+In a closed Context M, for each `conforms_to` Link c of M, every Member of M SHALL have a declared type below a type that is a Member of c's Signature closure, or below a Binding object on c, else typing rule [[typing-rules#^allowed-type]]. Members whose declared type is a prelude Element (so Atoms of declared type Node, Edge, Context or Type, and every Meta Link) or a Parameter (Bindings) are exempt.
 Verification: proof (`allowedType_check_iff`); differential.
 
 #### Scenario: Member of an unknown type
@@ -224,7 +224,7 @@ Verification: proof (`allowedType_check_iff`); differential.
 - **THEN** the violation set is exactly one `allowed-type` violation naming carol, then Person, with Context team42
 
 ### Requirement: Domain rule
-In a closed Context M, for every Link l that is a Member of M and every `domain` rule Link d of M's rule table applicable to l, the subject of l SHALL be typed in M by d's type. Otherwise the FastChecker SHALL report typing rule `domain`, naming l, then d, with Context M. The subject can be outside M; it is typed by its declared type, `sub_of` and Bindings.
+In a closed Context M, for every Link l that is a Member of M and every `domain` rule Link d of M's rule table applicable to l, the subject of l SHALL be typed in M by d's type. Otherwise the FastChecker SHALL report typing rule [[typing-rules#^domain]], naming l, then d, with Context M. The subject can be outside M; it is typed by its declared type, `sub_of` and Bindings.
 Verification: proof (`domain_check_iff`); differential.
 
 #### Scenario: Wrong subject type
@@ -238,7 +238,7 @@ Verification: proof (`domain_check_iff`); differential.
 - **THEN** the commit succeeds
 
 ### Requirement: Range rule
-In a closed Context M, for every Link l that is a Member of M and every `range` rule Link r of M's rule table applicable to l, the object of l (an Element or a Value) SHALL be typed in M by r's type. Otherwise the FastChecker SHALL report typing rule `range`, naming l, then r, with Context M.
+In a closed Context M, for every Link l that is a Member of M and every `range` rule Link r of M's rule table applicable to l, the object of l (an Element or a Value) SHALL be typed in M by r's type. Otherwise the FastChecker SHALL report typing rule [[typing-rules#^range]], naming l, then r, with Context M.
 Verification: proof (`range_check_iff`); differential.
 
 #### Scenario: Value of the wrong primitive
@@ -252,7 +252,7 @@ Verification: proof (`range_check_iff`); differential.
 - **THEN** the violation set is exactly one `range` violation naming bob's email Link, then the `range` rule Link, with Context team42
 
 ### Requirement: Cardinality rule
-In a closed Context M, for each applicable `card` rule Link k on L, each checked subject x SHALL be the subject of a number of Member Links of M of type L (or below) within k's interval, else typing rule `card` naming x and k. The checked subjects are those Links' subjects, plus the Members typed by every applicable `domain` of L when there is one. Links outside M are not counted.
+In a closed Context M, for each applicable `card` rule Link k on L, each checked subject x SHALL be the subject of a number of Member Links of M of type L (or below) within k's interval, else typing rule [[typing-rules#^card]] naming x and k. The checked subjects are those Links' subjects, plus the Members typed by every applicable `domain` of L when there is one. Links outside M are not counted.
 Verification: proof (`card_check_iff`); differential.
 
 #### Scenario: Missing required link
@@ -276,7 +276,7 @@ Verification: proof (`card_check_iff`); differential.
 - **THEN** the violation set is exactly one `card` violation naming owns#8, then the `card` rule Link, with Context team42 (owns#8 stays in the checked set as a Member typed by the `domain` rule's type)
 
 ### Requirement: Member cardinality
-In a closed Context M, for every member cardinality k in M's rule table, on a type T (a Parameter read through the Binding), the number of Members of M typed in M by T SHALL lie within k's interval. Otherwise the FastChecker SHALL report typing rule `member-card`, naming the `card` Link k, with Context M.
+In a closed Context M, for every member cardinality k in M's rule table, on a type T (a Parameter read through the Binding), the number of Members of M typed in M by T SHALL lie within k's interval. Otherwise the FastChecker SHALL report typing rule [[typing-rules#^member-card]], naming the `card` Link k, with Context M.
 Verification: proof (`memberCard_check_iff`); differential.
 
 #### Scenario: Too few members
@@ -322,7 +322,7 @@ Verification: proof (`typed_check_iff`, `refined_sub`); differential.
 - **THEN** Int 20 has type Adult and Int -1 does not
 
 ### Requirement: Refinement well-formedness
-Every type with a `refines` Link or a refinement predicate SHALL refine, without a cycle, one base Primitive, with predicates that fit it (design D4). A `sub_of` Link into a refined type SHALL have a subject that refines it ([[tg.md/adr/0081-refined-value-types]]). Otherwise typing rule `refinement` names the type (for `sub_of`, the subject), with no Context, whenever a `refines`, `sub_of` or predicate Link is touched.
+Every type with a `refines` Link or a refinement predicate SHALL be other than a Primitive and SHALL refine, without a cycle, one base Primitive, with predicates that fit it ([[tg.md/adr/0081-refined-value-types]]). Otherwise typing rule [[typing-rules#^refinement]] names the type, with no Context, whenever a `refines` or predicate Link is touched.
 Verification: proof (`refinement_check_iff`); differential.
 
 #### Scenario: Bound of the wrong primitive
@@ -343,6 +343,14 @@ Verification: proof (`refinement_check_iff`); differential.
 - **WHEN** B `refines` A is asserted
 - **THEN** the violation set is exactly two `refinement` violations, one naming A and one naming B
 
+### Requirement: Subtyping into a value type
+A `sub_of` Link into a Primitive or a refined type SHALL have a subject that refines it ([[tg.md/adr/0081-refined-value-types]]). Otherwise typing rule [[typing-rules#^refinement]] names the `sub_of` Link's subject, with no Context, whenever a `refines`, `sub_of` or predicate Link is touched.
+Verification: proof (`refinement_check_iff`); differential.
+
+#### Scenario: Subtyping into a primitive is rejected
+- **WHEN** Person `sub_of` Str is asserted, where Person refines nothing
+- **THEN** the violation set is exactly one `refinement` violation naming Person
+
 #### Scenario: Subtyping into a refined type is rejected
 - **GIVEN** Age `refines` Int with `min_value` Int 18, and Teen `refines` Int with `max_value` Int 19
 - **WHEN** Teen `sub_of` Age is asserted
@@ -354,8 +362,8 @@ Verification: proof (`refinement_check_iff`); differential.
 - **THEN** the commit succeeds
 
 ### Requirement: Refined types classify values
-A refined type SHALL classify Values only: a live Element whose declared type is a refined type is typing rule `refined-instance`, naming the Element, then that type, with no Context ([[tg.md/adr/0081-refined-value-types]]). With no `refinement` or `refined-instance` violation, every Term with a refined type R SHALL be a Value that meets the predicates of R and of every type R refines.
-Verification: proof (`refinedInstance_check_iff`, `refined_sound`); differential.
+A refined type SHALL classify Values only: a live Element whose declared type is a Primitive or a refined type is typing rule [[typing-rules#^refined-instance]], naming the Element, then that type, with no Context ([[tg.md/adr/0081-refined-value-types]]).
+Verification: proof (`refinedInstance_check_iff`); differential.
 
 #### Scenario: Atom of a refined type is rejected
 - **GIVEN** Age `refines` Int
@@ -366,6 +374,10 @@ Verification: proof (`refinedInstance_check_iff`, `refined_sound`); differential
 - **GIVEN** Code, a type with an Atom c1 of declared type Code homed in hr
 - **WHEN** Code `refines` Str is asserted
 - **THEN** the violation set is exactly one `refined-instance` violation naming c1, then Code
+
+### Requirement: Refined values meet their predicates
+With no [[typing-rules#^refinement]] or [[typing-rules#^refined-instance]] violation, every Term with a refined type R SHALL be a Value that meets the predicates of R and of every type R refines ([[tg.md/adr/0081-refined-value-types]]).
+Verification: proof (`refined_sound`); differential.
 
 #### Scenario: Refined range admits values only
 - **GIVEN** Age `refines` Int with `min_value` Int 0, the rule `age range Age` in Team, and team42 `conforms_to` Team
@@ -434,12 +446,28 @@ Verification: unit (`#guard`).
 - **THEN** it has no Link type for External predicates, and id 34 is reserved until M6 (no Element has it before then)
 
 ### Requirement: Conformance
-`Conforms S M` SHALL hold when the closed Context M has no `binding`, `rule-conflict`, `allowed-type`, `domain`, `range`, `card` or `member-card` violation; `SigConsistent S X` when Signature X has no `rule-conflict` or `foreign-parameter` violation; `RefinementsOk S` when there is no `refinement` or `refined-instance` violation. Each SHALL be decided by a Bool function proved equal to it.
-Verification: proof (`*_check_iff`).
+`Conforms S M` SHALL hold when the closed Context M has no [[typing-rules#^binding]], [[typing-rules#^rule-conflict]], [[typing-rules#^allowed-type]], [[typing-rules#^domain]], [[typing-rules#^range]], [[typing-rules#^card]] or [[typing-rules#^member-card]] violation. It SHALL be decided by a Bool function proved equal to it.
+Verification: proof (`conforms_check_iff`).
 
 #### Scenario: Decision agrees with the judgment
 - **WHEN** `conformsB` is evaluated on every graph that `metastrudel-ref check-small --typing` enumerates
 - **THEN** it returns true exactly when the violation list is empty, as `conforms_check_iff` states
+
+### Requirement: Signature consistency
+`SigConsistent S X` SHALL hold when Signature X has no [[typing-rules#^rule-conflict]] or [[typing-rules#^foreign-parameter]] violation. It SHALL be decided by a Bool function proved equal to it.
+Verification: proof (`sigConsistent_check_iff`).
+
+#### Scenario: Signature decision agrees with the judgment
+- **WHEN** `sigConsistentB` is evaluated on every graph that `metastrudel-ref check-small --typing` enumerates
+- **THEN** it returns true exactly when the Signature's violation list is empty, as `sigConsistent_check_iff` states
+
+### Requirement: Refinement judgment
+`RefinementsOk S` SHALL hold when there is no [[typing-rules#^refinement]] or [[typing-rules#^refined-instance]] violation. It SHALL be decided by a Bool function proved equal to it.
+Verification: proof (`refinementsOk_check_iff`).
+
+#### Scenario: Refinement decision agrees with the judgment
+- **WHEN** `refinementsOkB` is evaluated on every graph that `metastrudel-ref check-small --typing` enumerates
+- **THEN** it returns true exactly when the refinement violation list is empty, as `refinementsOk_check_iff` states
 
 ### Requirement: Affected contexts
 `affected` SHALL be the Contexts and Signatures whose judgment a delta can change: Contexts where a touched Element is a Member before or after, subjects of touched Membership, `conforms_to` and Binding carriers, Signatures reached through extension and their conforming Contexts, and those whose rules, allowed types or Bindings name a type at or above one reaching a touched `sub_of`, `refines` or predicate Link by `refines` (design D5).
@@ -520,7 +548,7 @@ Verification: differential; proof (follows from `fastcheck_exact` and the defini
 - **THEN** the commit succeeds, the Binding is retracted by the cascade, and later writes to team42 are not judged
 
 ### Requirement: Rebinding a parameter
-Retracting a Binding and asserting another of the same Parameter on the same `conforms_to` Link, in one delta, SHALL re-judge every rule of that Context that names the Parameter. A delta after which a live `conforms_to` Link lacks a Binding of a Parameter of its closure SHALL be rejected with `binding`; retracting the Binding with its `conforms_to` Link or its Parameter is not.
+Retracting a Binding and asserting another of the same Parameter on the same `conforms_to` Link, in one delta, SHALL re-judge every rule of that Context that names the Parameter. A delta after which a live `conforms_to` Link lacks a Binding of a Parameter of its closure SHALL be rejected with [[typing-rules#^binding]]; retracting the Binding with its `conforms_to` Link or its Parameter is not.
 Verification: differential.
 
 #### Scenario: Rebinding to an incompatible type

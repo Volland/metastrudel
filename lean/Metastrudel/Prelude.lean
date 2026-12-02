@@ -3,7 +3,9 @@ import Metastrudel.Kernel
 /-!
 # The Meta prelude
 
-The 32 Meta elements of [[kernel-invariants#^prelude-table]], with fixed ids.
+The 37 Meta elements of [[kernel-invariants#^prelude-table]], with fixed ids.
+Ids 29–33 are the refinement predicate link types of M1
+([[tg.md/adr/0037-value-refinement-link-types]]); id 34 stays free until M6.
 Every one has home Root, valid interval `[min Timestamp, ∞)` and transaction
 interval `[0, ∞)`. This file is the source of the prelude: `metastrudel-ref`
 writes `testvectors/v1/prelude.json` from it, and the Rust table is generated
@@ -40,6 +42,11 @@ def Bytes : Id := 25
 def Time : Id := 26
 def Duration : Id := 27
 def Iri : Id := 28
+def min_value : Id := 29
+def max_value : Id := 30
+def one_of : Id := 31
+def length : Id := 32
+def pattern : Id := 33
 
 end P
 
@@ -56,6 +63,7 @@ def preludeNames : List (Id × String) :=
    (13, "refines"), (14, "domain"), (15, "range"), (16, "card"), (17, "key"), (18, "conforms_to"),
    (19, "extends"), (20, "succeeds"), (21, "Bool"), (22, "Int"), (23, "Dec"), (24, "Str"),
    (25, "Bytes"), (26, "Time"), (27, "Duration"), (28, "Iri"),
+   (29, "min_value"), (30, "max_value"), (31, "one_of"), (32, "length"), (33, "pattern"),
    (64, "Signature sub_of Context"), (65, "Parameter sub_of LinkType"),
    (66, "Role sub_of LinkType"), (67, "Attribute sub_of LinkType")]
 
@@ -67,6 +75,7 @@ def prelude : List Element :=
   ([P.Membership, P.sub_of, P.refines, P.domain, P.range, P.card, P.key, P.conforms_to, P.extends_,
     P.succeeds].map fun i => preludeAtom i P.LinkType) ++
   ([P.Bool_, P.Int_, P.Dec, P.Str, P.Bytes, P.Time, P.Duration, P.Iri].map fun i => preludeAtom i P.Type_) ++
+  ([P.min_value, P.max_value, P.one_of, P.length, P.pattern].map fun i => preludeAtom i P.LinkType) ++
   [preludeSubOf 64 P.Signature P.Context, preludeSubOf 65 P.Parameter P.LinkType,
    preludeSubOf 66 P.Role P.LinkType, preludeSubOf 67 P.Attribute P.LinkType]
 
@@ -74,8 +83,10 @@ def preludeIds : List Id := prelude.map (·.id)
 
 def isPreludeId (i : Id) : Bool := preludeIds.contains i
 
-#guard prelude.length == 32
-#guard preludeIds.eraseDups.length == 32
+#guard prelude.length == 37
+#guard preludeIds.eraseDups.length == 37
+-- id 34 is reserved for M6's `external`: no prelude element has it
+#guard !isPreludeId 34
 #guard preludeIds.all fun i => 0 < i.raw && i.raw < 65536
 #guard preludeIds.all fun i => i.raw < 2 ^ 15
 #guard (preludeNames.map (·.1)) == preludeIds

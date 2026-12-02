@@ -22,7 +22,7 @@ fn save_vector(args: &[String]) {
             && args
                 .iter()
                 .position(|x| x == "--name")
-                .map_or(true, |i| args.get(i + 1) != Some(a))
+                .is_none_or(|i| args.get(i + 1) != Some(a))
     });
     let mut text = String::new();
     match src.map(String::as_str) {

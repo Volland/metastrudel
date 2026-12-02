@@ -1,6 +1,6 @@
 ---
 type: [Decision, ADR]
-status: proposed
+status: accepted
 date: 2026-12-01
 decision-makers: [Volodymyr Pavlyshyn]
 ---
@@ -67,6 +67,8 @@ Two `card` rules on a supertype and a subtype that no graph can both meet in pra
 ## More Information
 
 Related records, and the concepts and constraints this decision rests on.
+
+Clarified (2026-12-01, M1 implementation): `rule-conflict` reports one violation per live link type with applicable rules, subtypes included. A link type that inherits conflicting rules by `sub_of` gets its own violation: co_owner, inheriting both `range` rules of owner, is named beside owner ([[typing-rules#^rule-conflict]]).
 
 - amends:: [[tg.md/adr/0036-rule-intersection-and-conflicts]] {since: "2026-12-01", note: "card intervals conflict only on the exact subject; conforms_antitone excludes added domain rules"}
 - motivated_by:: [[concept-model#Concept model#Signature]] {weight: primary}

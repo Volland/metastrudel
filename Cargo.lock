@@ -407,8 +407,16 @@ dependencies = [
  "metastrudel-id",
  "metastrudel-ref-bridge",
  "metastrudel-store-conformance",
+ "metastrudel-types",
  "proptest",
  "serde_json",
+]
+
+[[package]]
+name = "metastrudel-types"
+version = "0.1.0"
+dependencies = [
+ "metastrudel-core",
 ]
 
 [[package]]

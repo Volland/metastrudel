@@ -1,0 +1,82 @@
+{"scenario": "Refinement predicate link types are in the prelude",
+ "requirement": "Prelude",
+ "request":
+ {"scans": [],
+  "lookups":
+  [{"name": "id-29",
+    "id": "0000000000000000000000000000001d",
+    "asOf": {"tx": "last"}},
+   {"name": "id-30",
+    "id": "0000000000000000000000000000001e",
+    "asOf": {"tx": "last"}},
+   {"name": "id-31",
+    "id": "0000000000000000000000000000001f",
+    "asOf": {"tx": "last"}},
+   {"name": "id-32",
+    "id": "00000000000000000000000000000020",
+    "asOf": {"tx": "last"}},
+   {"name": "id-33",
+    "id": "00000000000000000000000000000021",
+    "asOf": {"tx": "last"}},
+   {"name": "id-34",
+    "id": "00000000000000000000000000000022",
+    "asOf": {"tx": "last"}}],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [{"tx": "100", "delta": []}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits":
+  [{"scans": {},
+    "result": {"ok": {"tx": "0", "retracted": [], "noops": [], "asserted": []}},
+    "lookups":
+    {"id-34": null,
+     "id-33":
+     {"valid": {"start": "-9223372036854775808", "end": null},
+      "type": "00000000000000000000000000000003",
+      "tx": {"start": "0", "end": null},
+      "link": null,
+      "id": "00000000000000000000000000000021",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAAAAhAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAAAAAAAA="},
+     "id-32":
+     {"valid": {"start": "-9223372036854775808", "end": null},
+      "type": "00000000000000000000000000000003",
+      "tx": {"start": "0", "end": null},
+      "link": null,
+      "id": "00000000000000000000000000000020",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAAAAAAAA="},
+     "id-31":
+     {"valid": {"start": "-9223372036854775808", "end": null},
+      "type": "00000000000000000000000000000003",
+      "tx": {"start": "0", "end": null},
+      "link": null,
+      "id": "0000000000000000000000000000001f",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAAAAfAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAAAAAAAA="},
+     "id-30":
+     {"valid": {"start": "-9223372036854775808", "end": null},
+      "type": "00000000000000000000000000000003",
+      "tx": {"start": "0", "end": null},
+      "link": null,
+      "id": "0000000000000000000000000000001e",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAAAAeAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAAAAAAAA="},
+     "id-29":
+     {"valid": {"start": "-9223372036854775808", "end": null},
+      "type": "00000000000000000000000000000003",
+      "tx": {"start": "0", "end": null},
+      "link": null,
+      "id": "0000000000000000000000000000001d",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAAAAdAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAAAAAAAA="}}}]},
+ "capability": "kernel"}

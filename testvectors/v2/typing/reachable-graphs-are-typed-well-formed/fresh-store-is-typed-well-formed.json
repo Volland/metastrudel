@@ -1,0 +1,26 @@
+{"scenario": "Fresh store is typed-well-formed",
+ "requirement": "Reachable graphs are typed-well-formed",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 2,
+  "decodes": [],
+  "commits": [{"tx": "100", "delta": [], "affected": true}],
+  "checker": "fast"},
+ "format": 2,
+ "expected":
+ {"format": 2,
+  "decodes": {},
+  "commits":
+  [{"scans": {},
+    "result":
+    {"ok":
+     {"tx": "0",
+      "retracted": [],
+      "noops": [],
+      "checker": "fast",
+      "asserted": []}},
+    "lookups": {},
+    "affected": []}]},
+ "capability": "typing"}

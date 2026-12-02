@@ -131,10 +131,10 @@ Task 1.1 creates `tg.md/typing-rules.md` (`type: Requirement`, `openspec: [typin
 - `domain`, `range` (closed Context M): for each Member Link l and each `(d, D)` in `table S M` of kind `domain` (`range`) applicable to l's declared type, `typedB ext S M l (.ref subject) D` (`typedB ext S M l object D`); the carrier is l.
 - `card` (closed Context M): for each `(k, L, [lo, hi])` of kind `card`, and each x in the checked set (the subjects of Member Links of M whose type is at or below L, plus, if L has an applicable `domain`, every Member typed by all of them, with carrier x), the number of Member Links of M at or below L with subject x is in `[lo, hi]`.
 - `member-card` (closed Context M): for each member cardinality `(k, T, [lo, hi])` of the table, the number of Members x of M with `typedB ext S M x (.ref x) T` is in `[lo, hi]`.
-- `refinement` (no Context): every type r that is the subject of a live `refines` Link or predicate Link has at least one `refines` Link; does not reach itself through `refines`; every type reached from r through `refines` that refines nothing is the same Primitive p; every `min_value`, `max_value` and `one_of` object on r is a Value of p; r has `length` Links only if p ∈ {Str, Iri, Bytes} and `pattern` Links only if p ∈ {Str, Iri}. Also, for every live `sub_of` Link from a to r where r has a base primitive, `reachesRefines S a r` holds: a type enters a refined type by `sub_of` only if it refines it ([[tg.md/adr/0081-refined-value-types]]); the violation names a.
-- `refined-instance` (no Context): no live Element has a declared type t with `baseOf S t ≠ none` (a refined type). A refined type classifies Values only ([[tg.md/adr/0081-refined-value-types]]).
+- `refinement` (no Context): every type r that is the subject of a live `refines` Link or predicate Link is not a Primitive and has at least one `refines` Link; does not reach itself through `refines`; every type reached from r through `refines` that refines nothing is the same Primitive p; every `min_value`, `max_value` and `one_of` object on r is a Value of p; r has `length` Links only if p ∈ {Str, Iri, Bytes} and `pattern` Links only if p ∈ {Str, Iri}. Also, for every live `sub_of` Link from a to r where r is a Primitive or has a base primitive, `reachesRefines S a r` holds: a type enters a Value type by `sub_of` only if it refines it (the Primitive case closes Teen `refines` Str with Teen `sub_of` Int, found while proving `refined_sound`) ([[tg.md/adr/0081-refined-value-types]]); the violation names a.
+- `refined-instance` (no Context): no live Element has a declared type t that is a Primitive or has `baseOf S t ≠ none` (a refined type). A refined type classifies Values only ([[tg.md/adr/0081-refined-value-types]]).
 
-Granularity ([[tg.md/adr/0035-typing-violations-and-rule-ids]]): source `checker("fast")`; the primary Element first, then the related Elements sorted by id; one violation per row instance. For `domain`, `range` and `card` a row instance is one failing rule Link; `allowed-type`, `binding`, `member-card`, `refinement` and `refined-instance` have no rule Link of their own, so their row instance is the primary Element of the table below.
+Granularity ([[tg.md/adr/0035-typing-violations-and-rule-ids]]): source `checker("fast")`; the primary Element first, then the related Elements sorted by id; one violation per row instance. For `domain`, `range` and `card` a row instance is one failing rule Link; `allowed-type`, `binding`, `member-card`, `refinement` and `refined-instance` have no rule Link of their own, so their row instance is the primary Element of the table below. `rule-conflict` reports one violation per live link type with applicable rules, subtypes included, so a link type that inherits conflicting rules by `sub_of` is named beside its supertype.
 
 | Rule | Primary element | Related elements | Context |
 |---|---|---|---|
@@ -189,12 +189,13 @@ def fastCheckAfter (last : Option String) (c : Cand) : List Violation :=
   if last = some "fast" then fastCheck c else fullCheck c
 theorem fullcheck_iff : fullCheck c = [] ↔ TypedWF holdsAll c.P
 
-theorem affected_complete (hk : Rules.all c = []) (hwf : WF c.g) (h : m ∉ affected c) :
+-- `c.Shaped`: `c.post = c.g.map (closeAt c.C c.t) ++ c.N`, true of every `mkCand` (`mkCand_shaped`)
+theorem affected_complete (hk : Rules.all c = []) (hwf : WF c.H c.g) (hc : c.Shaped) (h : m ∉ affected c) :
     judged c.G m = judged c.P m
-theorem refinement_untouched (h : ¬ refTouched c) : refinementViolations c.G = refinementViolations c.P
+theorem refinement_untouched (hc : c.Shaped) (h : ¬ refTouched c) : refinementViolations c.G = refinementViolations c.P
 theorem fastcheck_sound : fastCheck c = [] → (∀ m ∈ affected c, Judged c.P m) ∧ (refTouched c → RefinementsOk c.P)
 theorem fastcheck_exact : (∀ m ∈ affected c, Judged c.P m) ∧ (refTouched c → RefinementsOk c.P) → fastCheck c = []
-theorem fastcheck_preserves_typedwf (hk) (hwf) : TypedWF holdsAll c.G → (fastCheck c = [] ↔ TypedWF holdsAll c.P)
+theorem fastcheck_preserves_typedwf (hk) (hwf) (hc) : TypedWF holdsAll c.G → (fastCheck c = [] ↔ TypedWF holdsAll c.P)
 theorem fastcheck_open_silent : v ∈ fastCheck c → v.context = none ∨ ∃ m, v.context = some m ∧ (closedB c.P m ∨ isSignatureB c.P m)
 ```
 
@@ -255,7 +256,7 @@ inductive RunStep (H) : Graph × Option String → Graph × Option String → Pr
   | fast  : commitChecked (fastCheckAfter last) H g d clock = .ok (g', r) → RunStep H (g, last) (g', some "fast")
   | other : commitChecked chk H g d clock = .ok (g', r) → name ≠ "fast" → RunStep H (g, last) (g', some name)
 inductive RunReachable (H) : Graph × Option String → Prop   -- from (prelude, none) by RunStep
-theorem commitChecked_typedwf : RunReachable H (g, some "fast") → WF g ∧ TypedWF holdsAll g.liveSet
+theorem commitChecked_typedwf : RunReachable H (g, some "fast") → WF H g ∧ TypedWF holdsAll g.liveSet
 ```
 
 `commitChecked_typedwf` is the per-store guarantee of [[tg.md/adr/0080-checker-lifetime-per-store]]: whatever checkers earlier commits used, the graph after a FastChecker commit is typed-well-formed. Before round 3 it was stated only for runs where every commit used `fastCheck` (review round 3, TY-06).
@@ -276,7 +277,7 @@ lists every `Obligation` that the typing of an affected closed Context met while
 - On `check_delta`, if `(view.store_id(), view.last_commit()) ≠ (store, t)`, the cache is cleared and the tag set to `(view.store_id(), view.last_commit())` (a commit it was not told about happened: another checker, a race between notification and the next writer, a restart, or another store that replays the same transaction times). Entries for Signatures and Contexts in `affected` are computed from the post-delta view and not stored. If `view.last_checker() ≠ Some("fast")`, the check is `full_check` and the cache is cleared too (ADR 0080).
 - On `committed(notice)` (store requirement "Checker sees the commits it builds on"), if the pending check matches the notice (`notice.store = pending.store`, `notice.base = pending.base = t`), the FastChecker evicts the entries of `pending.affected`, clears the `≤` closure if a `sub_of` or `refines` Link was touched, and sets the tag to `(notice.store, notice.result.tx)`. Otherwise it clears the cache and sets the tag to `(notice.store, notice.result.tx)`. Either way the pending check is dropped.
 
-This needs these additions to `metastrudel-core`, recorded in [[tg.md/adr/0080-checker-lifetime-per-store]] as an amendment of ADR 0033's `Checker` interface: `PostDeltaView::{store_id(), last_commit(), last_checker()}`, `CommitResult.checker`, and `Checker::committed(&self, &CommitNotice)` with a default no-op, where `CommitNotice { store: StoreId, base: Option<Tx>, result: CommitResult }`. `StoreId` is fixed when a store is created and differs between any two stores a process opens; a durable store (M5) records it in its header.
+This needs these additions to `metastrudel-core`, recorded in [[tg.md/adr/0080-checker-lifetime-per-store]] as an amendment of ADR 0033's `Checker` interface: `PostDeltaView::{store_id(), last_commit(), last_checker(), candidate()}` (`candidate()` returns the `Cand` the kernel judges, from which the FastChecker reads the touched Elements and both live sets), `CommitResult.checker`, and `Checker::committed(&self, &CommitNotice)` with a default no-op, where `CommitNotice { store: StoreId, base: Option<Tx>, result: CommitResult }`. `StoreId` is fixed when a store is created and differs between any two stores a process opens; a durable store (M5) records it in its header.
 
 <option id="notify-and-tag" outcome="chosen">
 
@@ -305,7 +306,7 @@ Ask the store what changed since `t` through a transaction-time range scan. That
 - **Model check.** `metastrudel-ref check-small --typing` checks `affected_complete`, `fastcheck_preserves_typedwf` and `refined_sound` by evaluation, before their proofs land, over every delta of ≤ 2 ops on graphs from three sources, so that every clause of D5 has a witness within the bound:
   - exhaustive: every graph reachable with ≤ 6 client Elements over that vocabulary (witnesses for clauses 1–3);
   - targeted generator `ext-chains`: Signature extension chains of depth ≥ 2 (A `extends` B `extends` C, a rule on C, a Context conforming to A), with ≤ 10 client Elements (clause 4, which needs about 9);
-  - targeted generator `ref-chains`: refinement chains of depth ≥ 2 (r₂ `refines` r₁ `refines` a Primitive, predicates on r₁, a rule naming r₂, a Link to a Value), with ≤ 10 client Elements (clause 5 and its downward closure, TY-01).
+  - targeted generator `ref-chains`: refinement chains of depth ≥ 2 (r₂ `refines` r₁ `refines` a Primitive, predicates on r₁, a rule naming r₂, a Link to a Value), with ≤ 11 client Elements (clause 5 and its downward closure, TY-01; 11 because the `layer` rule keeps a Signature from being the subject of the data Link, so the closed Context is a separate Element).
 
   `--disable-affected <clause>` must make it fail, for each clause of D5 and for the downward closure (`5d`), and the first counterexample found must replay as the clause's named witness vector.
 
@@ -324,10 +325,13 @@ Ask the store what changed since `t` through a transaction-time range scan. That
 | `allowedType_check_iff`, `domain_check_iff`, `range_check_iff`, `card_check_iff`, `memberCard_check_iff` | the requirement of the same name |
 | `prelude_wf`, `metaShape_check_iff` | Refinement predicates, kernel Prelude and Meta link shapes |
 | `typed_check_iff`, `refined_sub` | Value refinement semantics |
-| `refinement_check_iff` | Refinement well-formedness |
-| `refinedInstance_check_iff`, `refined_sound` | Refined types classify values |
+| `refinement_check_iff` | Refinement well-formedness, Subtyping into a value type |
+| `refinedInstance_check_iff` | Refined types classify values |
+| `refined_sound` | Refined values meet their predicates |
 | `parse_size`, `match_iff`, `pderiv_bound` | Pattern syntax, Pattern matching |
-| `conforms_check_iff`, `sigConsistent_check_iff`, `refinementsOk_check_iff` | Conformance |
+| `conforms_check_iff` | Conformance |
+| `sigConsistent_check_iff` | Signature consistency |
+| `refinementsOk_check_iff` | Refinement judgment |
 | `affected_complete` (with the downward closure of clause 5), `refinement_untouched` | Affected contexts |
 | `fastcheck_sound`, `fastcheck_exact`, `fastcheck_preserves_typedwf` | FastChecker verdict |
 | `prelude_typedwf`, `commitChecked_typedwf` (over runs with any checkers) | Reachable graphs are typed-well-formed |
@@ -349,7 +353,7 @@ Below proof level, and why: External refinements without an ElpiChecker (unit `#
 
 ## Migration Plan
 
-- `metastrudel-core`: `Violation.rule` becomes `Rule::{Kernel(RuleId), Typing(TypingRuleId)}`; `Checker` gains `committed(&CommitNotice)` (default no-op), `PostDeltaView` gains `store_id()`, `last_commit()` and `last_checker()`, and `CommitResult` gains `checker`; the prelude table and `meta-shape` gain the predicate Link types; `pattern` is a new module. Every caller is in this workspace (conformance suite, store-mem, ref-bridge, xtask) and is updated in task 8.1.
+- `metastrudel-core`: `Violation.rule` becomes `Rule::{Kernel(RuleId), Typing(TypingRuleId)}`; `Checker` gains `committed(&CommitNotice)` (default no-op), `PostDeltaView` gains `store_id()`, `last_commit()`, `last_checker()` and `candidate()`, and `CommitResult` gains `checker`; the prelude table and `meta-shape` gain the predicate Link types; `pattern` is a new module. Every caller is in this workspace (conformance suite, store-mem, ref-bridge, xtask) and is updated in task 8.1.
 - `NoopChecker` stays, for stores that do not type-check and for the store conformance suite.
 - There is no persisted data before M5, so no existing store needs a typing check. A durable store (M5) that turns the FastChecker on over existing data gets a full `TypedWF` check from the FastChecker itself, because the last commit's checker is not `fast` (ADR 0080). M5 persists the last checker name and the store identity, so that a reopened store reports them; until it does, a reopened store reports an unknown last checker and the first FastChecker commit runs the full check.
 - Rollback means reverting the change and regenerating the corpus.

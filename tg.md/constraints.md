@@ -4,7 +4,7 @@ source: "lean-elpi 0.4.2 (github.com/Volland/lean-elpi, commit 5b3376e, checked 
 ---
 # Constraints
 
-Rules Metastrudel did not choose and cannot change on its own: the platforms and upstream libraries it builds on.
+Rules Metastrudel did not choose and cannot change on its own: the platforms and upstream libraries it builds on, and the fixed constraints of `openspec/config.yaml`.
 
 ## lean-elpi platform
 
@@ -14,6 +14,8 @@ Source: lean-elpi `lean-toolchain`, `CHANGELOG.md` 0.4.2 (2026-10-31), checked 2
 
 - constrains:: [[tg.md/adr/0014-rely-on-lean-elpi]] {strength: must, note: "toolchain pin and the Elpi.Host surface"}
 - constrains:: [[tg.md/adr/0011-match-and-call]] {strength: must, note: "stored-query encoding targets the lean-elpi AST"}
+- constrains:: [[decisions#Typing judgments in Lean]] {strength: must, note: "List structures, structural or fuel recursion"}
+- constrains:: [[tg.md/adr/0038-one-pattern-dialect]] {strength: must, note: "the pattern parser and matcher are total List functions"}
 
 Coverage verified for the §7 DSL:
 
@@ -50,3 +52,25 @@ Claims about verified behaviour must stop at the codec.
 
 - constrains:: [[tg.md/adr/0011-match-and-call]] {strength: must, note: "round-trip claims stop at the codec"}
 - constrains:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {strength: must, note: "what counts as proved"}
+
+## Decidable write-time checking
+
+Every check that runs at commit is a terminating Bool function over the decidable fragment. Anything stronger is opt-in: a commit-mode check with a budget, or an offline one.
+
+Source: `openspec/config.yaml`, fixed constraints
+
+- constrains:: [[typing-rules#Category fast]] {strength: must, note: "each typing rule is a Bool check proved equal to its Prop"}
+- constrains:: [[kernel-invariants#^meta-shape]] {strength: must, note: "length and pattern objects are parsed by a total parser"}
+- constrains:: [[decisions#Affected contexts]] {strength: must}
+- constrains:: [[tg.md/adr/0037-value-refinement-link-types]] {strength: must, note: "refinement predicates are decidable"}
+- constrains:: [[tg.md/adr/0038-one-pattern-dialect]] {strength: must, note: "linear-time matching, bounded pattern size"}
+- constrains:: [[tg.md/adr/0039-external-refinements-fail-closed]] {strength: must, note: "External predicates are deferred, not judged at commit by the FastChecker"}
+
+## Crate dependency rule
+
+Store, query and reasoning crates depend only on `metastrudel-core` traits, never on each other.
+
+Source: `docs/predesign.md` §4 and `openspec/config.yaml`, fixed constraints
+
+- constrains:: [[decisions#FastChecker crate]] {strength: must, note: "metastrudel-types depends on metastrudel-core only"}
+- constrains:: [[decisions#Crate layout]] {strength: must}

@@ -116,12 +116,13 @@ The ids `[0, 2^16)` are reserved: the prelude uses `[1, 2^15)`, shipped vocabula
 | 10 | Context | Atom | Type |
 | 11–20 | Membership, sub_of, refines, domain, range, card, key, conforms_to, extends, succeeds | Atom | LinkType |
 | 21–28 | Bool, Int, Dec, Str, Bytes, Time, Duration, Iri | Atom | Type |
+| 29–33 | min_value, max_value, one_of, length, pattern | Atom | LinkType |
 | 64 | Signature `sub_of` Context | Link | sub_of |
 | 65 | Parameter `sub_of` LinkType | Link | sub_of |
 | 66 | Role `sub_of` LinkType | Link | sub_of |
 | 67 | Attribute `sub_of` LinkType | Link | sub_of |
 
-Proposed milestones add rows when they land: from M1, ids 29–33 (`min_value`, `max_value`, `one_of`, `length`, `pattern`: Atom, LinkType); from M6, id 34 `external` (Atom, LinkType, home Root, [[tg.md/adr/0064-external-predicates-are-prelude-links]]). Id 34 is reserved until M6. The shipped `q:` vocabulary (M2) is 141 Elements, including `q:HypClause` 32788, its `sub_of` Link 33037, its marks 33127–33128 and its `card` Link 33170.
+Ids 29–33 are the refinement predicate link types of M1 ([[tg.md/adr/0037-value-refinement-link-types]]). Id 34 is reserved for M6's `external` (Atom, LinkType, home Root, [[tg.md/adr/0064-external-predicates-are-prelude-links]]) and stays unused until M6 adds its row. The shipped `q:` vocabulary (M2) is 141 Elements, including `q:HypClause` 32788, its `sub_of` Link 33037, its marks 33127–33128 and its `card` Link 33170.
 
 An atom type is an element whose declared type is Type. A link type is an element whose declared type is LinkType, Role, Attribute or Parameter. A **type** is an atom type or a link type. A **context** is an element whose declared type is Context or a subtype of it. Membership and the other Meta link types are used directly as the declared type of links, and users extend Membership with `sub_of`.
 
@@ -147,6 +148,9 @@ A client Link whose declared type is a prelude link type, a link type that desce
 |---|---|---|
 | `sub_of` | a type | a type of the same kind (both atom types or both link types), other than Type, LinkType, Role, Attribute, Parameter and Signature |
 | `refines` | a type | a type of the same kind |
+| `min_value`, `max_value`, `one_of` | an atom type | a Value |
+| `length` | an atom type | a Str `min..max` in the `card` syntax |
+| `pattern` | an atom type | a Str that parses as a pattern ([[tg.md/adr/0038-one-pattern-dialect]]) |
 | `key` | a type | a link type |
 | Membership or a descendant | a context | an Element |
 | `conforms_to` | a context | an element whose declared type is Signature |
@@ -171,6 +175,8 @@ The `sub_of` links live at any one time form no cycle.
 - decided_by:: [[tg.md/adr/0022-membership-by-subtype]] {aspect: "sub_of acyclicity"}
 - decided_by:: [[tg.md/adr/0031-meta-link-shapes-and-frozen-families]] {aspect: "meta-shape"}
 - decided_by:: [[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]] {aspect: "reserved sub-ranges"}
+- decided_by:: [[tg.md/adr/0037-value-refinement-link-types]] {aspect: "prelude ids 29–33 and their meta-shape rows"}
+- decided_by:: [[tg.md/adr/0038-one-pattern-dialect]] {aspect: "the kernel parses pattern objects"}
 
 ## Home
 

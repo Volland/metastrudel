@@ -1,8 +1,9 @@
-error[E0451]: fields `closes`, `versions` and `t` of struct `CheckedDelta` are private
+error[E0451]: fields `closes`, `versions`, `t` and `checker` of struct `CheckedDelta` are private
  --> tests/compile_fail/checked_delta.rs:3:46
   |
-3 |     let _ = metastrudel_core::CheckedDelta { closes: vec![], versions: vec![], t: 0 };
-  |                                              ^^^^^^          ^^^^^^^^          ^ private field
-  |                                              |               |
+3 |     let _ = metastrudel_core::CheckedDelta { closes: vec![], versions: vec![], t: 0, checker: String::new() };
+  |                                              ^^^^^^          ^^^^^^^^          ^     ^^^^^^^ private field
+  |                                              |               |                 |
+  |                                              |               |                 private field
   |                                              |               private field
   |                                              private field

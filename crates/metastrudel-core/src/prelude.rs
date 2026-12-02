@@ -25,6 +25,12 @@ pub const KEY: Id = Id(17);
 pub const CONFORMS_TO: Id = Id(18);
 pub const EXTENDS: Id = Id(19);
 pub const SUCCEEDS: Id = Id(20);
+/// The refinement predicate link types (ADR 0037, add-typing design D3).
+pub const MIN_VALUE: Id = Id(29);
+pub const MAX_VALUE: Id = Id(30);
+pub const ONE_OF: Id = Id(31);
+pub const LENGTH: Id = Id(32);
+pub const PATTERN: Id = Id(33);
 
 pub const PRELUDE_TX: Interval = Interval {
     start: 0,
@@ -64,10 +70,29 @@ mod tests {
     #[test]
     fn table_shape() {
         let p = prelude();
-        assert_eq!(p.len(), 32);
+        assert_eq!(p.len(), 37);
         assert!(p
             .iter()
             .all(|e| e.home == ROOT && e.id.0 > 0 && e.id.0 < 1 << 15));
         assert_eq!(p.iter().find(|e| e.id == ROOT).unwrap().ty, CONTEXT);
+    }
+
+    // @tg: verifies:: [[openspec:kernel#Prelude#Refinement predicate link types are in the prelude]] {level: unit}
+    #[test]
+    fn predicate_link_types_are_in_the_prelude() {
+        let p = prelude();
+        let names = [
+            (MIN_VALUE, "min_value"),
+            (MAX_VALUE, "max_value"),
+            (ONE_OF, "one_of"),
+            (LENGTH, "length"),
+            (PATTERN, "pattern"),
+        ];
+        for (id, name) in names {
+            let e = p.iter().find(|e| e.id == id).unwrap();
+            assert!(e.is_atom() && e.ty == LINK_TYPE && e.home == ROOT, "{name}");
+            assert!(PRELUDE_NAMES.contains(&(id.0, name)), "{name}");
+        }
+        assert!(!is_prelude_id(Id(34)), "id 34 is reserved until M6");
     }
 }

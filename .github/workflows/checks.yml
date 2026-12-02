@@ -1,0 +1,26 @@
+name: Repository checks
+
+# The script checks that need no Lean or Rust toolchain.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sorry count does not grow
+        run: scripts/sorry-count.sh
+      - name: Kernel rule ids agree with the docs
+        run: scripts/check-rule-ids.sh
+      - name: Open changes do not MODIFY one requirement without a merge note (ADR 0073)
+        run: python3 scripts/check-modified-requirements.py

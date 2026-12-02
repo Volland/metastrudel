@@ -6,11 +6,12 @@
 pub mod codec;
 pub mod identity;
 pub mod kernel;
+pub mod pattern;
 pub mod prelude;
 pub mod store;
 pub mod types;
 
 pub use identity::{HashFn, KeyEntry};
-pub use kernel::{CheckedDelta, Delta, Op, RuleId, Source, Violation};
+pub use kernel::{CheckedDelta, Delta, Op, Rule, RuleId, Source, TypingRuleId, Violation};
 pub use store::*;
 pub use types::*;

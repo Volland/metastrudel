@@ -1,16 +1,21 @@
-//! Replay every vector of `testvectors/v1` against the pure Rust kernel and
-//! compare with the Lean reference's expected outcome.
+//! Replay every vector of `testvectors/v1`, and every checker-`none` vector of
+//! `testvectors/v2`, against the pure Rust kernel and compare with the Lean
+//! reference's expected outcome.
 use metastrudel_store_conformance::vectors::*;
 
 // @tg: verifies:: [[openspec:kernel#Canonical byte encoding#Round trip]] {level: differential}
 // @tg: verifies:: [[openspec:kernel#Well-formed graphs#Reachable graphs stay well-formed]] {level: differential}
 #[test]
 fn pure_kernel_reproduces_every_vector() {
-    let paths = vector_paths(&corpus_dir());
+    let mut paths = vector_paths(&corpus_dir());
     assert!(paths.len() > 100, "corpus not found");
+    paths.extend(vector_paths(&corpus_v2_dir()));
     let mut failures = Vec::new();
     for p in &paths {
         let v = read_vector(p).unwrap();
+        if !replayable(&v) {
+            continue; // a checker-named vector, left to its checker
+        }
         let mut t = PureGraph::new(hash_named(&v.request.hash).unwrap());
         let got = normalise(run_request(&mut t, &v.request));
         let want = normalise(v.expected.clone());

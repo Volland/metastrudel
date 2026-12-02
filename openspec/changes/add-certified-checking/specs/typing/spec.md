@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Refinement well-formedness
-Every type with a `refines` Link or a refinement predicate SHALL refine, without a cycle, one base: a Primitive, with predicates that fit it (design D4), or, from M6, an atom type that is not a Primitive, carrying only External predicates ([[tg.md/adr/0064-external-predicates-are-prelude-links]]). A `sub_of` Link into a refined type SHALL have a subject that refines it ([[tg.md/adr/0081-refined-value-types]]). Otherwise typing rule `refinement` names the type (for `sub_of`, the subject), with no Context, whenever a `refines`, `sub_of` or predicate Link is touched.
+Every type with a `refines` Link or a refinement predicate SHALL refine, without a cycle, one base: a Primitive, with predicates that fit it (design D4), or, from M6, an atom type that is not a Primitive, carrying only External predicates ([[tg.md/adr/0064-external-predicates-are-prelude-links]]). Otherwise typing rule `refinement` names the type, with no Context, whenever a `refines` or predicate Link is touched. The `sub_of` condition is unchanged ("Subtyping into a value type").
 Verification: proof (`refinement_check_iff`); differential.
 
 #### Scenario: Bound of the wrong primitive
@@ -29,19 +29,9 @@ Verification: proof (`refinement_check_iff`); differential.
 - **WHEN** B `refines` A is asserted
 - **THEN** the violation set is exactly two `refinement` violations, one naming A and one naming B
 
-#### Scenario: Subtyping into a refined type is rejected
-- **GIVEN** Age `refines` Int with `min_value` Int 18, and Teen `refines` Int with `max_value` Int 19
-- **WHEN** Teen `sub_of` Age is asserted
-- **THEN** the violation set is exactly one `refinement` violation naming Teen, so Int 10 never gets type Age through Teen
-
-#### Scenario: Subtyping a refinement of the type is allowed
-- **GIVEN** Age `refines` Int with `min_value` Int 0, and Adult `refines` Age with `min_value` Int 18
-- **WHEN** Adult `sub_of` Age is asserted
-- **THEN** the commit succeeds
-
 ### Requirement: Refined types classify values
-A refined type whose base is a Primitive SHALL classify Values only: a live Element whose declared type is such a type is typing rule `refined-instance`, naming the Element, then that type, with no Context ([[tg.md/adr/0081-refined-value-types]]). From M6 a refined atom type classifies Elements: an Element of it has the type only when its External predicates hold ([[openspec:certified-checking#Element obligations]]). With no `refinement` or `refined-instance` violation, every Value with a refined type R SHALL meet the predicates of R and of every type R refines.
-Verification: proof (`refinedInstance_check_iff`, `refined_sound`); differential.
+A refined type whose base is a Primitive SHALL classify Values only: a live Element whose declared type is such a type is typing rule `refined-instance`, naming the Element, then that type, with no Context ([[tg.md/adr/0081-refined-value-types]]). From M6 a refined atom type classifies Elements: an Element of it has the type only when its External predicates hold ([[openspec:certified-checking#Element obligations]]).
+Verification: proof (`refinedInstance_check_iff`); differential.
 
 #### Scenario: Atom of a refined type is rejected
 - **GIVEN** Age `refines` Int
@@ -53,15 +43,19 @@ Verification: proof (`refinedInstance_check_iff`, `refined_sound`); differential
 - **WHEN** Code `refines` Str is asserted
 - **THEN** the violation set is exactly one `refined-instance` violation naming c1, then Code
 
-#### Scenario: Refined range admits values only
-- **GIVEN** Age `refines` Int with `min_value` Int 0, the rule `age range Age` in Team, and team42 `conforms_to` Team
-- **WHEN** an age Link from alice to Int 30 and an age Link from bob to alice are asserted with home team42
-- **THEN** the violation set is exactly one `range` violation naming the age Link to alice, then the `range` rule Link, with Context team42
-
 #### Scenario: Element of a refined atom type is allowed
 - **GIVEN** Audited `refines` Report with an `external` Link to fullAudit in mode `offline 1000000`
 - **WHEN** report9, of declared type Audited, is asserted
 - **THEN** no `refined-instance` violation is reported
+
+### Requirement: Refined values meet their predicates
+With no `refinement` or `refined-instance` violation, every Value with a refined type R SHALL meet the predicates of R and of every type R refines; from M6 an Element may also have a refined atom type ([[tg.md/adr/0081-refined-value-types]]).
+Verification: proof (`refined_sound`); differential.
+
+#### Scenario: Refined range admits values only
+- **GIVEN** Age `refines` Int with `min_value` Int 0, the rule `age range Age` in Team, and team42 `conforms_to` Team
+- **WHEN** an age Link from alice to Int 30 and an age Link from bob to alice are asserted with home team42
+- **THEN** the violation set is exactly one `range` violation naming the age Link to alice, then the `range` rule Link, with Context team42
 
 ### Requirement: External refinements without an ElpiChecker
 Typing SHALL take the judgment of External predicates as a parameter, `ExtJudge := Obligation → Bool` (design D1), with M1's `ExtMode := commit (budget : Nat) | offline (budget : Nat)`. The FastChecker SHALL count each as holding, and `deferred` SHALL list, as Obligations, the External predicates met by the typing of affected closed Contexts, including Elements of refined atom types. M6 SHALL reject a commit for a deferred commit-mode Obligation it does not hold, and not for an offline one ([[tg.md/adr/0039-external-refinements-fail-closed]]).

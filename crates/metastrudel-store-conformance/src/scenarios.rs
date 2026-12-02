@@ -444,6 +444,11 @@ pub fn kernel_membership_types_are_frozen_while_in_use_turning_a_used_link_type_
     replay_named(make, "kernel/membership-types-are-frozen-while-in-use/turning-a-used-link-type-into-a-membership.json");
 }
 
+// @tg: verifies:: [[openspec:kernel#Meta link shapes#Element as a bound]] {level: differential}
+pub fn kernel_meta_link_shapes_element_as_a_bound<S: Store>(make: Make<S>) {
+    replay_named(make, "kernel/meta-link-shapes/element-as-a-bound.json");
+}
+
 // @tg: verifies:: [[openspec:kernel#Meta link shapes#Key mark to a value]] {level: differential}
 pub fn kernel_meta_link_shapes_key_mark_to_a_value<S: Store>(make: Make<S>) {
     replay_named(make, "kernel/meta-link-shapes/key-mark-to-a-value.json");
@@ -462,6 +467,14 @@ pub fn kernel_meta_link_shapes_membership_from_a_non_context<S: Store>(make: Mak
     );
 }
 
+// @tg: verifies:: [[openspec:kernel#Meta link shapes#Predicate on a link type]] {level: differential}
+pub fn kernel_meta_link_shapes_predicate_on_a_link_type<S: Store>(make: Make<S>) {
+    replay_named(
+        make,
+        "kernel/meta-link-shapes/predicate-on-a-link-type.json",
+    );
+}
+
 // @tg: verifies:: [[openspec:kernel#Meta link shapes#Subtyping a classifier type]] {level: differential}
 pub fn kernel_meta_link_shapes_subtyping_a_classifier_type<S: Store>(make: Make<S>) {
     replay_named(
@@ -470,9 +483,22 @@ pub fn kernel_meta_link_shapes_subtyping_a_classifier_type<S: Store>(make: Make<
     );
 }
 
+// @tg: verifies:: [[openspec:kernel#Meta link shapes#Unparsable pattern]] {level: differential}
+pub fn kernel_meta_link_shapes_unparsable_pattern<S: Store>(make: Make<S>) {
+    replay_named(make, "kernel/meta-link-shapes/unparsable-pattern.json");
+}
+
 // @tg: verifies:: [[openspec:kernel#Prelude#Fresh store has the prelude]] {level: differential}
 pub fn kernel_prelude_fresh_store_has_the_prelude<S: Store>(make: Make<S>) {
     replay_named(make, "kernel/prelude/fresh-store-has-the-prelude.json");
+}
+
+// @tg: verifies:: [[openspec:kernel#Prelude#Refinement predicate link types are in the prelude]] {level: differential}
+pub fn kernel_prelude_refinement_predicate_link_types_are_in_the_prelude<S: Store>(make: Make<S>) {
+    replay_named(
+        make,
+        "kernel/prelude/refinement-predicate-link-types-are-in-the-prelude.json",
+    );
 }
 
 // @tg: verifies:: [[openspec:kernel#Prelude#Root is its own home]] {level: differential}
@@ -829,11 +855,15 @@ pub fn run_scenarios<S: Store>(make: Make<S>) {
     kernel_membership_types_are_frozen_while_in_use_turning_a_used_link_type_into_a_membership(
         make,
     );
+    kernel_meta_link_shapes_element_as_a_bound(make);
     kernel_meta_link_shapes_key_mark_to_a_value(make);
     kernel_meta_link_shapes_malformed_cardinality(make);
     kernel_meta_link_shapes_membership_from_a_non_context(make);
+    kernel_meta_link_shapes_predicate_on_a_link_type(make);
     kernel_meta_link_shapes_subtyping_a_classifier_type(make);
+    kernel_meta_link_shapes_unparsable_pattern(make);
     kernel_prelude_fresh_store_has_the_prelude(make);
+    kernel_prelude_refinement_predicate_link_types_are_in_the_prelude(make);
     kernel_prelude_root_is_its_own_home(make);
     kernel_primitive_values_dec_has_one_form(make);
     kernel_primitive_values_no_cross_primitive_equality(make);

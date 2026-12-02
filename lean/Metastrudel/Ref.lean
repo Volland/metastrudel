@@ -1,4 +1,6 @@
 import Metastrudel.RandomVectors
+import Metastrudel.TypingVectors
+import Metastrudel.CheckSmallTyping
 
 /-!
 # `metastrudel-ref`: the executable Lean reference
@@ -16,7 +18,7 @@ def writeJson (path : System.FilePath) (j : Json) : IO Unit := do
   IO.FS.writeFile path (j.pretty ++ "\n")
 
 def vectorJ (cap req scen : String) (r : Request) : Json :=
-  Json.mkObj [("format", (formatVersion : Nat)), ("capability", Json.str cap), ("requirement", Json.str req),
+  Json.mkObj [("format", (r.format : Nat)), ("capability", Json.str cap), ("requirement", Json.str req),
     ("scenario", Json.str scen), ("request", requestJ r), ("expected", runRequest r)]
 
 def argOf (args : List String) (flag : String) : Option String :=
@@ -44,6 +46,22 @@ def gen (args : List String) : IO UInt32 := do
     writeJson (out / "random" / s!"seed-{seed}" / s!"{k}.json")
       (vectorJ "random" s!"seed-{seed}" (toString k) (RandomVectors.sequence (seed * 1000 + k) 6))
   IO.println s!"wrote {Vectors.all.length} named vectors, prelude, golden ids and {count} random vectors to {out}"
+  -- format 2: the typing vectors (design D10)
+  let out2 : System.FilePath := (argOf args "--out2").getD ((out.parent.getD ".") / "v2").toString
+  let mut bad : List String := []
+  for v in Typing.Fx.typingVectors ++ Typing.Fx.typingCoverage do
+    let dir := if Typing.Fx.typingCoverage.any (·.scenario == v.scenario) then out2 / "typing" / "coverage"
+      else out2 / "typing" / Vectors.slug v.requirement
+    let j := vectorJ "typing" v.requirement v.scenario v.request
+    if v.givenOk then
+      let outs := ((j.getObjValD "expected").getObjValD "commits").getArr?.toOption.getD #[]
+      if outs.toList.dropLast.any (fun c => ((c.getObjValD "result").getObjVal? "ok").toOption.isNone) then
+        bad := bad ++ [v.scenario]
+    writeJson (dir / (Vectors.slug v.scenario ++ ".json")) j
+  IO.println s!"wrote {Typing.Fx.typingVectors.length} typing vectors and {Typing.Fx.typingCoverage.length} coverage vectors to {out2}"
+  unless bad.isEmpty do
+    IO.eprintln s!"error: a fixture or GIVEN commit was rejected in: {bad}"
+    return 1
   return 0
 
 partial def serveLoop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit := do
@@ -58,7 +76,50 @@ partial def serveLoop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit :
     stdout.flush
   serveLoop stdin stdout
 
+open CheckSmallTyping in
+/-- `check-small --typing [--disable-affected N] [--source NAME]` (design D10).
+Exit 0: every law held. With `--disable-affected N`, exit 1: the check failed as
+it must, and its first counterexample is the clause's named witness, on which
+the FastChecker and the mutant disagree; exit 3: the mutation went undetected
+or the counterexample is not the named witness. -/
+def checkSmallTyping (args : List String) : IO UInt32 := do
+  let dis := (argOf args "--disable-affected").getD ""
+  unless dis == "" || clauses.contains dis do
+    IO.eprintln s!"unknown clause {dis}; expected one of {clauses}"; return 2
+  let srcs := match argOf args "--source" with
+    | some n => sources.filter (fun (s : GraphSource) => s.name == n)
+    | none => sources
+  let t0 ← IO.monoMsNow
+  let mut found : Option Failure := none
+  for src in srcs do
+    let t1 ← IO.monoMsNow
+    let r := runSource src dis
+    let t2 ← IO.monoMsNow
+    IO.println s!"check-small --typing [{src.name}, ≤ {src.bound} client Elements, deltas ≤ 2 ops, disabled {if dis == "" then "none" else dis}]: {r.states} graphs, {r.candidates} candidates, {r.kernelClean} kernel-clean, {r.typedWF} on a typed-well-formed graph, {r.incomplete} with a judgment changed outside affected ({t2 - t1} ms)"
+    if let some f := r.failure then
+      found := some f
+      break
+  let t3 ← IO.monoMsNow
+  IO.println s!"total {t3 - t0} ms"
+  match found, dis with
+  | none, "" => IO.println "every law held: affected_complete, fastCheck = fullCheck, Bool decisions, refined_sound"; return 0
+  | some f, "" =>
+    IO.eprintln s!"FAILED ({f.source}): {f.why}\n  graph before: {compact f.state}\n  delta: {compact f.delta}\n  {repr f.state}\n  {repr f.delta}"; return 1
+  | none, _ => IO.eprintln s!"disabling clause {dis} was not detected"; return 3
+  | some f, _ =>
+    IO.eprintln s!"FAILED as expected with clause {dis} disabled ({f.source}): {f.why}\n  graph before: {compact f.state}\n  delta: {compact f.delta}"
+    match witnesses.find? (·.clause == dis) with
+    | none => IO.eprintln s!"no named witness for clause {dis}"; return 3
+    | some w =>
+      if w.source == f.source && w.stateD == f.state && w.deltaD == f.delta then
+        let (good, bad) := witnessOutcomes w
+        IO.eprintln s!"the counterexample replays as the named witness vector {w.name}: the FastChecker gives {good}, the mutant {bad}"
+        return if good != bad then 1 else 3
+      else
+        IO.eprintln s!"the counterexample differs from the named witness {w.name}"; return 3
+
 def checkSmall (args : List String) : IO UInt32 := do
+  if args.contains "--typing" then return ← checkSmallTyping args
   let disabled := match argOf args "--disable" with
     | some r => RuleId.all.filter (·.name == r)
     | none => []
@@ -74,4 +135,4 @@ def main (args : List String) : IO UInt32 := do
   | "gen" :: rest => gen rest
   | "serve" :: _ => serveLoop (← IO.getStdin) (← IO.getStdout); return 0
   | "check-small" :: rest => checkSmall rest
-  | _ => IO.eprintln "usage: metastrudel-ref (gen --seed N --count K --out DIR | serve | check-small [--disable RULE] [--depth D])"; return 2
+  | _ => IO.eprintln "usage: metastrudel-ref (gen --seed N --count K --out DIR | serve | check-small [--disable RULE] [--depth D] | check-small --typing [--disable-affected N] [--source NAME])"; return 2
