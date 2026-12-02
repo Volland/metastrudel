@@ -35,7 +35,14 @@
   <div class="actions">
     <a class="btn btn-main" href="metastrudel.pdf" download>Download the PDF</a>
     <a class="btn btn-ghost" href="metastrudel.pdf">Open in browser</a>
+    <a class="btn btn-ghost" href="https://zenodo.org/records/24754241">View on Zenodo</a>
   </div>
+  <div class="doi">
+    <span class="doi-label">DOI</span>
+    <a id="doi" href="https://doi.org/10.5281/zenodo.24754241">10.5281/zenodo.24754241</a>
+    <button type="button" class="copy" data-copy="10.5281/zenodo.24754241" aria-label="Copy DOI">Copy</button>
+  </div>
+  <p class="meta">Preprint on Zenodo, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
 </div></div>
 
 <div class="wrap">
@@ -109,14 +116,19 @@
 
 <section id="cite">
   <div class="head"><h2>Cite</h2></div>
-<pre><code>@misc{pavlyshyn2026metastrudel,
-  author = {Volodymyr Pavlyshyn},
-  title  = {Metastrudel: A Dependently Typed Metagraph Database},
-  note   = {Working paper},
-  year   = {2026},
-  month  = dec,
-  url    = {https://metastrudel.org/paper.html}
+<pre><code id="bibtex">@misc{pavlyshyn2026metastrudel,
+  author    = {Volodymyr Pavlyshyn},
+  title     = {Metastrudel: A Dependently Typed Metagraph Database},
+  note      = {Preprint},
+  publisher = {Zenodo},
+  year      = {2026},
+  month     = dec,
+  doi       = {10.5281/zenodo.24754241},
+  url       = {https://doi.org/10.5281/zenodo.24754241}
 }</code></pre>
+  <div class="actions" style="margin-top:1rem">
+    <button type="button" class="btn btn-ghost copy" data-copy-from="bibtex">Copy BibTeX</button>
+  </div>
 </section>
 
   <footer>
@@ -125,5 +137,18 @@
   </footer>
 </div>
 </main>
+<script>
+// Copy buttons: data-copy holds the text, data-copy-from names an element whose text is copied.
+document.querySelectorAll("button.copy").forEach(function (b) {
+  var label = b.textContent;
+  b.addEventListener("click", function () {
+    var text = b.dataset.copy || document.getElementById(b.dataset.copyFrom).textContent;
+    navigator.clipboard.writeText(text).then(function () {
+      b.textContent = "Copied";
+      setTimeout(function () { b.textContent = label; }, 1500);
+    }, function () { b.textContent = "Copy failed"; });
+  });
+});
+</script>
 </body>
 </html>

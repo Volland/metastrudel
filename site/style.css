@@ -174,3 +174,9 @@ footer { border-top: 1px solid var(--line); padding-block: 2rem 3rem; color: var
 .toc li { break-inside: avoid; padding-block: 0.2rem; }
 .toc li::marker { color: var(--muted); font-family: var(--mono); font-size: 0.85em; }
 #status td:first-child { width: auto; white-space: nowrap; }
+.doi { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; font-family: var(--mono); font-size: 0.95rem; }
+.doi-label { font-weight: 600; font-size: 0.75rem; letter-spacing: 0.08em; color: var(--muted); }
+button.copy { font: inherit; cursor: pointer; background: none; }
+.doi button.copy { font: 600 0.8rem var(--body); padding: 0.25rem 0.7rem; border-radius: 999px;
+  border: 1.5px solid var(--line); color: var(--ink); }
+.btn.copy { font: 600 1rem var(--body); }
