@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper: Metastrudel, a dependently typed metagraph database</title>
+<meta name="description" content="Working paper on Metastrudel: contexts as frames of typing, schema as data, and a mechanised kernel in Lean 4. Read the abstract or download the PDF.">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="./"><img src="logo.svg" alt="">Metastrudel</a>
+  <nav class="nav" aria-label="Sections">
+    <a href="./">Home</a>
+    <a href="#abstract">Abstract</a>
+    <a href="#decisions">Design decisions</a>
+    <a href="#contents">Contents</a>
+    <a href="#status">Status</a>
+    <a href="#cite">Cite</a>
+    <a href="https://github.com/Volland/metastrudel">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<div class="wrap"><div class="paper-hero">
+  <p class="sub" style="margin:0">Working paper · December 2026</p>
+  <h1>Metastrudel: A Dependently Typed Metagraph Database</h1>
+  <p class="lede">Contexts as frames of typing, schema as data, and a mechanised kernel in Lean&nbsp;4.</p>
+  <p class="meta">Volodymyr Pavlyshyn · Design and mechanised core (milestones M0–M1) · 13 pages, PDF</p>
+  <div class="actions">
+    <a class="btn btn-main" href="metastrudel.pdf" download>Download the PDF</a>
+    <a class="btn btn-ghost" href="metastrudel.pdf">Open in browser</a>
+  </div>
+</div></div>
+
+<div class="wrap">
+<section id="abstract">
+  <div class="head"><h2>Abstract</h2></div>
+  <div class="abstract">
+    <p>Graph databases make a choice that most applications later regret: some things are first-class and some are not. In RDF a statement has no identity without reification; in property graphs an edge property cannot itself carry an edge; in TypeDB a role-player connection and an attribute ownership cannot be talked about. Schemas are, almost everywhere, a separate language that lives outside the data they constrain.</p>
+    <p>We present <em>Metastrudel</em>, a database whose native model is a <em>typed metagraph</em>. Everything stored is an <em>element</em> of one of two shapes, an atom or a link; links are elements and may be the subjects of further links; <em>contexts</em>, which group elements, are elements too; and types, link types, signatures and typing rules are elements stored in the same graph, in a fixed three-layer stratification.</p>
+    <p>Typing is <em>context-relative</em>: the central judgment is <code>M ⊢ x : T</code>, “x has type T inside context M”. It is <em>dependent</em> in a deliberately narrow and decidable sense: a signature declares type parameters that each conforming context binds, and a type may depend on a value only through refinement by a decidable predicate. Stronger rules run in a logic-programming engine (lean-elpi) under a budget or offline, optionally producing proof certificates checked by the Lean kernel.</p>
+    <p>Queries are homoiconic: every query and rule is stored as a content-addressed metagraph in the same kernel, so it can be typed, versioned and queried like data. The kernel and type system are specified in Lean&nbsp;4, which is the normative source; the Rust implementation is differentially tested against an executable Lean reference.</p>
+    <p>We describe the model, the typing judgments and their decision procedures, the incremental commit-time checker together with its soundness and preservation theorems, and the design of the query, reasoning and certification layers.</p>
+  </div>
+</section>
+
+<section id="decisions">
+  <div class="head">
+    <h2>Five design decisions</h2>
+    <p>The paper argues that a metagraph can be general without being untyped. These are the choices that make it work.</p>
+  </div>
+  <ol class="contrib">
+    <li><b>A two-shape kernel.</b> <span>Every stored thing is an Element with an id, a declared type, a home context and bitemporal intervals. It is an Atom (pure identity) or a Link from a subject element to an object term. Roles, attributes and memberships are link types, not kernel shapes.</span></li>
+    <li><b>Contexts are frames of typing.</b> <span>Typing is judged inside a context, <code>M ⊢ x : T</code>. A context is closed when it conforms to a signature and open otherwise.</span></li>
+    <li><b>Schema is data.</b> <span>A Signature is a context whose members are types, link types, parameters and rules. Rules are ordinary links on the link types <code>domain</code>, <code>range</code> and <code>card</code>, scoped by the signature that is their home.</span></li>
+    <li><b>Decidable dependency.</b> <span>Dependency is limited to type parameters of signatures, bound per conforming context, and refinement types over eight closed primitives with decidable predicates. Commit-time checking stays decidable with predictable cost.</span></li>
+    <li><b>Proof first.</b> <span>The kernel, its invariants and the typing judgments are written in Lean&nbsp;4. Every judgment has a <code>Prop</code>, a <code>Bool</code> decision function and a theorem that they agree. Lean is normative, and the Rust implementation is tested against its executable form.</span></li>
+  </ol>
+</section>
+
+<section id="contents">
+  <div class="head"><h2>Contents</h2></div>
+  <ol class="toc">
+    <li>Introduction</li>
+    <li>Background and motivation</li>
+    <li>The data model</li>
+    <li>Typing</li>
+    <li>Commit-time checking</li>
+    <li>Homoiconic queries and reasoning</li>
+    <li>Certified checking</li>
+    <li>Method: Lean as the specification</li>
+    <li>Implementation status</li>
+    <li>Related work</li>
+    <li>Discussion and limitations</li>
+    <li>Conclusion</li>
+  </ol>
+</section>
+
+<section id="status">
+  <div class="head">
+    <h2>Implementation status</h2>
+    <p>The kernel (M0) and typing (M1) are implemented in Lean and Rust. Later milestones are specified and described in the paper as designs.</p>
+  </div>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Milestone</th><th>State</th><th>Content</th></tr></thead>
+    <tbody>
+      <tr><td>M0 Kernel</td><td class="yes">implemented</td><td>Lean kernel and laws; Rust core, ids, in-memory store, conformance suite; JSON vectors</td></tr>
+      <tr><td>M1 Typing</td><td class="yes">implemented</td><td>Signature view, derived typing, pattern dialect, FastChecker in Lean and Rust; typing vectors</td></tr>
+      <tr><td>M2 Codec</td><td>in progress</td><td><code>q:</code> vocabulary, Lean codec on the lean-elpi AST, round-trip theorem</td></tr>
+      <tr><td>M3 Query</td><td class="no">specified</td><td>Planner and executor, <code>M |- G</code> scoping, bitemporal as-of</td></tr>
+      <tr><td>M5 Persistence</td><td class="no">specified</td><td>redb and SQLite stores, compaction horizon, crash and corruption model</td></tr>
+      <tr><td>M4 Reasoning</td><td class="no">specified</td><td>Datalog and lean-elpi engines, per-SCC routing, agreement law</td></tr>
+      <tr><td>M6 Certified</td><td class="no">specified</td><td>ElpiChecker, LF certificates checked by the Lean kernel</td></tr>
+      <tr><td>M7 Front-ends</td><td class="no">parked</td><td>SPARQL/Cypher subsets translated to the DSL</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note">
+    <p>At the time of writing the Lean development has about 9,700 lines in 24 modules with 279 theorems, no axioms and four tracked <code>sorry</code>s. The Rust workspace has about 14,600 lines across six crates. Performance has not been evaluated yet.</p>
+  </div>
+</section>
+
+<section id="cite">
+  <div class="head"><h2>Cite</h2></div>
+<pre><code>@misc{pavlyshyn2026metastrudel,
+  author = {Volodymyr Pavlyshyn},
+  title  = {Metastrudel: A Dependently Typed Metagraph Database},
+  note   = {Working paper},
+  year   = {2026},
+  month  = dec,
+  url    = {https://metastrudel.org/paper.html}
+}</code></pre>
+</section>
+
+  <footer>
+    <span>Metastrudel, a typed metagraph database. Design by Volodymyr Pavlyshyn.</span>
+    <a href="https://github.com/Volland/metastrudel">github.com/Volland/metastrudel</a>
+  </footer>
+</div>
+</main>
+</body>
+</html>

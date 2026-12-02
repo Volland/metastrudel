@@ -8,3 +8,4 @@ node_modules/
 /fuzz/target
 /fuzz/corpus
 /fuzz/artifacts
+/site/metastrudel.pdf

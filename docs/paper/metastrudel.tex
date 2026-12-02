@@ -1,0 +1,721 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\DeclareUnicodeCharacter{03BB}{\ensuremath{\lambda}}
+\DeclareUnicodeCharacter{03B1}{\ensuremath{\alpha}}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,tabularx}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta,shapes.geometric,backgrounds}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=green!35!black,urlcolor=blue!50!black]{hyperref}
+
+\definecolor{kw}{RGB}{120,30,120}
+\definecolor{cm}{RGB}{90,110,90}
+
+\lstdefinestyle{lean}{
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{kw}\bfseries,
+  commentstyle=\color{cm}\itshape,
+  morekeywords={inductive,def,theorem,structure,where,match,with,fun,if,then,else,by,Prop,Bool,Option,List},
+  morecomment=[l]{--},
+  columns=flexible,
+  keepspaces=true,
+  frame=single,
+  rulecolor=\color{black!25},
+  xleftmargin=1em, xrightmargin=1em,
+  literate={→}{{$\to$}}1 {∀}{{$\forall$}}1 {∈}{{$\in$}}1 {≠}{{$\neq$}}1
+           {⊢}{{$\vdash$}}1 {↔}{{$\leftrightarrow$}}1 {⟨}{{$\langle$}}1 {⟩}{{$\rangle$}}1
+           {×}{{$\times$}}1 {∧}{{$\wedge$}}1 {≤}{{$\le$}}1 {λ}{{$\lambda$}}1
+}
+\lstdefinestyle{dsl}{
+  basicstyle=\ttfamily\footnotesize,
+  commentstyle=\color{cm}\itshape,
+  morecomment=[l]{\%},
+  columns=flexible, keepspaces=true,
+  frame=single, rulecolor=\color{black!25},
+  xleftmargin=1em, xrightmargin=1em,
+  literate={⊢}{{$\vdash$}}1
+}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+
+% inference rules without extra packages
+\newcommand{\infrule}[3]{\dfrac{\begin{array}{c}#2\end{array}}{#3}\;\textsc{\scriptsize #1}}
+\newcommand{\judg}[3]{#1 \vdash #2 : #3}
+\newcommand{\kw}[1]{\textsf{#1}}
+\newcommand{\lean}[1]{\texttt{#1}}
+
+\title{\textbf{Metastrudel: A Dependently Typed Metagraph Database}\\[0.4em]
+\large Contexts as frames of typing, schema as data, and a mechanised kernel in Lean~4}
+\author{Volodymyr Pavlyshyn}
+\date{December 2026 \\ \small Working paper --- design and mechanised core (milestones M0--M1)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Graph databases make a choice that most applications later regret: some things are first-class and some are not.
+In RDF a statement has no identity without reification; in property graphs an edge property cannot itself carry an edge;
+in TypeDB a role-player connection and an attribute ownership cannot be talked about.
+Schemas are, almost everywhere, a separate language that lives outside the data they constrain.
+We present \emph{Metastrudel}, a database whose native model is a \emph{typed metagraph}.
+Everything stored is an \emph{element} of one of two shapes, an atom or a link; links are elements and may be the subjects of further links;
+\emph{contexts}, which group elements, are elements too; and types, link types, signatures and typing rules are elements stored in the same graph, in a fixed three-layer stratification.
+Typing is \emph{context-relative}: the central judgment is $\judg{M}{x}{T}$, ``$x$ has type $T$ inside context $M$''.
+It is \emph{dependent} in a deliberately narrow and decidable sense: a signature declares type parameters that each conforming context binds,
+and a type may depend on a value only through refinement by a decidable predicate.
+Stronger rules run in a logic-programming engine (lean-elpi) under a budget or offline, optionally producing proof certificates checked by the Lean kernel.
+Queries are homoiconic: every query and rule is stored as a content-addressed metagraph in the same kernel, so it can be typed, versioned and queried like data.
+The kernel and type system are specified in Lean~4, which is the normative source; the Rust implementation is differentially tested against an executable Lean reference.
+We describe the model, the typing judgments and their decision procedures, the incremental commit-time checker together with its soundness and preservation theorems, and the design of the query, reasoning and certification layers.
+\end{abstract}
+
+\tableofcontents
+\bigskip
+
+%=====================================================================
+\section{Introduction}
+%=====================================================================
+
+Knowledge graphs, agent memories and provenance-heavy applications share a recurring need: to say something \emph{about} a statement.
+Who asserted that Alice owns the car? Under which schema is that ownership valid? Which query depends on the type \kw{owns}?
+In the dominant graph data models, answering such questions requires an encoding step.
+RDF reifies a triple into four triples or, with RDF-star~\cite{hartig2017}, quotes it;
+named graphs~\cite{carroll2005} add a fourth position but not a fifth;
+property graphs give edges properties but no incoming edges~\cite{angles2023pgschema};
+TypeDB~\cite{dorn2024typeql} types relations and roles carefully but leaves the role-player connection and the attribute ownership without identity.
+Each model has a ``second-class'' tier, and every application that needs to reach into it must invent a convention.
+
+Metagraphs~\cite{basu2007,pavlyshyn} remove the tiers: edges may connect edges, and a fragment of the graph (a \emph{metavertex}) is itself a vertex.
+This generality is easy to state and hard to tame. Without a type discipline, a metagraph store degenerates into an untyped soup of identifiers,
+and the usual schema mechanisms do not apply because the schema has to describe a structure in which its own statements are data.
+
+Metastrudel takes the opposite route from ``schema-less''. It makes typing the organising principle of the metagraph, and it makes the type system itself part of the graph.
+Its design rests on five decisions:
+
+\begin{enumerate}
+  \item \textbf{A two-shape kernel.} Every stored thing is an \emph{Element} with an id, a declared type, a home context and bitemporal intervals; it is an \emph{Atom} (pure identity) or a \emph{Link} from a subject element to an object term. Roles, attributes and memberships are link types, not kernel shapes (\S\ref{sec:model}).
+  \item \textbf{Contexts are frames of typing.} A \emph{Context} groups elements; typing is judged inside a context, $\judg{M}{x}{T}$, and a context is \emph{closed} when it conforms to a signature and \emph{open} otherwise (\S\ref{sec:typing}).
+  \item \textbf{Schema is data.} A \emph{Signature} is a context whose members are types, link types, parameters and rules; rules are ordinary links on link types (\kw{domain}, \kw{range}, \kw{card}), scoped by the signature that is their home.
+  \item \textbf{Decidable dependency.} Dependency is restricted to (i) type parameters of signatures, bound per conforming context, and (ii) refinement types over eight closed primitives with decidable predicates. Commit-time checking stays decidable with predictable cost (\S\ref{sec:checker}).
+  \item \textbf{Proof first.} The kernel, its invariants and the typing judgments are written in Lean~4~\cite{moura2021lean4}; every judgment has a \lean{Prop}, a \lean{Bool} decision function and a theorem that they agree. Lean is normative and the Rust implementation is tested against its executable form (\S\ref{sec:method}).
+\end{enumerate}
+
+\paragraph{Contributions.}
+(1) A typed metagraph data model in which links, contexts, types, signatures, rules and stored queries are all elements of one kernel, stratified into three named layers.
+(2) A context-relative type system whose only forms of dependency are parameterised signatures and decidable refinements, with a decision procedure for derived typing proved equivalent to its inductive definition.
+(3) An incremental commit-time checker (the \emph{FastChecker}) that judges only the contexts a transaction can affect, with mechanised soundness, exactness and preservation theorems, and a reachability theorem stating that every graph a store can reach under it is well-formed and typed-well-formed.
+(4) A homoiconic query design in which queries are content-addressed metagraphs, scoped query evaluation is λProlog hypothetical implication, and two reasoning engines (semi-naive Datalog and lean-elpi) are routed per strongly connected component.
+(5) A methodology in which Lean, not prose, is the specification, enforced by an empty axiom file and a non-growing count of unfinished proofs.
+
+\paragraph{Status.} This is a working paper. The kernel (M0) and typing (M1) are implemented in Lean and Rust and archived as specifications.
+The query codec, engine, reasoning, persistence and certified checking (M2--M6) are specified as OpenSpec changes with accepted architecture decision records, and are described here as designs. \S\ref{sec:status} lists what exists.
+
+%=====================================================================
+\section{Background and motivation}
+%=====================================================================
+
+\subsection{Second-class citizens in graph models}
+
+Table~\ref{tab:gaps} summarises the gaps Metastrudel was designed to close. They share a cause: each model has a privileged construct (the triple, the edge, the relation) whose connections are not themselves values of the model.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Gap in existing models} & \textbf{Answer in Metastrudel} \\
+\midrule
+A statement / role-player connection has no identity & every link is an element with an id \\
+Attribute ownership cannot be reified & an attribute is a link type; each attribute link is an element \\
+No common root across entity, relation, attribute & one \kw{Element} structure with two shapes, Atom and Link \\
+No subgraph-as-value, no scoped query & a Context is an element; typing and queries are relative to a context \\
+Types are not data & types, signatures and rules are elements in the Schema and Meta layers \\
+Schema is all-or-nothing & each context is open or closed; signatures take type parameters \\
+Queries live outside the store & queries are stored as metagraphs in the same kernel \\
+\bottomrule
+\end{tabularx}
+\caption{Gaps in TypeDB-, RDF- and property-graph-style models, and how the kernel answers them.}
+\label{tab:gaps}
+\end{table}
+
+\subsection{What ``dependently typed'' should mean for a database}
+
+In type theory, a dependent type is a type indexed by a term~\cite{martinlof1984}. For a database, three readings are plausible:
+(A) types depend on the enclosing context, so that the same element may be an \kw{Employee} in one context and not in another;
+(B) schemas take type parameters, so that one signature \kw{Team}$\langle$\kw{Agent}$\rangle$ serves many contexts with different agent types;
+(C) types depend on stored values, as in $\{x : \kw{Int} \mid x \ge 18\}$ or, in full generality, on arbitrary predicates over the graph.
+
+Reading (C) in general makes write-time checking undecidable and its cost unpredictable, which conflicts with a database's need to bound commit latency.
+Metastrudel adopts (A) and (B) in full, and admits (C) only in the form of refinement types~\cite{freeman1991,vazou2014} with decidable predicates over closed primitive values.
+Anything stronger is an opt-in rule run by a logic engine under a budget, or offline with a certificate (\S\ref{sec:certified}).
+The single sentence the design keeps returning to is:
+\emph{typing is dependent in exactly one way: a context fills its signature's parameters; a type may depend on a value only through refinement.}
+
+%=====================================================================
+\section{The data model}
+\label{sec:model}
+%=====================================================================
+
+\subsection{Elements: two shapes}
+
+\begin{definition}[Element]
+An element is a record
+\[
+  e = (\mathit{id},\ \mathit{home},\ \mathit{type},\ \mathit{link},\ \mathit{valid},\ \mathit{tx})
+\]
+where $\mathit{id}, \mathit{home}, \mathit{type}$ are identifiers, $\mathit{link} \in \{\bot\} \cup (\mathrm{Id} \times \mathrm{Term})$, and $\mathit{valid}, \mathit{tx}$ are half-open time intervals.
+A \emph{term} is either an element reference $\mathsf{ref}(x)$ or a value $\mathsf{val}(v)$.
+$e$ is an \emph{Atom} if $\mathit{link} = \bot$ and a \emph{Link} with subject $s$ and object $o$ if $\mathit{link} = (s, o)$.
+\end{definition}
+
+The Lean definition is literally this structure (\lean{Metastrudel/Kernel.lean}).
+An atom is pure identity: everything said about it is said through links. A link's declared type is its predicate.
+Because a link's subject is an element id, a link may be the subject of another link, and the \emph{subject chain} of any link must end at an atom.
+Values have no identity of their own; they appear only as link objects.
+
+\paragraph{Values.} There are exactly eight primitives: \kw{Bool}, \kw{Int}, \kw{Dec}, \kw{Str}, \kw{Bytes}, \kw{Time}, \kw{Duration} and \kw{Iri}.
+Values of different primitives are never equal. Bounds are fixed (64-bit integers and times in microseconds since the Unix epoch, decimals with a 96-bit mantissa and scale at most 28 in a normal form, strings at most 1\,MiB of valid UTF-8).
+User scalar types are refinements of primitives (\S\ref{sec:refine}); structured ``values'' such as \kw{Money} are atoms with attribute links, typically content-addressed (\S\ref{sec:identity}).
+
+\subsection{Contexts, homes and membership}
+
+A \emph{Context} is an atom whose declared type is \kw{Context} or a subtype of it.
+Every element has exactly one \emph{home}: the context in which it was asserted, i.e.\ \emph{who said it}.
+Homes never change, so provenance is permanent. Homes form a tree rooted at the prelude context \kw{Root}, which is its own home.
+
+An element $x$ is a \emph{member} of context $M$ if $M$ is its home, or if a live link whose type is \kw{Membership} or a subtype of it connects $M$ to $x$.
+Moving an element between contexts therefore means asserting or retracting a membership link, never mutating the element.
+The home relation ends what would otherwise be a regress: a membership link is itself an element and needs a home that is not given by another membership.
+Membership is not transitive, and \kw{Root} is not the global view: the global view is a query scope, \kw{All}, not a context.
+
+\subsection{Three layers}
+
+\begin{definition}[Layer]
+The layer of an element is given by the first applicable case:
+(1) a prelude element is \textsf{Meta};
+(2) a link has the layer of its subject;
+(3) an atom whose declared type is one of \kw{Type}, \kw{LinkType}, \kw{Role}, \kw{Attribute}, \kw{Signature}, \kw{Parameter} is \textsf{Schema};
+(4) an atom whose declared type is \kw{Node}, \kw{Edge} or \kw{Context} is \textsf{Data};
+(5) an atom whose declared type is a Schema element is \textsf{Data}.
+An element no case covers has no layer and is rejected.
+\end{definition}
+
+Outside \textsf{Meta}, a declared type always lives in a strictly higher layer than the element it classifies.
+The \textsf{Meta} layer is a fixed bootstrap prelude of 37 elements with reserved ids: \kw{Root}; the base types; the Meta link types
+\kw{Membership}, \kw{sub\_of}, \kw{refines}, \kw{domain}, \kw{range}, \kw{card}, \kw{key}, \kw{conforms\_to}, \kw{extends}, \kw{succeeds};
+the eight primitives; the five refinement-predicate link types \kw{min\_value}, \kw{max\_value}, \kw{one\_of}, \kw{length}, \kw{pattern};
+and four subtyping links (\kw{Signature} $\le$ \kw{Context}, and \kw{Parameter}, \kw{Role}, \kw{Attribute} $\le$ \kw{LinkType}).
+Meta is axiomatic: the kernel implements it and nothing types it, and no client link may have a Meta element as its subject.
+Three named layers suffice because type parameters range over Schema types only, so v1 needs no universe polymorphism.
+
+\subsection{Time and immutability}
+
+Elements are immutable. \emph{Assert} creates an element; \emph{retract} closes its transaction interval; there is no update.
+Changing a value means retracting a link and asserting a new one. An id may have several versions with disjoint transaction intervals, at most one of which is \emph{live} (open).
+Transaction time is assigned by the store as $\max(\mathit{clock}, \mathit{previous}+1)$, one tick per non-empty commit; valid time belongs to the client~\cite{snodgrass1999}.
+``Live'' means \emph{recorded}, not \emph{valid now}: otherwise the same graph could be well-formed today and ill-formed tomorrow without any write.
+A transaction (a \emph{delta}) is judged as a set against the state left by the previous commit, never step by step; links touching a retracted element cascade, while retracting a type in use, a home in use, or a key link is rejected.
+
+\subsection{Identity and content addressing}
+\label{sec:identity}
+
+A \emph{key mark} is a \kw{key} link from a type to a link type. It declares that links of that type on instances are part of their identity.
+A type with key marks is \emph{content-addressed}: an instance's id is a hash of its home, its type and its key links (recursively including key links on those links), in the style of Merkle~\cite{merkle1987}, computed with BLAKE3~\cite{blake3} over a frozen identity encoding separate from the storage encoding.
+Two \texteuro{}5 \kw{Money} atoms in one context are therefore one atom. Content-addressed elements are timeless: re-asserting equal content is a no-op.
+Content ids carry the top bit set, so id kinds are tagged.
+The hash is \emph{not} assumed injective: a 128-bit function of unbounded input is not, and assuming it would make every theorem resting on it vacuous.
+Instead, an assert whose content id already belongs to different content is rejected (\kw{id-collision}), and the absence of collisions is a decidable part of well-formedness.
+
+\subsection{Kernel invariants}
+
+A graph is \emph{well-formed} when it satisfies the kernel rules, each of which is a Lean proposition with a Boolean check and a \lean{check\_iff} theorem (\lean{Laws.lean}). Table~\ref{tab:kernel} lists them.
+A rejected commit reports \emph{every} violation as a set of tuples $(\mathit{source}, \mathit{rule}, \mathit{elements}, \mathit{context}?)$ with a canonical ordering, which makes violation sets usable as a differential-testing oracle.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{l X}
+\toprule
+\textbf{Rule} & \textbf{Condition} \\
+\midrule
+\kw{malformed}, \kw{dangling-ref} & values within bounds; every referenced id has a live version after the delta; subject chains end at an atom \\
+\kw{layer}, \kw{prelude}, \kw{id-kind} & one layer per element; declared type strictly above; Meta closed; reserved ids \\
+\kw{meta-shape} & subject/object kinds of every Meta link (e.g.\ \kw{conforms\_to}: context $\to$ signature) \\
+\kw{sub-cycle} & live \kw{sub\_of} links are acyclic \\
+\kw{home}, \kw{home-in-use} & homes are live contexts reaching \kw{Root}; a context that is a home cannot be retracted \\
+\kw{member-type}, \kw{context-type} & the Membership and Context families are frozen while in use \\
+\kw{containment} & a link's intervals lie within those of its endpoints \\
+\kw{type-in-use} & a type with live instances or rule references cannot be retracted \\
+\kw{key-mark}, \kw{key-hash}, \kw{key-stable}, \kw{id-collision} & content identity is complete, correct, permanent and collision-free \\
+\kw{unknown-id}, \kw{duplicate-id}, \kw{no-update} & retraction targets exist; ids are not reused for different content \\
+\bottomrule
+\end{tabularx}
+\caption{The kernel rules (abridged). Each is a Lean \lean{Prop} with a decision function proved equivalent to it.}
+\label{tab:kernel}
+\end{table}
+
+%=====================================================================
+\section{Typing}
+\label{sec:typing}
+%=====================================================================
+
+\subsection{Signatures are contexts; rules are links}
+
+A \emph{Signature} is a context whose members are the types, link types, parameters and rules that a conforming context may use.
+A link type carries its rules as links on itself:
+\kw{domain} (allowed subject type), \kw{range} (allowed object type) and \kw{card} (how many links per subject, written \texttt{lo..hi} with \texttt{*} for unbounded).
+A \kw{card} may also sit on a signature's membership link, bounding how many members of a type a conforming context has.
+Crucially, \emph{a rule binds only the signature that is its home}: two signatures can share the link type \kw{owner} and impose different domains on it.
+\kw{sub\_of}, \kw{refines} and \kw{key} are global: what a type \emph{is} does not depend on context.
+
+A context becomes \emph{closed} by a \kw{conforms\_to} link to a signature; a context without one is \emph{open}, in the spirit of gradual typing~\cite{siek2006}: open contexts are judged by the kernel only, closed ones by their signatures too.
+A signature may \kw{extend} others; a context may conform to several signatures. In both cases rules combine by \emph{intersection}, so extension only adds violations (with one documented exception: a \kw{domain} rule can narrow the set a \kw{card} rule checks).
+
+\subsection{Parameters and bindings: the dependent core}
+
+A signature declares \emph{parameters}: type slots such as \kw{Agent} in \kw{Team}. A rule may name a parameter in place of a fixed type.
+Each \kw{conforms\_to} link carries exactly one \emph{binding} per parameter of the signature's extension closure.
+A binding is a link \emph{whose subject is the} \kw{conforms\_to} \emph{link itself} and whose type is the parameter:
+\[
+  (\mathit{team42}\ \xrightarrow{\kw{conforms\_to}}\ \kw{Team}) \xrightarrow{\ \kw{Agent}\ } \kw{Person}.
+\]
+This is where the metagraph earns its keep: a binding needs a link on a link, and in Metastrudel that is just another element.
+It is also why \kw{Parameter} is a subtype of \kw{LinkType}: a parameter is the link type of its own bindings.
+Resolution is a finite lookup, so parameterised signatures behave like dependent records or ML-style functors over types, without any type-level computation.
+
+Figure~\ref{fig:team} shows the running example.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  atom/.style={draw, rounded corners=2pt, fill=white, inner sep=3pt, minimum height=1.4em},
+  ctx/.style={draw, rounded corners=8pt, dashed, inner sep=8pt},
+  lnk/.style={-{Stealth[length=2mm]}, thick},
+  rule/.style={-{Stealth[length=2mm]}, densely dotted},
+  lab/.style={fill=white, inner sep=1pt, font=\scriptsize\itshape}
+]
+% signature
+\node[atom] (person) at (0,0) {\kw{Person}};
+\node[atom] (asset)  at (2.4,0) {\kw{Asset}};
+\node[atom] (owns)   at (5.2,0) {\kw{owns} $\le$ \kw{Edge}};
+\node[atom] (agent)  at (0,1.5) {\kw{Agent} : \kw{Parameter}};
+\node[atom] (owner)  at (3.6,1.5) {\kw{owner} : \kw{Role}};
+\node[atom] (item)   at (6.6,1.5) {\kw{item} : \kw{Role}};
+\draw[rule] (owner) -- node[lab, above] {range} (agent);
+\draw[rule] (owner) -- node[lab, left, pos=0.45] {domain} (owns.north west);
+\draw[rule] (item) -- node[lab, right, pos=0.45] {domain} (owns.north east);
+\node[ctx, fit=(person)(asset)(owns)(agent)(owner)(item), label={[font=\small\bfseries]above:Signature \kw{Team} (Schema layer)}] (sig) {};
+
+% data context
+\node[atom] (alice) at (0,-3.6) {\textit{alice} : \kw{Person}};
+\node[atom] (e1)    at (2.8,-3.6) {\textit{e1} : \kw{owns}};
+\node[atom] (car)   at (5.6,-3.6) {\textit{car} : \kw{Asset}};
+\draw[lnk] (e1) -- node[lab, above] {owner} (alice);
+\draw[lnk] (e1) -- node[lab, above] {item} (car);
+\node[atom] (name) at (0,-4.8) {\texttt{"Alice"}};
+\draw[lnk] (alice) -- node[lab, left] {name} (name);
+\node[ctx, fit=(alice)(e1)(car)(name), label={[font=\small\bfseries]below:Context \textit{team42} (Data layer)}] (m) {};
+
+% conforms_to link c and the binding on it (a link whose subject is c)
+\draw[lnk, blue!60!black] (m.north) -- coordinate[pos=0.5] (cmid) node[lab, left, pos=0.5, xshift=-2pt] {\kw{conforms\_to} (link $c$)} (sig.south);
+\node[atom, draw=blue!60!black, text=blue!60!black] (bind) at (6.2,-1.15) {\kw{Person}};
+\draw[lnk, blue!60!black] (cmid) -- node[lab, above] {\kw{Agent} (binding)} (bind);
+\fill[blue!60!black] (cmid) circle (1.6pt);
+\end{tikzpicture}
+\caption{A parameterised signature and a closed context. The rule ``\kw{owner} has range \kw{Agent}'' is homed in \kw{Team}; inside \textit{team42}, the binding on the \kw{conforms\_to} link resolves \kw{Agent} to \kw{Person}, so $\judg{\mathit{team42}}{\mathit{alice}}{\kw{Agent}}$ holds and the \kw{owner} link is well typed. Every box and arrow is an element.}
+\label{fig:team}
+\end{figure}
+
+\subsection{Declared and derived types}
+
+Every element has exactly one \emph{declared type}, stored with it and the same in every context: ``what is this?'' always has one answer.
+Every other classification is \emph{derived}, inside a context. ``Alice is an Employee'' always means ``an Employee in some context''.
+
+\begin{definition}[Derived typing]
+Let $S$ be a present set of elements (the live set after a delta, or a view), $M$ a context and $k$ a \emph{carrier} element (used only to name the obligation an external predicate raises).
+$\judg{M}{t}{T}$ is the least relation closed under the rules of Figure~\ref{fig:typing}.
+\end{definition}
+
+\begin{figure}[t]
+\[
+\begin{array}{c}
+\infrule{Decl}{\mathrm{find}_S(x) = e}{\judg{M}{\mathsf{ref}(x)}{e.\mathit{type}}}
+\qquad
+\infrule{Sub}{\judg{M}{t}{A} \quad (A \xrightarrow{\kw{sub\_of}} B) \in S}{\judg{M}{t}{B}}
+\qquad
+\infrule{Bind}{\judg{M}{t}{A} \quad \mathrm{Binds}_S(M, p, A)}{\judg{M}{t}{p}}
+\\[2.2em]
+\infrule{Prim}{}{\judg{M}{\mathsf{val}(v)}{\mathrm{prim}(v)}}
+\qquad
+\infrule{Refine}{\mathrm{bases}_S(r) \neq \emptyset \quad \forall b \in \mathrm{bases}_S(r).\ \judg{M}{\mathsf{val}(v)}{b} \quad \mathrm{preds}_S(r)(v)}{\judg{M}{\mathsf{val}(v)}{r}}
+\end{array}
+\]
+\caption{Derived typing. $\mathrm{Binds}_S(M,p,A)$ holds when some \kw{conforms\_to} link of $M$ carries a binding of parameter $p$ to $A$; $\mathrm{bases}_S(r)$ are the objects of $r$'s \kw{refines} links; $\mathrm{preds}_S(r)(v)$ holds when $v$ meets every refinement predicate on $r$.}
+\label{fig:typing}
+\end{figure}
+
+The Lean definition is the inductive family below; note that bindings make the relation genuinely depend on $M$, while \textsc{Decl} and \textsc{Sub} do not.
+
+\begin{lstlisting}[style=lean]
+inductive Typed (ext : ExtJudge) (S : List Element) (M k : Id) : Term → Id → Prop
+  | declared {x e} : PS.find S x = some e → Typed ext S M k (.ref x) e.type
+  | sub   {t a b} : Typed ext S M k t a → (a, b) ∈ PS.subOfEdges S → Typed ext S M k t b
+  | bound {t a p} : Typed ext S M k t a → Binds S M p a → Typed ext S M k t p
+  | prim  {v}     : Typed ext S M k (.val v) (primType v)
+  | refined {v r} : bases S r ≠ [] → (∀ b ∈ bases S r, Typed ext S M k (.val v) b) →
+                    predsHold ext S M k r v → Typed ext S M k (.val v) r
+\end{lstlisting}
+
+A link in $M$ may point at an element outside $M$; that endpoint is typed by its declared type, subtyping and $M$'s bindings only. Refinements are evaluated over values.
+
+\subsection{Refinement types}
+\label{sec:refine}
+
+A \emph{refined type} $r$ has one or more \kw{refines} links and, through them, a unique \emph{base primitive}. It narrows values with refinement predicates:
+\kw{min\_value}, \kw{max\_value}, \kw{one\_of}, \kw{length} and \kw{pattern}. For example, \kw{Email} refines \kw{Str} with a \kw{pattern}; \kw{Adult} refines \kw{Int} with \kw{min\_value}~18.
+Patterns are written in a single project-defined regular-expression dialect and matched against the whole value by Antimirov partial derivatives~\cite{antimirov1996}, implemented as total list functions in Lean so that the matcher is part of the verified checker.
+
+Refined types classify \emph{values only}: no element may have a refined type (or a primitive) as its declared type, and a type may enter a value type by \kw{sub\_of} only if it also refines it.
+Without this rule, \kw{Teen} \kw{refines} \kw{Str} together with \kw{Teen} \kw{sub\_of} \kw{Int} would give strings the type \kw{Int}, and \kw{Person} \kw{sub\_of} \kw{Str} would give elements a string type.
+From M6, a type may additionally carry \emph{external} predicates, judged by user rules rather than the FastChecker; before M6 they fail closed.
+
+\subsection{Deciding derived typing}
+
+For element references, $\judg{M}{\mathsf{ref}(x)}{T}$ reduces to graph reachability from $x$'s declared type along \kw{sub\_of} edges and $M$'s binding edges.
+For values the refinement rule makes the type set a least fixpoint: a refined type is admitted once all its bases are.
+The decision procedure iterates a monotone step function with fuel $|\mathit{refCands}| + 2$, where $\mathit{refCands}$ are the subjects of live \kw{refines} links.
+
+\begin{theorem}[\lean{typed\_check\_iff}, \lean{valTypes\_fixpoint}]
+For all $S, M, k, t, T$: $\mathit{typedB}(S, M, k, t, T) = \mathsf{true} \iff \judg{M}{t}{T}$.
+Moreover, the computed value type set is a fixpoint of the step function, so the fuel bound is sufficient.
+\end{theorem}
+
+The proof shows monotonicity of the step, that each non-final round admits at least one new refined candidate (\lean{admitted\_stalls}), soundness of every round, and completeness by induction on the \lean{Typed} derivation.
+Every judgment in the typing layer follows the same pattern: a \lean{Prop}, a \lean{Bool} function and a \lean{check\_iff} theorem. The \lean{Bool} side is what Rust reimplements and what the differential tests compare.
+
+\subsection{Conformance}
+
+\begin{definition}[Rule table]
+The \emph{rule table} of a closed context $M$ is the union, over $M$'s \kw{conforms\_to} links $c$ to $s$, of the rules and member cardinalities of the \kw{extends}-closure of $s$, with each parameter read through its binding on $c$.
+A rule on link type $L$ is \emph{applicable} to $L$ and to every link type below $L$ by \kw{sub\_of}.
+\end{definition}
+
+The FastChecker judges ten typing rules, each with a stable rule id (Table~\ref{tab:typing}).
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{l X}
+\toprule
+\textbf{Rule id} & \textbf{Condition (in a closed context $M$ unless stated)} \\
+\midrule
+\kw{allowed-type} & each member's declared type is at or below a type of the signature (closure) or a binding object \\
+\kw{domain} & for each member link $l$ and applicable \kw{domain} rule $D$: $\judg{M}{\mathrm{subj}(l)}{D}$ \\
+\kw{range} & for each member link $l$ and applicable \kw{range} rule $R$: $\judg{M}{\mathrm{obj}(l)}{R}$ \\
+\kw{card} & member links of type $\le L$ per subject lie in the interval; the checked set includes all members typed by $L$'s domain \\
+\kw{member-card} & the number of members $x$ with $\judg{M}{x}{T}$ lies in the member cardinality interval \\
+\kw{binding} & exactly one binding per parameter per \kw{conforms\_to}; no parameter bound to two different types \\
+\kw{rule-conflict} & applicable \kw{domain} (resp.\ \kw{range}) types share a lower type; exact-subject \kw{card} intervals intersect \\
+\kw{foreign-parameter} & (per signature) every parameter a rule names belongs to the signature's extension closure \\
+\kw{refinement} & (global) refinement chains are acyclic, end at one primitive, and predicates fit that primitive \\
+\kw{refined-instance} & (global) no element has a value type as its declared type \\
+\bottomrule
+\end{tabularx}
+\caption{The ten typing rules of the FastChecker, category \texttt{fast}.}
+\label{tab:typing}
+\end{table}
+
+\begin{definition}[Typed-well-formed]
+A present set $S$ is \emph{typed-well-formed}, $\mathrm{TypedWF}(S)$, when every closed context conforms (its rule table holds, together with \kw{binding} and \kw{allowed-type}), every signature is consistent (no rule conflict, no foreign parameter), and every refinement is well-formed.
+\end{definition}
+
+Rule conflicts are judged on the \emph{type order}, not on instances: two \kw{domain} types with no common lower type conflict even if a client intends to add one later.
+This makes conflicts a property of the schema alone, which is what lets them be checked once per signature rather than per instance.
+
+%=====================================================================
+\section{Commit-time checking}
+\label{sec:checker}
+%=====================================================================
+
+\subsection{Kernel first, then checkers}
+
+A commit runs the kernel checks first; a checker runs only on a delta that already satisfies them, so it never has to defend against malformed input.
+Checkers are pluggable behind one trait. The \emph{FastChecker} (\texttt{fast}) enforces the decidable fragment of \S\ref{sec:typing} in Rust, with the Lean \lean{fastCheck} as its reference.
+The \emph{ElpiChecker} (M6) runs user typing rules written in λProlog.
+
+\subsection{Affected contexts}
+
+Re-checking the whole graph on every commit would make commit cost proportional to the database.
+The FastChecker computes the set of \emph{affected} contexts and signatures: those whose typing the delta can change, found by following every typing rule's dependencies through five cases (membership change, link change under a rule, binding or conformance change, rule or signature change, and type-order change).
+Refinement well-formedness is re-checked only when the delta touches \kw{refines} links or refinement predicates.
+
+\begin{theorem}[Soundness and exactness, \lean{fastcheck\_sound}, \lean{fastcheck\_exact}]
+For every candidate commit $c$ with post-delta present set $P$:
+\[
+\mathit{fastCheck}(c) = [\,] \iff (\forall m \in \mathit{affected}(c).\ \mathrm{Judged}(P, m)) \wedge (\mathit{refTouched}(c) \Rightarrow \mathrm{RefinementsOk}(P)).
+\]
+\end{theorem}
+
+\begin{theorem}[Preservation, \lean{fastcheck\_preserves\_typedwf}]
+If the kernel accepts $c$, the pre-state $G$ is well-formed and $\mathrm{TypedWF}(G)$ holds, then
+$\mathit{fastCheck}(c) = [\,] \iff \mathrm{TypedWF}(P)$.
+\end{theorem}
+
+Preservation rests on a locality lemma, \lean{affected\_complete}: outside the affected set, the judgment of a kernel-clean candidate does not change.
+That lemma is currently a \emph{tracked exception}: its statement is in Lean, its proof is open, and it is checked on every scenario of the test module by an executable completeness check.
+The project's rule is that such exceptions are listed in a baseline file whose count may never grow.
+
+\begin{theorem}[Reachable graphs are typed, \lean{commitChecked\_typedwf}]
+Let a store start from the prelude and take any sequence of commits, each made with some checker. If the most recent commit was made by the FastChecker, the resulting graph is well-formed and typed-well-formed.
+\end{theorem}
+
+The proof is an induction over the reachability relation. Its interesting case is a FastChecker commit that follows a commit by a \emph{different} checker: then the previous graph is not known to be typed-well-formed, and the FastChecker performs a full check instead (\lean{fullcheck\_iff}). Checker lifetime is therefore tracked per store.
+The base case is discharged by computation: \lean{prelude\_fullCheck} is proved by \lean{decide}, so the prelude is typed-well-formed by evaluation in the Lean kernel.
+
+\subsection{Cost}
+
+Every FastChecker judgment is a total function over finite lists: reachability with explicit fuel, cardinality counts, interval intersection, and pattern matching by partial derivatives.
+No rule requires search, unification or unbounded recursion, so commit cost depends on the size of the affected contexts and their signatures, not on the size of the store.
+
+%=====================================================================
+\section{Homoiconic queries and reasoning}
+\label{sec:query}
+%=====================================================================
+
+\emph{This section describes the design of milestones M2--M4.}
+
+\subsection{One language, one stored form, two engines}
+
+Users write one language, the Metastrudel DSL: λProlog syntax~\cite{miller2012} over the project's vocabulary. Datalog is a fragment of it, not a separate syntax.
+Every query, rule set and signature definition is stored as a metagraph in the Schema-layer \texttt{q:} vocabulary, whichever engine later runs it.
+
+\begin{lstlisting}[style=dsl]
+% schema: a signature with a parameter
+signature team [
+  param agent,
+  type person, type asset,
+  type owns (sub_of edge),
+  role owner owns agent (card 1 1),
+  role item  owns asset (card 1 inf),
+  attribute name node str (card 1 1),
+  member person (card 1 inf)
+].
+
+% a context closes itself and binds the parameter
+conforms team42 team [agent := person].
+
+% a scoped query: everything inside is judged in M
+query owners_in M X A :-
+  M |- ( owns E, owner E X, item E A, name X N, N != "" ).
+\end{lstlisting}
+
+A unary atom \texttt{p X} with \texttt{p} an atom type means \emph{derived} typing in the current scope, $\judg{M}{X}{p}$, not the declared type.
+
+\subsection{Queries as metagraphs}
+
+There are exactly two query atom forms.
+A \texttt{q:Match} is a five-slot element pattern (id, home, type, subject, object) that maps one-to-one onto a store scan; a missing slot is a wildcard.
+A \texttt{q:Call} invokes a rule-defined predicate, with positional \texttt{q:arg} links whose position is a \texttt{q:pos} attribute \emph{on the argument link}, and which is key-marked so that position is part of the call's identity.
+Programs and clauses are contexts; logic variables are atoms; constants are references to live elements, so renaming a type never breaks a stored query.
+
+Query ids are Merkle content hashes. Variable ids are derived from binding position (de Bruijn-style), so α-equivalent queries have the same id; identical queries collapse within a home and are shared across homes through membership.
+The codec is written in Lean directly over the lean-elpi term AST, and the round-trip law $\mathit{decode} \circ \mathit{encode} = \mathit{id}$ (up to α-equivalence and surface sugar) is a Lean theorem. Since stored queries are data, ``all queries that touch type \kw{owns}'' is an ordinary query.
+
+\subsection{Scope as hypothetical implication}
+
+The scoped judgment \texttt{M |- G} is sugar for λProlog's hypothetical implication \texttt{facts\_of M => G}: assume the members of $M$ as facts, then prove $G$~\cite{bonner1990}.
+This is precisely the context-relative judgment of the type system, lifted to queries; the engine implements it without materialising the assumed facts.
+Negation is scoped absence: \texttt{not G} in scope $M$ means $G$ has no proof from $M$'s members as of the query's view, i.e.\ stratified negation-as-failure over a snapshot~\cite{apt1988}. ``Open'' and ``closed'' describe typing only, never query meaning.
+
+\subsection{Two engines, routed per SCC}
+
+lean-elpi, a λProlog implementation in Lean~4 by the author, solves top-down; that is slow or non-terminating for left-recursive rules and set-at-a-time recursion over large graphs (paths, transitive membership).
+Metastrudel therefore keeps a native semi-naive, stratified Datalog engine~\cite{bancilhon1986,abiteboul1995} beside it.
+Routing is static and per strongly connected component of the predicate dependency graph: Datalog-fragment components run bottom-up, everything else on lean-elpi, which may call Datalog predicates through host predicates but not vice versa.
+A Lean file states the least-fixpoint semantics and a decidable stratification check; an \emph{agreement law} (same answer sets on the Datalog fragment wherever lean-elpi terminates) is tested differentially.
+One budget spans both engines, query answers are sets, and query time is a run parameter, so any query can run as of any bitemporal view.
+
+%=====================================================================
+\section{Certified checking}
+\label{sec:certified}
+%=====================================================================
+
+\emph{This section describes the design of milestone M6.}
+
+User typing rules beyond the decidable fragment, for instance ``an active agent is an agent whose status is active'', are λProlog clauses run by the ElpiChecker, at commit under a budget or offline.
+Their results are \emph{verdicts}, stored as data and kept current by a digest of the frame they judged.
+
+When a rule is written as an LF~\cite{harper1993} checking predicate, lean-elpi produces a proof term and exports the LF signature and the proof to Lean.
+A \emph{certificate} states that the exported judgment for the subject in context $M$ is derivable \emph{from an explicit, sorted list of facts}.
+The graph is far too large to be a Lean term, so the certificate does not quantify over the store; instead, the Lean kernel checks the proof, the declarations are re-derived and compared byte for byte, the proof's axioms must be among \lean{propext}, \lean{Quot.sound} and \lean{Classical.choice}, and a verified function \lean{factsIn} checks that the listed facts are in the judging view.
+LF checking predicates exclude negation, cut and constraint handling rules, so a derivation from listed facts stays valid in any larger fact set.
+
+The trust base of a certified verdict is explicit: the Lean kernel, lean-elpi's LF export (which defines what the judgment means), the Lean compiler and runtime, a handful of compiled total functions pinned by golden vectors or proved correct, and the identity hash for frame-digest collisions.
+It does \emph{not} include lean-elpi's solver. Commit-mode and plain offline verdicts do trust the solver, and say so.
+
+%=====================================================================
+\section{Method: Lean as the specification}
+\label{sec:method}
+%=====================================================================
+
+Metastrudel orders its sources of truth explicitly: (1) the Lean source, (2) OpenSpec specifications, (3) the kernel invariants and typing-rule lists, (4) architecture decision records, (5) the original predesign, as history.
+A conflict between two levels is a defect in the lower one. A requirement cannot be completed in prose: it needs a Lean statement first.
+
+\paragraph{Prop, Bool, iff.} Every kernel rule and typing rule is defined three times in one place: as a proposition (what it means), as a Boolean function (how it is checked) and as a theorem that they agree. Readers trust the proposition; the store runs the function.
+
+\paragraph{No axioms, a shrinking debt.} \lean{Axioms.lean} is intentionally empty, and a guard script fails the build if any assumption is declared. Unfinished proofs (\lean{sorry}) are listed in a baseline file whose count may not grow; each carries a comment stating what it would prove and how it is checked meanwhile.
+
+\paragraph{Differential testing.} The Lean development compiles to an executable reference, \texttt{metastrudel-ref}, which generates JSON test vectors (graphs, deltas, expected violation sets) from hand-written scenarios and random generators~\cite{mckeeman1998}.
+The Rust in-memory store and the Rust FastChecker must reproduce the reference's violation sets exactly, including their canonical order. A store conformance suite runs the same vectors against every store implementation, so persistent stores (M5) inherit the oracle.
+Mutation testing of the Rust crates checks that the vectors actually constrain the implementation.
+
+\paragraph{Decisions as a typed graph.} Design intent is kept as a typed graph of markdown sections: decisions, requirements, constraints and concepts linked by named edges (\kw{decided\_by}, \kw{implements}, \kw{verifies}, \kw{constrains}), with code annotations pointing at the sections they realise.
+Lean theorems carry \kw{verifies} edges to the specification scenarios they prove, so ``which requirements have no proof?'' is a query.
+
+%=====================================================================
+\section{Implementation status}
+\label{sec:status}
+%=====================================================================
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{l l X}
+\toprule
+\textbf{Milestone} & \textbf{State} & \textbf{Content} \\
+\midrule
+M0 Kernel & implemented & Lean kernel and laws; Rust core, ids, in-memory store, conformance suite; JSON vectors \\
+M1 Typing & implemented & signature view, derived typing, pattern dialect, FastChecker in Lean and Rust; typing vectors \\
+M2 Codec & in progress & \texttt{q:} vocabulary, Lean codec on the lean-elpi AST, round-trip theorem \\
+M3 Query & specified & planner and executor, \texttt{M |- G} scoping, bitemporal \emph{as-of} \\
+M5 Persistence & specified & redb and SQLite stores, compaction horizon, crash and corruption model \\
+M4 Reasoning & specified & Datalog and lean-elpi engines, per-SCC routing, agreement law \\
+M6 Certified & specified & ElpiChecker, LF certificates checked by the Lean kernel \\
+M7 Front-ends & parked & SPARQL/Cypher subsets translated to the DSL \\
+\bottomrule
+\end{tabularx}
+\caption{Milestones, in delivery order (M5 precedes M4).}
+\end{table}
+
+At the time of writing, the Lean development comprises about 9{,}700 lines in 24 modules with 279 theorems, no axioms, and four tracked \lean{sorry}s (three cascade lemmas and the locality lemma \lean{affected\_complete}).
+The Rust workspace has about 14{,}600 lines across six crates, and the test-vector corpus holds 264 files in two format versions.
+The design is recorded in 91 architecture decision records. Performance has not yet been evaluated; the M1 claims are about correctness and about the \emph{shape} of commit cost, not its constants.
+
+%=====================================================================
+\section{Related work}
+%=====================================================================
+
+\paragraph{Graph data models.}
+RDF~\cite{rdf11} and RDF-star~\cite{hartig2017} give statements identity by quotation; named graphs~\cite{carroll2005} add a context position. Metastrudel generalises both: every link has an id, and a context is an element with a home, members and a type.
+Property-graph schemas such as PG-Schema~\cite{angles2023pgschema} type nodes and edges but cannot type an edge on an edge. SHACL~\cite{shacl} validates RDF graphs with shapes stored as RDF, which is close in spirit to ``schema as data''; Metastrudel differs in making validation context-relative, parameterised, and proved decidable.
+
+\paragraph{Typed and hyper-relational databases.}
+TypeDB and TypeQL~\cite{dorn2024typeql} bring a polymorphic type system to an entity--relation--attribute model; the gaps of Table~\ref{tab:gaps} were drawn from it.
+HyperGraphDB~\cite{iordanov2010} stores directed hypergraphs whose links are atoms, and metagraph models~\cite{basu2007,pavlyshyn} add nested metavertices. Metastrudel's contribution relative to these is the type discipline: a stratified, context-relative, decidable type system whose own definitions live in the graph.
+
+\paragraph{Types and categories for data.}
+Categorical approaches~\cite{spivak2012,schultz2017} treat schemas as categories and instances as functors, with strong guarantees for data migration. Metastrudel's schemas are not categories, and migration is not a goal of v1; in exchange, schemas, rules and queries are first-class data in the same store, and typing is judged per context.
+Contextual modal type theory~\cite{nanevski2008} makes typing contexts first-class objects; Metastrudel's contexts play a related role operationally, as named frames that queries and types are relative to.
+Refinement types~\cite{freeman1991,vazou2014} motivate the value-dependency fragment; Metastrudel restricts predicates to a closed, decidable set over closed primitives.
+
+\paragraph{Logic programming and Datalog.}
+Hypothetical Datalog~\cite{bonner1990} and λProlog's embedded implication~\cite{miller2012} give the scoped judgment $M \vdash G$ its semantics. Elpi~\cite{dunchev2015} showed that λProlog can be an embeddable, fast extension language; lean-elpi re-implements it in Lean so that the codec, interpreter and kernel specification share one codebase, and adds an LF~\cite{harper1993} layer whose proofs export to Lean.
+
+\paragraph{Temporal databases.}
+The bitemporal model follows the classical separation of valid and transaction time~\cite{snodgrass1999}; the definition of ``live'' as ``recorded'' keeps kernel rules independent of the wall clock.
+
+%=====================================================================
+\section{Discussion and limitations}
+%=====================================================================
+
+\paragraph{How dependent is it?} Deliberately little. There is no type-level computation and no dependency on arbitrary stored values. The design treats this as a feature: commit-time checking must be decidable with predictable cost, and the restricted forms cover the cases users meet as ``generics'' (parameters) and ``constrained scalars'' (refinements). Stronger properties are expressible, but as user rules with budgets or certificates, never on the write path by default.
+
+\paragraph{Wide prelude exemption.} \kw{allowed-type} exempts prelude-typed atoms (\kw{Node}, \kw{Edge}, \kw{Context}, \kw{Type}), so they can enter any closed context unchecked. This keeps generic infrastructure usable in closed contexts but weakens closure; a stricter mode is possible later without breaking clients.
+
+\paragraph{Conflicts on the type order.} Judging rule conflicts on types rather than instances rejects some signatures whose instances would never conflict in practice. The benefit is that consistency is a property of the schema alone.
+
+\paragraph{One process per database.} A durable store is opened by one process at a time, under an exclusive operating-system lock. Distribution and replication are non-goals of v1.
+
+\paragraph{Open proof obligations.} The preservation theorem depends on a locality lemma that is stated, executable-checked and not yet proved. Until it is, the reachability theorem's FastChecker-after-FastChecker case rests on it.
+
+%=====================================================================
+\section{Conclusion}
+%=====================================================================
+
+Metastrudel shows that a metagraph does not have to be untyped to be general.
+By making every connection an element, making contexts the frames of typing, storing signatures and rules as data in a fixed stratification, and limiting dependency to parameters and decidable refinements, it obtains a type system that can talk about its own statements, checks writes incrementally in time proportional to what they affect, and is specified and largely proved in Lean.
+Queries inherit the same treatment: they are content-addressed metagraphs, scoped by the same judgment, and runnable by two engines whose agreement is tested.
+The next milestones turn the remaining specifications into code, starting with the query codec whose round-trip law will make stored queries as trustworthy as stored data.
+
+%=====================================================================
+\begin{thebibliography}{99}\small
+
+\bibitem{abiteboul1995} S.~Abiteboul, R.~Hull, V.~Vianu. \emph{Foundations of Databases}. Addison-Wesley, 1995.
+
+\bibitem{angles2023pgschema} R.~Angles, A.~Bonifati, S.~Dumbrava, G.~Fletcher, A.~Green, J.~Hidders, et al. PG-Schema: Schemas for property graphs. \emph{Proc.\ ACM Manag.\ Data} 1(2), 2023.
+
+\bibitem{antimirov1996} V.~Antimirov. Partial derivatives of regular expressions and finite automaton constructions. \emph{Theoretical Computer Science} 155(2):291--319, 1996.
+
+\bibitem{apt1988} K.~R.~Apt, H.~A.~Blair, A.~Walker. Towards a theory of declarative knowledge. In \emph{Foundations of Deductive Databases and Logic Programming}, Morgan Kaufmann, 1988.
+
+\bibitem{bancilhon1986} F.~Bancilhon, R.~Ramakrishnan. An amateur's introduction to recursive query processing strategies. \emph{SIGMOD}, 1986.
+
+\bibitem{basu2007} A.~Basu, R.~W.~Blanning. \emph{Metagraphs and Their Applications}. Springer, 2007.
+
+\bibitem{blake3} J.~O'Connor, J.-P.~Aumasson, S.~Neves, Z.~Wilcox-O'Hearn. The BLAKE3 cryptographic hash function. Specification, 2020.
+
+\bibitem{bonner1990} A.~J.~Bonner. Hypothetical Datalog: complexity and expressibility. \emph{Theoretical Computer Science} 76(1):3--51, 1990.
+
+\bibitem{carroll2005} J.~J.~Carroll, C.~Bizer, P.~Hayes, P.~Stickler. Named graphs, provenance and trust. \emph{WWW}, 2005.
+
+\bibitem{dorn2024typeql} C.~Dorn, H.~Pribadi. TypeQL: A type-theoretic \& polymorphic query language. \emph{Proc.\ ACM Manag.\ Data} 2(2), 2024.
+
+\bibitem{dunchev2015} C.~Dunchev, F.~Guidi, C.~Sacerdoti Coen, E.~Tassi. ELPI: fast, embeddable, $\lambda$Prolog interpreter. \emph{LPAR}, 2015.
+
+\bibitem{freeman1991} T.~Freeman, F.~Pfenning. Refinement types for ML. \emph{PLDI}, 1991.
+
+\bibitem{harper1993} R.~Harper, F.~Honsell, G.~Plotkin. A framework for defining logics. \emph{Journal of the ACM} 40(1):143--184, 1993.
+
+\bibitem{hartig2017} O.~Hartig. Foundations of RDF$^\star$ and SPARQL$^\star$. \emph{Alberto Mendelzon Workshop (AMW)}, 2017.
+
+\bibitem{iordanov2010} B.~Iordanov. HyperGraphDB: A generalized graph database. \emph{WAIM Workshops}, 2010.
+
+\bibitem{martinlof1984} P.~Martin-L\"of. \emph{Intuitionistic Type Theory}. Bibliopolis, 1984.
+
+\bibitem{mckeeman1998} W.~M.~McKeeman. Differential testing for software. \emph{Digital Technical Journal} 10(1), 1998.
+
+\bibitem{merkle1987} R.~C.~Merkle. A digital signature based on a conventional encryption function. \emph{CRYPTO}, 1987.
+
+\bibitem{miller2012} D.~Miller, G.~Nadathur. \emph{Programming with Higher-Order Logic}. Cambridge University Press, 2012.
+
+\bibitem{moura2021lean4} L.~de~Moura, S.~Ullrich. The Lean 4 theorem prover and programming language. \emph{CADE}, 2021.
+
+\bibitem{nanevski2008} A.~Nanevski, F.~Pfenning, B.~Pientka. Contextual modal type theory. \emph{ACM Transactions on Computational Logic} 9(3), 2008.
+
+\bibitem{pavlyshyn} V.~Pavlyshyn. \emph{Metagraph for AI Agents}. Book.
+
+\bibitem{rdf11} R.~Cyganiak, D.~Wood, M.~Lanthaler (eds.). RDF 1.1 Concepts and Abstract Syntax. W3C Recommendation, 2014.
+
+\bibitem{schultz2017} P.~Schultz, D.~I.~Spivak, C.~Vasilakopoulou, R.~Wisnesky. Algebraic databases. \emph{Theory and Applications of Categories} 32, 2017.
+
+\bibitem{shacl} H.~Knublauch, D.~Kontokostas (eds.). Shapes Constraint Language (SHACL). W3C Recommendation, 2017.
+
+\bibitem{siek2006} J.~G.~Siek, W.~Taha. Gradual typing for functional languages. \emph{Scheme and Functional Programming Workshop}, 2006.
+
+\bibitem{snodgrass1999} R.~T.~Snodgrass. \emph{Developing Time-Oriented Database Applications in SQL}. Morgan Kaufmann, 1999.
+
+\bibitem{spivak2012} D.~I.~Spivak. Functorial data migration. \emph{Information and Computation} 217:31--51, 2012.
+
+\bibitem{vazou2014} N.~Vazou, E.~L.~Seidel, R.~Jhala, D.~Vytiniotis, S.~Peyton~Jones. Refinement types for Haskell. \emph{ICFP}, 2014.
+
+\end{thebibliography}
+
+\end{document}
