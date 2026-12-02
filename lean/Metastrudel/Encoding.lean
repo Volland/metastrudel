@@ -45,6 +45,41 @@ def natBE : Nat → Nat → Bytes
   | 0, _ => []
   | k + 1, n => UInt8.ofNat (n / 256 ^ k) :: natBE k (n % 256 ^ k)
 
+/-- The compiled form of `natBE`: one shift per byte instead of a power of
+256 at every step (`natBE_eq_fast`, a `csimp` lemma). -/
+def natBEFast : Nat → Nat → Bytes
+  | 0, _ => []
+  | k + 1, n => UInt8.ofNat (n >>> (8 * k)) :: natBEFast k n
+
+theorem natBEFast_mod : ∀ (k n : Nat), natBEFast k (n % 256 ^ k) = natBEFast k n := by
+  intro k
+  suffices h : ∀ j, j ≤ k → ∀ n, natBEFast j (n % 256 ^ k) = natBEFast j n from fun n => h k (Nat.le_refl _) n
+  intro j
+  induction j with
+  | zero => intros; rfl
+  | succ j ih =>
+    intro hj n
+    simp only [natBEFast, ih (by omega)]
+    congr 1
+    apply UInt8.toNat.inj
+    rw [UInt8.toNat_ofNat', UInt8.toNat_ofNat', Nat.shiftRight_eq_div_pow,
+      Nat.shiftRight_eq_div_pow]
+    have h256 : (2:Nat) ^ (8 * j) = 256 ^ j := by rw [Nat.pow_mul]
+    rw [h256]
+    have hk : 256 ^ k = 256 ^ j * (256 * 256 ^ (k - j - 1)) := by
+      rw [← Nat.pow_succ', ← Nat.pow_add]; congr 1; omega
+    rw [hk, Nat.mod_mul_right_div_self, Nat.mod_mul_right_mod]
+
+/-- `natBE` runs as `natBEFast`. -/
+@[csimp] theorem natBE_eq_fast : @natBE = @natBEFast := by
+  funext k n
+  induction k generalizing n with
+  | zero => rfl
+  | succ k ih =>
+    simp only [natBE, natBEFast, ih, natBEFast_mod]
+    congr 1
+    rw [Nat.shiftRight_eq_div_pow, Nat.pow_mul]
+
 def readNat : Nat → Parser Nat
   | 0, bs => some (0, bs)
   | _ + 1, [] => none

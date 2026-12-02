@@ -1,11 +1,44 @@
 import Lake
-open Lake DSL
+open System Lake DSL
 
 package Metastrudel where
   leanOptions := #[⟨`autoImplicit, false⟩]
 
+/-- lean-elpi, pinned to its 0.4.2 release ([[constraints#Constraints#lean-elpi platform]]).
+Only `Surface.lean` may import it, and only `Elpi.Host` and `Elpi.Host.Ast`. -/
+require «lean-elpi» from git "https://github.com/Volland/lean-elpi" @ "v0.4.2"
+
+/-- The C shim of the codec ABI (design D9): plain C signatures over the
+`@[export metastrudel_*_impl]` functions of `Metastrudel.Export`. -/
+target metastrudelShim pkg : FilePath := do
+  let srcJob ← inputTextFile <| pkg.dir / "ffi" / "metastrudel.c"
+  let oFile := pkg.buildDir / "ffi" / "metastrudel.o"
+  buildO oFile srcJob #["-I", (← getLeanIncludeDir).toString] #["-fPIC", "-O2"] "cc"
+
 @[default_target]
 lean_lib Metastrudel where
+  moreLinkObjs := #[metastrudelShim]
 
 lean_exe «metastrudel-ref» where
   root := `Metastrudel.Ref
+
+/-- `libmetastrudel_lean.a`: the Metastrudel modules, the C shim and lean-elpi's
+`Elpi` library in one archive, which `metastrudel-lean-sys` links with the Lean
+runtime (`-lLean -lStd -lInit -lleancpp -lleanrt -lgmp -luv`). -/
+target metastrudel_lean pkg : FilePath := do
+  let ours ← (← Metastrudel.get).static.fetch
+  let some elpi ← findLeanLib? `Elpi
+    | error "lean-elpi's Elpi library is missing; run `lake update`"
+  let theirs ← elpi.static.fetch
+  (Job.collectArray #[ours, theirs] "libs").mapM fun libs => do
+    let out := pkg.buildDir / "lib" / "libmetastrudel_lean.a"
+    createParentDirs out
+    if (← out.pathExists) then IO.FS.removeFile out
+    if Platform.isOSX then
+      proc { cmd := "libtool", args := #["-static", "-o", out.toString] ++ libs.map (·.toString) }
+    else
+      let mri := pkg.buildDir / "lib" / "libmetastrudel_lean.mri"
+      IO.FS.writeFile mri <|
+        s!"create {out}\n" ++ String.join (libs.toList.map (s!"addlib {·}\n")) ++ "save\nend\n"
+      proc { cmd := "sh", args := #["-c", s!"ar -M < '{mri}'"] }
+    return out

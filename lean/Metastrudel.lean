@@ -5,11 +5,16 @@ import Metastrudel.Axioms
 import Metastrudel.Identity
 import Metastrudel.Prelude
 import Metastrudel.Vocab
+import Metastrudel.Wire
+import Metastrudel.Query
+import Metastrudel.Codec
+import Metastrudel.Export
 import Metastrudel.Graph
 import Metastrudel.Scenarios
 
 
 import Metastrudel.ScenarioTests
+import Metastrudel.CodecTests
 import Metastrudel.Laws
 import Metastrudel.Wf
 import Metastrudel.Perm

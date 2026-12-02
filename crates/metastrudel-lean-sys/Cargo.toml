@@ -1,0 +1,11 @@
+[package]
+name = "metastrudel-lean-sys"
+description = "Links the Lean codec (lean/, `lake build metastrudel_lean`) and the Lean runtime, and exposes the C ABI of lean/ffi/metastrudel.c."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "metastrudel_lean"
+build = "build.rs"
+
+[dependencies]

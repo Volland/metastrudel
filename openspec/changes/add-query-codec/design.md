@@ -178,10 +178,10 @@ def localId (H : ByteArray → Id) (h : Id) : Local → Id          -- the q:Pre
 def clauseId (H : ByteArray → Id) (h : Id) : Clause → Id         -- the q:Clause key hash in home h
 def maxDepth : Nat := 4096
 -- Encodable H h ls q: (1) only MatchPat.object holds .val, and a within scope is .var or .const;
--- (2) every Value is within the kernel bounds (Value.wf); (3) every clause head pred is localId H h (.pred n k)
+-- (2) every Value is within the kernel bounds (Value.wf) and every named id below 2^128; (3) every clause head pred is localId H h (.pred n k)
 -- for (.pred n k) ∈ ls with k = args.length, except the single q.answer clause of an ad-hoc goal, whose args
 -- are distinct variables; (4) every Call of a local pred has its arity, every builtin Call the builtin's arity;
--- (5) nesting depth ≤ maxDepth; (6) every variable index, binder, position and list length < 2^32.
+-- (5) nesting depth ≤ maxDepth; (6) every variable index, binder and position, and every node's key-Link count, < 2^32.
 def Encodable (H) (h : Id) (ls : List Local) (q : Program) : Prop
 def isEncodable (H) (h : Id) (ls : List Local) (q : Program) : Bool
 theorem isEncodable_iff : isEncodable H h ls q = true ↔ Encodable H h ls q
@@ -208,20 +208,20 @@ def present   (H : ByteArray → Id) (N : NameTable) (h : Id) (ls : List Local) 
 
 theorem normalize_good   : normalize H N h a = .ok (q, ls, hs) → Good H h ls q
 theorem hints_length     : normalize H N h a = .ok (q, ls, hs) → hs.length = q.clauses.length
-theorem decode_encode    : Good H h ls q → decode H h (rootId H h q) ((encode H h q ls).map toElement) = .ok q
-theorem decodeLocals_encode : Good H h ls q → decodeLocals H h (rootId H h q) ((encode H h q ls).map toElement) = .ok ls
+theorem decode_encode    : Good H h ls q → CollisionFree H h q ls → decode H h (rootId H h q) ((encode H h q ls).map toElement) = .ok q
+theorem decodeLocals_encode : Good H h ls q → CollisionFree H h q ls → decodeLocals H h (rootId H h q) ((encode H h q ls).map toElement) = .ok ls
 theorem decode_encodable : decode H h r g = .ok q → decodeLocals H h r g = .ok ls → Good H h ls q
 theorem encode_decode    : decode H h r g = .ok q → decodeLocals H h r g = .ok ls →
                            r = rootId H h q ∧ ∀ e ∈ encode H h q ls, ∃ e' ∈ g,
                              e'.id = e.id ∧ e'.home = e.home ∧ e'.type = e.type ∧ e'.link = e.link
-theorem rootId_injective : Function.Injective H → Good H h ls₁ q₁ → Good H h ls₂ q₂ → rootId H h q₁ = rootId H h q₂ → q₁ = q₂
+theorem rootId_injective : Function.Injective (hashToId ∘ H) → Good H h ls₁ q₁ → Good H h ls₂ q₂ → rootId H h q₁ = rootId H h q₂ → q₁ = q₂
 theorem encode_alpha     : AlphaEq a₁ a₂ → (normalize H N h a₁).map (fun (q, ls, _) => encode H h q ls) = (normalize H N h a₂).map (…)
 theorem normalize_normal : normalize H N h a = .ok (q, ls, hs) → q.Normal
 theorem normalize_present : Good H h ls q → normalize H N h (present H N h ls hs q) = .ok (q, ls, hs')
-theorem encode_keyHash   : e ∈ encode blake3 h q ls → e.id = expectedId blake3 (base ++ encode blake3 h q ls) e ∧ e.home = h ∧ e.valid = some Interval.always
-theorem encode_commits   : Good blake3 h ls q → WF blake3 g → base ⊆ g → liveContext g h → refsLive g (blake3) h ls q →
+theorem encode_keyHash   : CollisionFree blake3 h q ls → e ∈ encode blake3 h q ls → e.id = expectedId blake3 (base ++ encode blake3 h q ls) e ∧ e.home = h ∧ e.valid = some Interval.always
+theorem encode_commits   : Good blake3 h ls q → CollisionFree blake3 h q ls → WF blake3 g → base ⊆ g → liveContext g h → refsLive g (blake3) h ls q →
                            ∃ g' r, commit blake3 g (asserts (encode blake3 h q ls)) t = .ok (g', r)
-theorem decodeClause_encode : Good H h ls q → c ∈ q.clauses →
+theorem decodeClause_encode : Good H h ls q → CollisionFree H h q ls → c ∈ q.clauses →
                            decodeClause H h (clauseId H h c) ((encode H h q ls).map toElement) = .ok c
 theorem clausesOf_sound  : clausesOf H h p g = .ok cs → c ∈ cs →
                            c.pred = p ∧ ∃ e ∈ g, e.live ∧ e.home = h ∧ e.type = qClause ∧ decodeClause H h e.id g = .ok c
@@ -234,7 +234,7 @@ theorem retractProgram_commits : WF blake3 g → isLiveProgram g h root → retr
 
 `refsLive g H h ls q` says that every id q refers to (`q:Const` targets, Call preds, `q:App` funs, `q:Within` constants) that is not `localId H h l` for some l ∈ ls is live in g; it replaces the old `constsLive`, so a local that `ls` omits is caught as a missing dependency rather than as a `dangling-ref` at commit.
 
-`decode` is the decision procedure for "g contains an encoding at root r": it walks key Links from the root with fuel `|g| + 1`, and `encode_decode` is its soundness. While walking it checks, for each node, that its home is h and that its id equals the key hash of its key Links under `H`, and it bounds the nesting by `maxDepth`; a failed check is `malformed-node` (`too-large` for depth), and running out of fuel is `malformed-node` naming the root. The conclusion of `encode_decode` is stated field by field, because decode reads only the id, home, type and link of each Element and so cannot constrain transaction or valid times. Injectivity (`rootId_injective`) holds only under `Function.Injective H`, which is assumed, never proved, for blake3. `decodeLocals` returns the `q:Pred` and `q:Sym` nodes homed in h that the program refers to, in order of first occurrence. `decodeClause` decodes one `q:Clause` (any other node, including a `q:HypClause`, is `not-a-clause`), and `clausesOf` is the rule-base entry point that M4 uses ([[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]). `retractProgram` takes the live Elements of home h and returns the retracts of the root, its clauses and every node the root reaches that no other live program reaches and no live key Link outside the retracted set names; the kernel cascade removes the joining Links ([[tg.md/adr/0077-query-references-pin-their-targets]]). `AlphaEq` is an inductive relation on `Elpi.Host.Ast` with a renaming environment per clause, defined without reference to `normalize`, so `encode_alpha` is not circular. Codec modules use no `panic!`, `get!` or `[i]!`, so nothing can abort across the ABI.
+`decode` is the decision procedure for "g contains an encoding at root r": it walks key Links from the root with fuel `|g| + 1`, and `encode_decode` is its soundness. While walking it checks, for each node, that its home is h and that its id equals the key hash of its key Links under `H`, and it bounds the nesting by `maxDepth`; a failed check is `malformed-node` (`too-large` for depth), and running out of fuel is `malformed-node` naming the root. The conclusion of `encode_decode` is stated field by field, because decode reads only the id, home, type and link of each Element and so cannot constrain transaction or valid times. Injectivity (`rootId_injective`) holds only when the id function `hashToId ∘ H` is injective (an id keeps 127 bits of the hash), which is assumed, never proved, for blake3. The laws that decode an encoding assume `CollisionFree H h q ls`, that no two Elements of the encoding share an id: decode finds nodes by id, and with a degenerate H (say `fun _ => []`) a `Good` program does not decode. The kernel's `id-collision` rule enforces the same condition at commit. `decodeLocals` returns the `q:Pred` and `q:Sym` nodes homed in h that the program refers to, in order of first occurrence. `decodeClause` decodes one `q:Clause` (any other node, including a `q:HypClause`, is `not-a-clause`), and `clausesOf` is the rule-base entry point that M4 uses ([[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]). `retractProgram` takes the live Elements of home h and returns the retracts of the root, its clauses and every node the root reaches that no other live program reaches and no live key Link outside the retracted set names; the kernel cascade removes the joining Links ([[tg.md/adr/0077-query-references-pin-their-targets]]). `AlphaEq` is an inductive relation on `Elpi.Host.Ast` with a renaming environment per clause, defined without reference to `normalize`, so `encode_alpha` is not circular. Codec modules use no `panic!`, `get!` or `[i]!`, so nothing can abort across the ABI.
 
 - *Alternative:* state the laws on `Elpi.Host.Ast` directly. Rejected: it has no `DecidableEq`, holds `Float`, and names variables, so every law would carry α-equivalence; the canonical AST makes `decode_encode` an equation.
 

@@ -329,6 +329,8 @@ Every node of a stored query is a content-addressed atom of the query's home, wh
 
 The ten "(C)" node types are subtypes of Context and `q:clause`, `q:head`, `q:body`, `q:assume` are subtypes of Membership, so the goals of a clause are a member scan.
 
+`Query.lean` computes each node's id directly from the canonical AST (`localId`, `clauseId`, `goalId`): a list part is one key entry per element with a 1-based `q:pos` sub-entry, a Match slot is a `q:Var` or `q:Const` node (or a Value in the object slot), and a clause node's `q:head` is the id of the Call of its predicate. `rootId` is the `q:Program` over the clause ids, so `encode` only has to emit the Elements behind ids that are already fixed.
+
 <option id="within-node" outcome="chosen">
 
 `M |- G` is its own node `q:Within`, and `q:Hyp` keeps only real hypothetical clauses (`q:HypClause`).
@@ -338,6 +340,33 @@ The ten "(C)" node types are subtypes of Context and `q:clause`, `q:head`, `q:bo
 <option id="hyp-facts" outcome="rejected">
 
 The predesign's `q:Hyp` with a "facts of M" assumption: the planner would have to recognise a scope change inside a hypothetical.
+
+</option>
+
+## Decode checks each node, then the whole program
+
+`decode` checks every node it reads (home, key-link ids, key hash), then checks the decoded program against `Normal`, `Encodable` and `LocalsOk`. So it fails on anything it cannot read, and never guesses (add-query-codec D3, task 3.2).
+
+- motivated_by:: [[tg.md/adr/0043-one-lean-decoder-and-a-canonical-query-ast]] {weight: primary}
+- motivated_by:: [[decisions#Query node shapes]] {weight: secondary, note: "the node table it reads"}
+
+`readNode` (`lean/Metastrudel/Codec.lean`) counts a Link as a node's key Link when `qVocab` key-marks its type on the node's type. All other Links, such as `q:hints`, are ignored, and so are Elements outside the walk. Of several copies of one id, only the first is read, the same rule `findEl` uses. A child of the wrong type is `malformed-node` naming the parent. A wrong home, shape or id names the node itself.
+
+The recursive decoders take two counters. The fuel is `|g| + 1`; when it runs out, decode fails with `malformed-node` naming the root. The depth budget is the one `Term.ok`, `Goal.ok` and `Clause.ok` use; when it runs out, decode fails with `too-large`. `checkDecoded` then runs `isNormal` per clause (`non-canonical`), `Clause.ok` per clause (`malformed-node` naming the clause, for a bad head or Call arity), and `isEncodable` and `isLocalsOk` on the whole program. `decode_encodable` therefore follows from the final checks.
+
+The laws that decode an encoding (`decode_encode`, `decodeLocals_encode`, `decodeClause_encode`), and `encode_keyHash` and `encode_commits`, assume `CollisionFree H h q ls`: no two Elements of the encoding share an id. Decode finds nodes by id, so a collision misleads it; with `H := fun _ => []` a `Good` program does not decode. `rootId_injective` assumes the id function `hashToId ∘ H` is injective, not `H`, because an id keeps only 127 bits of the hash. `Encodable` also bounds every id a program names below 2^128, and every node's key-Link count below 2^32: both are written into the identity bytes, and larger values would collide.
+
+`decode` and `decodeLocals` are projections of one `decodeAll`. The locals are the `q:Pred` and `q:Sym` atoms of h among `q.refs`, in order of first occurrence. `decodeClause` runs the same walk and checks on a one-clause program. `clausesOf` decodes every live `q:Clause` of h in id order, then keeps the clauses whose head is p.
+
+<option id="final-good-check" outcome="chosen">
+
+Check the decoded program as a whole against `Good`, and check inline only what needs a precise id (a node's type, home, id, positions, slots, builtin arity).
+
+</option>
+
+<option id="inline-only" outcome="rejected">
+
+Do every `Encodable` condition inline during the walk. The error ids would be more precise, but proving `decode_encodable` would mean restating `Encodable` piece by piece.
 
 </option>
 
@@ -397,6 +426,8 @@ Variables are numbered by binding order within the outermost clause, and the use
 
 A `q:Var` is keyed by its index only and is shared by every clause of its home, so names cannot live on it. `normalize` returns the hints and Rust asserts a `q:hints` Link only when the clause has none, which keeps `encode` pure.
 
+In `Query.lean`, the binding sites of a clause are its variable events in traversal order (head arguments, goals in order, parts in field order): every binder where it stands, every other variable at its first use. `Normal` says they are `0, 1, …, n-1`. Hypothetical clauses contribute their events inline, so they share the outer clause's numbering.
+
 <option id="per-clause-hints" outcome="chosen">
 
 One hint string per clause, returned by `parse` and asserted by Rust.
@@ -416,7 +447,11 @@ The codec crosses a C ABI of byte buffers (`metastrudel_<f>`) through a shim wit
 - motivated_by:: [[tg.md/adr/0088-lean-pool-ownership-and-priority]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0053-lean-runtime-on-a-dedicated-pool]] {weight: secondary}
 
+`lake build metastrudel_lean` merges the Metastrudel modules, the shim (`lean/ffi/metastrudel.c`, passed to the `Metastrudel` lib as `moreLinkObjs`) and lean-elpi's `Elpi` library into one `libmetastrudel_lean.a`. The `build.rs` of `metastrudel-lean-sys` runs that build and links the archive statically with the Lean runtime libraries found by `lean --print-prefix`, so a Rust binary has no Lean shared library to ship.
+
 No `lean_object*` leaves the shim; the ABI `encode` checks `isEncodable` and `isLocalsOk` first, since a Rust caller can build any program. Every Rust function Lean calls (from M4) is an `extern "C"` trampoline in `catch_unwind`.
+
+`Wire.lean` decodes the recursive AST payloads with fuel, one unit per nesting level, so a buffer nested deeper than `maxDepth` stops a structurally recursive decoder instead of needing a separate prescan. Its validity predicates are structural only (bounds, ids, Values, depth); the codec rules of `isEncodable` stay in the ABI `encode`. A `CodecError` code travels as its wire number, 1–16.
 
 <option id="worker-pool" outcome="chosen">
 

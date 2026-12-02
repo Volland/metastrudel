@@ -1,0 +1,11 @@
+[package]
+name = "metastrudel-codec"
+description = "The query codec over the Lean exports: the wire format, LeanCodec: Codec, and loading stored queries from a view. The codec logic lives in Lean."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+metastrudel-core.workspace = true
+metastrudel-lean-sys.workspace = true

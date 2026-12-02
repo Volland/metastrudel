@@ -8,6 +8,9 @@ members = [
   "crates/metastrudel-store-mem",
   "crates/metastrudel-ref-bridge",
   "crates/metastrudel-types",
+  "crates/metastrudel-lean-sys",
+  "crates/metastrudel-codec",
+  "crates/metastrudel-dsl-elpi",
   "crates/xtask",
 ]
 
@@ -24,6 +27,9 @@ metastrudel-store-conformance = { path = "crates/metastrudel-store-conformance" 
 metastrudel-store-mem = { path = "crates/metastrudel-store-mem" }
 metastrudel-ref-bridge = { path = "crates/metastrudel-ref-bridge" }
 metastrudel-types = { path = "crates/metastrudel-types" }
+metastrudel-lean-sys = { path = "crates/metastrudel-lean-sys" }
+metastrudel-codec = { path = "crates/metastrudel-codec" }
+metastrudel-dsl-elpi = { path = "crates/metastrudel-dsl-elpi" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 blake3 = "1"

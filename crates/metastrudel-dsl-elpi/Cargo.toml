@@ -1,0 +1,11 @@
+[package]
+name = "metastrudel-dsl-elpi"
+description = "The Metastrudel DSL front end: ElpiFrontend: Frontend, where compile is the Lean parse then encode."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+metastrudel-core.workspace = true
+metastrudel-codec.workspace = true

@@ -292,7 +292,7 @@ Verification: proof (`encode_alpha`, `normalize_normal`).
 - **THEN** decode fails with `non-canonical`
 
 ### Requirement: Encodable programs
-The codec laws SHALL hold for `Normal`, `Encodable` programs (design D3). `Encodable H h ls q` SHALL hold exactly when: only a Match's `object` slot holds a Value, and a `q:Within` scope is a variable or a constant; every Value is within [[kernel-invariants#^malformed]]; every head is as Clause heads requires; every Call of a local predicate or builtin has its arity; nesting is at most 4,096 deep; every index, position and length is below 2^32.
+The codec laws SHALL hold for `Normal`, `Encodable` programs (D3). `Encodable H h ls q` SHALL hold iff: only a Match `object` slot holds a Value and a `q:Within` scope is a variable or constant; Values are within [[kernel-invariants#^malformed]] and named ids below 2^128; heads are as Clause heads requires; local and builtin Calls have their arity; nesting is at most 4,096; indices, positions and key-Link counts per node are below 2^32.
 Verification: proof (`isEncodable_iff`); unit.
 
 #### Scenario: Normalised programs are encodable
@@ -329,7 +329,7 @@ Verification: proof (`encode_keyHash`); unit (golden ids in `golden-query-ids.js
 - **THEN** the two root ids differ
 
 ### Requirement: Root ids are injective
-Under `Function.Injective H`, two `Normal`, `Encodable` programs of one home with equal root ids SHALL be equal. Injectivity of blake3 is assumed, never proved, so this law is stated with H injective as a hypothesis.
+When the id function `hashToId ∘ H` is injective, two `Normal`, `Encodable` programs of one home with equal root ids SHALL be equal. An id keeps 127 bits of the hash, so injectivity of H alone is not enough; injectivity of the blake3 ids is assumed, never proved, so this law is stated with it as a hypothesis.
 Verification: proof (`rootId_injective`).
 
 #### Scenario: Different programs, different roots
@@ -337,7 +337,7 @@ Verification: proof (`rootId_injective`).
 - **THEN** the two `q:Program` ids differ
 
 ### Requirement: Decode inverts encode
-For every `Normal`, `Encodable` program q with `LocalsOk` locals ls and every home h, `decode H h (rootId H h q) (encode H h q ls)` SHALL return q. Whenever decode succeeds on Elements g with root r and result q, r SHALL be `rootId H h q`, and g SHALL hold, for every Element of the encoding, one with the same id, home, declared type and link; decode ignores other fields and other Elements.
+For every `Good` program q with locals ls whose encoding in h is `CollisionFree` (no id shared), `decode H h (rootId H h q) (encode H h q ls)` SHALL return q. Whenever decode succeeds on Elements g with root r and result q, r SHALL be `rootId H h q`, and g SHALL hold, for every Element of the encoding, one with the same id, home, declared type and link; decode ignores other fields and other Elements.
 Verification: proof (`decode_encode`, `encode_decode`); integration (through the C ABI).
 
 #### Scenario: Round trip
