@@ -8,6 +8,9 @@ import Metastrudel.Vocab
 import Metastrudel.Wire
 import Metastrudel.Query
 import Metastrudel.Codec
+import Metastrudel.Normalize
+import Metastrudel.Present
+import Metastrudel.Surface
 import Metastrudel.Export
 import Metastrudel.Graph
 import Metastrudel.Scenarios
@@ -15,6 +18,9 @@ import Metastrudel.Scenarios
 
 import Metastrudel.ScenarioTests
 import Metastrudel.CodecTests
+import Metastrudel.NormalizeTests
+import Metastrudel.SurfaceTests
+import Metastrudel.PresentTests
 import Metastrudel.Laws
 import Metastrudel.Wf
 import Metastrudel.Perm
@@ -25,3 +31,4 @@ import Metastrudel.Typing
 import Metastrudel.FastCheck
 import Metastrudel.CheckSmallTyping
 import Metastrudel.TypingVectors
+

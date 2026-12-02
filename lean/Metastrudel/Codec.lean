@@ -12,10 +12,10 @@ is the rule-base entry point of the reasoning milestone.
 
 This module states the codec's signatures and laws (task 3.1). The missing
 bodies and proofs are filled by tasks 3.2–3.7, and each is counted in the
-baseline that `scripts/` checks. `normalize`, `present`, `AlphaEq` and their laws
-(`normalize_good`, `hints_length`, `encode_alpha`, `normalize_normal`,
-`normalize_present`) take `Elpi.Host.Ast.Program` and are stated once
-lean-elpi is a dependency (task 1.1).
+baseline that `scripts/` checks. `normalize`, `AlphaEq` and their laws
+(`normalize_good`, `hints_length`, `encode_alpha`, `normalize_normal`) take
+`Elpi.Host.Ast.Program` and live in `Normalize.lean`, so this module does not
+depend on lean-elpi.
 -/
 namespace Metastrudel.Query
 
@@ -499,8 +499,139 @@ or the first decode error among the live `q:Clause` atoms of `h`. -/
 def clausesOf (H : Bytes → Bytes) (h p : Id) (g : List Element) : Except CodecError (List Clause) :=
   ((clauseIds h g).mapM fun x => decodeClause H h x g).map (·.filter (·.pred == p))
 
-def retractProgram (H : Bytes → Bytes) (h root : Id) (g : List Element) : Except CodecError Delta :=
-  sorry
+/-! ### Retracting a program
+
+`retractProgram` retracts the root, then every node of `h` that the root
+reaches by key Links, except a node that another live program of `h` reaches,
+and except (to a fixpoint) a node that a live Link from outside the retracted
+set names or that homes or types a live Element outside it. Elements of other
+homes are out of sight; `retractProgram_commits` assumes there are none that
+refer to the home (`HomeClosed`). The kernel cascade removes the key Links of the retracted nodes and
+every Link joining them ([[tg.md/adr/0077-query-references-pin-their-targets]]). -/
+
+/-- The node ids that the key Links of node `x` name, among the live atoms of
+`h` in `g`. -/
+def keyChildren (h : Id) (g : List Element) (x : Id) : List Id :=
+  match findEl g x with
+  | some e =>
+    (g.filter fun l => l.live && l.subject? == some x && (qMarks e.type).contains l.type).filterMap fun l =>
+      match l.link with
+      | some (_, .ref y) =>
+        match findEl g y with
+        | some c => if c.live && c.home == h && c.link.isNone then some y else none
+        | none => none
+      | _ => none
+  | none => []
+
+/-- The nodes reachable from `xs` by key Links (with `xs`), walking at most `f` rounds. -/
+def keyReach (h : Id) (g : List Element) : Nat → List Id → List Id
+  | 0, seen => seen
+  | f + 1, seen =>
+    let new := (seen.flatMap (keyChildren h g)).eraseDups.filter (!seen.contains ·)
+    if new.isEmpty then seen else keyReach h g f (seen ++ new)
+
+/-- Drop from `R` every node other than `root` that a live Link with its
+subject outside `R` names, or that is the home or declared type of a live
+Element outside `R`,
+until nothing changes (at most `f` rounds). -/
+def unpinned (g : List Element) (root : Id) : Nat → List Id → List Id
+  | 0, R => R
+  | f + 1, R =>
+    let pinned := R.filter fun x => x != root && g.any fun l =>
+      l.live && (((l.home == x || l.type == x) && !R.contains l.id) || (l.object? == some (.ref x) && match l.subject? with
+        | some s => !R.contains s
+        | none => false))
+    if pinned.isEmpty then R else unpinned g root f (R.filter (!pinned.contains ·))
+
+-- @tg: implements:: [[openspec:query-codec#Retracting a stored query]]
+-- @tg: implements:: [[decisions#Retracting a stored program]]
+/-- The retracts of a live program `root` of `h`, given the live Elements `g`
+of `h`: the root, then the nodes only it reaches and nothing outside names,
+in id order. -/
+def retractProgram (_H : Bytes → Bytes) (h root : Id) (g : List Element) : Except CodecError Delta :=
+  match findEl g root with
+  | some e =>
+    if e.live && e.type == Q.Program && e.home == h && e.link.isNone then
+      let fuel := g.length + 1
+      let others := (g.filter fun p => p.live && p.type == Q.Program && p.home == h &&
+        p.link.isNone && p.id != root).map (·.id)
+      let shared := keyReach h g fuel others
+      let mine := (keyReach h g fuel [root]).filter fun x => x == root || !shared.contains x
+      let R := unpinned g root fuel mine
+      .ok (.retract root :: ((R.filter (· != root)).mergeSort (fun a b => a.raw ≤ b.raw)).map .retract)
+    else .error ⟨.notAProgram, .id root, "not a live q:Program of the home"⟩
+  | none => .error ⟨.notAProgram, .id root, "not a live q:Program of the home"⟩
+
+/-! ## Why a program is not encodable
+
+The ABI `encode` reports the first failing condition of `Encodable`, in the
+order of [[openspec:query-codec#Encoding checks its input]]: `bad-slot`,
+`bad-value`, `head-not-predicate`, `bad-arity`, and `too-large` for what is
+left (nesting and the `2^32` bounds). -/
+
+/-- One fact of a program that the conditions of `Encodable` look at. -/
+inductive Item
+  | slot (objectSlot : Bool) (s : Slot)
+  | term (t : Term)
+  /-- A clause head; `top` for a program clause, not an assumed one. -/
+  | head (top : Bool) (p : Id) (n : Nat)
+  | call (p : Id) (n : Nat)
+
+mutual
+def termVals : Term → List Value
+  | .val v => [v]
+  | .var _ | .const _ => []
+  | .app _ args => termValsL args
+  | .lam _ t => termVals t
+def termValsL : List Term → List Value
+  | [] => []
+  | t :: ts => termVals t ++ termValsL ts
+end
+
+mutual
+def goalItems : Goal → List Item
+  | .match_ m =>
+    [(false, m.id), (false, m.home), (false, m.ty), (false, m.subject), (true, m.object)].filterMap
+      fun (o, s?) => s?.map (.slot o)
+  | .call p args => .call p args.length :: args.map .term
+  | .or l r => goalItemsL l ++ goalItemsL r
+  | .not b | .pi _ b | .sigma _ b => goalItemsL b
+  | .hyp a b => clauseItemsL false a ++ goalItemsL b
+  | .within s b => .slot false s :: goalItemsL b
+def goalItemsL : List Goal → List Item
+  | [] => []
+  | g :: gs => goalItems g ++ goalItemsL gs
+def clauseItems (top : Bool) : Clause → List Item
+  | .mk p args body => .head top p args.length :: args.map .term ++ goalItemsL body
+def clauseItemsL (top : Bool) : List Clause → List Item
+  | [] => []
+  | c :: cs => clauseItems top c ++ clauseItemsL top cs
+end
+
+/-- The first failing condition of `Encodable`, or `none` when it holds. -/
+def encodeError (H : Bytes → Bytes) (h : Id) (ls : List Local) (q : Program) : Option CodecError :=
+  if isEncodable H h ls q then none else
+  let items := clauseItemsL true q.clauses
+  let localPred (p : Id) := ls.any fun l => match l with
+    | .pred _ _ => localId H h l == p
+    | .sym _ => false
+  let exempt (top : Bool) := top && adHoc q
+  let err (c : CodecErrorCode) (d : String) : Option CodecError := some ⟨c, .none, d⟩
+  if items.any (fun | .slot false (.val _) => true | _ => false) then
+    err .badSlot "a Value outside a Match object slot"
+  else if items.any (fun
+      | .slot _ (.val v) => !v.inBounds
+      | .term t => (termVals t).any (!·.inBounds)
+      | _ => false) || q.refs.any (fun x => decide (2 ^ 128 ≤ x.raw)) then
+    err .badValue "a Value or id out of bounds"
+  else if items.any (fun | .head top p _ => !exempt top && !localPred p | _ => false) then
+    err .headNotPredicate "a head that is not a predicate of the home"
+  else if items.any (fun
+      | .head top p n => !exempt top && !headOk H h ls p n
+      | .call p n => !callOk H h ls p n
+      | _ => false) then
+    err .badArity "a head or Call with the wrong arity"
+  else err .tooLarge "nesting or a count over its bound"
 
 /-! ## Laws (design D3)
 
@@ -649,8 +780,19 @@ theorem clausesOf_complete {p : Id} {g : List Element} {cs : List Clause} {c : C
   cases hdy
   exact List.mem_filter.2 ⟨hy, by simp [hp]⟩
 
+/-- No live Element of another home refers to an Element of `h`: none is homed
+in one, has one as its declared type, or links from or to one. `retractProgram`
+reads only the Elements of `h`, so it cannot see such an Element; one homed in
+a retracted node blocks the commit with `home-in-use`, and a key Link to one
+with `key-stable`. -/
+def HomeClosed (g : Graph) (h : Id) : Prop :=
+  ∀ e ∈ g, e.live = true → e.home ≠ h → ∀ x ∈ homed g h,
+    e.home ≠ x.id ∧ e.type ≠ x.id ∧ e.subject? ≠ some x.id ∧ e.object? ≠ some (.ref x.id)
+
+-- @tg: verifies:: [[openspec:query-codec#Retracting a stored query]] {level: proof}
+/-- Left open (task 3.7). -/
 theorem retractProgram_commits {g : Graph} {root : Id} {d : Delta} {t : Timestamp} :
-    WF blake3 g → isLiveProgram g h root → retractProgram blake3 h root (homed g h) = .ok d →
+    WF blake3 g → HomeClosed g h → isLiveProgram g h root → retractProgram blake3 h root (homed g h) = .ok d →
     ∃ g' r, commit blake3 g d t = .ok (g', r) ∧
       ∀ r', r' ≠ root → isLiveProgram g h r' →
         decode blake3 h r' (homed g' h) = decode blake3 h r' (homed g h) := sorry

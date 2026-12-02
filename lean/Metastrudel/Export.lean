@@ -1,4 +1,5 @@
 import Metastrudel.Codec
+import Metastrudel.Surface
 import Metastrudel.Wire
 
 /-!
@@ -16,9 +17,7 @@ status byte followed by the response payloads: 0 success, 1 codec error (one
 exception, caught here). Status 3, runtime not ready, is the shim's. The hash
 is blake3.
 
-Exported so far: `encode`, `decode`, `clauses` and `echo`. `parse` and `print`
-wait for lean-elpi's parse-only AST and printer (task 4.1), and `retract` for
-`retractProgram` (task 3.7).
+Exported: `parse`, `print`, `encode`, `decode`, `clauses`, `retract` and `echo`.
 -/
 namespace Metastrudel.Export
 
@@ -58,77 +57,6 @@ def malformedReq : Bytes := respond .malformed []
 
 def codecErr (e : CodecError) : Bytes := respond .codecError [.codecError e]
 
-/-! ## Why a program is not encodable
-
-The ABI `encode` reports the first failing condition of `Encodable`, in the
-order of [[openspec:query-codec#Encoding checks its input]]: `bad-slot`,
-`bad-value`, `head-not-predicate`, `bad-arity`, and `too-large` for what is
-left (nesting and the `2^32` bounds). -/
-
-/-- One fact of a program that the conditions of `Encodable` look at. -/
-inductive Item
-  | slot (objectSlot : Bool) (s : Slot)
-  | term (t : Query.Term)
-  /-- A clause head; `top` for a program clause, not an assumed one. -/
-  | head (top : Bool) (p : Id) (n : Nat)
-  | call (p : Id) (n : Nat)
-
-mutual
-def termVals : Query.Term → List Value
-  | .val v => [v]
-  | .var _ | .const _ => []
-  | .app _ args => termValsL args
-  | .lam _ t => termVals t
-def termValsL : List Query.Term → List Value
-  | [] => []
-  | t :: ts => termVals t ++ termValsL ts
-end
-
-mutual
-def goalItems : Goal → List Item
-  | .match_ m =>
-    [(false, m.id), (false, m.home), (false, m.ty), (false, m.subject), (true, m.object)].filterMap
-      fun (o, s?) => s?.map (.slot o)
-  | .call p args => .call p args.length :: args.map .term
-  | .or l r => goalItemsL l ++ goalItemsL r
-  | .not b | .pi _ b | .sigma _ b => goalItemsL b
-  | .hyp a b => clauseItemsL false a ++ goalItemsL b
-  | .within s b => .slot false s :: goalItemsL b
-def goalItemsL : List Goal → List Item
-  | [] => []
-  | g :: gs => goalItems g ++ goalItemsL gs
-def clauseItems (top : Bool) : Clause → List Item
-  | .mk p args body => .head top p args.length :: args.map .term ++ goalItemsL body
-def clauseItemsL (top : Bool) : List Clause → List Item
-  | [] => []
-  | c :: cs => clauseItems top c ++ clauseItemsL top cs
-end
-
-/-- The first failing condition of `Encodable`, or `none` when it holds. -/
-def encodeError (H : Bytes → Bytes) (h : Id) (ls : List Local) (q : Program) : Option CodecError :=
-  if isEncodable H h ls q then none else
-  let items := clauseItemsL true q.clauses
-  let localPred (p : Id) := ls.any fun l => match l with
-    | .pred _ _ => localId H h l == p
-    | .sym _ => false
-  let exempt (top : Bool) := top && adHoc q
-  let err (c : CodecErrorCode) (d : String) : Option CodecError := some ⟨c, .none, d⟩
-  if items.any (fun | .slot false (.val _) => true | _ => false) then
-    err .badSlot "a Value outside a Match object slot"
-  else if items.any (fun
-      | .slot _ (.val v) => !v.inBounds
-      | .term t => (termVals t).any (!·.inBounds)
-      | _ => false) || q.refs.any (fun x => decide (2 ^ 128 ≤ x.raw)) then
-    err .badValue "a Value or id out of bounds"
-  else if items.any (fun | .head top p _ => !exempt top && !localPred p | _ => false) then
-    err .headNotPredicate "a head that is not a predicate of the home"
-  else if items.any (fun
-      | .head top p n => !exempt top && !headOk H h ls p n
-      | .call p n => !callOk H h ls p n
-      | _ => false) then
-    err .badArity "a head or Call with the wrong arity"
-  else err .tooLarge "nesting or a count over its bound"
-
 /-! ## Entry points (pure) -/
 
 -- @tg: implements:: [[openspec:query-codec#Encoding checks its input]]
@@ -161,6 +89,47 @@ def clausesReq (b : Bytes) : Bytes :=
     | .error e => codecErr e
   | _ => malformedReq
 
+-- @tg: implements:: [[openspec:query-codec#Retracting a stored query]]
+/-- `[id h, id root, elements g]` → `[ids]`: the retracts of `retractProgram`,
+root first. -/
+def retractReq (b : Bytes) : Bytes :=
+  match decodeRequest b with
+  | some [.id h, .id root, .elements g] =>
+    match retractProgram blake3 h root g with
+    | .ok d => respond .ok [.ids (d.filterMap fun | .retract i => some i | .assert _ => none)]
+    | .error e => codecErr e
+  | _ => malformedReq
+
+-- @tg: implements:: [[openspec:query-codec#Variable name hints]]
+/-- `[id h, nameTable N, text]` → `[program, locals, hints]`: parse, then normalise. -/
+def parseReq (b : Bytes) : Bytes :=
+  match decodeRequest b with
+  | some [.id h, .nameTable n, .text t] =>
+    match parseNormalize blake3 n h t with
+    | .ok (q, ls, hs) => respond .ok [.program q, .locals ls, .hints hs]
+    | .error e => codecErr e
+  | _ => malformedReq
+
+-- @tg: implements:: [[openspec:query-codec#Canonical printing]]
+/-- `[id h, nameTable N, program q, locals ls, hints hs]` → `[text]`: `present`
+then the Host printer, an empty hint meaning none. A program that is not
+`Normal` or not `Encodable`, or has no surface spelling (`presentError`), is
+status 1; locals that are not `LocalsOk` are status 2, as in `encode`. -/
+def printReq (b : Bytes) : Bytes :=
+  match decodeRequest b with
+  | some [.id h, .nameTable n, .program q, .locals ls, .hints hs] =>
+    if !q.isNormal then codecErr ⟨.nonCanonical, .none, "the program is not in normal form"⟩ else
+    match encodeError blake3 h ls q with
+    | some e => codecErr e
+    | none =>
+      if !isLocalsOk blake3 h ls q then malformedReq else
+      match presentError blake3 n h ls q with
+      | some e => codecErr e
+      | none =>
+        let hints := hs.map fun s => if s.isEmpty then none else some s
+        respond .ok [.text (presentText blake3 n h ls hints q)]
+  | _ => malformedReq
+
 /-- Any payloads, written back (the marshalling test of the ABI). -/
 def echoReq (b : Bytes) : Bytes :=
   match decodeRequest b with
@@ -172,6 +141,7 @@ def echoReq (b : Bytes) : Bytes :=
 Each runs its entry point inside `IO`, so an exception becomes status 4 and
 nothing unwinds into C. -/
 
+-- @tg: implements:: [[openspec:query-codec#Codec exported over the C ABI]]
 def guarded (f : Bytes → Bytes) (req : ByteArray) : IO ByteArray := do
   try
     let out := f req.data.toList
@@ -187,6 +157,15 @@ def decodeImpl (req : ByteArray) : IO ByteArray := guarded decodeReq req
 
 @[export metastrudel_clauses_impl]
 def clausesImpl (req : ByteArray) : IO ByteArray := guarded clausesReq req
+
+@[export metastrudel_parse_impl]
+def parseImpl (req : ByteArray) : IO ByteArray := guarded parseReq req
+
+@[export metastrudel_print_impl]
+def printImpl (req : ByteArray) : IO ByteArray := guarded printReq req
+
+@[export metastrudel_retract_impl]
+def retractImpl (req : ByteArray) : IO ByteArray := guarded retractReq req
 
 @[export metastrudel_echo_impl]
 def echoImpl (req : ByteArray) : IO ByteArray := guarded echoReq req
@@ -235,6 +214,32 @@ def ownersL' : List Local := [ownersL, ownerL]
 #guard statusOf (echoReq [0x4D, 0x53, 0x51, 0x57, 1, 200]) == some 2
 -- echo writes payloads back
 #guard echoReq (req [.id lib, .text "x"]) == 0 :: req [.id lib, .text "x"]
+-- retract returns the ids to retract, root first; a non-program root is status 1
+#guard
+  let g := (encode blake3 lib ownersQ ownersL').map toElement
+  match decodeRequest (retractReq (req [.id lib, .id (rootId blake3 lib ownersQ), .elements g])).tail with
+  | some [.ids is] => is.head? == some (rootId blake3 lib ownersQ) && is.contains (varId blake3 lib 0)
+  | _ => false
+#guard statusOf (retractReq (req [.id lib, .id owns, .elements []])) == some 1
+-- print writes the text with the hints; an empty hint falls back to X0, X1, …
+#guard printReq (req [.id lib, .nameTable [("owns", owns, P.Type_)], .program ownersQ, .locals ownersL',
+    .hints ["X E"]]) == respond .ok [.text "owners X :- of q.here E owns, owner E X.\n"]
+#guard printReq (req [.id lib, .nameTable [], .program ownersQ, .locals ownersL', .hints [""]]) ==
+  respond .ok [.text "owners X0 :- of q.here X1 (metastrudel.ref \"000000000000000000000000000111d5\"), owner X1 X0.\n"]
+-- not normal: status 1; locals not LocalsOk: status 2; no surface spelling: status 1
+#guard statusOf (printReq (req [.id lib, .nameTable [], .program ⟨[.mk owners [.var 1] [.call owner [.var 1, .var 0]]]⟩,
+  .locals ownersL', .hints []])) == some 1
+#guard statusOf (printReq (req [.id lib, .nameTable [], .program ownersQ, .locals [ownerL, ownersL], .hints []])) == some 2
+#guard statusOf (printReq (req [.id lib, .nameTable [("owner", owns, P.Type_)], .program ownersQ, .locals ownersL',
+  .hints []])) == some 1
+-- parse returns the program, its locals and hints; a syntax error is status 1
+#guard
+  match decodeRequest (parseReq (req [.id lib, .nameTable [("owns", owns, P.Type_)],
+      .text "owners X :- owns E, owner E X."])).tail with
+  | some [.program q, .locals ls, .hints hs] =>
+    q == ownersQ && ls == [ownersL, ownerL] && hs == ["X E"]
+  | _ => false
+#guard statusOf (parseReq (req [.id lib, .nameTable [], .text "p ("])) == some 1
 -- a decode error is status 1
 #guard statusOf (decodeReq (req [.id lib, .id 1, .elements []])) == some 1
 end

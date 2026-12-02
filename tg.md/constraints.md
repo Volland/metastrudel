@@ -29,10 +29,11 @@ Coverage verified for the §7 DSL:
 | host callbacks into Rust | `leanelpi_declare` / `leanelpi_solve_host`: JSON term trees, synchronous on the calling thread |
 | bulk ground facts | `Host.addFacts` (proved atomic) |
 | dependent signatures and proofs | LF layer: λΠ checker, modes, totality, proof terms, export to Lean inductives, kernel-checked certificates |
-| source printer | missing in 0.4.2: `Host.Ast.print` requested by M2 (add-query-codec D4) |
-| parse without compiling, reporting unrepresented constructs | missing in 0.4.2 (`Host.ast` compiles first and omits CHR, macros and clause attributes): `Host.parseAst` requested by M2 |
+| source printer | `Host.Ast.print` (lean-elpi PR #3, merged 2026-12-02; not in a release yet) |
+| parse without compiling, reporting unrepresented constructs | `Host.parseAst` and `Host.parseGoalAst` with `Ast.Unsupported` (PR #3, merged 2026-12-02) |
+| infix `!=` and `\|-`, prefix `\+` | present (PR #4, 2026-12-02): `!=` at the level of `=`, `M \|- G` right-associative at the level of `=>`, `\+ G` binding tighter than `,`; Elpi's own table has none of them |
 
-Metastrudel pins lean-elpi in `lean/lakefile.lean` at the tag `v0.4.2` (commit `2abcdac`). The two requested additions are built on the lean-elpi branch `host-parse-print` (commit `985fe3d`, 2026-12-02: `Host.parseAst`, `Host.parseGoalAst`, `Ast.Unsupported` and `Ast.*.print`). Metastrudel raises its pin when a release ships them.
+Metastrudel pins lean-elpi in `lean/lakefile.lean` at commit `b8f861a` (2026-12-02), the merge of PR #4 into `main` (after PR #3 and the 0.4.2 release). The pin moves to the next tag once lean-elpi releases one.
 
 This constraint binds the query-codec requirement "Parsing through Elpi.Host only" (must); the typed `constrains` edge to it is added when `add-query-codec` is archived, because doc links resolve only against archived specs.
 

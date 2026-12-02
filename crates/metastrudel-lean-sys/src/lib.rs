@@ -7,7 +7,7 @@
 //! The lifecycle is Uninitialised → Ready → Finalised, with no
 //! re-initialisation. The worker pool that owns these calls comes with task 7.1.
 
-// @tg: implements:: [[openspec:query-codec#Codec exported over the C ABI]] {confidence: partial}
+// @tg: implements:: [[openspec:query-codec#Codec exported over the C ABI]]
 
 /// The ABI version this crate is written against.
 pub const ABI_VERSION: u32 = 1;
@@ -37,6 +37,13 @@ extern "C" {
     pub fn metastrudel_decode(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[id h, id pred, elements g]` → `[clauses]`.
     pub fn metastrudel_clauses(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[id h, nameTable n, text t]` → `[program, locals, hints]`: parse and normalise.
+    pub fn metastrudel_parse(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[id h, nameTable n, program q, locals ls, hints hs]` → `[text]`: present and print
+    /// (an empty hint means none).
+    pub fn metastrudel_print(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[id h, id root, elements g]` → `[ids]`: the retracts of a stored program, root first.
+    pub fn metastrudel_retract(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// Any payloads, written back.
     pub fn metastrudel_echo(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
 }

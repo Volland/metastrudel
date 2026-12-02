@@ -34,6 +34,14 @@ fn lifecycle_cells_in_order() {
         assert_eq!(&body[..6], &[b'M', b'S', b'Q', b'W', 1, 6]); // one CodecError payload
         assert_eq!(call_raw(metastrudel_decode, &dec[..dec.len() - 1]).0, STATUS_MALFORMED);
         assert_eq!(call_raw(metastrudel_echo, &payload(200, &[])).0, STATUS_MALFORMED);
+        // retract of a root that is not a program of the home is a codec error.
+        assert_eq!(call_raw(metastrudel_retract, &dec).0, STATUS_CODEC_ERROR);
+        // parse: a syntax error is a codec error; a request of the wrong shape is malformed.
+        assert_eq!(call_raw(metastrudel_parse, &[id(70100), payload(4, &[0, 0, 0, 0]), text("p (")].concat()).0,
+            STATUS_CODEC_ERROR);
+        assert_eq!(call_raw(metastrudel_parse, &dec).0, STATUS_MALFORMED);
+        // print: a request of the wrong shape is malformed.
+        assert_eq!(call_raw(metastrudel_print, &dec).0, STATUS_MALFORMED);
 
         // Ready → Finalised; finalize again does nothing; everything else is status 3.
         assert_eq!(metastrudel_finalize(), STATUS_OK);

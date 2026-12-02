@@ -379,6 +379,8 @@ Only the shell `Surface.lean` touches lean-elpi's parser and printer; the codec 
 
 Text is scanned once for bracket depth before the Host parser runs, so the unverified parser never recurses past the worker's stack. LF declarations are `unsupported-construct` until M6.
 
+`Surface.lean` (`parse`, `print`, `presentText`, `parseNormalize`) imports `Elpi.Host`, and `Normalize.lean` imports `Elpi.Host.Ast`; the default target `ImportCheck` fails the build if any Metastrudel module imports another lean-elpi module. `parse` reports every construct in the Host's unsupported list as `unsupported-construct` at its position. `print` writes a one-clause `q.answer` program as `?- G.` only when re-reading that text gives the same program.
+
 <option id="upstream-host-api" outcome="chosen">
 
 Request `Host.parseAst` (parse without compiling, listing every construct outside the view with its position) and `Host.Ast.print` from lean-elpi, and use them from a release.
@@ -406,6 +408,8 @@ A surface name resolves through shipped names, explicit ids, the `q:Name` atoms 
 
 The shipped builtin table is closed (21 builtins); a new builtin is a new shipped Element. A clause head must be a local predicate of the home.
 
+`normalize` (`lean/Metastrudel/Normalize.lean`) spells the prelude's named Elements `meta.<snake_case>` (`meta.link_type`, `meta.membership`) and the `q:` atom and link types `q.<Name>` with their case kept (`q.Match`, `q.clause`). Lower-casing them would make `q:Clause` and `q:clause`, and `q:Match` and the reserved form `q.match`, the same spelling. A target's declared type decides its sugar: Type gives typing sugar, LinkType, Role, Attribute or Parameter gives a `q:isa` Match, and anything else is a Call. Error details never quote a variable or binder name, so alpha-equivalent programs fail with the same error.
+
 <option id="unknown-constant-error" outcome="chosen">
 
 An unknown constant is `unknown-name`; only function symbols in compound terms become `q:Sym`, where the head position makes the intent clear.
@@ -426,6 +430,8 @@ Variables are numbered by binding order within the outermost clause, and the use
 
 A `q:Var` is keyed by its index only and is shared by every clause of its home, so names cannot live on it. `normalize` returns the hints and Rust asserts a `q:hints` Link only when the clause has none, which keeps `encode` pure.
 
+`normalize` gives each named variable, binder and `_` a temporary id while it walks the source, then renumbers every program clause by `sites` of its canonical events. The numbering therefore follows the canonical traversal even where the surface order differs (`G <= H`). A last check (`finish`) returns the program only when it is `Normal`, `Encodable` and `LocalsOk`, with the first failing `Encodable` condition as the error otherwise. `normalize_good`, `normalize_normal` and `hints_length` follow from that check; `encode_alpha` is still open.
+
 In `Query.lean`, the binding sites of a clause are its variable events in traversal order (head arguments, goals in order, parts in field order): every binder where it stands, every other variable at its first use. `Normal` says they are `0, 1, …, n-1`. Hypothetical clauses contribute their events inline, so they share the outer clause's numbering.
 
 <option id="per-clause-hints" outcome="chosen">
@@ -437,6 +443,53 @@ One hint string per clause, returned by `parse` and asserted by Rust.
 <option id="hint-per-var" outcome="rejected">
 
 The predesign's `q:hint` on each `q:Var`: a shared node cannot carry clause-specific names.
+
+</option>
+
+## Retracting a stored program
+
+`retractProgram` retracts the root and the nodes only it reaches by key Links, keeping any node that a live Element outside the retracted set links to or is homed in (add-query-codec D3, task 3.7).
+
+- motivated_by:: [[tg.md/adr/0077-query-references-pin-their-targets]] {weight: primary}
+- motivated_by:: [[decisions#Query node shapes]] {weight: secondary, note: "the key Links it walks"}
+
+The kernel cascade removes the key Links of the retracted nodes and every Link joining them, so the Delta lists atoms only, root first, the rest in id order. The ABI `retract` returns those ids.
+
+The function reads only the live Elements of the home, so `retractProgram_commits` assumes `HomeClosed g h`: no live Element of another home is homed in, typed by, or linked from or to an Element of the home. Without it the law is false: an atom of another home homed in the program's `q:Clause` makes the commit fail with `home-in-use`.
+
+<option id="hypothesis" outcome="chosen">
+
+Keep the input to the Elements of the home and state the law under `HomeClosed`. Elements of other homes that refer into a library are left to the client, which retracts them first.
+
+</option>
+
+<option id="widen-input" outcome="rejected">
+
+Also pass the live Elements that refer to the home, by link, type or home. The law would need no hypothesis, but Rust would add scans by object, type and home for every node of the library.
+
+</option>
+
+## Presenting a canonical program
+
+`present` writes a canonical program back as `Elpi.Host.Ast` with one spelling per form, and `normalize_present` holds for the programs `presentError` accepts (add-query-codec D3/D4, task 3.5).
+
+- motivated_by:: [[decisions#Name resolution and predicates on use]] {weight: primary, note: "a name is written only when it resolves back"}
+- motivated_by:: [[decisions#Parse and print through Elpi.Host]] {weight: secondary}
+- motivated_by:: [[decisions#Variable numbering and hints]] {weight: secondary, note: "when a hint is usable"}
+
+A Call is written by name only when `normalize` reads that name back as the same Call; otherwise `q.call` with the name or `metastrudel.ref`. A constant without a resolving name is `metastrudel.ref`. A hint names the variables only when its names are distinct, read as variables, and clash with no name of the clause.
+
+Some `Good` programs have no surface spelling: a library predicate whose name a shipped name or `q:Name` of the scope shadows, a library node used as a constant, a function symbol nothing names, a binder index used outside its binder. `presentError` reports the first, and the ABI `print` returns it as status 1.
+
+<option id="presentable-hypothesis" outcome="chosen">
+
+State `normalize_present` under `Good` and `Presentable`, and refuse to print the rest. The canonical AST and the codec stay as they are.
+
+</option>
+
+<option id="explicit-local-spelling" outcome="rejected">
+
+Add a surface form for library nodes by id (such as `q.pred "<hex>"`), so every `Good` program prints. A new reserved form would only cover a case that the name table, not the program, makes unprintable.
 
 </option>
 

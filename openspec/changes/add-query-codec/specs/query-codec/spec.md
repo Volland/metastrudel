@@ -378,7 +378,7 @@ Verification: proof (`encode_decode`); unit (one vector per error).
 - **THEN** decode fails with `malformed-node` naming the Match
 
 ### Requirement: Surface round trip
-For every `Normal`, `Encodable` program q with `LocalsOk` locals, printing q and encoding the text in the same home with the same names SHALL give q and its locals again. The printed text SHALL equal the user's text up to α-renaming and the sugar rewrites, with variable names from `q:hints` when usable, else `X0`, `X1`, ….
+For every `Normal`, `Encodable`, `Presentable` (design D3) program q with `LocalsOk` locals, printing q and encoding the text in the same home with the same names SHALL give q and its locals again; printing any other program SHALL fail. The printed text SHALL equal the user's text up to α-renaming and the sugar rewrites, with variable names from `q:hints` when usable, else `X0`, `X1`, ….
 Verification: proof (`normalize_present`, no parser); unit (a property test of `parse (print q)`).
 
 #### Scenario: Text survives a round trip
@@ -389,6 +389,11 @@ Verification: proof (`normalize_present`, no parser); unit (a property test of `
 - **GIVEN** a stored clause with no `q:hints` Link
 - **WHEN** it is printed
 - **THEN** its variables are named `X0`, `X1`, … in index order
+
+#### Scenario: Shadowed library name
+- **GIVEN** a stored program with the library predicate owner, and a `q:Name` owner in the printing scope for another node
+- **WHEN** it is printed
+- **THEN** printing fails with `ambiguous-name`
 
 ### Requirement: Variable name hints
 `normalize`, and so the ABI `parse`, SHALL return one hint per clause: its variable names in index order as one space-separated Str. Rust SHALL store it as a non-key `q:hints` Link with a fresh id, only when the clause has no live `q:hints` Link. Printing SHALL use it only when it is the clause's one hint and its names are distinct, valid Elpi names, one per variable, and not constants of the clause.
@@ -496,7 +501,7 @@ Verification: differential (retracting a referenced element on both sides).
 - **THEN** the commit fails with a `key-stable` violation on the `q:target` Link of L's `q:Const` for owns
 
 ### Requirement: Retracting a stored query
-The codec SHALL provide `retractProgram H h root g`: given the live Elements g of home h and a live `q:Program` root of h, the Delta that retracts the root, its clauses, and every node of h the root reaches that no other live program of h reaches and no live key Link outside the set names. Committing it SHALL succeed with no kernel violation and leave every other live program of h decoding the same.
+The codec SHALL provide `retractProgram H h root g`: given the live Elements g of home h and a live `q:Program` root of h, the Delta that retracts the root and the nodes of h only it reaches, keeping any node that a live Element outside the set refers to. When no live Element of another home refers to an Element of h (`HomeClosed`), committing it SHALL succeed and leave every other live program of h decoding the same.
 Verification: proof (`retractProgram_commits`); differential; integration.
 
 #### Scenario: Retract a program, then its target

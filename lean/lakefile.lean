@@ -4,9 +4,10 @@ open System Lake DSL
 package Metastrudel where
   leanOptions := #[⟨`autoImplicit, false⟩]
 
-/-- lean-elpi, pinned to its 0.4.2 release ([[constraints#Constraints#lean-elpi platform]]).
-Only `Surface.lean` may import it, and only `Elpi.Host` and `Elpi.Host.Ast`. -/
-require «lean-elpi» from git "https://github.com/Volland/lean-elpi" @ "v0.4.2"
+/-- lean-elpi, pinned to the merge of its DSL operators (PR #4, after the parse-only Host API of PR #3 and 0.4.2; [[constraints#Constraints#lean-elpi platform]]).
+Metastrudel modules import only `Elpi.Host` and `Elpi.Host.Ast` from it
+(`Normalize.lean` the AST, `Surface.lean` the Host parser and printer). -/
+require «lean-elpi» from git "https://github.com/Volland/lean-elpi" @ "b8f861a423629d424ecc02b5d08d806a20c66090"
 
 /-- The C shim of the codec ABI (design D9): plain C signatures over the
 `@[export metastrudel_*_impl]` functions of `Metastrudel.Export`. -/
@@ -18,6 +19,13 @@ target metastrudelShim pkg : FilePath := do
 @[default_target]
 lean_lib Metastrudel where
   moreLinkObjs := #[metastrudelShim]
+
+/-- The import check of [[openspec:query-codec#Parsing through Elpi.Host only]]:
+built by default, so `lake build` fails if a module imports a lean-elpi
+module other than `Elpi.Host` and `Elpi.Host.Ast`. -/
+@[default_target]
+lean_lib ImportCheck where
+  roots := #[`ImportCheck]
 
 lean_exe «metastrudel-ref» where
   root := `Metastrudel.Ref

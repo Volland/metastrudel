@@ -33,6 +33,9 @@ extern uint32_t metastrudel_abi_version_impl(lean_object *unit);
 extern lean_object *metastrudel_encode_impl(lean_object *req);
 extern lean_object *metastrudel_decode_impl(lean_object *req);
 extern lean_object *metastrudel_clauses_impl(lean_object *req);
+extern lean_object *metastrudel_retract_impl(lean_object *req);
+extern lean_object *metastrudel_parse_impl(lean_object *req);
+extern lean_object *metastrudel_print_impl(lean_object *req);
 extern lean_object *metastrudel_echo_impl(lean_object *req);
 
 static atomic_int state = ST_UNINIT;
@@ -51,6 +54,7 @@ uint32_t metastrudel_abi_version(void) {
     return metastrudel_abi_version_impl(lean_box(0));
 }
 
+// @tg: implements:: [[openspec:query-codec#Lean runtime lifecycle]]
 int32_t metastrudel_init(void) {
     pthread_mutex_lock(&lifecycle);
     int s = atomic_load(&state);
@@ -136,6 +140,18 @@ int32_t metastrudel_decode(const uint8_t *req, size_t len, uint8_t **out, size_t
 
 int32_t metastrudel_clauses(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
     return call(metastrudel_clauses_impl, req, len, out, out_len);
+}
+
+int32_t metastrudel_parse(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
+    return call(metastrudel_parse_impl, req, len, out, out_len);
+}
+
+int32_t metastrudel_print(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
+    return call(metastrudel_print_impl, req, len, out, out_len);
+}
+
+int32_t metastrudel_retract(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
+    return call(metastrudel_retract_impl, req, len, out, out_len);
 }
 
 int32_t metastrudel_echo(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {

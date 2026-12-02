@@ -377,4 +377,52 @@ open Sc in
   (outcomes [(setup, 100), (asserts (encode blake3 lib ownersSpec [pred "owners" 1]), 200),
         (asserts (encode blake3 lib reach2 [pred "reach" 2, pred "edge" 2]), 300)]).all isOk
 
+/-! ## Retracting a stored query -/
+
+open Sc in
+def libSetup : Delta := [atom lib.raw 1 Q.Library.raw, atom owns.raw 1 P.Type_.raw, atom ownerT.raw 1 P.LinkType.raw]
+
+/-- Commit `steps`, then the Delta of `retractProgram` for `root` computed on
+the live Elements of `lib`: the graphs before and after, and whether the
+retraction committed. -/
+def retractAfter (steps : List (Delta × Timestamp)) (root : Id) : Graph × Graph × Bool :=
+  let g := (Sc.run steps).1
+  match retractProgram blake3 lib root (homed g lib) with
+  | .ok d => match commit blake3 g d 1000 with
+    | .ok (g', _) => (g, g', true)
+    | .error _ => (g, g, false)
+  | .error _ => (g, g, false)
+
+-- @tg: verifies:: [[openspec:query-codec#Retracting a stored query#Retract a program, then its target]] {level: unit}
+#guard
+  let (_, g', ok) := retractAfter [(libSetup, 100), (asserts (encode blake3 lib ownersSpec [pred "owners" 1]), 200)]
+    (rootId blake3 lib ownersSpec)
+  ok && (match commit blake3 g' [.retract owns] 2000 with | .ok _ => true | .error _ => false) &&
+  -- nothing of the program is left live in the library
+  (homed g' lib).all fun e => e.id == lib
+-- while the program is live, its target is pinned
+#guard
+  let g := (Sc.run [(libSetup, 100), (asserts (encode blake3 lib ownersSpec [pred "owners" 1]), 200)]).1
+  match commit blake3 g [.retract owns] 2000 with
+  | .error vs => vs.any (·.rule.name == "key-stable")
+  | .ok _ => false
+
+-- @tg: verifies:: [[openspec:query-codec#Retracting a stored query#Shared nodes stay]] {level: unit}
+#guard
+  let shared : Clause := .mk (P "p" 1) [v 0] [.call (P "q" 1) [v 0]]
+  let p1 : Program := ⟨[shared, .mk (P "p" 1) [v 0] [.call (P "r" 1) [v 0]]]⟩
+  let p2 : Program := ⟨[shared]⟩
+  let (g, g', ok) := retractAfter [(libSetup, 100),
+      (asserts (encode blake3 lib p1 [pred "p" 1, pred "q" 1, pred "r" 1]), 200),
+      (asserts (encode blake3 lib p2 [pred "p" 1, pred "q" 1]), 300)] (rootId blake3 lib p1)
+  let live (x : Id) := (homed g' lib).any (·.id == x)
+  ok && (decode blake3 lib (rootId blake3 lib p2) (homed g' lib)).toOption == some p2 &&
+  (decode blake3 lib (rootId blake3 lib p2) (homed g lib)).toOption == some p2 &&
+  live (clauseId blake3 lib shared) && live (goalId blake3 lib (.call (P "q" 1) [v 0])) &&
+  live (varId blake3 lib 0) && !live (rootId blake3 lib p1) &&
+  !live (clauseId blake3 lib (.mk (P "p" 1) [v 0] [.call (P "r" 1) [v 0]])) &&
+  !live (localId blake3 lib (pred "r" 1))
+-- a root that is not a live program of the home
+#guard (retractProgram blake3 lib owns (homed (Sc.run [(libSetup, 100)]).1 lib)).toOption.isNone
+
 end Metastrudel.Query.CodecTests
