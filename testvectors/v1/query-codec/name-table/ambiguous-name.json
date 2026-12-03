@@ -1,0 +1,30 @@
+{"scenario": "Ambiguous name",
+ "requirement": "Name table",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec":
+  [{"source": "p X :- q X alice.",
+    "request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBBAAAAAcAAAAEb3ducwAAAAAAAAAAAAAAAAABEdUAAAAAAAAAAAAAAAAAAAACAAAABW93bmVyAAAAAAAAAAAAAAAAAAER1gAAAAAAAAAAAAAAAAAAAAMAAAAGcGVyc29uAAAAAAAAAAAAAAAAAAER1wAAAAAAAAAAAAAAAAAAAAIAAAAGdGVhbTQyAAAAAAAAAAAAAAAAAAER2AAAAAAAAAAAAAAAAAAAAAgAAAAFYWxpY2UAAAAAAAAAAAAAAAAAARHZAAAAAAAAAAAAAAAAAAAACAAAAAVhbGljZQAAAAAAAAAAAAAAAAABEdoAAAAAAAAAAAAAAAAAAAAIAAAAB3BhcnRfb2YAAAAAAAAAAAAAAAAAARHbAAAAAAAAAAAAAAAAAAAAA01TUVcBBwAAABFwIFggOi0gcSBYIGFsaWNlLg==",
+    "name": "alice",
+    "call": "parse"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec":
+  {"alice":
+   {"status": 1,
+    "response":
+    "AU1TUVcBBgcBAAAAAQAAAAAAAAAeYWxpY2UgaGFzIG1vcmUgdGhhbiBvbmUgdGFyZ2V0",
+    "error":
+    {"detail": "alice has more than one target",
+     "code": "ambiguous-name",
+     "at": {"line": 1, "col": 0}}}}},
+ "capability": "query-codec"}

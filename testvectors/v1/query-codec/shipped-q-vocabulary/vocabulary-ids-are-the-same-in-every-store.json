@@ -1,0 +1,18 @@
+{"scenario": "Vocabulary ids are the same in every store",
+ "requirement": "Shipped q: vocabulary",
+ "request":
+ {"scans": [],
+  "lookups":
+  [{"name": "q:Call",
+    "id": "00000000000000000000000000008004",
+    "asOf": {"tx": "last"}},
+   {"name": "q:Call-arg-pos",
+    "id": "00000000000000000000000000008163",
+    "asOf": {"tx": "last"}}],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": []},
+ "format": 1,
+ "expected": {"format": 1, "decodes": {}, "commits": []},
+ "capability": "query-codec"}

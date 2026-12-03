@@ -1,0 +1,29 @@
+{"scenario": "Unknown constant",
+ "requirement": "Name resolution",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec":
+  [{"source": "status X active.",
+    "request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBBAAAAAcAAAAEb3ducwAAAAAAAAAAAAAAAAABEdUAAAAAAAAAAAAAAAAAAAACAAAABW93bmVyAAAAAAAAAAAAAAAAAAER1gAAAAAAAAAAAAAAAAAAAAMAAAAGcGVyc29uAAAAAAAAAAAAAAAAAAER1wAAAAAAAAAAAAAAAAAAAAIAAAAGdGVhbTQyAAAAAAAAAAAAAAAAAAER2AAAAAAAAAAAAAAAAAAAAAgAAAAFYWxpY2UAAAAAAAAAAAAAAAAAARHZAAAAAAAAAAAAAAAAAAAACAAAAAVhbGljZQAAAAAAAAAAAAAAAAABEdoAAAAAAAAAAAAAAAAAAAAIAAAAB3BhcnRfb2YAAAAAAAAAAAAAAAAAARHbAAAAAAAAAAAAAAAAAAAAA01TUVcBBwAAABBzdGF0dXMgWCBhY3RpdmUu",
+    "name": "active",
+    "call": "parse"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec":
+  {"active":
+   {"status": 1,
+    "response": "AU1TUVcBBgYBAAAAAQAAAAAAAAAGYWN0aXZl",
+    "error":
+    {"detail": "active",
+     "code": "unknown-name",
+     "at": {"line": 1, "col": 0}}}}},
+ "capability": "query-codec"}

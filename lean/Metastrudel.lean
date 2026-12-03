@@ -21,6 +21,7 @@ import Metastrudel.CodecTests
 import Metastrudel.NormalizeTests
 import Metastrudel.SurfaceTests
 import Metastrudel.PresentTests
+import Metastrudel.CodecVectors
 import Metastrudel.Laws
 import Metastrudel.Wf
 import Metastrudel.Perm

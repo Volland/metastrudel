@@ -365,6 +365,7 @@ def localId (H : Bytes → Bytes) (h : Id) : Local → Id
 def varId (H : Bytes → Bytes) (h : Id) (i : Nat) : Id :=
   contentId H h Q.Var [⟨Q.index, .val (.int i), []⟩]
 
+-- @tg: implements:: [[openspec:query-codec#Query references pin their targets]]
 def constId (H : Bytes → Bytes) (h : Id) (x : Id) : Id :=
   contentId H h Q.Const [refE Q.target x]
 
@@ -378,6 +379,7 @@ def Shape.id : Shape → Id
   | .atom => 32901
   | .link => 32902
 
+-- @tg: implements:: [[openspec:query-codec#Stored queries are queryable]]
 def MatchPat.entries (H : Bytes → Bytes) (h : Id) (m : MatchPat) : List KeyEntry :=
   let e (t : Id) : Option Slot → List KeyEntry
     | some s => [⟨t, slotObj H h s, []⟩]
@@ -556,6 +558,7 @@ is a local predicate of `h` with its arity, except the single `q.answer` clause
 of an ad-hoc goal; (4) every Call of a local predicate or builtin has its
 arity; (5) nesting is at most `maxDepth`; (6) every index, binder and position,
 and the number of key Links of every node, is below `2^32`. -/
+-- @tg: implements:: [[openspec:query-codec#Encodable programs]]
 def isEncodable (H : Bytes → Bytes) (h : Id) (ls : List Local) (q : Program) : Bool :=
   u32Ok q.clauses.length && q.refs.all (fun x => decide (x.raw < 2 ^ 128)) &&
   if adHoc q then
@@ -574,6 +577,7 @@ theorem isEncodable_iff (H : Bytes → Bytes) (h : Id) (ls : List Local) (q : Pr
 
 /-- `LocalsOk H h ls q`: `ls` has no duplicates, each of its ids occurs in `q`,
 and `ls` is in order of first occurrence. -/
+-- @tg: implements:: [[openspec:query-codec#Program locals]]
 def isLocalsOk (H : Bytes → Bytes) (h : Id) (ls : List Local) (q : Program) : Bool :=
   let ids := ls.map (localId H h)
   ls.Nodup && ids.Nodup && ids.all (q.refs.contains ·) &&

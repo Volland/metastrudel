@@ -1,0 +1,17 @@
+{"scenario": "Unknown payload kind",
+ "requirement": "ABI request limits",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec": [{"request": "TVNRVwHI", "name": "kind-200", "call": "decode"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec": {"kind-200": {"status": 2, "response": "Ag=="}}},
+ "capability": "query-codec"}

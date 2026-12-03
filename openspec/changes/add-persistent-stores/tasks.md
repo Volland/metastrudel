@@ -9,7 +9,7 @@ Each task follows the order Lean statement → Lean definition → Lean proof �
 ## 0. Decisions
 
 - [x] 0.1 Review ADRs 0055–0059 and set each to `accepted`, or change it and the requirements that cite it. Done at `13c06d4`; the round-3 amendment notes on 0055, 0057, 0058 and 0059 do not change their status.
-- [ ] 0.2 Review ADRs 0072, 0085, 0086 and 0087 (round 3) and set each to `accepted`, or change it and the requirements that cite it. This gates every task that cites them (2.7, 4.1, 4.4, 6.3–6.7, 7.1–7.4, 8.1–8.4, 11.x). Verify that `grep -l "status: proposed" tg.md/adr/0072-*.md tg.md/adr/008[5-7]-*.md` prints nothing, and that `grep -c "retention-policy" tg.md/adr/0055-compaction-horizon.md` finds no option of that id (it moved to 0087).
+- [ ] 0.2 Review ADRs 0072, 0085, 0086 and 0087 (round 3) and set each to `accepted`, or change it and the requirements that cite it. This gates every task that cites them (2.7, 4.1, 4.4, 6.3–6.7, 7.1–7.4, 8.1–8.4, 11.x). Verify that `grep -l "status: proposed" tg.md/adr/0072-*.md tg.md/adr/008[5-7]-*.md` prints nothing, and that `grep -c "retention-policy" tg.md/adr/0055-compaction-horizon.md` finds no option of that id (it moved to 0087). From add-query-codec 0.3: confirm that design D-base and ADR 0072 state the framing and order of `vocab.rs::base_tables` (per table: u32-length-prefixed name, u32 element count, each element's u32-length-prefixed storage bytes; tables `prelude`, `q`, later `chk`), and that `base_version` hashes the `q:` table of `testvectors/v1/q-vocab.json`.
 
 ## 1. Scaffolding and recorded decisions
 

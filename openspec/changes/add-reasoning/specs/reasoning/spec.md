@@ -83,7 +83,7 @@ Verification: proof (`answers_scope_local`, over the scopes in `scopesReached P 
 - **THEN** alice is an answer
 
 ### Requirement: q.here in a clause is the scope of the Call
-Inside a clause, the shipped constant `q.here` SHALL be the scope of the Call being evaluated, for its Matches, its Calls and its uses of `of` alike; only in a query body SHALL it be the run's scope.
+Inside a clause, the shipped constant `q.here` SHALL be the scope of the Call being evaluated, for its Matches, its Calls and its uses of `of` alike; only in the clause a run starts from (an ad-hoc goal or the stored query run) SHALL it be the run's scope.
 Verification: proof (`answers_scope_local`; a `#guard`); differential.
 
 #### Scenario: q.here in a clause is the Call's scope

@@ -360,8 +360,14 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "metastrudel-codec"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "metastrudel-core",
+ "metastrudel-id",
  "metastrudel-lean-sys",
+ "metastrudel-store-mem",
+ "proptest",
+ "serde_json",
+ "smol_str",
 ]
 
 [[package]]
@@ -382,6 +388,9 @@ version = "0.1.0"
 dependencies = [
  "metastrudel-codec",
  "metastrudel-core",
+ "metastrudel-id",
+ "metastrudel-lean-sys",
+ "metastrudel-store-mem",
 ]
 
 [[package]]
@@ -396,13 +405,22 @@ dependencies = [
 [[package]]
 name = "metastrudel-lean-sys"
 version = "0.1.0"
+dependencies = [
+ "base64",
+ "serde_json",
+]
 
 [[package]]
 name = "metastrudel-ref-bridge"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "metastrudel-codec",
  "metastrudel-core",
+ "metastrudel-id",
+ "metastrudel-store-conformance",
+ "metastrudel-store-mem",
+ "proptest",
  "serde",
  "serde_json",
 ]

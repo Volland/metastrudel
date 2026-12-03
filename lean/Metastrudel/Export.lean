@@ -31,6 +31,7 @@ def abiVersionImpl (_ : Unit) : UInt32 := abiVersion
 
 /-! ## Requests and responses -/
 
+-- @tg: implements:: [[openspec:query-codec#ABI request limits]]
 /-- The payloads of a request, in order, filling the whole buffer, within the
 request bound. Each payload consumes at least its 6 header bytes, so the walk
 takes at most `|b|` steps. -/
@@ -50,6 +51,7 @@ inductive Status
 def Status.byte : Status → UInt8
   | .ok => 0 | .codecError => 1 | .malformed => 2 | .internal => 4
 
+-- @tg: implements:: [[openspec:query-codec#ABI payloads and statuses]]
 def respond (s : Status) (ps : List Payload) : Bytes :=
   s.byte :: (ps.map encodeWire).flatten
 
@@ -105,6 +107,8 @@ def retractReq (b : Bytes) : Bytes :=
 def parseReq (b : Bytes) : Bytes :=
   match decodeRequest b with
   | some [.id h, .nameTable n, .text t] =>
+    -- nesting past maxDepth is refused before the Host parser runs: status 2
+    if (bracketScan t maxDepth).isSome then malformedReq else
     match parseNormalize blake3 n h t with
     | .ok (q, ls, hs) => respond .ok [.program q, .locals ls, .hints hs]
     | .error e => codecErr e

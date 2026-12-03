@@ -1,6 +1,6 @@
 ---
 type: Concept
-openspec: [kernel, store, typing]
+openspec: [kernel, store, typing, query-codec]
 ---
 # Concept model
 
@@ -158,3 +158,10 @@ A unary surface atom `p X` means derived typing in the current scope, not the de
 - decided_by:: [[tg.md/adr/0014-rely-on-lean-elpi]] {aspect: "lean-elpi engine"}
 - decided_by:: [[tg.md/adr/0015-two-reasoning-engines]] {aspect: "Datalog engine and routing"}
 - decided_by:: [[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]] {aspect: "query homes and vocabulary ids"}
+- decided_by:: [[tg.md/adr/0040-query-constants-are-nodes]] {aspect: "every term a node, constants as q:Const"}
+- decided_by:: [[tg.md/adr/0041-surface-names-resolve-through-q-name-atoms]] {aspect: "names through q:Name atoms"}
+- decided_by:: [[tg.md/adr/0042-predicates-are-keyed-by-home-name-and-arity]] {aspect: "predicates keyed by home, name and arity"}
+- decided_by:: [[tg.md/adr/0043-one-lean-decoder-and-a-canonical-query-ast]] {aspect: "one Lean decoder, canonical AST"}
+- decided_by:: [[tg.md/adr/0044-match-type-slot-exact-or-with-subtypes]] {aspect: "q:type and q:isa slots, shape"}
+
+The `query-codec` spec states the stored form: a program is a `q:Program` atom whose clauses, goals and terms are content-addressed nodes homed in the program's library, and only the codec reads or writes those nodes: the Lean exports (parse, normalise, encode, decode, present) and `metastrudel-codec`, which loads them from a view and stores the `q:hints` Links.

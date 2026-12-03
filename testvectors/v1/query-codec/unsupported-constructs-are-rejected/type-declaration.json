@@ -1,0 +1,29 @@
+{"scenario": "Type declaration",
+ "requirement": "Unsupported constructs are rejected",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec":
+  [{"source": "p X.\ntype node type.",
+    "request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBBAAAAAcAAAAEb3ducwAAAAAAAAAAAAAAAAABEdUAAAAAAAAAAAAAAAAAAAACAAAABW93bmVyAAAAAAAAAAAAAAAAAAER1gAAAAAAAAAAAAAAAAAAAAMAAAAGcGVyc29uAAAAAAAAAAAAAAAAAAER1wAAAAAAAAAAAAAAAAAAAAIAAAAGdGVhbTQyAAAAAAAAAAAAAAAAAAER2AAAAAAAAAAAAAAAAAAAAAgAAAAFYWxpY2UAAAAAAAAAAAAAAAAAARHZAAAAAAAAAAAAAAAAAAAACAAAAAVhbGljZQAAAAAAAAAAAAAAAAABEdoAAAAAAAAAAAAAAAAAAAAIAAAAB3BhcnRfb2YAAAAAAAAAAAAAAAAAARHbAAAAAAAAAAAAAAAAAAAAA01TUVcBBwAAABRwIFguCnR5cGUgbm9kZSB0eXBlLg==",
+    "name": "type",
+    "call": "parse"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec":
+  {"type":
+   {"status": 1,
+    "response": "AU1TUVcBBgIBAAAAAgAAAAAAAAAJdHlwZS1kZWNs",
+    "error":
+    {"detail": "type-decl",
+     "code": "unsupported-construct",
+     "at": {"line": 2, "col": 0}}}}},
+ "capability": "query-codec"}

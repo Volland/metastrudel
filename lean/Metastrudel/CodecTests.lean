@@ -112,6 +112,9 @@ def cases : List (Program × List Local) :=
 #guard cases.all fun (q, ls) => let es := encode blake3 lib q ls
   es.Nodup && es.all fun e => e.home == lib && e.valid == some Interval.always
 
+-- @tg: verifies:: [[openspec:query-codec#Program locals#Locals are decoded]] {level: unit}
+#guard (decLs ownersSpec [pred "owners" 1]).toOption == some [pred "owners" 1]
+
 -- @tg: verifies:: [[openspec:query-codec#Decode inverts encode#Extra elements are ignored]] {level: unit}
 #guard
   let c := clauseId blake3 lib (ownersSpec.clauses.headD default)

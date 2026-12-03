@@ -1,0 +1,29 @@
+{"scenario": "Parse returns one hint per clause",
+ "requirement": "Variable name hints",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec":
+  [{"source": "p X :- q X Y. p Z :- r Z.",
+    "request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBBAAAAAcAAAAEb3ducwAAAAAAAAAAAAAAAAABEdUAAAAAAAAAAAAAAAAAAAACAAAABW93bmVyAAAAAAAAAAAAAAAAAAER1gAAAAAAAAAAAAAAAAAAAAMAAAAGcGVyc29uAAAAAAAAAAAAAAAAAAER1wAAAAAAAAAAAAAAAAAAAAIAAAAGdGVhbTQyAAAAAAAAAAAAAAAAAAER2AAAAAAAAAAAAAAAAAAAAAgAAAAFYWxpY2UAAAAAAAAAAAAAAAAAARHZAAAAAAAAAAAAAAAAAAAACAAAAAVhbGljZQAAAAAAAAAAAAAAAAABEdoAAAAAAAAAAAAAAAAAAAAIAAAAB3BhcnRfb2YAAAAAAAAAAAAAAAAAARHbAAAAAAAAAAAAAAAAAAAAA01TUVcBBwAAABlwIFggOi0gcSBYIFkuIHAgWiA6LSByIFou",
+    "name": "parse",
+    "call": "parse"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec":
+  {"parse":
+   {"status": 0,
+    "root": "f1ceb1e7db95b69073967de6f07121ae",
+    "response":
+    "AE1TUVcBAQAAAAKFhBf1ebZIePccKcboEukBAAAAAQAAAAAAAAAAAQHAPq1gB5jToJUW3CA58OGFAAAAAgAAAAAAAAAAAAGFhBf1ebZIePccKcboEukBAAAAAQAAAAAAAAAAAQGojwfA/QSEPvjKbkoYCh7uAAAAAQAAAAAATVNRVwEFAAAAAwAAAAABcAAAAAEAAAAAAXEAAAACAAAAAAFyAAAAAU1TUVcBCAAAAAIAAAADWCBZAAAAAVo=",
+    "locals": ["p/1", "q/2", "r/1"],
+    "hints": ["X Y", "Z"]}}},
+ "capability": "query-codec"}

@@ -622,7 +622,7 @@ Verification: integration (proptest over generated programs and Elements; this i
 - **THEN** the result equals the program
 
 ### Requirement: Codec test vectors
-metastrudel-ref SHALL write one codec vector per `query-codec` scenario under `testvectors/v1/query-codec/` (source, name table, home, and the expected Elements, root id and printed text or error), plus `q-vocab.json` and `golden-query-ids.json`. `serve` SHALL answer `parse`, `print`, `encode`, `decode`, `clauses` and `retract` under vector format 1, and the corpus SHALL be regenerated when the vocabulary grows.
+metastrudel-ref SHALL write one codec vector per `query-codec` scenario that a codec call or commit sequence shows under `testvectors/v1/query-codec/` (source, name table, home, and the expected Elements, root id and printed text or error), plus `q-vocab.json` and `golden-query-ids.json`. `serve` SHALL answer `parse`, `print`, `encode`, `decode`, `clauses` and `retract` under vector format 1, and the corpus SHALL be regenerated when the vocabulary grows.
 Verification: integration (replay); unit.
 
 #### Scenario: Codec vector replay

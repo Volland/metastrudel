@@ -375,6 +375,21 @@ impl CommitQ {
     }
 }
 
+/// A codec call of a format 1 request: an ABI function of the query codec and
+/// its exact request bytes (`openspec:query-codec#Codec test vectors`). The
+/// kernel replay ignores it; the codec replay sends the bytes through the ABI.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodecCall {
+    pub name: String,
+    pub call: String,
+    pub request: Vec<u8>,
+    /// The source text of a `parse` call, for readers.
+    pub source: Option<String>,
+}
+
+/// The ABI functions a codec call may name.
+pub const CODEC_CALLS: [&str; 7] = ["parse", "print", "encode", "decode", "clauses", "retract", "echo"];
+
 /// A request: commits replayed from a fresh store, and named reads after each commit.
 #[derive(Clone, Debug)]
 pub struct Request {
@@ -388,6 +403,8 @@ pub struct Request {
     pub scans: Vec<ScanSpec>,
     pub lookups: Vec<LookupSpec>,
     pub decodes: Vec<(String, Vec<u8>)>,
+    /// Format 1: codec calls, answered after the commits.
+    pub codec: Vec<CodecCall>,
 }
 
 impl Default for Request {
@@ -401,6 +418,7 @@ impl Default for Request {
             scans: vec![],
             lookups: vec![],
             decodes: vec![],
+            codec: vec![],
         }
     }
 }
@@ -544,6 +562,24 @@ pub fn parse_request(j: &J) -> R<Request> {
             ))
         })
         .collect::<R<Vec<_>>>()?;
+    let codec = arr(j, "codec")
+        .iter()
+        .map(|c| {
+            let call = req(c, "call")?.as_str().unwrap_or_default().to_string();
+            if !CODEC_CALLS.contains(&call.as_str()) {
+                return Err(format!("unknown codec call {call}"));
+            }
+            Ok(CodecCall {
+                name: req(c, "name")?.as_str().unwrap_or_default().to_string(),
+                call,
+                request: parse_b64(req(c, "request")?)?,
+                source: get(c, "source").and_then(|s| s.as_str()).map(str::to_string),
+            })
+        })
+        .collect::<R<Vec<_>>>()?;
+    if fmt != 1 && !codec.is_empty() {
+        return Err("codec calls are format 1".into());
+    }
     Ok(Request {
         format: fmt,
         hash,
@@ -553,6 +589,7 @@ pub fn parse_request(j: &J) -> R<Request> {
         scans,
         lookups,
         decodes,
+        codec,
     })
 }
 
@@ -599,6 +636,19 @@ pub fn request_j(r: &Request) -> J {
     });
     if v2 {
         j["checker"] = json!(r.checker);
+    }
+    if !r.codec.is_empty() {
+        j["codec"] = r
+            .codec
+            .iter()
+            .map(|c| {
+                let mut m = json!({ "name": c.name, "call": c.call, "request": B64.encode(&c.request) });
+                if let Some(t) = &c.source {
+                    m["source"] = json!(t);
+                }
+                m
+            })
+            .collect();
     }
     j
 }
@@ -783,8 +833,13 @@ pub fn run_request<T: Target>(t: &mut T, r: &Request) -> J {
     json!({ "format": r.format, "commits": commits, "decodes": decodes })
 }
 
-/// Normalise a reply for comparison: violation lists as sets.
+/// Normalise a reply for comparison: violation lists as sets, and no codec
+/// replies (the kernel replay does not run the
+/// codec; the codec replay compares them through the ABI).
 pub fn normalise(mut j: J) -> J {
+    if let Some(m) = j.as_object_mut() {
+        m.remove("codec");
+    }
     if let Some(cs) = j.get_mut("commits").and_then(|c| c.as_array_mut()) {
         for c in cs {
             if let Some(err) = c.pointer_mut("/result/err").and_then(|e| e.as_array_mut()) {
@@ -852,7 +907,7 @@ pub fn vector_paths(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
                 } else if p.extension().is_some_and(|x| x == "json")
                     && !matches!(
                         p.file_name().and_then(|n| n.to_str()),
-                        Some("prelude.json" | "golden-ids.json" | "q-vocab.json")
+                        Some("prelude.json" | "golden-ids.json" | "q-vocab.json" | "golden-query-ids.json")
                     )
                 {
                     out.push(p);

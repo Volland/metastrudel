@@ -1,12 +1,15 @@
 import Metastrudel.RandomVectors
 import Metastrudel.TypingVectors
 import Metastrudel.CheckSmallTyping
+import Metastrudel.CodecVectors
 
 /-!
 # `metastrudel-ref`: the executable Lean reference
 
 * `gen --seed N --count K --out DIR`: write the vector corpus.
-* `serve`: line-delimited JSON requests on stdin, replies on stdout.
+* `serve`: line-delimited JSON requests on stdin, replies on stdout (with the
+  replies of codec calls: `parse`, `print`, `encode`, `decode`, `clauses`,
+  `retract`, `echo`).
 * `check-small [--disable RULE] [--depth D]`: the small-scope model check.
 
 This is an executable shell (IO, partial loops are allowed here only).
@@ -19,7 +22,7 @@ def writeJson (path : System.FilePath) (j : Json) : IO Unit := do
 
 def vectorJ (cap req scen : String) (r : Request) : Json :=
   Json.mkObj [("format", (r.format : Nat)), ("capability", Json.str cap), ("requirement", Json.str req),
-    ("scenario", Json.str scen), ("request", requestJ r), ("expected", runRequest r)]
+    ("scenario", Json.str scen), ("request", requestJ r), ("expected", CodecVectors.runFull r)]
 
 def argOf (args : List String) (flag : String) : Option String :=
   match args.dropWhile (· != flag) with
@@ -48,10 +51,16 @@ def gen (args : List String) : IO UInt32 := do
   writeJson (out / "golden-ids.json") (Json.mkObj [("format", (formatVersion : Nat)), ("hash", Json.str "blake3"),
     ("ids", Json.arr (IdentityExamples.golden.map fun (n, i) =>
       Json.mkObj [("name", Json.str n), ("id", Json.str (idHex i))]).toArray)])
+  -- the query codec: one vector per scenario a codec call or commit sequence shows, and the golden query ids
+  for v in CodecVectors.all do
+    let n := v.named
+    writeJson (out / n.capability / Vectors.slug n.requirement / (Vectors.slug n.scenario ++ ".json"))
+      (vectorJ n.capability n.requirement n.scenario n.request)
+  writeJson (out / "golden-query-ids.json") CodecVectors.goldenJ
   for k in [0:count] do
     writeJson (out / "random" / s!"seed-{seed}" / s!"{k}.json")
       (vectorJ "random" s!"seed-{seed}" (toString k) (RandomVectors.sequence (seed * 1000 + k) 6))
-  IO.println s!"wrote {Vectors.all.length} named vectors, prelude, golden ids and {count} random vectors to {out}"
+  IO.println s!"wrote {Vectors.all.length} named vectors, {CodecVectors.all.length} codec vectors, prelude, golden ids and {count} random vectors to {out}"
   -- format 2: the typing vectors (design D10)
   let out2 : System.FilePath := (argOf args "--out2").getD ((out.parent.getD ".") / "v2").toString
   let mut bad : List String := []
@@ -76,7 +85,7 @@ partial def serveLoop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit :
   let line := String.ofList (line.toList.filter fun c => c != '\n' && c != '\r')
   if !line.isEmpty then
     let reply := match Json.parse line >>= parseRequest with
-      | .ok r => runRequest r
+      | .ok r => CodecVectors.runFull r
       | .error e => Json.mkObj [("format", (formatVersion : Nat)), ("error", Json.str e)]
     stdout.putStrLn reply.compress
     stdout.flush

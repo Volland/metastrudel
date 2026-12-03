@@ -1,0 +1,30 @@
+{"scenario": "Both type slots in the explicit form",
+ "requirement": "Match and typing sugar",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec":
+  [{"source": "?- q.match E _ owns owns _ _ _.",
+    "request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBBAAAAAcAAAAEb3ducwAAAAAAAAAAAAAAAAABEdUAAAAAAAAAAAAAAAAAAAACAAAABW93bmVyAAAAAAAAAAAAAAAAAAER1gAAAAAAAAAAAAAAAAAAAAMAAAAGcGVyc29uAAAAAAAAAAAAAAAAAAER1wAAAAAAAAAAAAAAAAAAAAIAAAAGdGVhbTQyAAAAAAAAAAAAAAAAAAER2AAAAAAAAAAAAAAAAAAAAAgAAAAFYWxpY2UAAAAAAAAAAAAAAAAAARHZAAAAAAAAAAAAAAAAAAAACAAAAAVhbGljZQAAAAAAAAAAAAAAAAABEdoAAAAAAAAAAAAAAAAAAAAIAAAAB3BhcnRfb2YAAAAAAAAAAAAAAAAAARHbAAAAAAAAAAAAAAAAAAAAA01TUVcBBwAAAB8/LSBxLm1hdGNoIEUgXyBvd25zIG93bnMgXyBfIF8u",
+    "name": "both",
+    "call": "parse"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec":
+  {"both":
+   {"status": 1,
+    "response":
+    "AU1TUVcBBgkBAAAAAQAAAAAAAAAZcS5tYXRjaCB3aXRoIGJvdGggVCBhbmQgSQ==",
+    "error":
+    {"detail": "q.match with both T and I",
+     "code": "bad-slot",
+     "at": {"line": 1, "col": 0}}}}},
+ "capability": "query-codec"}

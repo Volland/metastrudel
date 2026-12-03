@@ -10,6 +10,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 metastrudel-core = { path = "../crates/metastrudel-core" }
+metastrudel-lean-sys = { path = "../crates/metastrudel-lean-sys" }
+metastrudel-codec = { path = "../crates/metastrudel-codec" }
 
 [workspace]
 members = ["."]
@@ -17,6 +19,13 @@ members = ["."]
 [[bin]]
 name = "decode"
 path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "codec_abi"
+path = "fuzz_targets/codec_abi.rs"
 test = false
 doc = false
 bench = false

@@ -121,6 +121,10 @@ def parseRefText (s : String) : Option Id :=
     (cs.mapM hexVal).map fun ds => ⟨ds.foldl (fun n d => 16 * n + d) 0⟩
   else none
 
+-- @tg: implements:: [[openspec:query-codec#Int and Bool payloads]]
+-- @tg: implements:: [[openspec:query-codec#Dec payload]]
+-- @tg: implements:: [[openspec:query-codec#Bytes and Iri payloads]]
+-- @tg: implements:: [[openspec:query-codec#Time and Duration payloads]]
 /-- The Value of `metastrudel.<tag> payload`, unchecked against the bounds. -/
 def taggedValue : String → Elpi.Host.Ast.Term → Option Value
   | "int", .str s => (parseIntText s).map .int
@@ -148,6 +152,7 @@ structure NState where
 
 abbrev NM := StateT NState (Except CodecError)
 
+-- @tg: implements:: [[openspec:query-codec#The scope constant q.here]]
 /-- What the walk reads: hash, name table, home, the enclosing binders (name →
 temporary id), the scope `S` of typing sugar, and the clause position. -/
 structure NEnv where
@@ -369,6 +374,7 @@ def mkCall (env : NEnv) (name : String) (p : Id) (args : List Term) : NM (List G
 
 /-- The predicate of a clause head: a library predicate of the home, or the
 `q.answer` head of an ad-hoc goal (`adHocOk`). -/
+-- @tg: implements:: [[openspec:query-codec#Clause heads]]
 def headPred (env : NEnv) (adHocOk : Bool) (n : String) (k : Nat) : NM Id := do
   if n == "q.answer" && adHocOk then pure answer else
   if isTagged n then env.err .headNotPredicate n else

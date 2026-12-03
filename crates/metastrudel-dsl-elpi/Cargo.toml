@@ -9,3 +9,8 @@ publish.workspace = true
 [dependencies]
 metastrudel-core.workspace = true
 metastrudel-codec.workspace = true
+metastrudel-lean-sys.workspace = true
+
+[dev-dependencies]
+metastrudel-store-mem.workspace = true
+metastrudel-id.workspace = true

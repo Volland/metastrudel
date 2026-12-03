@@ -1,0 +1,21 @@
+{"scenario": "Malformed request",
+ "requirement": "ABI payloads and statuses",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec":
+  [{"request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBCeKmh/9RlI/BiSlDZwgPS4ZNU1FXAQIAAAA=",
+    "name": "truncated",
+    "call": "decode"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec": {"truncated": {"status": 2, "response": "Ag=="}}},
+ "capability": "query-codec"}

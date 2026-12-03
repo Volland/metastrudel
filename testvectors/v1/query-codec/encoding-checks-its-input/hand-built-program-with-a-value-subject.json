@@ -1,0 +1,29 @@
+{"scenario": "Hand-built program with a Value subject",
+ "requirement": "Encoding checks its input",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec":
+  [{"request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBAQAAAAHwLwbwHaeSfXFIAGtxflJeAAAAAQAAAAAAAAAAAQAAAAABAgEAAAAAAAAABQEAAAAAAAAATVNRVwEFAAAAAQAAAAAGb3duZXJzAAAAAQ==",
+    "name": "encode",
+    "call": "encode"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec":
+  {"encode":
+   {"status": 1,
+    "response":
+    "AU1TUVcBBgkCAAAAI2EgVmFsdWUgb3V0c2lkZSBhIE1hdGNoIG9iamVjdCBzbG90",
+    "error":
+    {"detail": "a Value outside a Match object slot",
+     "code": "bad-slot",
+     "at": null}}}},
+ "capability": "query-codec"}

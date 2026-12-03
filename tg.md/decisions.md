@@ -493,6 +493,17 @@ Add a surface form for library nodes by id (such as `q.pred "<hex>"`), so every 
 
 </option>
 
+## Codec vectors carry ABI request bytes
+
+A codec vector is a format 1 request whose codec calls hold the exact ABI request bytes, and whose expected reply holds the status, the response bytes and a readable summary (add-query-codec D11, task 5.1).
+
+- motivated_by:: [[tg.md/adr/0073-test-vector-format-registry]] {weight: primary, note: "new request kinds bump no format number"}
+- motivated_by:: [[decisions#Codec ABI and the Lean worker pool]] {weight: secondary}
+
+The replay of task 9.2 sends the bytes through `metastrudel_<call>` and compares the response bytes, so the vectors test the wire format and the codec together, without a JSON form of the canonical AST. Encoded programs enter commit sequences as ordinary asserts, so the kernel replay checks those commits with no codec; it ignores the codec replies.
+
+[[crates/metastrudel-codec/tests/vectors.rs#replay]] also rebuilds each summary from the actual response and compares it: a program's root is the `q:Program` atom of its encoding through `LeanCodec`, since Rust does not compute `rootId` itself. The golden query ids are checked end to end, by parsing and encoding each golden text with the name table of its golden vector.
+
 ## Codec ABI and the Lean worker pool
 
 The codec crosses a C ABI of byte buffers (`metastrudel_<f>`) through a shim with a three-state lifecycle, and `metastrudel-lean-sys` owns the Lean worker pool with one worker reserved for commit-path checks and codec calls (add-query-codec D9).
@@ -519,3 +530,67 @@ Rust callers send requests over a channel to registered Lean workers (default `m
 Call Lean from any Rust thread after `lean_initialize_thread`: every caller would need registration, and M4's sessions must stay on one worker anyway.
 
 </option>
+
+## Pool lanes and the codec over a view
+
+`metastrudel-lean-sys::pool` runs every Lean call on a worker of one of two lanes, and `metastrudel-codec` builds wire requests, decodes responses on the worker, and reads and writes `q:` Elements of a view (add-query-codec 7.1, 8.1).
+
+- motivated_by:: [[decisions#Codec ABI and the Lean worker pool]] {weight: secondary}
+- motivated_by:: [[tg.md/adr/0088-lean-pool-ownership-and-priority]] {weight: primary}
+
+The pool checks the ABI version through an injectable probe, then its first worker calls `metastrudel_init` and serves only the Reserved lane; the other workers share one Offline queue. A one-worker pool serves both lanes from that worker, Reserved first. A panic inside a job is caught on the worker and becomes `CallError::Internal`. The reserved worker does not take Offline work when idle yet: ADR 0088 allows it, and it waits for M4's sliced solves, where a slice bounds how long a commit could wait behind it.
+
+`LeanCodec` encodes the request, calls the entry point and decodes the response inside one pool job, so the Rust mirror of `Wire.lean` recurses on a 64 MiB stack as Lean does. The mirror decodes with the same fuel as `decT`/`decG`/`decC` and is checked byte for byte against every request and response of the codec vectors.
+
+`load` takes the key closure from the root over Links homed in the root's home; `load_home` is the live Elements of a home. `names` reads `q:Name` atoms that are members of the scope, keeps those with a Str `q:symbol` and a live `q:target`, and sorts them by symbol and target. `store_hints` takes the clause ids in program order (`clause_ids` reads them from the `q:clause` Links and their 1-based `q:pos`) and emits a fresh-id `q:hints` Link only for a clause with no live one and no earlier one in the same call.
+
+<option id="lanes-two-queues" outcome="chosen">
+
+One channel for the reserved worker and one shared queue for the others: a codec call never queues behind an offline job, which the busy-pool test checks with every offline worker held.
+
+</option>
+
+<option id="reserved-borrows-offline" outcome="rejected">
+
+Let the idle reserved worker take Offline jobs now. Without slicing, an offline job it took would block a later codec call for the job's whole length.
+
+</option>
+
+## Unknown names are reported together
+
+`ElpiFrontend` reports every unknown name of a text in one `unknown-name` error, although the Lean parser stops at the first (add-query-codec 8.2, design risk "Names must be declared").
+
+- motivated_by:: [[decisions#Pool lanes and the codec over a view]] {weight: secondary}
+- motivated_by:: [[tg.md/adr/0041-surface-names-resolve-through-q-name-atoms]] {weight: primary}
+
+[[crates/metastrudel-dsl-elpi/src/lib.rs#ElpiFrontend]] parses through `LeanCodec`. On `unknown-name` it binds the name to a placeholder (target and declared type the top id, which resolves as a plain constant) and parses again, up to 64 names. The error carries the position of the first and the names in the order met, joined by `, `. Once a name was unknown, any later error of another code may come from a placeholder, so the unknown names are reported instead. `compile` is that parse then `encode`; `render` is `decode` then `print` with the hints that `stored_hints` reads from the clauses' `q:hints` Links in the loaded graph.
+
+<option id="retry-with-placeholders" outcome="chosen">
+
+Collect names in Rust by re-parsing: the Lean normaliser and its proofs stay as they are, and a text with n unknown names costs n+1 parses.
+
+</option>
+
+<option id="lean-collects-names" outcome="rejected">
+
+Make `normalize` collect every unknown name. It changes a proved, total function and its error type (one `CodecError` per call) for a usability gain the front end can give on its own.
+
+</option>
+
+## Canonical programs are generated by construction
+
+The marshalling proptest builds canonical programs from a list of random choices, not by generating any program and filtering it through `isNormal` and `isEncodable` (add-query-codec 9.1).
+
+- motivated_by:: [[decisions#Variable numbering and hints]] {weight: primary}
+- motivated_by:: [[decisions#Pool lanes and the codec over a view]] {weight: secondary}
+
+[[crates/metastrudel-codec/tests/gen/mod.rs#B]] numbers variables in the event order of `Clause.evs`: a binder takes the next number where it stands, and a use is an earlier number or the next one, so the binding sites are `0..n` by construction. Heads and Calls of local predicates get their arity, and only a Match object slot holds a Value. The local ids come from a Lean parse of `p0. p1 A. p2 A B. p3 A B C. p1 (f0 A).`, so Rust never computes `localId`, and the locals are those ids in the order `Program.refs` meets them. Each scenario runs 1,000 cases, and a coverage check requires every goal and term form to appear. The differential test of task 9.3 includes the same module by path, with constants drawn from live targets.
+
+## Differential commits of stored queries
+
+`metastrudel-ref-bridge`'s codec differential encodes generated programs through the ABI and commits them on the in-memory store and on `metastrudel-ref serve`, and requires identical replies (add-query-codec 9.3, design D11).
+
+- motivated_by:: [[decisions#Canonical programs are generated by construction]] {weight: primary}
+- motivated_by:: [[decisions#Codec vectors carry ABI request bytes]] {weight: secondary}
+
+[[crates/metastrudel-ref-bridge/tests/codec_differential.rs#generate]] builds each case on a Rust store, so `load`, `load_home` and `retractProgram` see the live graph. A case is a setup commit (library and six targets), one to three program commits, then up to two retractions, with scans for `q:target`, `q:type`, `q:isa` and the members of a clause after every commit. Faults carry the rule both sides must report: constants pointing at a dead id (`dangling-ref`), a key Link's Int object changed after encoding (`key-hash`), and retracting a referenced target (`key-stable`). A fault-free program must commit (`encode_commits`), and after `retractProgram` every other program must decode unchanged. It runs behind the `differential` feature, in release, as the M0 differential does.

@@ -123,11 +123,14 @@ mod tests {
     }
 
     // @tg: verifies:: [[openspec:query-codec#Shipped q: vocabulary#Fresh store has the q: vocabulary]] {level: unit}
+    // @tg: verifies:: [[openspec:query-codec#Shipped q: vocabulary#Hypothetical clause type is shipped]] {level: unit}
     #[test]
     fn hyp_clause_and_card_links() {
         let v = vocab();
         let find = |id: u128| v.iter().find(|e| e.id == Id(id)).unwrap();
-        assert!(find(32788).is_atom() && find(32788).ty == p::TYPE);
+        assert!(find(32788).is_atom() && find(32788).ty == p::TYPE && find(32788).home == p::ROOT);
+        assert_eq!((find(33127).ty, find(33127).link.clone()), (p::KEY, Some((Q_HYP_CLAUSE, Term::Ref(Id(32801))))));
+        assert_eq!((find(33128).ty, find(33128).link.clone()), (p::KEY, Some((Q_HYP_CLAUSE, Term::Ref(Id(32802))))));
         assert_eq!(find(33037).link, Some((Q_HYP_CLAUSE, Term::Ref(p::CONTEXT))));
         assert_eq!(find(33170).ty, p::CARD);
         assert_eq!(
@@ -136,6 +139,36 @@ mod tests {
         );
         assert!(BUILTIN_SPELLINGS.contains(&(32903, "=")));
         assert!(VOCAB_NAMES.contains(&(Q_PROGRAM.0, "q:Program")));
+    }
+
+    /// The id `VOCAB_NAMES` gives `name` in a vocabulary.
+    fn id_named(v: &[Element], name: &str) -> Id {
+        let (id, _) = VOCAB_NAMES.iter().find(|(_, n)| *n == name).unwrap();
+        v.iter().find(|e| e.id == Id(*id)).map(|e| e.id).unwrap()
+    }
+
+    // @tg: verifies:: [[openspec:query-codec#Shipped q: vocabulary#Vocabulary ids are the same in every store]] {level: unit}
+    #[test]
+    fn vocabulary_ids_are_the_same_in_every_store() {
+        // Two independently built bases, as two stores seed them.
+        let (a, b) = (base(), base());
+        for g in [&a, &b] {
+            assert_eq!(id_named(g, "q:Call"), Id(32772));
+            assert_eq!(id_named(g, "q:arg key q:pos"), Id(33123));
+        }
+        assert_eq!(a, b);
+    }
+
+    // @tg: verifies:: [[openspec:query-codec#Shipped q: vocabulary#Vocabulary layers]] {level: unit}
+    #[test]
+    fn vocabulary_layers() {
+        use crate::kernel::{layer, live_set, Layer, Present};
+        let g = base();
+        let s = Present::new(live_set(&g));
+        let at = |id: u128| layer(&s, g.iter().find(|e| e.id == Id(id)).unwrap());
+        assert_eq!(at(Q_MATCH.0), Some(Layer::Schema));
+        assert_eq!(at(33099), Some(Layer::Schema), "the mark q:Call → q:arg");
+        assert_eq!(at(32903), Some(Layer::Data), "the builtin =");
     }
 
     fn commit(d: &[Op]) -> Vec<Violation> {

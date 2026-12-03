@@ -11,3 +11,13 @@ metastrudel-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 base64.workspace = true
+
+[dev-dependencies]
+metastrudel-codec.workspace = true
+metastrudel-store-mem.workspace = true
+metastrudel-store-conformance.workspace = true
+metastrudel-id.workspace = true
+proptest.workspace = true
+
+[features]
+differential = []

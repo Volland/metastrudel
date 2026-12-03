@@ -9,3 +9,7 @@ links = "metastrudel_lean"
 build = "build.rs"
 
 [dependencies]
+
+[dev-dependencies]
+serde_json.workspace = true
+base64.workspace = true

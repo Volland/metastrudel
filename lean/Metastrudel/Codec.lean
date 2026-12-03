@@ -89,6 +89,7 @@ def asserts (ns : List NewElement) : Delta := ns.map .assert
 
 /-! ## The codec -/
 
+-- @tg: implements:: [[openspec:query-codec#Root ids are injective]]
 /-- The id of a program's `q:Program` root in home `h`. -/
 def rootId (H : Bytes → Bytes) (h : Id) (q : Program) : Id :=
   contentId H h Q.Program ((numbered q.clauses).map fun (c, n) => refAt Q.clause (clauseId H h c) n)
@@ -195,6 +196,7 @@ def localEls (H : Bytes → Bytes) (h : Id) : Local → List NewElement
 -- @tg: implements:: [[openspec:query-codec#Terms are nodes]]
 -- @tg: implements:: [[openspec:query-codec#Query content ids]]
 -- @tg: implements:: [[openspec:query-codec#Predicates and function symbols]]
+-- @tg: implements:: [[openspec:query-codec#Encoded programs commit]]
 /-- The Elements of a program: every node and key Link, each once, homed in `h`
 and timeless: the root, the clauses and everything below them, then the nodes
 of the locals. -/

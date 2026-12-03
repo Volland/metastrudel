@@ -356,33 +356,34 @@ query linked_teams M1 M2 :-
 
 ### 7.3 Encoding a query as a metagraph
 
-History: `add-query-codec` governs the encoding. A hypothetical clause assumed by `=>` is stored as a `q:HypClause` atom, not a `q:Clause` (ADR 0078).
+History: covered by the `query-codec` spec (change `add-query-codec`, ADRs 0040–0044 and 0078), which governs the encoding. The lines below were fixed to match it; where they differ, the spec wins.
 
-The query language is a **Schema-layer vocabulary over the existing kernel** (prefix `q:`), not new kernel shapes (ADR 0011). The canonical encoding is written in Lean (`lean/Metastrudel/Codec.lean`) directly over the lean-elpi term AST, and it is exported through the C ABI. The Rust `metastrudel-codec` crate only holds the `q:` vocabulary ids and the marshalling. It contains no encoding logic of its own.
+The query language is a **Schema-layer vocabulary over the existing kernel** (prefix `q:`), not new kernel shapes (ADR 0011). The canonical encoding is written in Lean over a canonical query AST (`lean/Metastrudel/Query.lean`, `Codec.lean`); `Normalize.lean` and `Present.lean` map the lean-elpi term AST to and from it, and `Export.lean` exports it through the C ABI. The Rust `metastrudel-codec` crate holds the wire-format mirror, the `q:` link ids it reads, and loading stored queries from a view. It contains no encoding logic of its own.
 
 There are exactly **two query atom forms**:
 
 | Elpi construct | Metagraph encoding |
 |---|---|
-| **EDB atom** (any stored-element pattern: `owns E`, `owner E X`, `el E H T S O`) | atom of type `q:Match`, with up to five slot links `q:id`, `q:home`, `q:type`, `q:subject`, `q:object`. A missing slot is a wildcard. Maps 1:1 onto `ScanPattern` |
+| **EDB atom** (any stored-element pattern: `owns E`, `owner E X`, `el E H T S O`) | atom of type `q:Match`, with up to five slot links `q:id`, `q:home`, `q:type` (exact) or `q:isa` (with subtypes), `q:subject`, `q:object`, and an optional `q:shape`. A missing slot is a wildcard. Maps 1:1 onto `ScanPattern` (ADR 0044) |
 | **IDB atom** `p t1..tn` | atom of type `q:Call`, with a `q:pred` link to the predicate element and `q:arg` links, each carrying a `q:pos = i` attribute (a link on a link). `q:pos` is key-marked on `q:arg`, so position is part of the Call's id (ADR 0019) |
 | typing atom `p X` (derived) | `q:Call` of the prelude predicate `of` with args `(scope, X, p)` |
 | program / rule set | Context of type `q:Program` |
 | clause `H :- B` | Context of type `q:Clause`, a member of the program. Its atoms are linked by `q:head` / `q:body` (subtypes of Membership). Every element of a stored query has the same home: the context that stores it, by convention a `q:Library` (ADR 0032) |
-| logic variable | atom of type `q:Var`, with attribute `q:hint = "X"` (the name is a hint only; identity is the id) |
-| constant / element ref | slot or arg link object = `Ref(id)`, so a query points at live data and types |
+| logic variable | atom of type `q:Var` keyed by its `q:index`, the binding position in its clause. Names are a `q:hints` Str Link on the clause (`"X E"`), a non-key hint only; identity is the id |
+| constant / element ref | a `q:Const` node keyed by a `q:target` Link to the element; the slot or arg Link points at the `q:Const`, so a query pins live data and types (ADR 0040) |
 | literal | slot or arg link object = `Val(v)`. In the lean-elpi AST, Int and Str are native literals. Bool, Dec, Bytes, Time, Duration and Iri are tagged applications (`metastrudel.dec "1.50"`). `float` is never used (`tg.md/constraints.md`) |
 | `pi x\ G` | Context of type `q:Pi`, with a binder `q:Var` and the body as members |
-| `G => H` / `M \|- G` | Context of type `q:Hyp`, with sub-contexts `q:assume` and `q:goal` |
+| `C => G` | node of type `q:Hyp`: `q:assume` Links to `q:HypClause` atoms (not `q:Clause`, so they are no rules; ADR 0078) and `q:body` Links for `G` |
+| `M \|- G` | node of type `q:Within`: a `q:scope` slot for `M` and `q:body` Links for `G` |
 | conjunction order | `q:pos = i` on the `q:body` membership link (order is semantic for Elpi cuts) |
 
 Consequences:
 
-- A stored query is ordinary data. "All queries that touch type `owns`" is a normal query: `q:Match` atoms whose `q:type` slot links to `owns`.
-- Because constants are `Ref(id)`, renaming a type does not break stored queries.
+- A stored query is ordinary data. "All queries that touch type `owns`" is a normal query: `q:Match` atoms whose `q:type` or `q:isa` slot holds the `q:Const` of `owns`.
+- Because a constant is a `q:Const` that refers to its element by id, renaming a type does not break stored queries.
 - Stored queries are Data-layer elements typed by the Schema-layer `q:` vocabulary, so they can be type-checked, versioned and time-travelled.
 - **Ids are Merkle content hashes** (ADR 0012). Every structural `q:` link is `key`. `q:Var` ids come from the variable's binding position in its clause (de Bruijn-style), so α-equivalent queries have the same id. The home is part of the hash, so identical queries collapse within a context and are shared across contexts through Membership. Structure is carried by key links and `q:` Membership subtypes, never by home, so ids form no cycle. The `q:` vocabulary (and `of`) has fixed ids in `[2^15, 2^16)`, fixed by the M2 change, so a query has the same id in every store (ADR 0032). Content-addressed elements are timeless (ADR 0029).
-- `q:hint` names and any annotations are non-key links, so they never change a query's id.
+- `q:hints` names and any annotations are non-key links, so they never change a query's id.
 - Round-trip law (proved in Lean, tested in Rust): `decode ∘ encode = id` up to α-equivalence. `encode` is a pure function of the AST and the home; there is no fresh-id supply. The surface sugar is normalised to `q:Match` / `q:Call`, so `render` prints the canonical form, and the law holds modulo sugar.
 
 ### 7.4 Front-end trait
@@ -493,16 +494,18 @@ Commit order is owned by `metastrudel-core::kernel::commit`: cascade → kernel 
 
 ## 9. Lean side
 
+History: the `Query.lean` / `Codec.lean` lines and theorem 1 are covered by the `query-codec` spec: the codec works on a canonical AST, with `Normalize.lean`, `Present.lean`, `Wire.lean`, `Vocab.lean` and `Export.lean` beside it.
+
 ```
 lean/Metastrudel/
   Kernel.lean      -- §5.1
   Sig.lean         -- §5.3, Conforms + Decidable instance
   Typing.lean      -- Typed judgment, layers
-  Query.lean       -- query AST, encode/decode
+  Query.lean       -- canonical query AST, node ids, Encodable, LocalsOk
   Datalog.lean     -- least-fixpoint semantics of the Datalog fragment over decoded q:Clause, stratification check (Decidable), naive evaluator for metastrudel-ref
   Laws.lean        -- theorems
   Ref.lean         -- executable reference checker (lake exe metastrudel-ref)
-  Codec.lean       -- canonical Elpi AST ⇄ Element encoding (on lean-elpi terms)
+  Codec.lean       -- canonical AST ⇄ Element encoding (encode, decode, clausesOf, retractProgram)
   Elpi/Builtins.lean  -- metastrudel.scan, metastrudel.get, metastrudel.member as lean-elpi host predicates (declareHost)
   Elpi/LF.lean        -- LF signatures for certified user typing rules; certificate export to Lean (ADR 0014)
   Elpi/Prelude.lean   -- |- , of, sig helpers (embeds elpi/prelude.elpi)
@@ -521,7 +524,7 @@ lean/Metastrudel/
 
 Theorems to state (proofs can lag the code, but the statements land first):
 
-1. `decode_encode : decode (encode h q) ≈α q` (modulo surface sugar; §7.3), and `encode_alpha : q₁ ≈α q₂ → encode h q₁ = encode h q₂`
+1. `decode_encode : decode (encode h q) ≈α q` (modulo surface sugar; §7.3), and `encode_alpha : q₁ ≈α q₂ → encode h q₁ = encode h q₂`. History: `query-codec` states them over the canonical AST, where α-equivalence is equality of normal forms and `normalize` removes the sugar
 2. `fastcheck_sound : fastCheck g d = ok → ∀ m ∈ affected d, Conforms (g ⊕ d) m (sig m)`
 3. `affected_complete`: contexts outside `affected d` keep their conformance after `d`
 4. `retract_monotone_time`: as-of queries before the retract timestamp are unchanged
@@ -622,7 +625,7 @@ History: the milestone order is M0 → M1 → M2 → M3 → M5 → M4 → M6, an
 5. **[Resolved: ADR 0006, not needed in v1]** **Universe polymorphism:** needed for generic signatures (e.g. a `List`-like metavertex over any level)? Defer unless M2 needs it.
 6. **[Resolved: ADR 0010]** **Negation and open contexts:** closed-world negation is only sound inside closed (`sig = some`) contexts. Should the planner reject `not` over an open context, or warn?
 7. **[Resolved: ADR 0009]** **Value equality across types:** `Int 1` vs `Dec 1.0` in `assert_by_attr_val`. Proposal: there's no cross-type equality, and the canonical encoding comes from the attribute's value type.
-8. **[Resolved: ADR 0041]** **Constant resolution in the surface DSL:** the lean-elpi AST names constants by string, but the codec needs `Ref(id)`. How does a surface name (`owns`, `team42`) resolve to an element id: through a `name` attribute in scope, through a prelude-qualified form, or through a literal id syntax (`#01HF…`)? This also decides how `render` prints references.
+8. **[Resolved: ADR 0041]** **Constant resolution in the surface DSL:** the lean-elpi AST names constants by string, but the codec needs `Ref(id)`. How does a surface name (`owns`, `team42`) resolve to an element id: through a `name` attribute in scope, through a prelude-qualified form, or through a literal id syntax (`#01HF…`)? This also decides how `render` prints references. History: covered by the `query-codec` spec: names resolve through `q:Name` atoms of the encoding scope, `metastrudel.ref "<32 hex digits>"` is the literal id form, and `present` prints a name only when it resolves back.
 9. **[Resolved: ADR 0014]** **ABI reuse:** reuse lean-elpi's ABI and host-predicate design, with Metastrudel's byte encoding of `Element`.
 10. **[Resolved: ADR 0015, kept]** **Native Datalog reasoner:** kept as the bottom-up engine for the first-order fragment, routed per SCC.
 

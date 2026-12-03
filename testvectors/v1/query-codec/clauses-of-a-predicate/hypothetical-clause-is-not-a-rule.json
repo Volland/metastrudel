@@ -1,0 +1,509 @@
+{"scenario": "Hypothetical clause is not a rule",
+ "requirement": "Clauses of a predicate",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits":
+  [{"tx": "100",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000008000",
+       "link": null,
+       "id": "000000000000000000000000000111d4",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000008000",
+       "link": null,
+       "id": "000000000000000000000000000111de",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "000000000000000000000000000111d5",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000003",
+       "link": null,
+       "id": "000000000000000000000000000111d6",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "000000000000000000000000000111d7",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000008",
+       "link": null,
+       "id": "000000000000000000000000000111d8",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000008",
+       "link": null,
+       "id": "000000000000000000000000000111d9",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000008",
+       "link": null,
+       "id": "000000000000000000000000000111da",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000003",
+       "link": null,
+       "id": "000000000000000000000000000111db",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000c",
+       "link":
+       {"subject": "000000000000000000000000000111db",
+        "object": {"ref": "0000000000000000000000000000000b"}},
+       "id": "000000000000000000000000000111dd",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000008",
+       "link": null,
+       "id": "000000000000000000000000000111dc",
+       "home": "00000000000000000000000000000001"}}]},
+   {"tx": "200",
+    "delta":
+    [{"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008001",
+       "link": null,
+       "id": "fab9fba2407bcb7b758de668bba20cdc",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008020",
+       "link":
+       {"subject": "fab9fba2407bcb7b758de668bba20cdc",
+        "object": {"ref": "c148104f5750ef8b9a02a7aab25c42a1"}},
+       "id": "ab60c26e928dd01930eab375c34fa90d",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008034",
+       "link":
+       {"subject": "ab60c26e928dd01930eab375c34fa90d",
+        "object": {"val": {"int": "1"}}},
+       "id": "96549c8cb17662aed7c5c886986ed7d6",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008002",
+       "link": null,
+       "id": "c148104f5750ef8b9a02a7aab25c42a1",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008021",
+       "link":
+       {"subject": "c148104f5750ef8b9a02a7aab25c42a1",
+        "object": {"ref": "c68045e376f902c9479aa8276c1ad075"}},
+       "id": "8427b2b28ff40cca26a3c74d4b618e0b",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008022",
+       "link":
+       {"subject": "c148104f5750ef8b9a02a7aab25c42a1",
+        "object": {"ref": "e4b65afe9210fa346ae7c84014304658"}},
+       "id": "b3eac7ebb28824df70e60657b232a6b0",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008034",
+       "link":
+       {"subject": "b3eac7ebb28824df70e60657b232a6b0",
+        "object": {"val": {"int": "1"}}},
+       "id": "b3b97db8645ba802b3617c97bd6ca76a",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008004",
+       "link": null,
+       "id": "c68045e376f902c9479aa8276c1ad075",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "0000000000000000000000000000802b",
+       "link":
+       {"subject": "c68045e376f902c9479aa8276c1ad075",
+        "object": {"ref": "858417f579b64878f71c29c6e812e901"}},
+       "id": "95674e7927edf96417b2998194b697b8",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "0000000000000000000000000000802c",
+       "link":
+       {"subject": "c68045e376f902c9479aa8276c1ad075",
+        "object": {"ref": "a389d238089607c5c92a2e26faa1ab46"}},
+       "id": "e649c5f1b745ea0bd7da164b1afd5d5e",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008034",
+       "link":
+       {"subject": "e649c5f1b745ea0bd7da164b1afd5d5e",
+        "object": {"val": {"int": "1"}}},
+       "id": "c445ca11e0a5c95719ce98665cc74c06",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008005",
+       "link": null,
+       "id": "a389d238089607c5c92a2e26faa1ab46",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008035",
+       "link":
+       {"subject": "a389d238089607c5c92a2e26faa1ab46",
+        "object": {"val": {"int": "0"}}},
+       "id": "ad04c021e75ca51ed979d013c3034e28",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "0000000000000000000000000000800e",
+       "link": null,
+       "id": "e4b65afe9210fa346ae7c84014304658",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008023",
+       "link":
+       {"subject": "e4b65afe9210fa346ae7c84014304658",
+        "object": {"ref": "e8516394cbfd146a8623fc460e5a277a"}},
+       "id": "d840e79d2c856c10ef24c1ff1a3bf50b",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008034",
+       "link":
+       {"subject": "d840e79d2c856c10ef24c1ff1a3bf50b",
+        "object": {"val": {"int": "1"}}},
+       "id": "939b1d04d29381378fde3920de5621e0",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008022",
+       "link":
+       {"subject": "e4b65afe9210fa346ae7c84014304658",
+        "object": {"ref": "9463fcfeada76239595d1cc27bdf847a"}},
+       "id": "d1e3c8379fc4e32e5362a9455127aeea",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008034",
+       "link":
+       {"subject": "d1e3c8379fc4e32e5362a9455127aeea",
+        "object": {"val": {"int": "1"}}},
+       "id": "cf1354a91dd7360741c332fe787bf38a",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008014",
+       "link": null,
+       "id": "e8516394cbfd146a8623fc460e5a277a",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008021",
+       "link":
+       {"subject": "e8516394cbfd146a8623fc460e5a277a",
+        "object": {"ref": "904e246ead44dcf0206e97ff9e426122"}},
+       "id": "d56b8b9d34cd470b7b1fa2854041da7f",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008022",
+       "link":
+       {"subject": "e8516394cbfd146a8623fc460e5a277a",
+        "object": {"ref": "a93dac2082cd22131c0b3edfb0d90091"}},
+       "id": "9382882ee58a3d9e29c83c43b4df19c4",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008034",
+       "link":
+       {"subject": "9382882ee58a3d9e29c83c43b4df19c4",
+        "object": {"val": {"int": "1"}}},
+       "id": "a579396ea63e46b8763d66f2883d7dcf",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008004",
+       "link": null,
+       "id": "904e246ead44dcf0206e97ff9e426122",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "0000000000000000000000000000802b",
+       "link":
+       {"subject": "904e246ead44dcf0206e97ff9e426122",
+        "object": {"ref": "976623781003dd669e93a21395f08470"}},
+       "id": "a219764737a3d4c06e2356f52ca5ea51",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "0000000000000000000000000000802c",
+       "link":
+       {"subject": "904e246ead44dcf0206e97ff9e426122",
+        "object": {"ref": "a389d238089607c5c92a2e26faa1ab46"}},
+       "id": "a98bbf1ab3b49b33e0d60279538539a1",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008034",
+       "link":
+       {"subject": "a98bbf1ab3b49b33e0d60279538539a1",
+        "object": {"val": {"int": "1"}}},
+       "id": "9e74255bbc515af9b880adcaf145597a",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008004",
+       "link": null,
+       "id": "a93dac2082cd22131c0b3edfb0d90091",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "0000000000000000000000000000802b",
+       "link":
+       {"subject": "a93dac2082cd22131c0b3edfb0d90091",
+        "object": {"ref": "a88f07c0fd04843ef8ca6e4a180a1eee"}},
+       "id": "9ee3a534c4933576b7c0b76da8036b79",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "0000000000000000000000000000802c",
+       "link":
+       {"subject": "a93dac2082cd22131c0b3edfb0d90091",
+        "object": {"ref": "a389d238089607c5c92a2e26faa1ab46"}},
+       "id": "ff137df456b1f1149edcfc6b3b9f4fd7",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008034",
+       "link":
+       {"subject": "ff137df456b1f1149edcfc6b3b9f4fd7",
+        "object": {"val": {"int": "1"}}},
+       "id": "d46f5699b830fd8493cf182b9dc10f5f",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008004",
+       "link": null,
+       "id": "9463fcfeada76239595d1cc27bdf847a",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "0000000000000000000000000000802b",
+       "link":
+       {"subject": "9463fcfeada76239595d1cc27bdf847a",
+        "object": {"ref": "ec4b62da72b8ae7d836ec3ab38bbe6fb"}},
+       "id": "c323bd8dad1d988654e04dd7ea78c681",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "0000000000000000000000000000802c",
+       "link":
+       {"subject": "9463fcfeada76239595d1cc27bdf847a",
+        "object": {"ref": "a389d238089607c5c92a2e26faa1ab46"}},
+       "id": "d5f73ab8b0b686f11323b62bc6e30dc8",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008034",
+       "link":
+       {"subject": "d5f73ab8b0b686f11323b62bc6e30dc8",
+        "object": {"val": {"int": "1"}}},
+       "id": "bf8f66e89c1cee6d531d23dee513bbbc",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008010",
+       "link": null,
+       "id": "858417f579b64878f71c29c6e812e901",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008036",
+       "link":
+       {"subject": "858417f579b64878f71c29c6e812e901",
+        "object": {"val": {"str": "cA=="}}},
+       "id": "b776c5bd8a3b4e42967d0d4dbcb930f7",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008037",
+       "link":
+       {"subject": "858417f579b64878f71c29c6e812e901",
+        "object": {"val": {"int": "1"}}},
+       "id": "9a17294dcbddb444e978039261388d2c",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008010",
+       "link": null,
+       "id": "976623781003dd669e93a21395f08470",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008036",
+       "link":
+       {"subject": "976623781003dd669e93a21395f08470",
+        "object": {"val": {"str": "cQ=="}}},
+       "id": "c387b78713222e5c268a9943ea06b3c6",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008037",
+       "link":
+       {"subject": "976623781003dd669e93a21395f08470",
+        "object": {"val": {"int": "1"}}},
+       "id": "b73c95412a14f6a12a61c02eb7ba5a4e",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008010",
+       "link": null,
+       "id": "a88f07c0fd04843ef8ca6e4a180a1eee",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008036",
+       "link":
+       {"subject": "a88f07c0fd04843ef8ca6e4a180a1eee",
+        "object": {"val": {"str": "cg=="}}},
+       "id": "cdcbca6342daeba44b00319b52182f17",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008037",
+       "link":
+       {"subject": "a88f07c0fd04843ef8ca6e4a180a1eee",
+        "object": {"val": {"int": "1"}}},
+       "id": "cf918846a40e5f24cf00c08dfaa153df",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008010",
+       "link": null,
+       "id": "ec4b62da72b8ae7d836ec3ab38bbe6fb",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008036",
+       "link":
+       {"subject": "ec4b62da72b8ae7d836ec3ab38bbe6fb",
+        "object": {"val": {"str": "cw=="}}},
+       "id": "d0966877e678b148666a553cc522ebf7",
+       "home": "000000000000000000000000000111d4"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008037",
+       "link":
+       {"subject": "ec4b62da72b8ae7d836ec3ab38bbe6fb",
+        "object": {"val": {"int": "1"}}},
+       "id": "8fb64af1392d8143d6a2669234776011",
+       "home": "000000000000000000000000000111d4"}}]}],
+  "codec":
+  [{"request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBCZdmI3gQA91mnpOiE5XwhHBNU1FXAQIAAAAuAAAAZQEBhCeyso/0DMomo8dNS2GOCwAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAhgAAAAAAAAAAAAAAAAAAAAMgAwUgQT1dQ74uaAqeqslxCoQDGgEXjdvkCyUeaqCdsGtB1AAAARAEAhYQX9Xm2SHj3HCnG6BLpAQAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAQgAAAAAAAAAAAAAAAAAAAAMgAAAAAXgEBj7ZK8TktgUPWomaSNHdgEQAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIA3gAAAAAAAAAAAAAAAAAAAAMgA7Eti2nK4rn2DbsOrOLvm+wEBAAAAAAAAAAEAAABEAQCQTiRurUTc8CBul/+eQmEiAAAAAAAAAAAAAAAAAAER1AAAAAAAAAAAAAAAAAAAgASAAAAAAAAAAAAAAAAAAAAAyAAAAABlAQGTgogu5Yo9ninIPEO03xnEAAAAAAAAAAAAAAAAAAER1AAAAAAAAAAAAAAAAAAAgCKAAAAAAAAAAAAAAAAAAAAAyADoUWOUy/0UaoYj/EYOWid6AKk9rCCCzSITHAs+37DZAJEAAABeAQGTmx0E0pOBN4/eOSDeViHgAAAAAAAAAAAAAAAAAAER1AAAAAAAAAAAAAAAAAAAgDSAAAAAAAAAAAAAAAAAAAAAyADYQOedLIVsEO8kwf8aO/ULAQEAAAAAAAAAAQAAAEQBAJRj/P6tp2I5WV0cwnvfhHoAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACABIAAAAAAAAAAAAAAAAAAAADIAAAAAGUBAZVnTnkn7flkF7KZgZS2l7gAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACAK4AAAAAAAAAAAAAAAAAAAADIAMaAReN2+QLJR5qoJ2wa0HUAhYQX9Xm2SHj3HCnG6BLpAQAAAF4BAZZUnIyxdmKu18XIhphu19YAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACANIAAAAAAAAAAAAAAAAAAAADIAKtgwm6SjdAZMOqzdcNPqQ0BAQAAAAAAAAABAAAARAEAl2YjeBAD3Waek6ITlfCEcAAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAQgAAAAAAAAAAAAAAAAAAAAMgAAAAAXgEBmhcpTcvdtETpeAOSYTiNLAAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIA3gAAAAAAAAAAAAAAAAAAAAMgAhYQX9Xm2SHj3HCnG6BLpAQEBAAAAAAAAAAEAAABeAQGedCVbvFFa+biArcrxRVl6AAAAAAAAAAAAAAAAAAER1AAAAAAAAAAAAAAAAAAAgDSAAAAAAAAAAAAAAAAAAAAAyACpi78as7SbM+DWAnlThTmhAQEAAAAAAAAAAQAAAGUBAZ7jpTTEkzV2t8C3bagDa3kAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACAK4AAAAAAAAAAAAAAAAAAAADIAKk9rCCCzSITHAs+37DZAJEAqI8HwP0EhD74ym5KGAoe7gAAAGUBAaIZdkc3o9TAbiNW9Syl6lEAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACAK4AAAAAAAAAAAAAAAAAAAADIAJBOJG6tRNzwIG6X/55CYSIAl2YjeBAD3Waek6ITlfCEcAAAAEQBAKOJ0jgIlgfFySouJvqhq0YAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACABYAAAAAAAAAAAAAAAAAAAADIAAAAAF4BAaV5OW6mPka4dj1m8og9fc8AAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACANIAAAAAAAAAAAAAAAAAAAADIAJOCiC7lij2eKcg8Q7TfGcQBAQAAAAAAAAABAAAARAEAqI8HwP0EhD74ym5KGAoe7gAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAQgAAAAAAAAAAAAAAAAAAAAMgAAAAARAEAqT2sIILNIhMcCz7fsNkAkQAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAEgAAAAAAAAAAAAAAAAAAAAMgAAAAAZQEBqYu/GrO0mzPg1gJ5U4U5oQAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAsgAAAAAAAAAAAAAAAAAAAAMgAkE4kbq1E3PAgbpf/nkJhIgCjidI4CJYHxckqLib6oatGAAAAZQEBq2DCbpKN0Bkw6rN1w0+pDQAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAggAAAAAAAAAAAAAAAAAAAAMgA+rn7okB7y3t1jeZou6IM3ADBSBBPV1Dvi5oCp6qyXEKhAAAAXgEBrQTAIedcpR7ZedATwwNOKAAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIA1gAAAAAAAAAAAAAAAAAAAAMgAo4nSOAiWB8XJKi4m+qGrRgEBAAAAAAAAAAAAAABeAQGzuX24ZFuoArNhfJe9bKdqAAAAAAAAAAAAAAAAAAER1AAAAAAAAAAAAAAAAAAAgDSAAAAAAAAAAAAAAAAAAAAAyACz6sfrsogk33DmBleyMqawAQEAAAAAAAAAAQAAAGUBAbPqx+uyiCTfcOYGV7IyprAAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACAIoAAAAAAAAAAAAAAAAAAAADIAMFIEE9XUO+LmgKnqrJcQqEA5LZa/pIQ+jRq58hAFDBGWAAAAF4BAbc8lUEqFPahKmHALre6Wk4AAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACAN4AAAAAAAAAAAAAAAAAAAADIAJdmI3gQA91mnpOiE5XwhHABAQAAAAAAAAABAAAAWwEBt3bFvYo7TkKWfQ1NvLkw9wAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIA2gAAAAAAAAAAAAAAAAAAAAMgAhYQX9Xm2SHj3HCnG6BLpAQEDAAAAAXAAAABeAQG/j2bonBzubVMdI97lE7u8AAAAAAAAAAAAAAAAAAER1AAAAAAAAAAAAAAAAAAAgDSAAAAAAAAAAAAAAAAAAAAAyADV9zq4sLaG8RMjtivG4w3IAQEAAAAAAAAAAQAAAEQBAMFIEE9XUO+LmgKnqrJcQqEAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACAAoAAAAAAAAAAAAAAAAAAAADIAAAAAGUBAcMjvY2tHZiGVOBN1+p4xoEAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACAK4AAAAAAAAAAAAAAAAAAAADIAJRj/P6tp2I5WV0cwnvfhHoA7Eti2nK4rn2DbsOrOLvm+wAAAFsBAcOHt4cTIi5cJoqZQ+oGs8YAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACANoAAAAAAAAAAAAAAAAAAAADIAJdmI3gQA91mnpOiE5XwhHABAwAAAAFxAAAAXgEBxEXKEeClyVcZzphmXMdMBgAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIA0gAAAAAAAAAAAAAAAAAAAAMgA5knF8bdF6gvX2hZLGv1dXgEBAAAAAAAAAAEAAABEAQDGgEXjdvkCyUeaqCdsGtB1AAAAAAAAAAAAAAAAAAER1AAAAAAAAAAAAAAAAAAAgASAAAAAAAAAAAAAAAAAAAAAyAAAAABbAQHNy8pjQtrrpEsAMZtSGC8XAAAAAAAAAAAAAAAAAAER1AAAAAAAAAAAAAAAAAAAgDaAAAAAAAAAAAAAAAAAAAAAyACojwfA/QSEPvjKbkoYCh7uAQMAAAABcgAAAF4BAc8TVKkd1zYHQcMy/nh784oAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACANIAAAAAAAAAAAAAAAAAAAADIANHjyDefxOMuU2KpRVEnruoBAQAAAAAAAAABAAAAXgEBz5GIRqQOXyTPAMCN+qFT3wAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIA3gAAAAAAAAAAAAAAAAAAAAMgAqI8HwP0EhD74ym5KGAoe7gEBAAAAAAAAAAEAAABbAQHQlmh35nixSGZqVTzFIuv3AAAAAAAAAAAAAAAAAAER1AAAAAAAAAAAAAAAAAAAgDaAAAAAAAAAAAAAAAAAAAAAyADsS2LacriufYNuw6s4u+b7AQMAAAABcwAAAGUBAdHjyDefxOMuU2KpRVEnruoAAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACAIoAAAAAAAAAAAAAAAAAAAADIAOS2Wv6SEPo0aufIQBQwRlgAlGP8/q2nYjlZXRzCe9+EegAAAF4BAdRvVpm4MP2Ek88YK53BD18AAAAAAAAAAAAAAAAAARHUAAAAAAAAAAAAAAAAAACANIAAAAAAAAAAAAAAAAAAAADIAP8TffRWsfEUntz8azufT9cBAQAAAAAAAAABAAAAZQEB1WuLnTTNRwt7H6KFQEHafwAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAhgAAAAAAAAAAAAAAAAAAAAMgA6FFjlMv9FGqGI/xGDlonegCQTiRurUTc8CBul/+eQmEiAAAAZQEB1fc6uLC2hvETI7YrxuMNyAAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAsgAAAAAAAAAAAAAAAAAAAAMgAlGP8/q2nYjlZXRzCe9+EegCjidI4CJYHxckqLib6oatGAAAAZQEB2EDnnSyFbBDvJMH/Gjv1CwAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAjgAAAAAAAAAAAAAAAAAAAAMgA5LZa/pIQ+jRq58hAFDBGWADoUWOUy/0UaoYj/EYOWid6AAAARAEA5LZa/pIQ+jRq58hAFDBGWAAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAOgAAAAAAAAAAAAAAAAAAAAMgAAAAAZQEB5knF8bdF6gvX2hZLGv1dXgAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAsgAAAAAAAAAAAAAAAAAAAAMgAxoBF43b5AslHmqgnbBrQdQCjidI4CJYHxckqLib6oatGAAAARAEA6FFjlMv9FGqGI/xGDlonegAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAUgAAAAAAAAAAAAAAAAAAAAMgAAAAARAEA7Eti2nK4rn2DbsOrOLvm+wAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAQgAAAAAAAAAAAAAAAAAAAAMgAAAAARAEA+rn7okB7y3t1jeZou6IM3AAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIABgAAAAAAAAAAAAAAAAAAAAMgAAAAAZQEB/xN99Fax8RSe3PxrO59P1wAAAAAAAAAAAAAAAAABEdQAAAAAAAAAAAAAAAAAAIAsgAAAAAAAAAAAAAAAAAAAAMgAqT2sIILNIhMcCz7fsNkAkQCjidI4CJYHxckqLib6oatG",
+    "name": "q/1",
+    "call": "clauses"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits":
+  [{"scans": {},
+    "result":
+    {"ok":
+     {"tx": "100",
+      "retracted": [],
+      "noops": [],
+      "asserted":
+      ["000000000000000000000000000111d4",
+       "000000000000000000000000000111d5",
+       "000000000000000000000000000111d6",
+       "000000000000000000000000000111d7",
+       "000000000000000000000000000111d8",
+       "000000000000000000000000000111d9",
+       "000000000000000000000000000111da",
+       "000000000000000000000000000111db",
+       "000000000000000000000000000111dc",
+       "000000000000000000000000000111dd",
+       "000000000000000000000000000111de"]}},
+    "lookups": {}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "200",
+      "retracted": [],
+      "noops": [],
+      "asserted":
+      ["8427b2b28ff40cca26a3c74d4b618e0b",
+       "858417f579b64878f71c29c6e812e901",
+       "8fb64af1392d8143d6a2669234776011",
+       "904e246ead44dcf0206e97ff9e426122",
+       "9382882ee58a3d9e29c83c43b4df19c4",
+       "939b1d04d29381378fde3920de5621e0",
+       "9463fcfeada76239595d1cc27bdf847a",
+       "95674e7927edf96417b2998194b697b8",
+       "96549c8cb17662aed7c5c886986ed7d6",
+       "976623781003dd669e93a21395f08470",
+       "9a17294dcbddb444e978039261388d2c",
+       "9e74255bbc515af9b880adcaf145597a",
+       "9ee3a534c4933576b7c0b76da8036b79",
+       "a219764737a3d4c06e2356f52ca5ea51",
+       "a389d238089607c5c92a2e26faa1ab46",
+       "a579396ea63e46b8763d66f2883d7dcf",
+       "a88f07c0fd04843ef8ca6e4a180a1eee",
+       "a93dac2082cd22131c0b3edfb0d90091",
+       "a98bbf1ab3b49b33e0d60279538539a1",
+       "ab60c26e928dd01930eab375c34fa90d",
+       "ad04c021e75ca51ed979d013c3034e28",
+       "b3b97db8645ba802b3617c97bd6ca76a",
+       "b3eac7ebb28824df70e60657b232a6b0",
+       "b73c95412a14f6a12a61c02eb7ba5a4e",
+       "b776c5bd8a3b4e42967d0d4dbcb930f7",
+       "bf8f66e89c1cee6d531d23dee513bbbc",
+       "c148104f5750ef8b9a02a7aab25c42a1",
+       "c323bd8dad1d988654e04dd7ea78c681",
+       "c387b78713222e5c268a9943ea06b3c6",
+       "c445ca11e0a5c95719ce98665cc74c06",
+       "c68045e376f902c9479aa8276c1ad075",
+       "cdcbca6342daeba44b00319b52182f17",
+       "cf1354a91dd7360741c332fe787bf38a",
+       "cf918846a40e5f24cf00c08dfaa153df",
+       "d0966877e678b148666a553cc522ebf7",
+       "d1e3c8379fc4e32e5362a9455127aeea",
+       "d46f5699b830fd8493cf182b9dc10f5f",
+       "d56b8b9d34cd470b7b1fa2854041da7f",
+       "d5f73ab8b0b686f11323b62bc6e30dc8",
+       "d840e79d2c856c10ef24c1ff1a3bf50b",
+       "e4b65afe9210fa346ae7c84014304658",
+       "e649c5f1b745ea0bd7da164b1afd5d5e",
+       "e8516394cbfd146a8623fc460e5a277a",
+       "ec4b62da72b8ae7d836ec3ab38bbe6fb",
+       "fab9fba2407bcb7b758de668bba20cdc",
+       "ff137df456b1f1149edcfc6b3b9f4fd7"]}},
+    "lookups": {}}],
+  "codec":
+  {"q/1": {"status": 0, "response": "AE1TUVcBCwAAAAA=", "clauses": 0}}},
+ "capability": "query-codec"}

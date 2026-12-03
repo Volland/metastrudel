@@ -5,9 +5,16 @@
 //! `Wire.lean`) and writes a malloc'd response that the caller frees with
 //! [`metastrudel_buf_free`]. The status is one of the `STATUS_*` constants.
 //! The lifecycle is Uninitialised → Ready → Finalised, with no
-//! re-initialisation. The worker pool that owns these calls comes with task 7.1.
+//! re-initialisation. Callers outside this crate go through [`pool`], which
+//! checks the ABI version, initialises the runtime once and runs every call on a
+//! Lean worker.
 
 // @tg: implements:: [[openspec:query-codec#Codec exported over the C ABI]]
+
+// @tg: implements:: [[openspec:query-codec#Lean worker pool]]
+// @tg: implements:: [[openspec:query-codec#Lean runtime lifecycle]]
+pub mod pool;
+pub use pool::{pool, CallError, Config, Lane, Pool, StartError};
 
 /// The ABI version this crate is written against.
 pub const ABI_VERSION: u32 = 1;

@@ -1,0 +1,29 @@
+{"scenario": "Mode declaration",
+ "requirement": "Unsupported constructs are rejected",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec":
+  [{"source": "pred reach i:node, o:node.\nreach X Y :- edge X Y.",
+    "request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBBAAAAAcAAAAEb3ducwAAAAAAAAAAAAAAAAABEdUAAAAAAAAAAAAAAAAAAAACAAAABW93bmVyAAAAAAAAAAAAAAAAAAER1gAAAAAAAAAAAAAAAAAAAAMAAAAGcGVyc29uAAAAAAAAAAAAAAAAAAER1wAAAAAAAAAAAAAAAAAAAAIAAAAGdGVhbTQyAAAAAAAAAAAAAAAAAAER2AAAAAAAAAAAAAAAAAAAAAgAAAAFYWxpY2UAAAAAAAAAAAAAAAAAARHZAAAAAAAAAAAAAAAAAAAACAAAAAVhbGljZQAAAAAAAAAAAAAAAAABEdoAAAAAAAAAAAAAAAAAAAAIAAAAB3BhcnRfb2YAAAAAAAAAAAAAAAAAARHbAAAAAAAAAAAAAAAAAAAAA01TUVcBBwAAADFwcmVkIHJlYWNoIGk6bm9kZSwgbzpub2RlLgpyZWFjaCBYIFkgOi0gZWRnZSBYIFku",
+    "name": "pred",
+    "call": "parse"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec":
+  {"pred":
+   {"status": 1,
+    "response": "AU1TUVcBBgIBAAAAAQAAAAAAAAAJcHJlZC1kZWNs",
+    "error":
+    {"detail": "pred-decl",
+     "code": "unsupported-construct",
+     "at": {"line": 1, "col": 0}}}}},
+ "capability": "query-codec"}

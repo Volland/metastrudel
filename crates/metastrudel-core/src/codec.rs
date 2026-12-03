@@ -69,7 +69,7 @@ pub fn enc_term(out: &mut Vec<u8>, t: &Term) {
     }
 }
 
-fn enc_interval(out: &mut Vec<u8>, i: &Interval) {
+pub fn enc_interval(out: &mut Vec<u8>, i: &Interval) {
     out.extend_from_slice(&i.start.to_be_bytes());
     match i.end {
         None => out.push(0),
@@ -96,12 +96,21 @@ pub fn encode(e: &Element) -> Vec<u8> {
     out
 }
 
-struct Reader<'a> {
+/// A cursor over encoded bytes, for the fields of both encodings (and of the
+/// codec wire format, which reuses them).
+pub struct Reader<'a> {
     b: &'a [u8],
 }
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8], DecodeError> {
+    pub fn new(b: &'a [u8]) -> Reader<'a> {
+        Reader { b }
+    }
+    /// The bytes not read yet.
+    pub fn rest(&self) -> &'a [u8] {
+        self.b
+    }
+    pub fn take(&mut self, n: usize) -> Result<&'a [u8], DecodeError> {
         if self.b.len() < n {
             return Err(DecodeError("truncated"));
         }
@@ -109,20 +118,20 @@ impl<'a> Reader<'a> {
         self.b = t;
         Ok(h)
     }
-    fn byte(&mut self) -> Result<u8, DecodeError> {
+    pub fn byte(&mut self) -> Result<u8, DecodeError> {
         Ok(self.take(1)?[0])
     }
-    fn id(&mut self) -> Result<Id, DecodeError> {
+    pub fn id(&mut self) -> Result<Id, DecodeError> {
         Ok(Id(u128::from_be_bytes(self.take(16)?.try_into().unwrap())))
     }
-    fn i64(&mut self) -> Result<i64, DecodeError> {
+    pub fn i64(&mut self) -> Result<i64, DecodeError> {
         Ok(i64::from_be_bytes(self.take(8)?.try_into().unwrap()))
     }
-    fn len_bytes(&mut self) -> Result<&'a [u8], DecodeError> {
+    pub fn len_bytes(&mut self) -> Result<&'a [u8], DecodeError> {
         let n = u32::from_be_bytes(self.take(4)?.try_into().unwrap()) as usize;
         self.take(n)
     }
-    fn value(&mut self) -> Result<Value, DecodeError> {
+    pub fn value(&mut self) -> Result<Value, DecodeError> {
         let v = match self.byte()? {
             0 => match self.byte()? {
                 0 => Value::Bool(false),
@@ -154,14 +163,14 @@ impl<'a> Reader<'a> {
             Err(DecodeError("value out of bounds"))
         }
     }
-    fn term(&mut self) -> Result<Term, DecodeError> {
+    pub fn term(&mut self) -> Result<Term, DecodeError> {
         match self.byte()? {
             0 => Ok(Term::Ref(self.id()?)),
             1 => Ok(Term::Val(self.value()?)),
             _ => Err(DecodeError("term tag")),
         }
     }
-    fn interval(&mut self) -> Result<Interval, DecodeError> {
+    pub fn interval(&mut self) -> Result<Interval, DecodeError> {
         let start = self.i64()?;
         let end = match self.byte()? {
             0 => None,

@@ -70,15 +70,18 @@ def ownersSrc := [clause "owners" [v "X"] (.conj [call "owns" [v "E"], call "own
 #guard (norm ownersSrc).toOption.map (·.2.2) == some ["X E"]
 
 -- q.here is left for evaluation: adult X :- person X.  →  of q.here X person
+-- @tg: verifies:: [[openspec:query-codec#The scope constant q.here#q.here is left for evaluation]] {level: unit}
 #guard prog? [clause "adult" [v "X"] (call "person" [v "X"])] ==
   some ⟨[.mk (predId "adult" 1) [.var 0] [.call 32898 [.const 32900, .var 0, .const person]]]⟩
 
 -- Typing sugar in scope: q1 M X :- M |- (person X).
+-- @tg: verifies:: [[openspec:query-codec#Match and typing sugar#Typing sugar in scope]] {level: unit}
 #guard prog? [clause "q1" [v "M", v "X"] (call "|-" [v "M", ap "person" [v "X"]])] ==
   some ⟨[.mk (predId "q1" 2) [.var 0, .var 1]
     [.within (.var 0) [.call 32898 [.var 0, .var 1, .const person]]]]⟩
 
 -- Wrong arity for a type
+-- @tg: verifies:: [[openspec:query-codec#Match and typing sugar#Wrong arity for a type]] {level: unit}
 #guard code [clause "p" [v "X", v "Y"] (call "person" [v "X", v "Y"])] == some .badArity
 
 -- Unknown constant: status X active
@@ -88,11 +91,13 @@ def ownersSrc := [clause "owners" [v "X"] (.conj [call "owns" [v "E"], call "own
 #guard code [clause "p" [v "X"] (call "knows" [v "X", c "alice"])] == some .ambiguousName
 
 -- Name from the library: in_team X :- meta.membership team42 X.
+-- @tg: verifies:: [[openspec:query-codec#Name table#Name from the library]] {level: unit}
 #guard prog? [clause "in_team" [v "X"] (call "meta.membership" [c "team42", v "X"])] ==
   some ⟨[.mk (predId "in_team" 1) [.var 0]
     [.match_ ⟨none, none, some (.const P.Membership), some (.const team42), some (.var 0), true, none⟩]]⟩
 
 -- A new predicate name is created: p X :- reahc X Y.
+-- @tg: verifies:: [[openspec:query-codec#Predicates are created on use#A new predicate name is created]] {level: unit}
 #guard (norm [clause "p" [v "X"] (call "reahc" [v "X", v "Y"])]).toOption.map (·.2.1) ==
   some [.pred "p" 1, .pred "reahc" 2]
 
@@ -107,7 +112,9 @@ def ownersSrc := [clause "owners" [v "X"] (.conj [call "owns" [v "E"], call "own
 /-! ## Clause heads -/
 
 -- Type as a clause head; of as a clause head
+-- @tg: verifies:: [[openspec:query-codec#Clause heads#Type as a clause head]] {level: unit}
 #guard code [clause "person" [v "X"] (call "employee" [v "X"])] == some .headNotPredicate
+-- @tg: verifies:: [[openspec:query-codec#Clause heads#of as a clause head]] {level: unit}
 #guard code [clause "of" [v "S", v "X", c "person"] (call "employee" [v "X"])] == some .headNotPredicate
 
 /-! ## Match sugar -/
@@ -125,6 +132,7 @@ def ownersSrc := [clause "owners" [v "X"] (.conj [call "owns" [v "E"], call "own
   some ⟨[.mk (predId "p" 2) [.var 0, .var 1]
     [.match_ ⟨none, none, some (.const partOf), some (.var 0), some (.var 1), true, none⟩]]⟩
 -- Both type slots in the explicit form: q.match E _ owns owns _ _ _
+-- @tg: verifies:: [[openspec:query-codec#Match and typing sugar#Both type slots in the explicit form]] {level: unit}
 #guard code [clause "p" [v "E"] (call "q.match" [v "E", v "_", c "owns", c "owns", v "_", v "_", v "_"])] ==
   some .badSlot
 -- q.atom E H T has shape atom
@@ -139,6 +147,7 @@ def ownersSrc := [clause "owners" [v "X"] (.conj [call "owns" [v "E"], call "own
 /-! ## Goal sugar and calls -/
 
 -- Fact written with true: p 1 :- true.  and  p 1.  give the same clause, no body
+-- @tg: verifies:: [[openspec:query-codec#Goal sugar#Fact written with true]] {level: unit}
 #guard prog? [clause "p" [.int 1] .true] == prog? [clause "p" [.int 1]]
 #guard prog? [clause "p" [.int 1]] == some ⟨[.mk (predId "p" 1) [.val (.int 1)] []]⟩
 -- Disjunction branches: p X :- (a X ; b X, c X).
@@ -154,6 +163,7 @@ def ownersSrc := [clause "owners" [v "X"] (.conj [call "owns" [v "E"], call "own
   some ⟨[.mk (predId "p" 1) [.var 0] [.call 32904 [.var 0, .val (strV "")]]]⟩
 -- a builtin with the wrong arity; an unshipped builtin
 #guard code [clause "p" [v "N"] (.builtin "<" [v "N"])] == some .badArity
+-- @tg: verifies:: [[openspec:query-codec#Unsupported constructs are rejected#Unknown builtin]] {level: unit}
 #guard code [clause "p" [v "N"] (.builtin "std.length" [v "N", v "L"])] == some .unsupportedBuiltin
 -- fail and cut
 #guard prog? [clause "p" [] (.conj [.cut, .fail])] == some ⟨[.mk (predId "p" 0) [] [.call 32897 [], .call 32896 []]]⟩
@@ -191,6 +201,7 @@ def valCode (t : A) : Option CodecErrorCode := code [clause "p" [t]]
 #guard valOf (ap "metastrudel.int" [.str "-5"]) == some (.int (-5))
 #guard valCode (ap "metastrudel.int" [.str "05"]) == some .badValue
 -- Bool payload
+-- @tg: verifies:: [[openspec:query-codec#Int and Bool payloads#Bool payload]] {level: unit}
 #guard valOf (ap "metastrudel.bool" [.str "true"]) == some (.bool true)
 #guard valCode (ap "metastrudel.bool" [.str "yes"]) == some .badValue
 -- Dec is normalised; a leading zero is rejected
@@ -198,13 +209,16 @@ def valCode (t : A) : Option CodecErrorCode := code [clause "p" [t]]
 #guard valOf (ap "metastrudel.dec" [.str "1.5"]) == valOf (ap "metastrudel.dec" [.str "1.50"])
 #guard valOf (ap "metastrudel.dec" [.str "-0.25"]) == some (.dec (-25) 2)
 #guard valOf (ap "metastrudel.dec" [.str "0.0"]) == some (.dec 0 0)
+-- @tg: verifies:: [[openspec:query-codec#Dec payload#Dec with a leading zero is rejected]] {level: unit}
 #guard valCode (ap "metastrudel.dec" [.str "01.5"]) == some .badValue
 #guard valCode (ap "metastrudel.dec" [.str "1."]) == some .badValue
 -- Bytes are lowercase hex
+-- @tg: verifies:: [[openspec:query-codec#Bytes and Iri payloads#Bytes are lowercase hex]] {level: unit}
 #guard valOf (ap "metastrudel.bytes" [.str "00ff"]) == some (.bytes [0x00, 0xff])
 #guard valCode (ap "metastrudel.bytes" [.str "00FF"]) == some .badValue
 #guard valOf (ap "metastrudel.bytes" [.str ""]) == some (.bytes [])
 -- Empty Iri is rejected
+-- @tg: verifies:: [[openspec:query-codec#Bytes and Iri payloads#Empty Iri is rejected]] {level: unit}
 #guard valCode (ap "metastrudel.iri" [.str ""]) == some .badValue
 #guard valOf (ap "metastrudel.iri" [.str "http://x"]) == some (Value.iriOf "http://x")
 -- Time payload, native and in Str
@@ -218,6 +232,7 @@ def valCode (t : A) : Option CodecErrorCode := code [clause "p" [t]]
 /-! ## Alpha-normal form and hints -/
 
 -- Renaming variables keeps the id
+-- @tg: verifies:: [[openspec:query-codec#Alpha-normal form#Renaming variables keeps the id]] {level: unit}
 #guard prog? [clause "owners" [v "Y"] (.conj [call "owns" [v "F"], call "owner" [v "F", v "Y"]])] ==
   prog? ownersSrc
 -- Binders are numbered where they stand: p X :- pi y\ q X y.

@@ -74,6 +74,7 @@ def shippedCard (id m : Id) (bytes : List UInt8) : Element :=
   ⟨id, P.Root, P.card, some (m, .val (.str bytes)), Interval.always, preludeTx⟩
 
 -- @tg: implements:: [[openspec:query-codec#Shipped q: vocabulary]]
+-- @tg: implements:: [[openspec:query-codec#Stored-query validity]]
 /-- The shipped `q:` vocabulary, in id order within each group. -/
 def qVocab : List Element :=
   ([Q.Library, Q.Program, Q.Clause, Q.Match, Q.Call, Q.Var, Q.Const, Q.App, Q.Lam, Q.And, Q.Or, Q.Not, Q.Pi, Q.Sigma, Q.Hyp, Q.Within, Q.Pred, Q.Sym, Q.Builtin, Q.Name, Q.HypClause].map fun i => shippedAtom i P.Type_) ++

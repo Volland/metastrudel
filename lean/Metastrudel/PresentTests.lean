@@ -82,11 +82,26 @@ def bobQ : Program := ⟨[.mk (localId blake3 lib (.pred "p" 1)) [.var 0] [.call
 #guard shown "q (metastrudel.dec \"1.50\") (metastrudel.time \"-3\") (metastrudel.duration 7)." ==
   some "q (metastrudel.dec \"1.5\") (metastrudel.time \"-3\") (metastrudel.duration 7).\n"
 
+-- @tg: verifies:: [[openspec:query-codec#Dec payload#Dec is normalised]] {level: unit}
+#guard NormalizeTests.valOf (NormalizeTests.ap "metastrudel.dec" [.str "1.50"]) == some (.dec 15 1) &&
+  shown "price X (metastrudel.dec \"1.50\")." == some "price X (metastrudel.dec \"1.5\").\n"
+-- @tg: verifies:: [[openspec:query-codec#Time and Duration payloads#Time payload]] {level: unit}
+#guard NormalizeTests.valOf (NormalizeTests.ap "metastrudel.time" [.int 1735689600000000]) == some (.time 1735689600000000) &&
+  NormalizeTests.valOf (NormalizeTests.ap "metastrudel.time" [.str "-1"]) == some (.time (-1)) &&
+  shown "at X (metastrudel.time 1735689600000000)." == some "at X (metastrudel.time 1735689600000000).\n" &&
+  shown "at X (metastrudel.time \"-1\")." == some "at X (metastrudel.time \"-1\").\n"
+
 -- a library predicate the parser reads as a builtin is written with q.call
 #guard shown "p X :- q.call name X." == some "p X :- q.call name X.\n"
 
 -- an ad-hoc goal prints as a query
 #guard shown "?- team42 = X." == some "?- team42 = X."
+-- @tg: verifies:: [[openspec:query-codec#Ad-hoc goals#Ad-hoc goal prints as a query]] {level: unit}
+#guard match pn "?- owns E, owner E X." with
+  | .ok (q, ls, _) =>
+    let t := presentText blake3 names lib ls [] q
+    t == "?- of q.here X0 owns, owner X0 X1." && (pn t).toOption.map (·.1) == some q
+  | .error _ => false
 
 /-! ## Generated programs
 

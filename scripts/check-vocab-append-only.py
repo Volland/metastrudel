@@ -11,6 +11,7 @@ builtin spelling).
 Usage: scripts/check-vocab-append-only.py [GIT_REF]
 Exit status 0 when the vocabulary only grew (or the old file does not exist).
 """
+# @tg: implements:: [[openspec:query-codec#Shipped ids are append-only]]
 # @tg: verifies:: [[openspec:query-codec#Shipped ids are append-only#Vocabulary ids are append-only]] {level: unit}
 import json
 import pathlib

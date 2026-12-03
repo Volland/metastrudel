@@ -1,0 +1,30 @@
+{"scenario": "Dec with a leading zero is rejected",
+ "requirement": "Dec payload",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec":
+  [{"source": "price X (metastrudel.dec \"01.5\").",
+    "request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBBAAAAAcAAAAEb3ducwAAAAAAAAAAAAAAAAABEdUAAAAAAAAAAAAAAAAAAAACAAAABW93bmVyAAAAAAAAAAAAAAAAAAER1gAAAAAAAAAAAAAAAAAAAAMAAAAGcGVyc29uAAAAAAAAAAAAAAAAAAER1wAAAAAAAAAAAAAAAAAAAAIAAAAGdGVhbTQyAAAAAAAAAAAAAAAAAAER2AAAAAAAAAAAAAAAAAAAAAgAAAAFYWxpY2UAAAAAAAAAAAAAAAAAARHZAAAAAAAAAAAAAAAAAAAACAAAAAVhbGljZQAAAAAAAAAAAAAAAAABEdoAAAAAAAAAAAAAAAAAAAAIAAAAB3BhcnRfb2YAAAAAAAAAAAAAAAAAARHbAAAAAAAAAAAAAAAAAAAAA01TUVcBBwAAACFwcmljZSBYIChtZXRhc3RydWRlbC5kZWMgIjAxLjUiKS4=",
+    "name": "dec",
+    "call": "parse"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec":
+  {"dec":
+   {"status": 1,
+    "response":
+    "AU1TUVcBBgUBAAAAAQAAAAAAAAAeYmFkIHBheWxvYWQgb2YgbWV0YXN0cnVkZWwuZGVj",
+    "error":
+    {"detail": "bad payload of metastrudel.dec",
+     "code": "bad-value",
+     "at": {"line": 1, "col": 0}}}}},
+ "capability": "query-codec"}

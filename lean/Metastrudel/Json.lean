@@ -203,6 +203,17 @@ def CommitQ.isDefault (q : CommitQ) : Bool :=
 
 def checkerNames : List String := ["none", "fast"]
 
+/-- A codec call of a format 1 request: the ABI function and its exact request
+bytes (design D8), with the source text of a `parse` call for readers. The
+reply is the function's status and response bytes (`CodecVectors.runCodec`). -/
+structure CodecCall where
+  name : String
+  call : String
+  request : Bytes
+  source : Option String := none
+
+def codecCallNames : List String := ["parse", "print", "encode", "decode", "clauses", "retract", "echo"]
+
 structure Request where
   format : Nat := 1
   hash : String := "blake3"
@@ -214,6 +225,8 @@ structure Request where
   scans : List ScanSpec := []
   lookups : List LookupSpec := []
   decodes : List (String × Bytes) := []
+  /-- Codec calls, answered after the commits (add-query-codec D11). -/
+  codec : List CodecCall := []
 
 def Request.queryAt (r : Request) (i : Nat) : CommitQ := (r.queries[i]?).getD {}
 
@@ -242,7 +255,10 @@ def requestJ (r : Request) : Json :=
     ("lookups", Json.arr (r.lookups.map fun l =>
       Json.mkObj [("name", Json.str l.name), ("asOf", asOfSpecJ l.asOf), ("id", Json.str (idHex l.id))]).toArray),
     ("decodes", Json.arr (r.decodes.map fun (n, b) =>
-      Json.mkObj [("name", Json.str n), ("bytes", Json.str (b64enc b))]).toArray)])
+      Json.mkObj [("name", Json.str n), ("bytes", Json.str (b64enc b))]).toArray)] ++
+    (if r.codec.isEmpty then [] else [("codec", Json.arr (r.codec.map fun c =>
+      Json.mkObj ([("name", Json.str c.name), ("call", Json.str c.call), ("request", Json.str (b64enc c.request))] ++
+        (match c.source with | some t => [("source", Json.str t)] | none => []))).toArray)]))
 
 /-! ## Running a request -/
 
@@ -439,7 +455,15 @@ def parseRequest (j : Json) : Except String Request := do
            id := ← parseIdJ (← l.getObjVal? "id") : LookupSpec }
   let decodes ← (arrOr j "decodes").toList.mapM fun d => do
     pure (← (← d.getObjVal? "name").getStr?, ← b64dec (← (← d.getObjVal? "bytes").getStr?))
-  pure { format := fmt, hash, checker, commits, queries := if fmt == 1 then [] else queries, scans, lookups, decodes }
+  let codec ← (arrOr j "codec").toList.mapM fun c => do
+    let call ← (← c.getObjVal? "call").getStr?
+    unless codecCallNames.contains call do throw s!"unknown codec call {call}"
+    pure { name := ← (← c.getObjVal? "name").getStr?, call,
+           request := ← b64dec (← (← c.getObjVal? "request").getStr?),
+           source := (getOpt c "source").bind (·.getStr?.toOption) : CodecCall }
+  if fmt != 1 && !codec.isEmpty then throw "codec calls are format 1"
+  pure { format := fmt, hash, checker, commits, queries := if fmt == 1 then [] else queries, scans, lookups, decodes,
+         codec }
 
 /-- Round trip check of the codec helpers. -/
 example : True := trivial

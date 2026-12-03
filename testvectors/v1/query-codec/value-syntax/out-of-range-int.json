@@ -1,0 +1,30 @@
+{"scenario": "Out-of-range Int",
+ "requirement": "Value syntax",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec":
+  [{"source": "age X 9223372036854775808.",
+    "request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBBAAAAAcAAAAEb3ducwAAAAAAAAAAAAAAAAABEdUAAAAAAAAAAAAAAAAAAAACAAAABW93bmVyAAAAAAAAAAAAAAAAAAER1gAAAAAAAAAAAAAAAAAAAAMAAAAGcGVyc29uAAAAAAAAAAAAAAAAAAER1wAAAAAAAAAAAAAAAAAAAAIAAAAGdGVhbTQyAAAAAAAAAAAAAAAAAAER2AAAAAAAAAAAAAAAAAAAAAgAAAAFYWxpY2UAAAAAAAAAAAAAAAAAARHZAAAAAAAAAAAAAAAAAAAACAAAAAVhbGljZQAAAAAAAAAAAAAAAAABEdoAAAAAAAAAAAAAAAAAAAAIAAAAB3BhcnRfb2YAAAAAAAAAAAAAAAAAARHbAAAAAAAAAAAAAAAAAAAAA01TUVcBBwAAABphZ2UgWCA5MjIzMzcyMDM2ODU0Nzc1ODA4Lg==",
+    "name": "int",
+    "call": "parse"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec":
+  {"int":
+   {"status": 1,
+    "response":
+    "AU1TUVcBBgUBAAAAAQAAAAAAAAAkSW50IDkyMjMzNzIwMzY4NTQ3NzU4MDggb3V0IG9mIHJhbmdl",
+    "error":
+    {"detail": "Int 9223372036854775808 out of range",
+     "code": "bad-value",
+     "at": {"line": 1, "col": 0}}}}},
+ "capability": "query-codec"}

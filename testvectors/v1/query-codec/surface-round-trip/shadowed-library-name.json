@@ -1,0 +1,28 @@
+{"scenario": "Shadowed library name",
+ "requirement": "Surface round trip",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 1,
+  "decodes": [],
+  "commits": [],
+  "codec":
+  [{"request":
+    "TVNRVwEJAAAAAAAAAAAAAAAAAAER1E1TUVcBBAAAAAcAAAAEb3ducwAAAAAAAAAAAAAAAAABEdUAAAAAAAAAAAAAAAAAAAACAAAABW93bmVyAAAAAAAAAAAAAAAAAAER1gAAAAAAAAAAAAAAAAAAAAMAAAAGcGVyc29uAAAAAAAAAAAAAAAAAAER1wAAAAAAAAAAAAAAAAAAAAIAAAAGdGVhbTQyAAAAAAAAAAAAAAAAAAER2AAAAAAAAAAAAAAAAAAAAAgAAAAFYWxpY2UAAAAAAAAAAAAAAAAAARHZAAAAAAAAAAAAAAAAAAAACAAAAAVhbGljZQAAAAAAAAAAAAAAAAABEdoAAAAAAAAAAAAAAAAAAAAIAAAAB3BhcnRfb2YAAAAAAAAAAAAAAAAAARHbAAAAAAAAAAAAAAAAAAAAA01TUVcBAQAAAAGFhBf1ebZIePccKcboEukBAAAAAQAAAAAAAAAAAQGgmvCdJS7TKBvUFG4oVVvRAAAAAgAAAAAAAAAAAABNU1FXAQUAAAACAAAAAAFwAAAAAQAAAAAFb3duZXIAAAACTVNRVwEIAAAAAA==",
+    "name": "print",
+    "call": "print"}]},
+ "format": 1,
+ "expected":
+ {"format": 1,
+  "decodes": {},
+  "commits": [],
+  "codec":
+  {"print":
+   {"status": 1,
+    "response": "AU1TUVcBBgcCAAAAHmxpYnJhcnkgbmFtZSBvd25lciBpcyBzaGFkb3dlZA==",
+    "error":
+    {"detail": "library name owner is shadowed",
+     "code": "ambiguous-name",
+     "at": null}}}},
+ "capability": "query-codec"}

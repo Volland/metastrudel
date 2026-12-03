@@ -212,6 +212,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "metastrudel-codec"
+version = "0.1.0"
+dependencies = [
+ "metastrudel-core",
+ "metastrudel-lean-sys",
+ "smol_str",
+]
+
+[[package]]
 name = "metastrudel-core"
 version = "0.1.0"
 dependencies = [
@@ -226,8 +235,14 @@ name = "metastrudel-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
+ "metastrudel-codec",
  "metastrudel-core",
+ "metastrudel-lean-sys",
 ]
+
+[[package]]
+name = "metastrudel-lean-sys"
+version = "0.1.0"
 
 [[package]]
 name = "num-traits"

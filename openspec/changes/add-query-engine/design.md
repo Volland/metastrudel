@@ -191,7 +191,7 @@ Rust: `Store::history(&self, lo, hi, &HistoryPattern, HistoryOptions { limit: u3
 
 ### D10. Crates, the bridge and format 2
 
-- `metastrudel-core::query`: the engine form (`Query`, `Goal`, `Match`, `Slot`, `Var`, `Answer`, `CmpOp`), mirroring `Eval.lean` names, and the conversion from `query-codec`'s decoded form if M2 puts that form in core.
+- `metastrudel-core::query::engine`: the engine form (`Query`, `Goal`, `Match`, `Slot`, `Var`, `Answer`, `CmpOp`), mirroring `Eval.lean` names, and the conversion from `query-codec`'s decoded form, which M2 puts in `metastrudel-core::query` (a submodule beside it, so the names do not collide).
 - `metastrudel-query`: `safe`, `Planner`, `Plan`, `Executor`, `Run`. Depends only on `metastrudel-core`.
 - `metastrudel-query-conformance`: `run_all<S: OpenStore>(make)`, one function per `query` requirement test, plus replay of every query entry in `testvectors/v2/`.
 - `metastrudel-ref serve` gains three request kinds: `query` (commits, query, as-of, arguments → sorted answers or error), `planCheck` (query, plan → `planOk` and `run` answers) and `history` (range, pattern → events). JSON: variables as numbers, Terms as in format 1, answers as arrays of `[var, term]`. Vector files carry `"format": 2`; the harness accepts 1 and 2 and still fails on any other. Format 2 is shared with `add-typing` (M1); its one merged text is written by the final review pass (see the cross-change note below).
