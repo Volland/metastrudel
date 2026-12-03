@@ -1,5 +1,7 @@
 import Lean.Data.Json
 import Metastrudel.FastCheck
+import Metastrudel.Plan
+import Metastrudel.History
 
 /-!
 # The JSON format of `metastrudel-ref` (formats 1 and 2)
@@ -21,6 +23,14 @@ the checker name in an `ok` result, the query answers (`true`/`false`;
 (`null` when the kernel rejected it). A commit with checker `fast` runs
 `commitChecked (fastCheckAfter last)`, where `last` is the checker of the
 last commit that changed a version (ADR 0080); `none` runs `commit`.
+
+The query engine (design D10 of `add-query-engine`) adds three optional
+format 2 entries per commit: `queries` (a query in the engine form, an as-of,
+an optional scope Context and arguments; the reply is the sorted Answers or the
+error that refused it), `planChecks` (a query and a plan; the reply is
+`planOk` and the plan's `run` Answers) and `history` (a range, a pattern, a
+limit and a resume cursor; the reply is the events and the cursor of the last
+one). Variables are numbers and an Answer is an array of `[var, term]`.
 -/
 namespace Metastrudel.Js
 open Lean
@@ -191,15 +201,50 @@ structure MatchQ where
   pattern : String
   input : String
 
+/-! ### Engine entries (add-query-engine D10) -/
+
+open Metastrudel.Eval in
+/-- A format 2 `queries` entry: the Answers of `query` as of `asOf`, in the
+Context `scope` (All when absent), with arguments `args`. -/
+structure QueryQ where
+  name : String
+  asOf : AsOfSpec
+  scope : Option Id := none
+  args : Answer := []
+  query : Query
+
+open Metastrudel.Eval in
+/-- A format 2 `planChecks` entry: `planOk` of `plan` for `query`, and the plan's Answers. -/
+structure PlanQ where
+  name : String
+  asOf : AsOfSpec
+  scope : Option Id := none
+  query : Query
+  plan : Plan
+
+/-- A format 2 `history` entry: the events of `[lo, hi)` matching `pattern`,
+after `after`, at most `limit`. -/
+structure HistoryQ where
+  name : String
+  lo : Int
+  hi : Int
+  pattern : ScanPattern := {}
+  limit : Nat := 10000
+  after : Option History.Cursor := none
+
 /-- The format 2 entries of one commit. -/
 structure CommitQ where
   checker : Option String := none
   typed : List TypedQ := []
   matchQs : List MatchQ := []
   affected : Bool := false
+  queries : List QueryQ := []
+  planChecks : List PlanQ := []
+  history : List HistoryQ := []
 
 def CommitQ.isDefault (q : CommitQ) : Bool :=
-  q.checker.isNone && q.typed.isEmpty && q.matchQs.isEmpty && !q.affected
+  q.checker.isNone && q.typed.isEmpty && q.matchQs.isEmpty && !q.affected && q.queries.isEmpty &&
+    q.planChecks.isEmpty && q.history.isEmpty
 
 def checkerNames : List String := ["none", "fast"]
 
@@ -230,6 +275,115 @@ structure Request where
 
 def Request.queryAt (r : Request) (i : Nat) : CommitQ := (r.queries[i]?).getD {}
 
+section EngineJ
+open Metastrudel.Eval
+
+def slotJ : Slot → Json
+  | .var v => Json.mkObj [("var", toJson v)]
+  | .term t => Json.mkObj [("term", termJ t)]
+  | .any => Json.str "_"
+
+def shapeJ : Shape → Json
+  | .atom => Json.str "atom"
+  | .link => Json.str "link"
+
+/-- A Match: `_` slots, no shape, no closure and the scope All are left out. -/
+def matchJ (m : Match) : Json :=
+  let sl (k : String) (s : Slot) : List (String × Json) := if s == .any then [] else [(k, slotJ s)]
+  Json.mkObj <|
+    (match m.shape with | none => [] | some sh => [("shape", shapeJ sh)]) ++
+    sl "id" m.id ++ sl "home" m.home ++ sl "type" m.type ++ sl "subject" m.subject ++ sl "object" m.object ++
+    (if m.withSubtypes then [("withSubtypes", Json.bool true)] else []) ++
+    (match m.scope with | .all => [] | .slot s => [("scope", slotJ s)])
+
+def cmpOpJ : CmpOp → Json
+  | .eq => Json.str "eq"
+  | .ne => Json.str "ne"
+  | .lt => Json.str "lt"
+  | .le => Json.str "le"
+
+def varsJ (l : List Var) : Json := Json.arr (l.map fun v => toJson v).toArray
+
+mutual
+def goalJ : Goal → Json
+  | .match_ m => Json.mkObj [("match", matchJ m)]
+  | .cmp op a b => Json.mkObj [("cmp", Json.mkObj [("op", cmpOpJ op), ("a", slotJ a), ("b", slotJ b)])]
+  | .not ls b => Json.mkObj [("not", Json.mkObj [("locals", varsJ ls), ("body", Json.arr (goalsJ b).toArray)])]
+  | .scoped sl b => Json.mkObj [("scoped", Json.mkObj [("scope", slotJ sl), ("body", Json.arr (goalsJ b).toArray)])]
+  | .call p as => Json.mkObj [("call", Json.mkObj [("pred", Json.str (idHex p)),
+      ("args", Json.arr (as.map slotJ).toArray)])]
+def goalsJ : List Goal → List Json
+  | [] => []
+  | g :: gs => goalJ g :: goalsJ gs
+end
+
+def queryJ (q : Query) : Json :=
+  Json.mkObj [("answer", varsJ q.answer), ("body", Json.arr (goalsJ q.body).toArray)]
+
+def slotNameJ : SlotName → Json
+  | .home => Json.str "home"
+  | .type => Json.str "type"
+  | .subject => Json.str "subject"
+  | .object => Json.str "object"
+
+def accessJ : Access → Json
+  | .lookup => Json.str "lookup"
+  | .scan ps => Json.mkObj [("scan", Json.arr (ps.map slotNameJ).toArray)]
+
+mutual
+def stepJ : Step → Json
+  | .match_ i m acc => Json.mkObj [("match", Json.mkObj [("goal", toJson i), ("match", matchJ m), ("access", accessJ acc)])]
+  | .cmp i op a b => Json.mkObj [("cmp", Json.mkObj [("goal", toJson i), ("op", cmpOpJ op), ("a", slotJ a), ("b", slotJ b)])]
+  | .not i ls sub => Json.mkObj [("not", Json.mkObj [("goal", toJson i), ("locals", varsJ ls),
+      ("steps", Json.arr (stepsJ sub).toArray)])]
+def stepsJ : List Step → List Json
+  | [] => []
+  | st :: rest => stepJ st :: stepsJ rest
+end
+
+def planJ (p : Plan) : Json :=
+  Json.mkObj [("answer", varsJ p.answer), ("steps", Json.arr (stepsJ p.steps).toArray)]
+
+def answerJ (τ : Answer) : Json := Json.arr (τ.map fun (v, t) => Json.arr #[toJson v, termJ t]).toArray
+
+def answersJ (l : List Answer) : Json := Json.arr (l.map answerJ).toArray
+
+def evalErrorJ : EvalError → Json
+  | .unsupportedGoal w => Json.mkObj [("unsupported-goal", Json.str w)]
+  | .unsafeVariable v => Json.mkObj [("unsafe-variable", toJson v)]
+  | .unknownArgument v => Json.mkObj [("unknown-argument", toJson v)]
+  | .callNeedsReasoner p => Json.mkObj [("call-needs-reasoner", Json.str (idHex p))]
+
+def scopeIdJ : Option Id → List (String × Json)
+  | none => []
+  | some m => [("scope", Json.str (idHex m))]
+
+def queryQJ (q : QueryQ) : Json :=
+  Json.mkObj ([("name", Json.str q.name), ("asOf", asOfSpecJ q.asOf)] ++ scopeIdJ q.scope ++
+    (if q.args.isEmpty then [] else [("args", answerJ q.args)]) ++ [("query", queryJ q.query)])
+
+def planQJ (q : PlanQ) : Json :=
+  Json.mkObj ([("name", Json.str q.name), ("asOf", asOfSpecJ q.asOf)] ++ scopeIdJ q.scope ++
+    [("query", queryJ q.query), ("plan", planJ q.plan)])
+
+end EngineJ
+
+def eventKindJ : History.EventKind → Json
+  | .retract => Json.str "retract"
+  | .assert => Json.str "assert"
+
+def cursorJ (c : History.Cursor) : Json :=
+  Json.mkObj [("at", intStr c.time), ("kind", eventKindJ c.kind), ("id", Json.str (idHex c.id)),
+    ("start", intStr c.start)]
+
+def eventJ (ev : History.Event) : Json :=
+  Json.mkObj [("at", intStr ev.time), ("kind", eventKindJ ev.kind), ("element", elementJ ev.e)]
+
+def historyQJ (q : HistoryQ) : Json :=
+  Json.mkObj ([("name", Json.str q.name), ("lo", intStr q.lo), ("hi", intStr q.hi), ("pattern", patternJ q.pattern)] ++
+    (if q.limit == 10000 then [] else [("limit", toJson q.limit)]) ++
+    (match q.after with | none => [] | some c => [("after", cursorJ c)]))
+
 def typedQJ (q : TypedQ) : Json :=
   Json.mkObj [("name", Json.str q.name), ("context", Json.str (idHex q.context)), ("term", termJ q.term),
     ("type", Json.str (idHex q.type))]
@@ -242,7 +396,10 @@ def commitQJ (q : CommitQ) : List (String × Json) :=
   (match q.checker with | some c => [("checker", Json.str c)] | none => []) ++
   (if q.typed.isEmpty then [] else [("typed", Json.arr (q.typed.map typedQJ).toArray)]) ++
   (if q.matchQs.isEmpty then [] else [("matches", Json.arr (q.matchQs.map matchQJ).toArray)]) ++
-  (if q.affected then [("affected", Json.bool true)] else [])
+  (if q.affected then [("affected", Json.bool true)] else []) ++
+  (if q.queries.isEmpty then [] else [("queries", Json.arr (q.queries.map queryQJ).toArray)]) ++
+  (if q.planChecks.isEmpty then [] else [("planChecks", Json.arr (q.planChecks.map planQJ).toArray)]) ++
+  (if q.history.isEmpty then [] else [("history", Json.arr (q.history.map historyQJ).toArray)])
 
 def requestJ (r : Request) : Json :=
   Json.mkObj ([("format", toJson r.format), ("hash", Json.str r.hash)] ++
@@ -289,6 +446,54 @@ def matchAnswer (q : MatchQ) : String :=
   | none => "invalid"
   | some re => if Pattern.matchB re q.input.toList then "match" else "nomatch"
 
+/-! ### Answering the engine entries -/
+
+def scopeOf : Option Id → Scope
+  | none => .all
+  | some m => .ctx m
+
+open Metastrudel.Eval in
+/-- The reply to a `queries` entry. -/
+def queryReply (g : Graph) (q : QueryQ) : Json :=
+  match resolveAsOf g q.asOf with
+  | none => futureView
+  | some a => match answer g a (scopeOf q.scope) q.args q.query with
+    | .ok l => Json.mkObj [("answers", answersJ l)]
+    | .error e => Json.mkObj [("error", evalErrorJ e)]
+
+open Metastrudel.Eval in
+/-- The reply to a `planChecks` entry: the check, and the plan's Answers. -/
+def planReply (g : Graph) (q : PlanQ) : Json :=
+  match resolveAsOf g q.asOf with
+  | none => futureView
+  | some a => Json.mkObj [("planOk", Json.bool (planOk q.query.annotate q.plan)),
+      ("answers", answersJ (normalizeAnswers (run g a (scopeOf q.scope) q.plan)))]
+
+/-- The history pattern of a scan pattern, or the reason it is refused. -/
+def historyPatternOf (p : ScanPattern) : Except String History.HistoryPattern := do
+  if p.memberOf.isSome then throw "unsupported-pattern"
+  let type ← match p.type with
+    | none => pure none
+    | some (.exact t) => pure (some t)
+    | some (.withSubtypes _) => throw "unsupported-pattern"
+  pure { shape := p.shape, home := p.home, type, subject := p.subject, object := p.object }
+
+/-- The reply to a `history` entry: `future-view` when the range ends more than
+1µs after the last commit, `unsupported-pattern`, or the events after the
+cursor (at most `limit`) and the cursor of the last one. -/
+def historyReply (g : Graph) (q : HistoryQ) : Json :=
+  if q.hi > g.lastTx + 1 then futureView else
+  match historyPatternOf q.pattern with
+  | .error e => Json.str e
+  | .ok p =>
+    let all := History.history g q.lo q.hi p
+    let after := match q.after with
+      | none => all
+      | some c => all.filter fun ev => decide (c.key < ev.key)
+    let page := after.take q.limit
+    Json.mkObj [("events", Json.arr (page.map eventJ).toArray),
+      ("cursor", match page.getLast? with | none => Json.null | some ev => cursorJ (History.cursorOf ev))]
+
 -- @tg: implements:: [[openspec:typing#Typing reference and differential testing]]
 def runRequest (r : Request) : Json := Id.run do
   let H := (hashNamed r.hash).getD blake3
@@ -322,7 +527,13 @@ def runRequest (r : Request) : Json := Id.run do
         [("typed", Json.mkObj (q.typed.map fun t => (t.name, Json.bool (typedAnswer S t))))]) ++
       (if q.matchQs.isEmpty then [] else
         [("matches", Json.mkObj (q.matchQs.map fun m => (m.name, Json.str (matchAnswer m))))]) ++
-      (if q.affected then [("affected", affected)] else [])
+      (if q.affected then [("affected", affected)] else []) ++
+      (if q.queries.isEmpty then [] else
+        [("queries", Json.mkObj (q.queries.map fun e => (e.name, queryReply g e)))]) ++
+      (if q.planChecks.isEmpty then [] else
+        [("planChecks", Json.mkObj (q.planChecks.map fun e => (e.name, planReply g e)))]) ++
+      (if q.history.isEmpty then [] else
+        [("history", Json.mkObj (q.history.map fun e => (e.name, historyReply g e)))])
     outs := outs.push (Json.mkObj ([("result", res), ("scans", Json.mkObj scans), ("lookups", Json.mkObj lookups)] ++ extra))
   let decodes := r.decodes.map fun (n, b) => (n, match decodeBytes b with | some e => elementJ e | none => Json.null)
   return Json.mkObj [("format", (r.format : Nat)), ("commits", Json.arr outs), ("decodes", Json.mkObj decodes)]
@@ -416,6 +627,136 @@ def parseCheckerName (j : Json) : Except String String := do
   unless checkerNames.contains n do throw s!"unknown checker {n}"
   pure n
 
+/-! ### Decoding the engine entries -/
+
+section EngineP
+open Metastrudel.Eval
+
+def parseVar (j : Json) : Except String Var := j.getNat?
+
+def parseSlot (j : Json) : Except String Slot := do
+  if j == Json.str "_" then return .any
+  if let some v := getOpt j "var" then return .var (← parseVar v)
+  if let some t := getOpt j "term" then return .term (← parseTerm t)
+  throw s!"bad slot: {j.compress}"
+
+def parseShape (j : Json) : Except String Shape := do
+  match ← j.getStr? with
+  | "atom" => pure .atom
+  | "link" => pure .link
+  | s => throw s!"bad shape {s}"
+
+def parseMatch (j : Json) : Except String Match := do
+  let sl (k : String) : Except String Slot := match getOpt j k with
+    | none => pure .any
+    | some v => parseSlot v
+  pure { shape := ← match getOpt j "shape" with | none => pure none | some v => some <$> parseShape v,
+         id := ← sl "id", home := ← sl "home", type := ← sl "type", subject := ← sl "subject",
+         object := ← sl "object",
+         withSubtypes := ← match getOpt j "withSubtypes" with | none => pure false | some b => b.getBool?,
+         scope := ← match getOpt j "scope" with | none => pure .all | some v => ScopeRef.slot <$> parseSlot v }
+
+def parseCmpOp (j : Json) : Except String CmpOp := do
+  match ← j.getStr? with
+  | "eq" => pure .eq
+  | "ne" => pure .ne
+  | "lt" => pure .lt
+  | "le" => pure .le
+  | o => throw s!"bad comparison {o}"
+
+def parseVars (j : Json) : Except String (List Var) := do (← j.getArr?).toList.mapM parseVar
+
+/-- Goals nest at most this deep in a request. -/
+def maxDepth : Nat := 64
+
+def parseGoal : Nat → Json → Except String Goal
+  | 0, _ => throw "goals nest too deep"
+  | n + 1, j => do
+    if let some m := getOpt j "match" then return .match_ (← parseMatch m)
+    if let some c := getOpt j "cmp" then
+      return .cmp (← parseCmpOp (← c.getObjVal? "op")) (← parseSlot (← c.getObjVal? "a")) (← parseSlot (← c.getObjVal? "b"))
+    if let some c := getOpt j "not" then
+      return .not (← parseVars (← c.getObjVal? "locals")) (← (arrOr c "body").toList.mapM (parseGoal n))
+    if let some c := getOpt j "scoped" then
+      return .scoped (← parseSlot (← c.getObjVal? "scope")) (← (arrOr c "body").toList.mapM (parseGoal n))
+    if let some c := getOpt j "call" then
+      return .call (← parseIdJ (← c.getObjVal? "pred")) (← (arrOr c "args").toList.mapM parseSlot)
+    throw s!"bad goal: {j.compress}"
+
+def parseQuery (j : Json) : Except String Query := do
+  pure ⟨← parseVars (← j.getObjVal? "answer"), ← (arrOr j "body").toList.mapM (parseGoal maxDepth)⟩
+
+def parseSlotName (j : Json) : Except String SlotName := do
+  match ← j.getStr? with
+  | "home" => pure .home
+  | "type" => pure .type
+  | "subject" => pure .subject
+  | "object" => pure .object
+  | s => throw s!"bad slot name {s}"
+
+def parseAccess (j : Json) : Except String Access := do
+  if j == Json.str "lookup" then return .lookup
+  if let some ps := getOpt j "scan" then return .scan (← (← ps.getArr?).toList.mapM parseSlotName)
+  throw s!"bad access: {j.compress}"
+
+def parseStep : Nat → Json → Except String Step
+  | 0, _ => throw "steps nest too deep"
+  | n + 1, j => do
+    if let some c := getOpt j "match" then
+      return .match_ (← (← c.getObjVal? "goal").getNat?) (← parseMatch (← c.getObjVal? "match"))
+        (← parseAccess (← c.getObjVal? "access"))
+    if let some c := getOpt j "cmp" then
+      return .cmp (← (← c.getObjVal? "goal").getNat?) (← parseCmpOp (← c.getObjVal? "op"))
+        (← parseSlot (← c.getObjVal? "a")) (← parseSlot (← c.getObjVal? "b"))
+    if let some c := getOpt j "not" then
+      return .not (← (← c.getObjVal? "goal").getNat?) (← parseVars (← c.getObjVal? "locals"))
+        (← (arrOr c "steps").toList.mapM (parseStep n))
+    throw s!"bad step: {j.compress}"
+
+def parsePlan (j : Json) : Except String Plan := do
+  pure ⟨← parseVars (← j.getObjVal? "answer"), ← (arrOr j "steps").toList.mapM (parseStep maxDepth)⟩
+
+def parseAnswer (j : Json) : Except String Answer := do
+  (← j.getArr?).toList.mapM fun p => do
+    match (← p.getArr?).toList with
+    | [v, t] => pure (← parseVar v, ← parseTerm t)
+    | _ => throw s!"bad binding: {p.compress}"
+
+def parseScopeId (j : Json) : Except String (Option Id) :=
+  match getOpt j "scope" with
+  | none => pure none
+  | some v => some <$> parseIdJ v
+
+def parseQueryQ (j : Json) : Except String QueryQ := do
+  pure { name := ← (← j.getObjVal? "name").getStr?, asOf := ← parseAsOf (← j.getObjVal? "asOf"),
+         scope := ← parseScopeId j,
+         args := ← match getOpt j "args" with | none => pure [] | some a => parseAnswer a,
+         query := ← parseQuery (← j.getObjVal? "query") }
+
+def parsePlanQ (j : Json) : Except String PlanQ := do
+  pure { name := ← (← j.getObjVal? "name").getStr?, asOf := ← parseAsOf (← j.getObjVal? "asOf"),
+         scope := ← parseScopeId j, query := ← parseQuery (← j.getObjVal? "query"),
+         plan := ← parsePlan (← j.getObjVal? "plan") }
+
+end EngineP
+
+def parseEventKind (j : Json) : Except String History.EventKind := do
+  match ← j.getStr? with
+  | "retract" => pure .retract
+  | "assert" => pure .assert
+  | k => throw s!"bad event kind {k}"
+
+def parseCursor (j : Json) : Except String History.Cursor := do
+  pure ⟨← parseInt (← j.getObjVal? "at"), ← parseEventKind (← j.getObjVal? "kind"), ← parseIdJ (← j.getObjVal? "id"),
+    ← parseInt (← j.getObjVal? "start")⟩
+
+def parseHistoryQ (j : Json) : Except String HistoryQ := do
+  pure { name := ← (← j.getObjVal? "name").getStr?, lo := ← parseInt (← j.getObjVal? "lo"),
+         hi := ← parseInt (← j.getObjVal? "hi"),
+         pattern := ← match getOpt j "pattern" with | none => pure {} | some v => parsePattern v,
+         limit := ← match getOpt j "limit" with | none => pure 10000 | some v => v.getNat?,
+         after := ← match getOpt j "after" with | none => pure none | some v => some <$> parseCursor v }
+
 /-- The format 2 entries of one commit object. -/
 def parseCommitQ (c : Json) : Except String CommitQ := do
   let checker ← match getOpt c "checker" with
@@ -426,7 +767,10 @@ def parseCommitQ (c : Json) : Except String CommitQ := do
   let affected ← match getOpt c "affected" with
     | none => pure false
     | some b => b.getBool?
-  pure { checker, typed, matchQs, affected }
+  let queries ← (arrOr c "queries").toList.mapM parseQueryQ
+  let planChecks ← (arrOr c "planChecks").toList.mapM parsePlanQ
+  let history ← (arrOr c "history").toList.mapM parseHistoryQ
+  pure { checker, typed, matchQs, affected, queries, planChecks, history }
 
 def parseRequest (j : Json) : Except String Request := do
   let fmt ← (← j.getObjVal? "format").getNat?

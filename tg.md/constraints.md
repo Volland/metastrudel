@@ -16,6 +16,7 @@ Source: lean-elpi `lean-toolchain`, `CHANGELOG.md` 0.4.2 (2026-10-31), checked 2
 - constrains:: [[tg.md/adr/0011-match-and-call]] {strength: must, note: "stored-query encoding targets the lean-elpi AST"}
 - constrains:: [[decisions#Typing judgments in Lean]] {strength: must, note: "List structures, structural or fuel recursion"}
 - constrains:: [[tg.md/adr/0038-one-pattern-dialect]] {strength: must, note: "the pattern parser and matcher are total List functions"}
+- constrains:: [[decisions#Plans are checked, not trusted]] {strength: must, note: "Eval.lean and Plan.lean: total List definitions, no Mathlib, for ofDecoded, planOk, run and eval"}
 
 Coverage verified for the §7 DSL:
 

@@ -594,3 +594,160 @@ The marshalling proptest builds canonical programs from a list of random choices
 - motivated_by:: [[decisions#Codec vectors carry ABI request bytes]] {weight: secondary}
 
 [[crates/metastrudel-ref-bridge/tests/codec_differential.rs#generate]] builds each case on a Rust store, so `load`, `load_home` and `retractProgram` see the live graph. A case is a setup commit (library and six targets), one to three program commits, then up to two retractions, with scans for `q:target`, `q:type`, `q:isa` and the members of a clause after every commit. Faults carry the rule both sides must report: constants pointing at a dead id (`dangling-ref`), a key Link's Int object changed after encoding (`key-hash`), and retracting a referenced target (`key-stable`). A fault-free program must commit (`encode_commits`), and after `retractProgram` every other program must decode unchanged. It runs behind the `differential` feature, in release, as the M0 differential does.
+
+## Plans are checked, not trusted
+
+The Rust planner may order a query however it likes; Lean's `planOk` judges each plan, and `run` of any plan that passes has exactly the query's Answers (add-query-engine D5).
+
+- motivated_by:: [[tg.md/adr/0048-statistics-are-advisory]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0076-safety-is-order-free-and-equality-binds]] {weight: secondary}
+
+`Plan.lean` holds `Access` (a lookup by a bound id, or a scan with the bound slots pushed), `Step`, `Plan`, `ValidPlan` and its check `planOk`, and `run`, a nested loop over the `scan` and `lookup` of `Graph.lean`. `run_iff_isAnswer` (from `SatAll_perm` and `scan_pushed_iff`) gives `mem_eval_iff` at the canonical plan and `plan_preserves_answers` at any checked plan, so it must be proved with no `sorry`. Differential tests send each Rust plan to `metastrudel-ref`, so a planner bug shows as a `planOk` failure, never as a wrong Answer.
+
+<option id="check-plans" outcome="chosen">
+
+Model plans in Lean and check every Rust plan against `planOk`: an invalid order is caught on any graph, small or large.
+
+</option>
+
+<option id="prove-the-planner" outcome="rejected">
+
+Prove the Rust planner's algorithm in Lean. The cost arithmetic would be written twice for no gain in answer correctness.
+
+</option>
+
+<option id="answers-only" outcome="rejected">
+
+Compare only Rust Answers with `eval`. A planner bug that shows only on large graphs would never reach the small differential cases.
+
+</option>
+
+## Pull-based executor
+
+`Executor::run` returns a `Run`, an iterator of Answers with an `Outcome` set when it ends; each Match step is a cursor on a stack, and Answers are deduplicated in a `HashSet` (add-query-engine D7).
+
+- motivated_by:: [[tg.md/adr/0045-query-answers-are-sets]] {weight: secondary}
+- motivated_by:: [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]] {weight: primary}
+
+`RunOptions` carries the answer limit, the version limit (default 10,000,000), the deadline and a cancellation flag; arguments are instantiated before planning. The outcome is checked in the order failed, cancelled, exhausted, truncated, complete, so it never depends on which check ran first. A version counts as received when `get` returns it or a scan yields it, negation probes included; the limit, deadline and cancellation are checked every 1,024 versions and before each Answer. A negation runs its sub-plan and stops at the first witness. A store error ends the run with `Failed` and keeps the Answers already returned.
+
+<option id="pull" outcome="chosen">
+
+The caller pulls Answers. Limits and cancellation are checks between pulls, and memory is bounded by the plan apart from the answer set.
+
+</option>
+
+<option id="push" outcome="rejected">
+
+Push Answers to callbacks. Stopping early and cancelling become harder to get right.
+
+</option>
+
+<option id="hash-join" outcome="rejected">
+
+Hash joins. Deferred: they materialise one side and need memory budgets; the nested loop with index probes meets the M3 bound.
+
+</option>
+
+## Streaming scans with batch locks
+
+`ReadView::scan` returns a stream of `Result<Element, StoreError>` and `get` a `Result`; the in-memory store takes its read lock per batch of 64 index entries and resumes from the last key (add-query-engine D8).
+
+- motivated_by:: [[tg.md/adr/0058-store-reads-are-fallible]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]] {weight: secondary}
+
+A stream yields results, then at most one error, and ends. Batch locking is sound for a view at or after the horizon: commits add only versions that start after the view's time, compaction removes only versions the view cannot see while the open-view registry holds the horizon down, and a version visible in the view stays visible when its transaction end is later set. A scan reads at most 2m + 64 versions, m the versions matching its most selective single indexed constraint. `scan_all` keeps the old `Vec` result for M0 callers, and `PostDeltaView` implements `Stats` by counting its overlay.
+
+<option id="batch-locks" outcome="chosen">
+
+Lock per batch of 64 entries: a slow consumer never blocks a commit, and the visibility filter skips entries added after the view.
+
+</option>
+
+<option id="hold-the-lock" outcome="rejected">
+
+Hold the read lock for the life of the iterator. A slow consumer would block every commit.
+
+</option>
+
+## Query crates and format 2
+
+The engine form lives in `metastrudel-core::query::engine`, the planner and executor in `metastrudel-query` (which depends only on `metastrudel-core`), and the conformance suite in `metastrudel-query-conformance` (add-query-engine D10).
+
+- motivated_by:: [[tg.md/adr/0043-one-lean-decoder-and-a-canonical-query-ast]] {weight: secondary}
+- motivated_by:: [[tg.md/adr/0047-query-time-is-a-run-parameter]] {weight: secondary}
+
+The engine form sits in a submodule beside the codec's decoded form so the names do not collide. `metastrudel-ref serve` gains the `query`, `planCheck` and `history` requests; their vectors are format 2 (`testvectors/v2/`), shared with `add-typing`, and the harness accepts formats 1 and 2 and fails on any other. `run_all<S: OpenStore>` runs every `query` requirement test and replays every query vector against a store.
+
+<option id="separate-query-crate" outcome="chosen">
+
+A `metastrudel-query` crate with no store dependency: every store, and the codec, can use the engine without pulling in the others.
+
+</option>
+
+<option id="engine-in-core" outcome="rejected">
+
+Put the planner and executor in `metastrudel-core`. Core would grow the cost model and executor, which the kernel does not need.
+
+</option>
+
+## Engine semantics fit the proofs
+
+`Eval.lean` reads a scope as `Option Scope`, a view without intervals, and a lookup as a filter of the view, so that flattening, commit stability and plan completeness hold as stated (add-query-engine D1).
+
+- motivated_by:: [[tg.md/adr/0010-negation-is-scoped-absence]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0046-scopes-do-not-accumulate]] {weight: secondary}
+- motivated_by:: [[decisions#Plans are checked, not trusted]] {weight: secondary}
+
+A scope that names no live Context is `none`, which has no members, so a negation under an invalid scope holds and `flatten` keeps meaning. `View g a` maps `observe` over the view, dropping the intervals, so a commit after the view's time leaves the Answers unchanged (`eval_commit_past`). A lookup step reads every visible version of its id, `V.filter (·.id == x)`, as a scan does. `ValidPlan` is defined as `planOk = true`, following the codec's checked definitions. Scope variables of an annotated query are never negation-local (`Annotated.localsFree`), which `scope_flatten` needs.
+
+<option id="option-scope" outcome="chosen">
+
+Read an invalid scope as no members: `flatten` is meaning-preserving for every query.
+
+</option>
+
+<option id="refuse-invalid-scope" outcome="rejected">
+
+Refuse a query whose scope names no live Context. Whether it does depends on the view, so the refusal would move from conversion to evaluation and `flatten` would still need a side condition.
+
+</option>
+
+## Query refusals have a fixed order
+
+A run refuses a query before it opens a view, in one order: an unknown argument, then a Call, then the first unsafe variable, answer variables first and then the goals in order (add-query-engine task 4.1).
+
+- motivated_by:: [[tg.md/adr/0076-safety-is-order-free-and-equality-binds]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]] {weight: secondary}
+
+`Query.prepare` in `Plan.lean` annotates the query, instantiates its arguments, then checks Calls and safety on the instantiated query, so an argument can make a query safe. `Goal.unsafeV` mirrors `Goal.safeB` and lists the variables that fail it. A query that fails only because a comparison or a closure type slot is `_` is refused with `unsupported-goal`, since no variable is to blame. The Rust executor must refuse in the same order, because the vectors fix the error each query gets.
+
+<option id="fixed-order" outcome="chosen">
+
+One order, defined in Lean, so a vector names exactly one error.
+
+</option>
+
+<option id="any-error" outcome="rejected">
+
+Let the engine return any applicable error. Vectors would then compare error sets, and a client could not rely on which variable is named.
+
+</option>
+
+## Query vectors cover what the reference decides
+
+Format 2 vectors in `testvectors/v2/query/` and `testvectors/v2/store/` cover the scenarios that a `queries`, `planChecks` or `history` entry decides. Rust tests cover conversion, planner choices, executor behavior and read bounds.
+
+- motivated_by:: [[tg.md/adr/0073-test-vector-format-registry]] {weight: primary}
+- motivated_by:: [[decisions#Plans are checked, not trusted]] {weight: secondary}
+
+`QueryVectors.lean` builds each vector from the graphs of `EvalTests.lean`, so a vector and its `#guard` share a GIVEN. The store conformance suite replays the history entries on every store and drops the `queries` and `planChecks` replies before comparing; the query conformance suite (task 11.1) replays those through the engine.
+
+## Query conformance replays refused plans by contrast
+
+The query conformance suite runs a `planChecks` plan only when the reference accepts it; for a refused plan it checks that the engine's own plan differs.
+
+- motivated_by:: [[decisions#Plans are checked, not trusted]] {weight: primary}
+- motivated_by:: [[decisions#Query vectors cover what the reference decides]] {weight: secondary}
+
+The engine has no plan checker, and the answers of a refused plan are not a contract, so running one would make an engine detail a test. For an accepted plan the suite runs the vector's plan and the engine's own plan, and both must give the vector's answer set. Answer sets compare as sets: each Answer sorted by variable, the set by text. The requirement tests that read a store live in `metastrudel-query-conformance` with the replay, generic over the store, so a new store runs them with one `run_all::<S>()` call. The tests that need no store stay in `metastrudel-query/tests`.

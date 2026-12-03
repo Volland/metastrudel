@@ -85,7 +85,7 @@ impl Fixture {
     }
 
     fn names(&self) -> Vec<NameEntry> {
-        names(&self.store.view(AsOf::Now).unwrap(), self.lib)
+        names(&self.store.view(AsOf::Now).unwrap(), self.lib).unwrap()
     }
 
     /// Parse, encode and commit `text` in the library with its hints; the root.
@@ -97,7 +97,7 @@ impl Fixture {
         let hints = {
             let view = self.store.view(AsOf::Now).unwrap();
             // The clauses are not committed yet: no hint exists for them.
-            store_hints(&view, self.lib, &clause_ids(root, &els), &hs, &mut self.ids)
+            store_hints(&view, self.lib, &clause_ids(root, &els), &hs, &mut self.ids).unwrap()
         };
         self.commit(els, vec![]).unwrap();
         let hint_els = {
@@ -111,7 +111,7 @@ impl Fixture {
                 })
                 .collect();
             // Recomputed against the committed program: still the same hints.
-            store_hints(&view, self.lib, &cs, &strs, &mut self.ids)
+            store_hints(&view, self.lib, &cs, &strs, &mut self.ids).unwrap()
         };
         assert_eq!(hint_els.len(), hints.len());
         self.commit(hint_els, vec![]).unwrap();
@@ -121,7 +121,7 @@ impl Fixture {
     /// Load, decode and print the program at `root`, with its stored hints.
     fn print_stored(&self, root: Id) -> String {
         let view = self.store.view(AsOf::Now).unwrap();
-        let g = load(&view, root).unwrap();
+        let g = load(&view, root).unwrap().unwrap();
         let c = codec();
         let (q, ls) = c.decode(&g).unwrap();
         let hints: Vec<Option<String>> = q
@@ -223,11 +223,11 @@ fn load_and_decode_give_the_program_back() {
     let (q, ls, _) = c.parse(text, &f.names(), f.lib).unwrap();
     let root = f.store_text(text);
     let view = f.store.view(AsOf::Now).unwrap();
-    let g = load(&view, root).unwrap();
+    let g = load(&view, root).unwrap().unwrap();
     assert_eq!((g.home, g.root), (f.lib, root));
     assert!(g.elements.iter().all(|e| e.home == f.lib));
     assert_eq!(c.decode(&g).unwrap(), (q, ls));
-    assert!(load(&view, Id(123_456_789)).is_none());
+    assert!(load(&view, Id(123_456_789)).unwrap().is_none());
     // A root that is not a program is a codec error.
     let g2 = QueryGraph { home: f.lib, root: f.owns, elements: g.elements.clone() };
     assert!(matches!(c.decode(&g2), Err(CodecFailure::Codec(_))));
@@ -248,10 +248,10 @@ fn print_and_store_hints() {
     let view = f.store.view(AsOf::Now).unwrap();
     let root = root_of(&els).unwrap();
     assert_eq!(root, ra);
-    assert!(store_hints(&view, f.lib, &clause_ids(root, &els), &hs, &mut f.ids).is_empty());
+    assert!(store_hints(&view, f.lib, &clause_ids(root, &els), &hs, &mut f.ids).unwrap().is_empty());
     assert_eq!(f.print_stored(ra), "p A :- q A.\n");
     // Without hints, printing falls back to X0, X1, …
-    let (q, ls) = c.decode(&load(&view, ra).unwrap()).unwrap();
+    let (q, ls) = c.decode(&load(&view, ra).unwrap().unwrap()).unwrap();
     assert_eq!(c.print(&q, &f.names(), f.lib, &ls, &[None]).unwrap(), "p X0 :- q X0.\n");
 }
 
@@ -265,7 +265,7 @@ fn clauses_of_reads_every_program_of_the_home() {
     f.store_text("h X :- (hq X :- hr X) => hs X.");
     let c = codec();
     let view = f.store.view(AsOf::Now).unwrap();
-    let home = load_home(&view, f.lib);
+    let home = load_home(&view, f.lib).unwrap();
     assert!(home.iter().all(|e| e.home == f.lib));
     let (q, _, _) = c.parse("reach X Y :- edge X Y.", &f.names(), f.lib).unwrap();
     let reach = q.clauses[0].pred;
@@ -286,18 +286,18 @@ fn retract_program_then_its_target() {
     let c = codec();
     let before = {
         let view = f.store.view(AsOf::Now).unwrap();
-        c.decode(&load(&view, p2).unwrap()).unwrap()
+        c.decode(&load(&view, p2).unwrap().unwrap()).unwrap()
     };
     let delta = {
         let view = f.store.view(AsOf::Now).unwrap();
-        c.retract_program(f.lib, p1, &load_home(&view, f.lib)).unwrap()
+        c.retract_program(f.lib, p1, &load_home(&view, f.lib).unwrap()).unwrap()
     };
     assert_eq!(delta.first(), Some(&Op::Retract(p1)));
     let ids: Vec<Id> = delta.iter().map(|o| match o { Op::Retract(i) => *i, Op::Assert(_) => unreachable!() }).collect();
     f.commit(vec![], ids).unwrap();
     let view = f.store.view(AsOf::Now).unwrap();
-    assert!(load(&view, p1).is_none());
-    assert_eq!(c.decode(&load(&view, p2).unwrap()).unwrap(), before);
+    assert!(load(&view, p1).unwrap().is_none());
+    assert_eq!(c.decode(&load(&view, p2).unwrap().unwrap()).unwrap(), before);
     // No program left in L uses owns, so owns can go, with the q:Name that names it
     // (retracting only owns would cascade to the Name's q:target key Link).
     f.commit(vec![], vec![f.owns, f.owns_name]).unwrap();
@@ -350,7 +350,7 @@ fn commit_of_a_new_program() {
     f.commit(els.clone(), vec![]).unwrap();
     let view = f.store.view(AsOf::Now).unwrap();
     use metastrudel_core::store::ReadView;
-    assert!(els.iter().all(|n| view.get(n.id).is_some()), "every emitted Element is live");
+    assert!(els.iter().all(|n| view.get(n.id).unwrap().is_some()), "every emitted Element is live");
 }
 
 // @tg: verifies:: [[openspec:query-codec#Encoded programs commit#Dangling constant]] {level: integration}
@@ -379,16 +379,17 @@ fn queries_that_touch_a_type() {
         f.commit(els.clone(), vec![]).unwrap();
     }
     let view = f.store.view(AsOf::Now).unwrap();
-    let targets = view.scan(&ScanPattern {
+    let targets = view.scan_all(&ScanPattern {
         ty: Some(TyFilter::Exact(q::TARGET)),
         object: Some(Term::Ref(f.owns)),
         ..Default::default()
-    });
+    })
+    .unwrap();
     let mut found: Vec<Id> = targets
         .iter()
         .flat_map(|t| {
             let k = t.link.as_ref().unwrap().0;
-            view.scan(&ScanPattern { object: Some(Term::Ref(k)), ..Default::default() })
+            view.scan_all(&ScanPattern { object: Some(Term::Ref(k)), ..Default::default() }).unwrap()
         })
         .map(|slot| slot.link.unwrap().0)
         .collect();

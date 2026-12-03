@@ -48,10 +48,14 @@ impl Target for Typing {
         self.h.store.last_commit()
     }
     fn scan(&self, at: AsOf, p: &ScanPattern) -> Option<Vec<Element>> {
-        self.h.store.view(at).ok().map(|v| v.scan(p))
+        self.h.store.view(at).ok().map(|v| v.scan_all(p).unwrap())
     }
     fn lookup(&self, at: AsOf, id: Id) -> Option<Option<Element>> {
-        self.h.store.view(at).ok().map(|v| v.get(id))
+        self.h.store.view(at).ok().map(|v| v.get(id).unwrap())
+    }
+    fn history(&self, lo: Timestamp, hi: Timestamp, p: &HistoryPattern, opts: HistoryOptions)
+        -> Option<Result<metastrudel_store_conformance::vectors::HistoryPage, StoreError>> {
+        Target::history(&self.h, lo, hi, p, opts)
     }
     fn typed(&self, q: &TypedQ) -> Option<bool> {
         let s = Present::new(live_set(&self.graph()));

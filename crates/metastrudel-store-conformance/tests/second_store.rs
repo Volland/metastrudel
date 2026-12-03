@@ -52,12 +52,36 @@ impl Store for ListStore {
     fn last_commit(&self) -> Timestamp {
         kernel::last_tx(&self.versions.read().unwrap())
     }
-    fn stats(&self) -> Stats {
+    fn counters(&self) -> Counters {
         let n = self.versions.read().unwrap().len() as u64;
-        Stats {
+        Counters {
             versions: n,
             versions_touched: 0,
         }
+    }
+    fn history(
+        &self,
+        lo: Timestamp,
+        hi: Timestamp,
+        p: &HistoryPattern,
+        opts: HistoryOptions,
+    ) -> Result<History<'_>, StoreError> {
+        check_history_range(hi, self.last_commit())?;
+        let evs = history_list(&self.versions.read().unwrap(), lo, hi, p, opts.after.as_ref());
+        Ok(History::new(Box::new(evs.into_iter().map(Ok)), opts.limit, ViewPin::default()))
+    }
+}
+
+impl Stats for ListView<'_> {
+    fn versions(&self) -> u64 {
+        self.0.versions.read().unwrap().len() as u64
+    }
+    /// Exact: the scan's own result count.
+    fn estimate(&self, p: &ScanPattern) -> u64 {
+        kernel::scan_list(&self.0.versions.read().unwrap(), self.1, p).len() as u64
+    }
+    fn distinct(&self, _key: IndexKey) -> u64 {
+        self.versions().max(1)
     }
 }
 
@@ -65,13 +89,13 @@ impl ReadView for ListView<'_> {
     fn as_of(&self) -> AsOf {
         self.1
     }
-    fn get(&self, id: Id) -> Option<Element> {
-        kernel::view(&self.0.versions.read().unwrap(), self.1)
+    fn get(&self, id: Id) -> Result<Option<Element>, StoreError> {
+        Ok(kernel::view(&self.0.versions.read().unwrap(), self.1)
             .into_iter()
-            .find(|e| e.id == id)
+            .find(|e| e.id == id))
     }
-    fn scan(&self, p: &ScanPattern) -> Vec<Element> {
-        kernel::scan_list(&self.0.versions.read().unwrap(), self.1, p)
+    fn scan<'a>(&'a self, p: &ScanPattern) -> Scan<'a> {
+        Box::new(kernel::scan_list(&self.0.versions.read().unwrap(), self.1, p).into_iter().map(Ok))
     }
 }
 

@@ -13,6 +13,9 @@ import Metastrudel.Present
 import Metastrudel.Surface
 import Metastrudel.Export
 import Metastrudel.Graph
+import Metastrudel.Eval
+import Metastrudel.Plan
+import Metastrudel.History
 import Metastrudel.Scenarios
 
 
@@ -22,6 +25,8 @@ import Metastrudel.NormalizeTests
 import Metastrudel.SurfaceTests
 import Metastrudel.PresentTests
 import Metastrudel.CodecVectors
+import Metastrudel.EvalTests
+import Metastrudel.QueryVectors
 import Metastrudel.Laws
 import Metastrudel.Wf
 import Metastrudel.Perm

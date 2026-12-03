@@ -12,6 +12,8 @@
 
 // @tg: implements:: [[openspec:query-codec#Decoded query interface]]
 
+pub mod engine;
+
 use crate::kernel::Delta;
 use crate::types::{Element, Id, NewElement, Value};
 use smol_str::SmolStr;

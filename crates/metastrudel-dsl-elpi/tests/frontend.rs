@@ -66,7 +66,7 @@ impl Fixture {
     }
 
     fn names(&self) -> Vec<NameEntry> {
-        names(&self.store.view(AsOf::Now).unwrap(), self.lib)
+        names(&self.store.view(AsOf::Now).unwrap(), self.lib).unwrap()
     }
 }
 
@@ -83,12 +83,12 @@ fn compile_commit_load_render() {
     assert_eq!(hints, ["X E"]);
     let hint_els = {
         let view = f.store.view(AsOf::Now).unwrap();
-        store_hints(&view, f.lib, &clause_ids(root, &els), &hints, &mut f.ids)
+        store_hints(&view, f.lib, &clause_ids(root, &els), &hints, &mut f.ids).unwrap()
     };
     f.commit(els);
     f.commit(hint_els);
 
-    let g = load(&f.store.view(AsOf::Now).unwrap(), root).unwrap();
+    let g = load(&f.store.view(AsOf::Now).unwrap(), root).unwrap().unwrap();
     // Typing sugar is not printed back; the variable names come from the hints.
     assert_eq!(fe.render(&g, &f.names()).unwrap(), "owners X :- of q.here E owns, owner E X.\n");
 }

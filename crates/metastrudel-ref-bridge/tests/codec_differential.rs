@@ -184,18 +184,18 @@ fn generate(codec: &LeanCodec, live: &Locals, dead: &Locals, ch: &[u32]) -> Resu
             let (root, _, _) = stored[k].clone();
             let d = {
                 let view = g.view();
-                g.codec.retract_program(LIB, root, &load_home(&view, LIB)).map_err(|e| format!("retract: {e:?}"))?
+                g.codec.retract_program(LIB, root, &load_home(&view, LIB).map_err(|e| format!("load: {e}"))?).map_err(|e| format!("retract: {e:?}"))?
             };
             if !g.commit(d, Kind::RetractProgram) {
                 return Err(format!("the retraction of program {root:?} was rejected"));
             }
             stored.retain(|(r, _, _)| *r != root);
             let view = g.view();
-            if load(&view, root).is_some() {
+            if load(&view, root).map_err(|e| format!("load: {e}"))?.is_some() {
                 return Err(format!("program {root:?} is still live"));
             }
             for (r, q, ls) in &stored {
-                let qg = load(&view, *r).ok_or(format!("program {r:?} was lost"))?;
+                let qg = load(&view, *r).map_err(|e| format!("load: {e}"))?.ok_or(format!("program {r:?} was lost"))?;
                 let back = g.codec.decode(&qg).map_err(|e| format!("decode {r:?}: {e:?}"))?;
                 if back != (q.clone(), ls.clone()) {
                     return Err(format!("program {r:?} decodes differently after a retraction"));

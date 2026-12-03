@@ -14,7 +14,7 @@ pub use metastrudel_core::query::{Codec, CodecFailure};
 
 use metastrudel_core::kernel::{Delta, Op};
 use metastrudel_core::query::*;
-use metastrudel_core::store::{IdGen, ReadView};
+use metastrudel_core::store::{IdGen, ReadView, StoreError};
 use metastrudel_core::types::{
     Element, Id, NewElement, ScanPattern, Shape as ElShape, Term as ElTerm, TyFilter, Value,
 };
@@ -167,16 +167,17 @@ impl Codec for LeanCodec {
     }
 }
 
-fn scan(view: &impl ReadView, pat: ScanPattern) -> Vec<Element> {
-    view.scan(&pat)
+fn scan(view: &impl ReadView, pat: ScanPattern) -> Result<Vec<Element>, StoreError> {
+    view.scan_all(&pat)
 }
 
 // @tg: implements:: [[openspec:query-codec#Stored-query homes]]
 /// The stored query at `root`: its home h and its key closure — the root, every
 /// Link homed in h whose subject is in the set, and every Element homed in h
-/// that such a Link points at, transitively. `None` when `root` is not live.
-pub fn load(view: &impl ReadView, root: Id) -> Option<QueryGraph> {
-    let r = view.get(root)?;
+/// that such a Link points at, transitively. `None` when `root` is not live;
+/// a store fault is returned as it came.
+pub fn load(view: &impl ReadView, root: Id) -> Result<Option<QueryGraph>, StoreError> {
+    let Some(r) = view.get(root)? else { return Ok(None) };
     let home = r.home;
     let mut seen: HashSet<Id> = [root].into();
     let mut elements = vec![r];
@@ -184,7 +185,7 @@ pub fn load(view: &impl ReadView, root: Id) -> Option<QueryGraph> {
     while i < elements.len() {
         let x = elements[i].id;
         i += 1;
-        for l in scan(view, ScanPattern { subject: Some(x), home: Some(home), ..Default::default() }) {
+        for l in scan(view, ScanPattern { subject: Some(x), home: Some(home), ..Default::default() })? {
             let obj = match &l.link {
                 Some((_, ElTerm::Ref(o))) => Some(*o),
                 _ => None,
@@ -194,7 +195,7 @@ pub fn load(view: &impl ReadView, root: Id) -> Option<QueryGraph> {
             }
             if let Some(o) = obj {
                 if !seen.contains(&o) {
-                    if let Some(e) = view.get(o).filter(|e| e.home == home) {
+                    if let Some(e) = view.get(o)?.filter(|e| e.home == home) {
                         seen.insert(o);
                         elements.push(e);
                     }
@@ -203,15 +204,15 @@ pub fn load(view: &impl ReadView, root: Id) -> Option<QueryGraph> {
         }
     }
     elements.sort_by_key(|e| e.id);
-    Some(QueryGraph { home, root, elements })
+    Ok(Some(QueryGraph { home, root, elements }))
 }
 
 /// The live Elements homed in `home`, in id order: the input of
 /// [`Codec::clauses_of`] and [`Codec::retract_program`].
-pub fn load_home(view: &impl ReadView, home: Id) -> Vec<Element> {
-    let mut es = scan(view, ScanPattern { home: Some(home), ..Default::default() });
+pub fn load_home(view: &impl ReadView, home: Id) -> Result<Vec<Element>, StoreError> {
+    let mut es = scan(view, ScanPattern { home: Some(home), ..Default::default() })?;
     es.sort_by_key(|e| e.id);
-    es
+    Ok(es)
 }
 
 // @tg: implements:: [[openspec:query-codec#Name table]]
@@ -219,32 +220,31 @@ pub fn load_home(view: &impl ReadView, home: Id) -> Vec<Element> {
 /// every live `q:Name` atom that is a member of `scope` and has a Str `q:symbol`
 /// and a live `q:target`, sorted by symbol then target. A Name missing either
 /// Link, or whose target is not live, is left out.
-pub fn names(view: &impl ReadView, scope: Id) -> Vec<NameEntry> {
+pub fn names(view: &impl ReadView, scope: Id) -> Result<Vec<NameEntry>, StoreError> {
     let pat = ScanPattern {
         shape: Some(ElShape::Atom),
         ty: Some(TyFilter::Exact(Q_NAME)),
         member_of: Some(scope),
         ..Default::default()
     };
-    let mut out: Vec<NameEntry> = scan(view, pat)
-        .into_iter()
-        .filter_map(|n| {
-            let links = scan(view, ScanPattern { subject: Some(n.id), ..Default::default() });
-            let symbol = links.iter().find_map(|l| match &l.link {
-                Some((_, ElTerm::Val(Value::Str(s)))) if l.ty == q::SYMBOL => Some(s.clone()),
-                _ => None,
-            })?;
-            let target = links.iter().find_map(|l| match &l.link {
-                Some((_, ElTerm::Ref(t))) if l.ty == q::TARGET => Some(*t),
-                _ => None,
-            })?;
-            let declared_type = view.get(target)?.ty;
-            Some(NameEntry { symbol, target, declared_type })
-        })
-        .collect();
+    let mut out: Vec<NameEntry> = Vec::new();
+    for n in scan(view, pat)? {
+        let links = scan(view, ScanPattern { subject: Some(n.id), ..Default::default() })?;
+        let symbol = links.iter().find_map(|l| match &l.link {
+            Some((_, ElTerm::Val(Value::Str(s)))) if l.ty == q::SYMBOL => Some(s.clone()),
+            _ => None,
+        });
+        let target = links.iter().find_map(|l| match &l.link {
+            Some((_, ElTerm::Ref(t))) if l.ty == q::TARGET => Some(*t),
+            _ => None,
+        });
+        let (Some(symbol), Some(target)) = (symbol, target) else { continue };
+        let Some(t) = view.get(target)? else { continue };
+        out.push(NameEntry { symbol, target, declared_type: t.ty });
+    }
     out.sort_by(|a, b| (&a.symbol, a.target).cmp(&(&b.symbol, b.target)));
     out.dedup();
-    out
+    Ok(out)
 }
 
 /// The clause ids of the program at `root` among `encoded` (the output of
@@ -314,7 +314,7 @@ pub fn store_hints(
     clauses: &[Id],
     hints: &[String],
     ids: &mut dyn IdGen,
-) -> Vec<NewElement> {
+) -> Result<Vec<NewElement>, StoreError> {
     let mut done: HashSet<Id> = HashSet::new();
     let mut out = Vec::new();
     for (c, h) in clauses.iter().zip(hints) {
@@ -327,7 +327,7 @@ pub fn store_hints(
             ty: Some(TyFilter::Exact(q::HINTS)),
             ..Default::default()
         };
-        if !scan(view, pat).is_empty() {
+        if !scan(view, pat)?.is_empty() {
             continue;
         }
         out.push(NewElement {
@@ -338,5 +338,5 @@ pub fn store_hints(
             valid: None,
         });
     }
-    out
+    Ok(out)
 }

@@ -7,7 +7,7 @@ Defines how Metastrudel answers queries that contain no Call: the meaning of a q
 ## ADDED Requirements
 
 ### Requirement: Accepted query form
-The engine SHALL run one clause of a decoded program ([[openspec:query-codec#Decoded query interface]]). Its head's distinct variables are the answer variables. Its body's goals SHALL be Matches, comparisons (Calls of the builtins `=`, `!=`, `<`, `=<`), negations, scoped conjunctions `M |- G` and other Calls. The run gives the scope (default All), written `q.here`.
+The engine SHALL run one clause of a decoded program ([[openspec:query-codec#Decoded query interface]]). Its head's distinct variables are the answer variables. Its body's goals SHALL be Matches, comparisons (Calls of the builtins `=`, `!=`, `<`, `=<`, and `>`, `>=` read with their sides swapped), negations, scoped conjunctions `M |- G` and other Calls. The run gives the scope (default All), written `q.here`.
 Verification: proof by construction (`Eval.Goal`); unit.
 
 #### Scenario: Default scope is All
@@ -17,6 +17,10 @@ Verification: proof by construction (`Eval.Goal`); unit.
 #### Scenario: Comparison builtin becomes a comparison
 - **WHEN** a decoded body holds the Call of the builtin `!=` on N and Str ""
 - **THEN** the engine form holds the comparison `N != ""`, not a Call
+
+#### Scenario: Greater-than is read with its sides swapped
+- **WHEN** a decoded body holds the Call of the builtin `>` on N and Int 3
+- **THEN** the engine form holds the comparison `Int 3 < N`
 
 ### Requirement: Unsupported goals are refused
 A decoded query that holds a disjunction, `pi`, `sigma`, `=>`, cut, an arithmetic builtin, a compound or λ-term, or a head argument that is not a variable SHALL be refused before planning with an `unsupported-goal` error that names it, and no view SHALL be opened.

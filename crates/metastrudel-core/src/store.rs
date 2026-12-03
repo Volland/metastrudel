@@ -75,6 +75,12 @@ pub enum StoreError {
     FutureView { asked: Timestamp, last: Timestamp },
     /// Another write transaction is open.
     WriteBusy,
+    /// A view or history range starts below the compaction horizon.
+    CompactedView { asked: Timestamp, horizon: Timestamp },
+    /// A pattern the operation cannot take (a history scan with member-of or a closure).
+    UnsupportedPattern(String),
+    /// A read failed in the storage layer (I/O, corruption, or an injected fault).
+    Fault(String),
 }
 
 impl std::fmt::Display for StoreError {
@@ -84,6 +90,11 @@ impl std::fmt::Display for StoreError {
                 write!(f, "future view: asked {asked}, last commit {last}")
             }
             StoreError::WriteBusy => write!(f, "a write transaction is already open"),
+            StoreError::CompactedView { asked, horizon } => {
+                write!(f, "compacted view: asked {asked}, horizon {horizon}")
+            }
+            StoreError::UnsupportedPattern(w) => write!(f, "unsupported pattern: {w}"),
+            StoreError::Fault(w) => write!(f, "store fault: {w}"),
         }
     }
 }
@@ -95,23 +106,261 @@ pub enum CommitError {
     Violations(Vec<Violation>),
 }
 
-/// Store statistics (design open question: the planner's needs arrive at M3).
+/// Store counters (M0's `Stats`, renamed by add-query-engine D6).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Stats {
+pub struct Counters {
     /// Versions stored (live or not).
     pub versions: u64,
     /// Versions read by scans and lookups since the store opened.
     pub versions_touched: u64,
 }
 
+/// The six logical indexes a scan can read by (design D6).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum IndexKey {
+    Id,
+    Subject,
+    Object,
+    Home,
+    Type,
+    Member,
+}
+
+/// Advisory statistics for the planner ([[tg.md/adr/0048-statistics-are-advisory]]).
+/// They read no version; an estimate is an upper bound on the scan's results
+/// in any view at or after the horizon.
+// @tg: implements:: [[openspec:store#Planner statistics]]
+pub trait Stats {
+    /// Versions stored.
+    fn versions(&self) -> u64;
+    /// An upper bound on the versions `p` returns in this view; reads no version.
+    fn estimate(&self, p: &ScanPattern) -> u64;
+    /// The number of distinct keys of one index, at least 1.
+    fn distinct(&self, key: IndexKey) -> u64;
+}
+
+/// A streaming scan: results, then at most one error, then the end
+/// ([[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]]).
+pub type Scan<'a> = Box<dyn Iterator<Item = Result<Element, StoreError>> + 'a>;
+
 /// A read-only view as of a fixed time (`openspec:store#Read views as of a time`).
-pub trait ReadView {
+// @tg: implements:: [[openspec:store#Reads are fallible]]
+// @tg: implements:: [[openspec:store#Streaming scans]]
+pub trait ReadView: Stats {
     /// The resolved as-of of this view (never `AsOf::Now`).
     fn as_of(&self) -> AsOf;
     /// The version of `id` visible in the view.
-    fn get(&self, id: Id) -> Option<Element>;
-    /// Every visible version matching `pattern`, in no particular order.
-    fn scan(&self, pattern: &ScanPattern) -> Vec<Element>;
+    fn get(&self, id: Id) -> Result<Option<Element>, StoreError>;
+    /// Every visible version matching `pattern`, streamed, in no particular order.
+    fn scan<'a>(&'a self, pattern: &ScanPattern) -> Scan<'a>;
+    /// Every visible version matching `pattern`, collected (M0 callers).
+    fn scan_all(&self, pattern: &ScanPattern) -> Result<Vec<Element>, StoreError> {
+        self.scan(pattern).collect()
+    }
+}
+
+/* ---------- history scans (design D9, ADR 0049) ---------- */
+
+/// The kind of a history event; a retract sorts before an assert at one time.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum EventKind {
+    Retract,
+    Assert,
+}
+
+/// An assert (at the version's transaction start) or a retract (at its end).
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct Event {
+    pub at: Timestamp,
+    pub kind: EventKind,
+    pub element: Element,
+}
+
+/// A history pattern: shape, home, exact type, subject and object. It has no
+/// member-of and no closure, so it needs no view.
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default)]
+pub struct HistoryPattern {
+    pub shape: Option<Shape>,
+    pub home: Option<Id>,
+    pub ty: Option<Id>,
+    pub subject: Option<Id>,
+    pub object: Option<Term>,
+}
+
+impl HistoryPattern {
+    pub fn matches(&self, e: &Element) -> bool {
+        self.shape.is_none_or(|s| (s == Shape::Atom) == e.is_atom())
+            && self.home.is_none_or(|h| e.home == h)
+            && self.ty.is_none_or(|t| e.ty == t)
+            && self.subject.is_none_or(|s| e.subject() == Some(s))
+            && self.object.as_ref().is_none_or(|o| e.object() == Some(o))
+    }
+
+    /// The history pattern of a scan pattern; member-of and a closure are refused.
+    pub fn of_scan(p: &ScanPattern) -> Result<HistoryPattern, StoreError> {
+        if p.member_of.is_some() {
+            return Err(StoreError::UnsupportedPattern("member-of in a history scan".into()));
+        }
+        let ty = match p.ty {
+            None => None,
+            Some(TyFilter::Exact(t)) => Some(t),
+            Some(TyFilter::WithSubtypes(_)) => {
+                return Err(StoreError::UnsupportedPattern("a subtype closure in a history scan".into()))
+            }
+        };
+        Ok(HistoryPattern { shape: p.shape, home: p.home, ty, subject: p.subject, object: p.object.clone() })
+    }
+}
+
+/// A registration of a history scan's start in the store's registry of open
+/// views, which clamps compaction. Released when the last holder drops it. A
+/// store without compaction hands out empty pins.
+#[derive(Default)]
+pub struct ViewPin {
+    release: Option<Box<dyn FnOnce() + Send + Sync>>,
+}
+
+impl ViewPin {
+    /// A pin that runs `release` when dropped.
+    pub fn new(release: Box<dyn FnOnce() + Send + Sync>) -> ViewPin {
+        ViewPin { release: Some(release) }
+    }
+}
+
+impl Drop for ViewPin {
+    fn drop(&mut self) {
+        if let Some(f) = self.release.take() {
+            f()
+        }
+    }
+}
+
+impl std::fmt::Debug for ViewPin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ViewPin")
+    }
+}
+
+/// Where a history scan stopped: the (time, kind, id, transaction start) of
+/// the last event yielded. It holds the scan's registration.
+#[derive(Clone, Debug)]
+pub struct HistoryCursor {
+    pub at: Timestamp,
+    pub kind: EventKind,
+    pub id: Id,
+    pub start: Timestamp,
+    pub pin: Option<Arc<ViewPin>>,
+}
+
+impl HistoryCursor {
+    pub fn of(ev: &Event) -> HistoryCursor {
+        HistoryCursor { at: ev.at, kind: ev.kind, id: ev.element.id, start: ev.element.tx.start, pin: None }
+    }
+    /// The event order key.
+    pub fn key(&self) -> (Timestamp, EventKind, Id, Timestamp) {
+        (self.at, self.kind, self.id, self.start)
+    }
+}
+
+impl PartialEq for HistoryCursor {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+impl Eq for HistoryCursor {}
+
+/// The order key of an event.
+pub fn event_key(ev: &Event) -> (Timestamp, EventKind, Id, Timestamp) {
+    (ev.at, ev.kind, ev.element.id, ev.element.tx.start)
+}
+
+/// The reference history scan over a list of versions (`History.lean`'s
+/// `history`, then `historyAfter`): every assert and retract event in
+/// `[lo, hi)` whose version matches `p`, after `after`, in event order.
+pub fn history_list(
+    versions: &[Element],
+    lo: Timestamp,
+    hi: Timestamp,
+    p: &HistoryPattern,
+    after: Option<&HistoryCursor>,
+) -> Vec<Event> {
+    let mut out: Vec<Event> = Vec::new();
+    for e in versions.iter().filter(|e| p.matches(e)) {
+        out.push(Event { at: e.tx.start, kind: EventKind::Assert, element: e.clone() });
+        if let Some(t) = e.tx.end {
+            out.push(Event { at: t, kind: EventKind::Retract, element: e.clone() });
+        }
+    }
+    out.retain(|ev| lo <= ev.at && ev.at < hi && after.is_none_or(|c| c.key() < event_key(ev)));
+    out.sort_by_key(event_key);
+    out
+}
+
+/// The future-view check of a history range `[_, hi)`: it may end at most one
+/// microsecond after the last commit, so that the last commit's events are in it.
+// @tg: implements:: [[openspec:store#History scan limits]]
+pub fn check_history_range(hi: Timestamp, last: Timestamp) -> Result<(), StoreError> {
+    if hi > last.saturating_add(1) {
+        return Err(StoreError::FutureView { asked: hi, last });
+    }
+    Ok(())
+}
+
+/// The default number of events a history scan yields.
+pub const HISTORY_LIMIT: u32 = 10_000;
+
+/// The limit of a history scan and where to resume it.
+#[derive(Clone, Debug)]
+pub struct HistoryOptions {
+    pub limit: u32,
+    pub after: Option<HistoryCursor>,
+}
+
+impl Default for HistoryOptions {
+    fn default() -> Self {
+        HistoryOptions { limit: HISTORY_LIMIT, after: None }
+    }
+}
+
+/// A streamed history scan: at most `limit` events, then [`History::cursor`]
+/// names the last one yielded.
+// @tg: implements:: [[openspec:store#History scans are streamed]]
+// @tg: implements:: [[openspec:store#History scan limits]]
+// @tg: implements:: [[openspec:store#History scans hold their range]] {confidence: partial}
+pub struct History<'a> {
+    events: Box<dyn Iterator<Item = Result<Event, StoreError>> + 'a>,
+    left: u32,
+    last: Option<HistoryCursor>,
+    pin: Arc<ViewPin>,
+}
+
+impl<'a> History<'a> {
+    /// A history over `events` (in event order, after the resume cursor), limited to `limit`.
+    pub fn new(events: Box<dyn Iterator<Item = Result<Event, StoreError>> + 'a>, limit: u32, pin: ViewPin) -> History<'a> {
+        History { events, left: limit, last: None, pin: Arc::new(pin) }
+    }
+    /// The cursor of the last event yielded, holding the scan's registration.
+    pub fn cursor(&self) -> Option<HistoryCursor> {
+        self.last.clone().map(|c| HistoryCursor { pin: Some(self.pin.clone()), ..c })
+    }
+}
+
+impl Iterator for History<'_> {
+    type Item = Result<Event, StoreError>;
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.left == 0 {
+            return None;
+        }
+        let r = self.events.next()?;
+        match &r {
+            Ok(ev) => {
+                self.left -= 1;
+                self.last = Some(HistoryCursor::of(ev));
+            }
+            Err(_) => self.left = 0,
+        }
+        Some(r)
+    }
 }
 
 /// A write transaction. Reads see the last commit, never the pending delta.
@@ -152,7 +401,12 @@ pub trait Store: Send + Sync {
     /// Whether a successful commit survives a crash.
     fn durable(&self) -> bool;
     fn last_commit(&self) -> Timestamp;
-    fn stats(&self) -> Stats;
+    fn counters(&self) -> Counters;
+    /// The events of the transaction-time range `[lo, hi)` whose versions match
+    /// `p`, in event order, after `opts.after`, at most `opts.limit` of them.
+    // @tg: implements:: [[openspec:store#History scans]]
+    fn history(&self, lo: Timestamp, hi: Timestamp, p: &HistoryPattern, opts: HistoryOptions)
+        -> Result<History<'_>, StoreError>;
 }
 
 /// Construct a store with a clock and a content hash.
@@ -237,19 +491,55 @@ impl<'a> PostDeltaView<'a> {
     }
 }
 
+impl Stats for PostDeltaView<'_> {
+    fn versions(&self) -> u64 {
+        self.cand.pp.elems.len() as u64
+    }
+    fn estimate(&self, p: &ScanPattern) -> u64 {
+        let v = &self.cand.pp;
+        v.elems.iter().filter(|e| kernel::matches(v, p, e)).count() as u64
+    }
+    fn distinct(&self, key: IndexKey) -> u64 {
+        let v = &self.cand.pp;
+        let mut ks: std::collections::HashSet<Term> = std::collections::HashSet::new();
+        for e in &v.elems {
+            match key {
+                IndexKey::Id => {
+                    ks.insert(Term::Ref(e.id));
+                }
+                IndexKey::Subject => {
+                    if let Some(x) = e.subject() {
+                        ks.insert(Term::Ref(x));
+                    }
+                }
+                IndexKey::Object => {
+                    if let Some(o) = e.object() {
+                        ks.insert(o.clone());
+                    }
+                }
+                IndexKey::Home | IndexKey::Member => {
+                    ks.insert(Term::Ref(e.home));
+                }
+                IndexKey::Type => {
+                    ks.insert(Term::Ref(e.ty));
+                }
+            }
+        }
+        (ks.len() as u64).max(1)
+    }
+}
+
+// @tg: implements:: [[openspec:store#Planner statistics]] {confidence: partial}
 impl ReadView for PostDeltaView<'_> {
     fn as_of(&self) -> AsOf {
         AsOf::Tx(self.cand.t)
     }
-    fn get(&self, id: Id) -> Option<Element> {
-        self.cand.pp.find(id).cloned()
+    fn get(&self, id: Id) -> Result<Option<Element>, StoreError> {
+        Ok(self.cand.pp.find(id).cloned())
     }
-    fn scan(&self, pattern: &ScanPattern) -> Vec<Element> {
+    fn scan<'a>(&'a self, pattern: &ScanPattern) -> Scan<'a> {
         let v = &self.cand.pp;
-        v.elems
-            .iter()
-            .filter(|e| kernel::matches(v, pattern, e))
-            .cloned()
-            .collect()
+        let pattern = pattern.clone();
+        Box::new(v.elems.iter().filter(move |e| kernel::matches(v, &pattern, e)).cloned().map(Ok))
     }
 }

@@ -6,7 +6,7 @@ use metastrudel_core::identity::{blake3, HashFn};
 use metastrudel_core::kernel::{self, CheckedDelta, Delta};
 use metastrudel_core::prelude::{self as p};
 use metastrudel_core::*;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 mod sync {
@@ -38,9 +38,30 @@ struct State {
     by_type: BTreeSet<(Id, Id, Timestamp)>,
     /// context, member, row id, row tx start: home rows and Membership-link rows
     members: BTreeSet<(Id, Id, Id, Timestamp)>,
+    /// time, kind, id, version tx start: an assert entry per version, a
+    /// retract entry when its transaction end is set (design D9)
+    by_tx: BTreeSet<(Timestamp, EventKind, Id, Timestamp)>,
+    /// Entries per key of each index, and so the number of distinct keys (design D6).
+    counts: Counts,
     last: Timestamp,
     /// The checker name of the last commit that changed a version.
     last_checker: Option<String>,
+}
+
+/// Index entries per key. A retract adds nothing, so every count only grows,
+/// and an estimate taken later still bounds an earlier view's scan.
+#[derive(Default)]
+struct Counts {
+    id: HashMap<Id, u64>,
+    subject: HashMap<Id, u64>,
+    object: HashMap<Term, u64>,
+    home: HashMap<Id, u64>,
+    ty: HashMap<Id, u64>,
+    member: HashMap<Id, u64>,
+}
+
+fn bump<K: std::hash::Hash + Eq>(m: &mut HashMap<K, u64>, k: K) {
+    *m.entry(k).or_insert(0) += 1;
 }
 
 impl State {
@@ -51,12 +72,20 @@ impl State {
         self.by_home.insert((e.home, e.ty, e.id, e.tx.start));
         self.by_type.insert((e.ty, e.id, e.tx.start));
         self.members.insert((e.home, e.id, e.id, e.tx.start));
+        self.by_tx.insert((e.tx.start, EventKind::Assert, e.id, e.tx.start));
+        bump(&mut self.counts.id, e.id);
+        bump(&mut self.counts.home, e.home);
+        bump(&mut self.counts.ty, e.ty);
+        bump(&mut self.counts.member, e.home);
         if let Some((s, o)) = &e.link {
             self.spo.insert((*s, e.ty, e.id, e.tx.start));
             self.ops.insert((o.clone(), e.ty, *s, e.id, e.tx.start));
+            bump(&mut self.counts.subject, *s);
+            bump(&mut self.counts.object, o.clone());
             if let Term::Ref(x) = o {
                 if self.is_membership_type_live(e.ty) {
                     self.members.insert((*s, *x, e.id, e.tx.start));
+                    bump(&mut self.counts.member, *s);
                 }
             }
         }
@@ -194,11 +223,88 @@ impl Store for MemStore {
         self.state.read().unwrap().last
     }
 
-    fn stats(&self) -> Stats {
-        Stats {
+    fn counters(&self) -> Counters {
+        Counters {
             versions: self.state.read().unwrap().versions.len() as u64,
             versions_touched: self.touched.load(Ordering::SeqCst),
         }
+    }
+
+    // @tg: implements:: [[openspec:store#History scans]]
+    // @tg: implements:: [[openspec:store#History scans are streamed]]
+    // @tg: implements:: [[openspec:store#History scan limits]]
+    // @tg: implements:: [[openspec:store#History scans below the horizon]]
+    // @tg: implements:: [[openspec:store#Transaction-time index]]
+    fn history(
+        &self,
+        lo: Timestamp,
+        hi: Timestamp,
+        p: &HistoryPattern,
+        opts: HistoryOptions,
+    ) -> Result<History<'_>, StoreError> {
+        // The in-memory store does not compact: its horizon is the least timestamp.
+        check_history_range(hi, self.last_commit())?;
+        let horizon = i64::MIN;
+        if lo < horizon {
+            return Err(StoreError::CompactedView { asked: lo, horizon });
+        }
+        let after = opts.after.as_ref().map(|c| c.key());
+        let iter = HistoryIter { store: self, lo, hi, after, pattern: p.clone(), buf: Vec::new(), done: false };
+        Ok(History::new(Box::new(iter), opts.limit, ViewPin::default()))
+    }
+}
+
+/// Index entries read under one read lock (design D8).
+const BATCH: usize = 64;
+
+/// A history scan over `by_tx`, read in batches.
+struct HistoryIter<'a> {
+    store: &'a MemStore,
+    lo: Timestamp,
+    hi: Timestamp,
+    /// The key of the last event read (exclusive).
+    after: Option<(Timestamp, EventKind, Id, Timestamp)>,
+    pattern: HistoryPattern,
+    buf: Vec<Event>,
+    done: bool,
+}
+
+impl Iterator for HistoryIter<'_> {
+    type Item = Result<Event, StoreError>;
+    fn next(&mut self) -> Option<Self::Item> {
+        use std::ops::Bound::{Excluded, Included, Unbounded};
+        while self.buf.is_empty() && !self.done {
+            let st = self.store.state.read().unwrap();
+            let start = match self.after {
+                Some(k) => Excluded(k),
+                None => Included((self.lo, EventKind::Retract, Id(0), i64::MIN)),
+            };
+            let entries: Vec<_> = st
+                .by_tx
+                .range((start, Unbounded))
+                .take_while(|k| k.0 < self.hi)
+                .take(BATCH)
+                .copied()
+                .collect();
+            self.store.touched.fetch_add(entries.len() as u64, Ordering::SeqCst);
+            if entries.len() < BATCH {
+                self.done = true;
+            }
+            if let Some(k) = entries.last() {
+                self.after = Some(*k);
+            }
+            for (at, kind, id, start) in entries {
+                if at < self.lo {
+                    continue;
+                }
+                let e = st.get(&(id, start));
+                if self.pattern.matches(e) {
+                    self.buf.push(Event { at, kind, element: e.clone() });
+                }
+            }
+            self.buf.reverse();
+        }
+        self.buf.pop().map(Ok)
     }
 }
 
@@ -243,6 +349,8 @@ impl WriteTx for MemTx<'_> {
                 .find(|&i| st.versions[i].live());
             if let Some(i) = k {
                 st.versions[i].tx.end = Some(t);
+                let start = st.versions[i].tx.start;
+                st.by_tx.insert((t, EventKind::Retract, *id, start));
             }
         }
         for e in d.versions() {
@@ -319,70 +427,241 @@ impl MemView<'_> {
         ok
     }
 
-    /// Candidate version keys from the most selective index.
-    fn candidates(&self, st: &State, pat: &ScanPattern, memb: &Option<HashSet<Id>>) -> Vec<Key> {
+    /// The index a scan reads, chosen by the least entry count among the
+    /// pattern's indexed constraints, with that count.
+    fn source(&self, st: &State, pat: &ScanPattern, subs: &Option<Vec<Id>>) -> (Source, u64) {
         let exact = match pat.ty {
             Some(TyFilter::Exact(t)) => Some(t),
             _ => None,
         };
-        let out: Vec<Key> = if let Some(s) = pat.subject {
-            let (lo, hi) = exact.map(|t| (t, t)).unwrap_or((Id(0), Id(u128::MAX)));
-            st.spo
-                .range((s, lo, Id(0), i64::MIN)..=(s, hi, Id(u128::MAX), i64::MAX))
-                .map(|r| (r.2, r.3))
-                .collect()
-        } else if let Some(o) = &pat.object {
-            let (lo, hi) = exact.map(|t| (t, t)).unwrap_or((Id(0), Id(u128::MAX)));
-            st.ops
-                .range(
-                    (o.clone(), lo, Id(0), Id(0), i64::MIN)
-                        ..=(o.clone(), hi, Id(u128::MAX), Id(u128::MAX), i64::MAX),
-                )
-                .map(|r| (r.3, r.4))
-                .collect()
-        } else if let Some(m) = pat.member_of {
-            let memb = memb.as_ref().unwrap();
-            let mut ks = Vec::new();
-            let rows: Vec<_> = st
-                .members
-                .range((m, Id(0), Id(0), i64::MIN)..=(m, Id(u128::MAX), Id(u128::MAX), i64::MAX))
-                .collect();
-            self.touch(rows.len());
-            let mut seen = HashSet::new();
-            for (_, member, row, start) in rows {
-                let r = st.get(&(*row, *start));
-                let row_counts = *row == *member || (self.at.visible(r) && memb.contains(&r.ty));
-                if row_counts && seen.insert(*member) {
-                    ks.extend(self.versions_of(st, *member));
+        let (lo, hi) = exact.map(|t| (t, t)).unwrap_or((Id(0), Id(u128::MAX)));
+        let c = &st.counts;
+        let mut best = (Source::All, st.versions.len() as u64);
+        let mut offer = |src: Source, n: u64| {
+            if n < best.1 {
+                best = (src, n);
+            }
+        };
+        if let Some(s) = pat.subject {
+            offer(Source::Spo { s, lo, hi }, c.subject.get(&s).copied().unwrap_or(0));
+        }
+        if let Some(o) = &pat.object {
+            offer(Source::Ops { o: o.clone(), lo, hi }, c.object.get(o).copied().unwrap_or(0));
+        }
+        if let Some(m) = pat.member_of {
+            offer(Source::Members { m }, c.member.get(&m).copied().unwrap_or(0));
+        }
+        if let Some(h) = pat.home {
+            offer(Source::Home { h, lo, hi }, c.home.get(&h).copied().unwrap_or(0));
+        }
+        if let Some(t) = exact {
+            offer(Source::Types { ts: vec![t] }, c.ty.get(&t).copied().unwrap_or(0));
+        }
+        if let Some(ts) = subs {
+            let n = ts.iter().map(|t| c.ty.get(t).copied().unwrap_or(0)).sum();
+            offer(Source::Types { ts: ts.clone() }, n);
+        }
+        best
+    }
+
+    /// The full check of a candidate version against `pat`.
+    fn accepts(&self, st: &State, pat: &ScanPattern, e: &Element, subs: &Option<Vec<Id>>, memb: &Option<HashSet<Id>>) -> bool {
+        self.at.visible(e)
+            && pat.shape.is_none_or(|s| (s == Shape::Atom) == e.is_atom())
+            && pat.home.is_none_or(|h| e.home == h)
+            && match pat.ty {
+                None => true,
+                Some(TyFilter::Exact(t)) => e.ty == t,
+                Some(TyFilter::WithSubtypes(_)) => subs.as_ref().unwrap().contains(&e.ty),
+            }
+            && pat.subject.is_none_or(|s| e.subject() == Some(s))
+            && pat.object.as_ref().is_none_or(|o| e.object() == Some(o))
+            && pat.member_of.is_none_or(|m| self.member_ok(st, m, e, memb.as_ref().unwrap()))
+    }
+}
+
+/// The index a streaming scan reads.
+#[derive(Clone)]
+enum Source {
+    Spo { s: Id, lo: Id, hi: Id },
+    Ops { o: Term, lo: Id, hi: Id },
+    Home { h: Id, lo: Id, hi: Id },
+    /// The `by_type` ranges of these types, one after the other.
+    Types { ts: Vec<Id> },
+    Members { m: Id },
+    All,
+}
+
+/// Where a streaming scan resumes: the last index entry it read.
+#[derive(Clone)]
+enum Pos {
+    Spo((Id, Id, Id, Timestamp)),
+    Ops((Term, Id, Id, Id, Timestamp)),
+    Home((Id, Id, Id, Timestamp)),
+    /// The type's position in the list, and the last `by_type` entry read.
+    Type(usize, Option<(Id, Id, Timestamp)>),
+    Member((Id, Id, Id, Timestamp)),
+    All(Key),
+}
+
+/// A streaming scan (design D8): it takes the read lock per batch of 64 index
+/// entries and resumes from the last key. Index entries that later commits add
+/// hold versions that start after the view's time, which the visibility check
+/// skips.
+struct ScanIter<'a> {
+    view: &'a MemView<'a>,
+    pat: ScanPattern,
+    source: Source,
+    pos: Option<Pos>,
+    subs: Option<Vec<Id>>,
+    memb: Option<HashSet<Id>>,
+    /// Members already expanded (a member index scan).
+    seen: HashSet<Id>,
+    buf: Vec<Element>,
+    done: bool,
+}
+
+fn after<T: Ord + Clone>(pos: Option<&T>, lo: T) -> (std::ops::Bound<T>, std::ops::Bound<T>) {
+    use std::ops::Bound::{Excluded, Included, Unbounded};
+    (pos.map_or(Included(lo), |p| Excluded(p.clone())), Unbounded)
+}
+
+impl ScanIter<'_> {
+    /// Read one batch of index entries; returns the candidate version keys.
+    fn batch(&mut self, st: &State) -> Vec<Key> {
+        let mut keys = Vec::new();
+        let n = match &self.source {
+            Source::Spo { s, lo, hi } => {
+                let p = match &self.pos { Some(Pos::Spo(k)) => Some(k), _ => None };
+                let rows: Vec<_> = st.spo.range(after(p, (*s, *lo, Id(0), i64::MIN)))
+                    .take_while(|r| r.0 == *s && r.1 <= *hi).take(BATCH).copied().collect();
+                keys.extend(rows.iter().map(|r| (r.2, r.3)));
+                if let Some(r) = rows.last() { self.pos = Some(Pos::Spo(*r)); }
+                rows.len()
+            }
+            Source::Ops { o, lo, hi } => {
+                let p = match &self.pos { Some(Pos::Ops(k)) => Some(k), _ => None };
+                let rows: Vec<_> = st.ops.range(after(p, (o.clone(), *lo, Id(0), Id(0), i64::MIN)))
+                    .take_while(|r| r.0 == *o && r.1 <= *hi).take(BATCH).cloned().collect();
+                keys.extend(rows.iter().map(|r| (r.3, r.4)));
+                if let Some(r) = rows.last() { self.pos = Some(Pos::Ops(r.clone())); }
+                rows.len()
+            }
+            Source::Home { h, lo, hi } => {
+                let p = match &self.pos { Some(Pos::Home(k)) => Some(k), _ => None };
+                let rows: Vec<_> = st.by_home.range(after(p, (*h, *lo, Id(0), i64::MIN)))
+                    .take_while(|r| r.0 == *h && r.1 <= *hi).take(BATCH).copied().collect();
+                keys.extend(rows.iter().map(|r| (r.2, r.3)));
+                if let Some(r) = rows.last() { self.pos = Some(Pos::Home(*r)); }
+                rows.len()
+            }
+            Source::Types { ts } => {
+                let (mut i, mut last) = match &self.pos { Some(Pos::Type(i, l)) => (*i, *l), _ => (0, None) };
+                let mut read = 0;
+                while i < ts.len() && read < BATCH {
+                    let t = ts[i];
+                    let want = BATCH - read;
+                    let rows: Vec<_> = st.by_type.range(after(last.as_ref(), (t, Id(0), i64::MIN)))
+                        .take_while(|r| r.0 == t).take(want).copied().collect();
+                    read += rows.len();
+                    keys.extend(rows.iter().map(|r| (r.1, r.2)));
+                    if rows.len() < want {
+                        // this type is exhausted
+                        i += 1;
+                        last = None;
+                    } else {
+                        last = rows.last().copied();
+                    }
+                }
+                self.pos = Some(Pos::Type(i, last));
+                if i >= ts.len() {
+                    self.done = true;
+                }
+                read
+            }
+            Source::Members { m } => {
+                let p = match &self.pos { Some(Pos::Member(k)) => Some(k), _ => None };
+                let rows: Vec<_> = st.members.range(after(p, (*m, Id(0), Id(0), i64::MIN)))
+                    .take_while(|r| r.0 == *m).take(BATCH).copied().collect();
+                if let Some(r) = rows.last() { self.pos = Some(Pos::Member(*r)); }
+                let memb = self.memb.as_ref().unwrap();
+                for (_, member, row, start) in &rows {
+                    let r = st.get(&(*row, *start));
+                    let counts = *row == *member || (self.view.at.visible(r) && memb.contains(&r.ty));
+                    if counts && self.seen.insert(*member) {
+                        keys.extend(self.view.versions_of(st, *member));
+                    }
+                }
+                rows.len()
+            }
+            Source::All => {
+                let p = match &self.pos { Some(Pos::All(k)) => Some(k), _ => None };
+                let rows: Vec<Key> = st.by_id.range(after(p, (Id(0), i64::MIN)))
+                    .take(BATCH).map(|(k, _)| *k).collect();
+                keys.extend(rows.iter().copied());
+                if let Some(r) = rows.last() { self.pos = Some(Pos::All(*r)); }
+                rows.len()
+            }
+        };
+        if !matches!(self.source, Source::Types { .. }) && n < BATCH {
+            self.done = true;
+        }
+        self.view.touch(keys.len());
+        keys
+    }
+}
+
+impl Iterator for ScanIter<'_> {
+    type Item = Result<Element, StoreError>;
+    fn next(&mut self) -> Option<Self::Item> {
+        while self.buf.is_empty() && !self.done {
+            let store = self.view.store;
+            let st = store.state.read().unwrap();
+            let keys = self.batch(&st);
+            for k in keys {
+                let e = st.get(&k);
+                if self.view.accepts(&st, &self.pat, e, &self.subs, &self.memb) {
+                    self.buf.push(e.clone());
                 }
             }
-            return ks;
-        } else if let Some(h) = pat.home {
-            let (lo, hi) = exact.map(|t| (t, t)).unwrap_or((Id(0), Id(u128::MAX)));
-            st.by_home
-                .range((h, lo, Id(0), i64::MIN)..=(h, hi, Id(u128::MAX), i64::MAX))
-                .map(|r| (r.2, r.3))
-                .collect()
-        } else if let Some(t) = exact {
-            st.by_type
-                .range((t, Id(0), i64::MIN)..=(t, Id(u128::MAX), i64::MAX))
-                .map(|r| (r.1, r.2))
-                .collect()
-        } else if let Some(TyFilter::WithSubtypes(t)) = pat.ty {
-            let mut ks = Vec::new();
-            for s in self.subtypes(st, t) {
-                ks.extend(
-                    st.by_type
-                        .range((s, Id(0), i64::MIN)..=(s, Id(u128::MAX), i64::MAX))
-                        .map(|r| (r.1, r.2)),
-                );
-            }
-            ks
-        } else {
-            st.by_id.keys().copied().collect()
+            self.buf.reverse();
+        }
+        self.buf.pop().map(Ok)
+    }
+}
+
+// @tg: implements:: [[openspec:store#Planner statistics]]
+// @tg: implements:: [[openspec:store#Closure estimates are bounded]]
+// @tg: implements:: [[openspec:store#Estimates bound scans]]
+impl Stats for MemView<'_> {
+    fn versions(&self) -> u64 {
+        self.store.state.read().unwrap().versions.len() as u64
+    }
+
+    /// The least entry count among the pattern's indexed constraints; for a
+    /// closure, the sum over the closure's types, whose walk reads only the
+    /// `sub_of` versions whose object is in the closure.
+    fn estimate(&self, p: &ScanPattern) -> u64 {
+        let st = self.store.state.read().unwrap();
+        let subs = match p.ty {
+            Some(TyFilter::WithSubtypes(t)) => Some(self.subtypes(&st, t).into_iter().collect()),
+            _ => None,
         };
-        self.touch(out.len());
-        out
+        self.source(&st, p, &subs).1
+    }
+
+    fn distinct(&self, key: IndexKey) -> u64 {
+        let st = self.store.state.read().unwrap();
+        let c = &st.counts;
+        let n = match key {
+            IndexKey::Id => c.id.len(),
+            IndexKey::Subject => c.subject.len(),
+            IndexKey::Object => c.object.len(),
+            IndexKey::Home => c.home.len(),
+            IndexKey::Type => c.ty.len(),
+            IndexKey::Member => c.member.len(),
+        };
+        (n as u64).max(1)
     }
 }
 
@@ -392,51 +671,44 @@ impl ReadView for MemView<'_> {
     }
 
     // @tg: implements:: [[openspec:store#Point lookup]]
-    fn get(&self, id: Id) -> Option<Element> {
+    fn get(&self, id: Id) -> Result<Option<Element>, StoreError> {
         let st = self.store.state.read().unwrap();
-        self.versions_of(&st, id)
+        Ok(self
+            .versions_of(&st, id)
             .into_iter()
             .map(|k| st.get(&k))
             .find(|e| self.at.visible(e))
-            .cloned()
+            .cloned())
     }
 
     // @tg: implements:: [[openspec:store#Pattern scans]]
     // @tg: implements:: [[openspec:store#Logical indexes]]
-    fn scan(&self, pat: &ScanPattern) -> Vec<Element> {
+    // @tg: implements:: [[openspec:store#Streaming scans]]
+    // @tg: implements:: [[openspec:store#Drained scans are bounded]]
+    fn scan<'a>(&'a self, pat: &ScanPattern) -> Scan<'a> {
         let st = self.store.state.read().unwrap();
         let memb = pat.member_of.map(|_| self.subtypes(&st, p::MEMBERSHIP));
-        let subs = match pat.ty {
-            Some(TyFilter::WithSubtypes(t)) => Some(self.subtypes(&st, t)),
+        let subs: Option<Vec<Id>> = match pat.ty {
+            Some(TyFilter::WithSubtypes(t)) => {
+                let mut v: Vec<Id> = self.subtypes(&st, t).into_iter().collect();
+                v.sort();
+                Some(v)
+            }
             _ => None,
         };
-        let mut seen = HashSet::new();
-        let mut out = Vec::new();
-        for k in self.candidates(&st, pat, &memb) {
-            if !seen.insert(k) {
-                continue;
-            }
-            let e = st.get(&k);
-            if !self.at.visible(e) {
-                continue;
-            }
-            let ok = pat.shape.is_none_or(|s| (s == Shape::Atom) == e.is_atom())
-                && pat.home.is_none_or(|h| e.home == h)
-                && match pat.ty {
-                    None => true,
-                    Some(TyFilter::Exact(t)) => e.ty == t,
-                    Some(TyFilter::WithSubtypes(_)) => subs.as_ref().unwrap().contains(&e.ty),
-                }
-                && pat.subject.is_none_or(|s| e.subject() == Some(s))
-                && pat.object.as_ref().is_none_or(|o| e.object() == Some(o))
-                && pat
-                    .member_of
-                    .is_none_or(|m| self.member_ok(&st, m, e, memb.as_ref().unwrap()));
-            if ok {
-                out.push(e.clone());
-            }
-        }
-        out
+        let (source, _) = self.source(&st, pat, &subs);
+        drop(st);
+        Box::new(ScanIter {
+            view: self,
+            pat: pat.clone(),
+            source,
+            pos: None,
+            subs,
+            memb,
+            seen: HashSet::new(),
+            buf: Vec::new(),
+            done: false,
+        })
     }
 }
 

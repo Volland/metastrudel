@@ -91,11 +91,11 @@ impl<S: Store> Harness<S> {
     }
 
     pub fn get(&self, at: AsOf, id: Id) -> Option<Element> {
-        self.store.view(at).unwrap().get(id)
+        self.store.view(at).unwrap().get(id).unwrap()
     }
 
     pub fn scan(&self, at: AsOf, p: &ScanPattern) -> Vec<Element> {
-        let mut v = self.store.view(at).unwrap().scan(p);
+        let mut v = self.store.view(at).unwrap().scan_all(p).unwrap();
         v.sort_by_key(|e| (e.id, e.tx.start));
         v
     }
@@ -114,10 +114,14 @@ impl<S: Store> Target for Harness<S> {
         self.store.last_commit()
     }
     fn scan(&self, at: AsOf, p: &ScanPattern) -> Option<Vec<Element>> {
-        self.store.view(at).ok().map(|v| v.scan(p))
+        self.store.view(at).ok().map(|v| v.scan_all(p).unwrap())
     }
     fn lookup(&self, at: AsOf, id: Id) -> Option<Option<Element>> {
-        self.store.view(at).ok().map(|v| v.get(id))
+        self.store.view(at).ok().map(|v| v.get(id).unwrap())
+    }
+    fn history(&self, lo: Timestamp, hi: Timestamp, p: &HistoryPattern, opts: HistoryOptions)
+        -> Option<Result<crate::vectors::HistoryPage, StoreError>> {
+        Some(vectors::drain_history(self.store.history(lo, hi, p, opts)))
     }
 }
 
@@ -417,9 +421,9 @@ pub fn scan_subtype_closure<S: Store>(make: Make<S>) {
 }
 
 fn touched<S: Store>(h: &Harness<S>, f: impl FnOnce() -> usize) -> (usize, u64) {
-    let before = h.store.stats().versions_touched;
+    let before = h.store.counters().versions_touched;
     let n = f();
-    (n, h.store.stats().versions_touched - before)
+    (n, h.store.counters().versions_touched - before)
 }
 
 // @tg: verifies:: [[openspec:store#Logical indexes#Reverse adjacency]] {level: integration}
@@ -451,10 +455,11 @@ pub fn index_reverse_adjacency<S: Store>(make: Make<S>) {
         h.store
             .view(at)
             .unwrap()
-            .scan(&ScanPattern {
+            .scan_all(&ScanPattern {
                 object: Some(Term::Ref(ALICE)),
                 ..Default::default()
             })
+            .unwrap()
             .len()
     });
     assert_eq!(n, 10);
@@ -487,7 +492,7 @@ pub fn index_history_counts<S: Store>(make: Make<S>) {
         ty: Some(TyFilter::Exact(NAME)),
         ..Default::default()
     };
-    let (n, read) = touched(&h, || h.store.view(AsOf::Now).unwrap().scan(&pat).len());
+    let (n, read) = touched(&h, || h.store.view(AsOf::Now).unwrap().scan_all(&pat).unwrap().len());
     assert_eq!(n, 1);
     assert!(read <= 2_066, "read {read} versions");
 }
@@ -526,7 +531,7 @@ pub fn reader_during_commit<S: Store>(make: Make<S>) {
         s.spawn(|| {
             while !done.load(Ordering::SeqCst) {
                 let v = h.store.view(AsOf::Tx(h.store.last_commit())).unwrap();
-                let (a, b) = (v.get(BOB).is_some(), v.get(Id(71800)).is_some());
+                let (a, b) = (v.get(BOB).unwrap().is_some(), v.get(Id(71800)).unwrap().is_some());
                 assert_eq!(a, b, "a view saw half a commit");
             }
         });
@@ -736,9 +741,9 @@ pub fn retraction_never_deletes<S: Store>(make: Make<S>) {
     h.commit(&base(), 100).unwrap();
     h.commit(&[Op::Retract(ALICE)], 200).unwrap();
     assert!(h.get(AsOf::Tx(150), ALICE).is_some());
-    let before = h.store.stats().versions;
+    let before = h.store.counters().versions;
     h.commit(&[atom(ALICE, p::ROOT, PERSON)], 300).unwrap();
-    assert_eq!(h.store.stats().versions, before + 1);
+    assert_eq!(h.store.counters().versions, before + 1);
 }
 
 // @tg: verifies:: [[openspec:kernel#Prelude#Fresh store has the prelude]] {level: unit}
@@ -1118,6 +1123,7 @@ pub fn run_all<S: Store>(make: impl Fn(Arc<dyn Clock>) -> S) {
             fresh_store_has_no_last_checker::<S>,
         ),
     ];
+    let tests = tests.into_iter().chain(crate::query_store::tests::<S>());
     for (name, t) in tests {
         eprintln!("conformance: {name}");
         t(make);

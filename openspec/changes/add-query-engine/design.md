@@ -49,7 +49,7 @@ inductive ScopeRef | all | slot (s : Slot)                       -- a slot holdi
 structure Match where
   shape : Option Shape := none
   id home type subject object : Slot
-  closure : Bool := false                                       -- the type slot asks for the sub_of closure
+  withSubtypes : Bool := false                                  -- `q:isa`: the type slot asks for the sub_of closure
   scope : ScopeRef := .all                                      -- filled by `flatten`, see D2
 inductive CmpOp | eq | ne | lt | le
 inductive Goal
@@ -65,13 +65,22 @@ abbrev Answer := List (Var × Term)                              -- sorted by Va
 abbrev Interp := Id → List Term → Prop
 ```
 
+**Conversion from the decoded form (reconciled with `add-query-codec`, task 0.2).** `Eval.ofDecoded` takes one `Query.Clause` (the caller picks it, by its clause id or as the program's only clause) and the run's scope, and reads it as follows.
+
+- A `MatchPat` keeps its slots: an absent slot is `any`, `.const x` is `.term (.ref x)`, `.val v` is `.term (.val v)`, and `withSubtypes` (stored as `q:isa`) is the closure flag. M2 never stores `q:isa` with an absent type slot; the refusal of a closure Match with `_` in its type slot stays for engine-form queries built directly.
+- A Call of `=` (32903), `!=` (32904), `<` (32905) or `=<` (32906) becomes `cmp`. M2 also ships `>` (32907) and `>=` (32908): `X > Y` becomes `cmp lt Y X` and `X >= Y` becomes `cmp le Y X`, so no comparison is lost and `cmp` keeps four operators.
+- `q:Not` becomes `not` (its `locals` filled by `annotate`), and `q:Within` becomes `scoped` with its slot.
+- `q.here` (32900) is the run's scope: as the scope of a `q:Within`, a run in `ctx m` gives `.term (.ref m)` and a run in All drops the `scoped` wrapper. Anywhere else (a Match slot, a comparison, a Call argument) it becomes `.term (.ref m)` in a run in `ctx m`, and a run in All refuses it with `unsupported-goal`, since All is not an id.
+- A Call of `of` (32898), the typing predicate that a unary atom `p X` encodes to (`of q.here X p`), and a Call of any other predicate stay `call` and are refused at planning with `call-needs-reasoner` until M4.
+- `or`, `pi`, `sigma`, `hyp` (`=>`), Calls of `!` (32897), `fail` (32896), `is` and the arithmetic builtins (32909–32914), compound terms (`app`, including `[]` and `::`), λ-terms and a head argument that is not a variable are refused with `unsupported-goal`.
+
 M4 makes `Interp` scope-indexed (`Scope → Id → List Term → Prop`, add-reasoning's `query` delta, "Calls have a scope-indexed interpretation"); a `call` is then read in the scope of the innermost `M |- …` around it.
 
 `Query.annotate` fills the `locals` of every negation: the variables of its body that occur nowhere else in the query (answer variables included). `Eval.ofDecoded` returns an annotated query, and `Annotated q` (every `locals` is exactly that set) is a hypothesis of every law below; `annotate_annotated` proves it for `annotate`.
 
 The meaning is a Prop over the view `V := view g a` and a substitution `σ : Var → Option Term`:
 
-- `SatMatch V s σ m`: some `e ∈ V` with `inScope V s e.id` (the kernel's `memberB`, [[openspec:kernel#Membership]]) and every slot agreeing with its field (`Slot.agrees σ (Term.ref e.id)`, and so on; a Value never agrees with an id field; an Atom never agrees with a filled subject or object slot; with `closure`, `PS.descends V e.type t`).
+- `SatMatch V s σ m`: some `e ∈ V` with `inScope V s e.id` (the kernel's `memberB`, [[openspec:kernel#Membership]]) and every slot agreeing with its field (`Slot.agrees σ (Term.ref e.id)`, and so on; a Value never agrees with an id field; an Atom never agrees with a filled subject or object slot; with `withSubtypes`, `PS.descends V e.type t`).
 - `SatGoal I V s σ`: by cases. `not locals body` holds iff `¬ ∃ σ', (∀ v ∉ locals, σ' v = σ v) ∧ SatAll I V s σ' body`: only the local variables are re-chosen, so a value σ gives a local variable outside the negation cannot make it hold vacuously, and `not_local` proves that the result does not depend on σ's values on `locals`. `cmp .eq a b` holds iff both slots are bound under σ and equal; a σ that satisfies it with one side unbound in the enclosing goals is how `=` binds. `scoped (.term (.ref m)) body` is `SatAll I V (.ctx m) σ body`; a scope slot that is a Value has no members, and an id that is not a Context has none either (`memberB_nonctx`, from WF of the view, `view_wf`). `call p args` is `I p (args.map σ)`.
 - `IsAnswer I g a s q τ := ∃ σ, SatAll I (view g a) s σ q.body ∧ τ = restrict σ q.answer ∧ τ total on q.answer`. Without an `I` argument, `IsAnswer` means `IsAnswer (fun _ _ => False)`, and `isAnswer_indep_interp` shows that `I` does not matter for a query with no Call.
 
@@ -194,7 +203,7 @@ Rust: `Store::history(&self, lo, hi, &HistoryPattern, HistoryOptions { limit: u3
 - `metastrudel-core::query::engine`: the engine form (`Query`, `Goal`, `Match`, `Slot`, `Var`, `Answer`, `CmpOp`), mirroring `Eval.lean` names, and the conversion from `query-codec`'s decoded form, which M2 puts in `metastrudel-core::query` (a submodule beside it, so the names do not collide).
 - `metastrudel-query`: `safe`, `Planner`, `Plan`, `Executor`, `Run`. Depends only on `metastrudel-core`.
 - `metastrudel-query-conformance`: `run_all<S: OpenStore>(make)`, one function per `query` requirement test, plus replay of every query entry in `testvectors/v2/`.
-- `metastrudel-ref serve` gains three request kinds: `query` (commits, query, as-of, arguments → sorted answers or error), `planCheck` (query, plan → `planOk` and `run` answers) and `history` (range, pattern → events). JSON: variables as numbers, Terms as in format 1, answers as arrays of `[var, term]`. Vector files carry `"format": 2`; the harness accepts 1 and 2 and still fails on any other. Format 2 is shared with `add-typing` (M1); its one merged text is written by the final review pass (see the cross-change note below).
+- `metastrudel-ref serve` gains three request kinds: `query` (commits, query, as-of, arguments → sorted answers or error), `planCheck` (query, plan → `planOk` and `run` answers) and `history` (range, pattern → events). As built, they are optional format 2 entries of a commit, answered after it: `queries` (name, as-of, optional scope Context, arguments, query → `{answers}` or `{error}`), `planChecks` (name, as-of, query, plan → `{planOk, answers}`) and `history` (name, `lo`, `hi`, pattern, limit, resume cursor → `{events, cursor}`, `future-view` or `unsupported-pattern`). A query in the engine form is `{answer, body}`; a goal is `match`, `cmp`, `not` (`locals`, `body`), `scoped` (`scope`, `body`) or `call` (`pred`, `args`); a slot is `{var}`, `{term}` or `"_"`. JSON: variables as numbers, Terms as in format 1, answers as arrays of `[var, term]`. Vector files carry `"format": 2`; the harness accepts 1 and 2 and still fails on any other. Format 2 is shared with `add-typing` (M1); its one merged text is written by the final review pass (see the cross-change note below).
 
 ### D11. Verification mapping
 
@@ -244,7 +253,7 @@ Below proof level, and why: budgets, cancellation, streaming and the performance
 ## Open Questions
 
 - `amend-valid`, which the M0 design (D2) planned for M3, is a write operation and does not belong in a query change. Proposed: a separate change after M3; until then a valid-time correction stays a retract and an assert in one delta.
-- Resolved by [[tg.md/adr/0044-match-type-slot-exact-or-with-subtypes]]: a Match's type is exact (`q:type`) or with subtypes (`q:isa`), which `Eval.ofDecoded` maps to the closure flag.
+- Resolved by [[tg.md/adr/0044-match-type-slot-exact-or-with-subtypes]]: a Match's type is exact (`q:type`) or with subtypes (`q:isa`), which `Eval.ofDecoded` maps to the closure flag `withSubtypes` (Rust `with_subtypes`).
 - The decoded form's names are M2's (`Query.lean`, [[tg.md/adr/0043-one-lean-decoder-and-a-canonical-query-ast]]); task 0.2 reconciles them with `Eval.ofDecoded` before any Lean code.
 - ADRs 0045–0049 are accepted. ADRs 0075 and 0076 amend them and are `proposed`; task 0.1 gates the Lean and Rust work on their acceptance.
 

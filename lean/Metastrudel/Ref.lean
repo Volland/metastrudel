@@ -2,6 +2,7 @@ import Metastrudel.RandomVectors
 import Metastrudel.TypingVectors
 import Metastrudel.CheckSmallTyping
 import Metastrudel.CodecVectors
+import Metastrudel.QueryVectors
 
 /-!
 # `metastrudel-ref`: the executable Lean reference
@@ -74,6 +75,14 @@ def gen (args : List String) : IO UInt32 := do
         bad := bad ++ [v.scenario]
     writeJson (dir / (Vectors.slug v.scenario ++ ".json")) j
   IO.println s!"wrote {Typing.Fx.typingVectors.length} typing vectors and {Typing.Fx.typingCoverage.length} coverage vectors to {out2}"
+  -- format 2: the query engine vectors (add-query-engine D10, task 4.2)
+  for n in QueryVectors.all do
+    let j := vectorJ n.capability n.requirement n.scenario n.request
+    let outs := ((j.getObjValD "expected").getObjValD "commits").getArr?.toOption.getD #[]
+    if outs.toList.any (fun c => ((c.getObjValD "result").getObjVal? "ok").toOption.isNone) then
+      bad := bad ++ [n.scenario]
+    writeJson (out2 / n.capability / Vectors.slug n.requirement / (Vectors.slug n.scenario ++ ".json")) j
+  IO.println s!"wrote {QueryVectors.all.length} query engine vectors to {out2}"
   unless bad.isEmpty do
     IO.eprintln s!"error: a fixture or GIVEN commit was rejected in: {bad}"
     return 1

@@ -114,7 +114,7 @@ pub fn result_j2(r: &CommitResult) -> J {
 
 /* ---------- decoding ---------- */
 
-type R<T> = Result<T, String>;
+pub type R<T> = Result<T, String>;
 
 fn get<'a>(j: &'a J, k: &str) -> Option<&'a J> {
     match j.get(k) {
@@ -125,7 +125,7 @@ fn get<'a>(j: &'a J, k: &str) -> Option<&'a J> {
 fn req<'a>(j: &'a J, k: &str) -> R<&'a J> {
     get(j, k).ok_or_else(|| format!("missing {k} in {j}"))
 }
-fn parse_id(j: &J) -> R<Id> {
+pub fn parse_id(j: &J) -> R<Id> {
     let s = j.as_str().ok_or("id must be a string")?;
     if s.len() != 32 {
         return Err(format!("id must be 32 hex digits: {s}"));
@@ -250,7 +250,7 @@ pub struct AsOfSpec {
     pub valid: Option<i64>,
 }
 
-fn parse_as_of(j: &J) -> R<AsOfSpec> {
+pub fn parse_as_of(j: &J) -> R<AsOfSpec> {
     let tx = match req(j, "tx")? {
         J::String(s) if s == "last" => None,
         v => Some(parse_i64(v)?),
@@ -360,6 +360,18 @@ pub struct MatchQ {
     pub input: String,
 }
 
+/// A format 2 `history` entry (add-query-engine D10): the events of
+/// `[lo, hi)` matching `pattern`, after `after`, at most `limit`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HistoryQ {
+    pub name: String,
+    pub lo: Timestamp,
+    pub hi: Timestamp,
+    pub pattern: ScanPattern,
+    pub limit: u32,
+    pub after: Option<(Timestamp, EventKind, Id, Timestamp)>,
+}
+
 /// The format 2 entries of one commit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CommitQ {
@@ -367,6 +379,11 @@ pub struct CommitQ {
     pub typed: Vec<TypedQ>,
     pub matches: Vec<MatchQ>,
     pub affected: bool,
+    pub history: Vec<HistoryQ>,
+    /// `queries` and `planChecks` entries, kept as JSON: the query
+    /// conformance suite replays them through the engine; a store does not.
+    pub queries: Vec<J>,
+    pub plan_checks: Vec<J>,
 }
 
 impl CommitQ {
@@ -486,7 +503,68 @@ fn parse_commit_q(c: &J) -> R<CommitQ> {
             None => false,
             Some(b) => b.as_bool().ok_or("affected must be a bool")?,
         },
+        history: arr(c, "history").iter().map(parse_history_q).collect::<R<Vec<_>>>()?,
+        queries: arr(c, "queries").to_vec(),
+        plan_checks: arr(c, "planChecks").to_vec(),
     })
+}
+
+fn parse_event_kind(j: &J) -> R<EventKind> {
+    match j.as_str() {
+        Some("retract") => Ok(EventKind::Retract),
+        Some("assert") => Ok(EventKind::Assert),
+        _ => Err(format!("bad event kind {j}")),
+    }
+}
+
+fn event_kind_j(k: EventKind) -> J {
+    json!(match k {
+        EventKind::Retract => "retract",
+        EventKind::Assert => "assert",
+    })
+}
+
+/// A history cursor: (time, kind, id, transaction start).
+fn parse_cursor(j: &J) -> R<(Timestamp, EventKind, Id, Timestamp)> {
+    Ok((
+        parse_i64(req(j, "at")?)?,
+        parse_event_kind(req(j, "kind")?)?,
+        parse_id(req(j, "id")?)?,
+        parse_i64(req(j, "start")?)?,
+    ))
+}
+
+pub fn cursor_j(c: &(Timestamp, EventKind, Id, Timestamp)) -> J {
+    json!({ "at": int_j(c.0 as i128), "kind": event_kind_j(c.1), "id": id_j(c.2), "start": int_j(c.3 as i128) })
+}
+
+pub fn event_j(ev: &Event) -> J {
+    json!({ "at": int_j(ev.at as i128), "kind": event_kind_j(ev.kind), "element": element_j(&ev.element) })
+}
+
+fn parse_history_q(j: &J) -> R<HistoryQ> {
+    Ok(HistoryQ {
+        name: str_field(j, "name")?,
+        lo: parse_i64(req(j, "lo")?)?,
+        hi: parse_i64(req(j, "hi")?)?,
+        pattern: get(j, "pattern").map(parse_pattern).transpose()?.unwrap_or_default(),
+        limit: match get(j, "limit") {
+            None => HISTORY_LIMIT,
+            Some(l) => l.as_u64().and_then(|l| u32::try_from(l).ok()).ok_or("limit must be a u32")?,
+        },
+        after: get(j, "after").map(parse_cursor).transpose()?,
+    })
+}
+
+fn history_q_j(q: &HistoryQ) -> J {
+    let mut m = json!({ "name": q.name, "lo": int_j(q.lo as i128), "hi": int_j(q.hi as i128), "pattern": pattern_j(&q.pattern) });
+    if q.limit != HISTORY_LIMIT {
+        m["limit"] = json!(q.limit);
+    }
+    if let Some(c) = &q.after {
+        m["after"] = cursor_j(c);
+    }
+    m
 }
 
 fn arr<'a>(j: &'a J, k: &str) -> &'a [J] {
@@ -615,6 +693,15 @@ fn commit_q_j(m: &mut Map<String, J>, q: &CommitQ) {
     if q.affected {
         m.insert("affected".into(), json!(true));
     }
+    if !q.queries.is_empty() {
+        m.insert("queries".into(), J::Array(q.queries.clone()));
+    }
+    if !q.plan_checks.is_empty() {
+        m.insert("planChecks".into(), J::Array(q.plan_checks.clone()));
+    }
+    if !q.history.is_empty() {
+        m.insert("history".into(), q.history.iter().map(history_q_j).collect());
+    }
 }
 
 pub fn request_j(r: &Request) -> J {
@@ -656,6 +743,9 @@ pub fn request_j(r: &Request) -> J {
 /* ---------- replay ---------- */
 
 /// What a request runs against: the pure kernel, or a store.
+/// The events of a history scan and the cursor after its last event.
+pub type HistoryPage = (Vec<Event>, Option<HistoryCursor>);
+
 pub trait Target {
     /// Commit `d` with the Checker named `checker` (`none` is the no-op Checker).
     fn commit(
@@ -679,6 +769,41 @@ pub trait Target {
     fn affected(&self, _d: &Delta, _clock: Timestamp) -> Option<Option<Vec<Id>>> {
         None
     }
+    /// The events of a history scan and the cursor of the last one, or the
+    /// store error that refused it; `None` if this target has no history.
+    fn history(&self, _lo: Timestamp, _hi: Timestamp, _p: &HistoryPattern, _opts: HistoryOptions)
+        -> Option<Result<HistoryPage, StoreError>> {
+        None
+    }
+}
+
+/// The reply to a `history` entry (`historyReply` in Lean).
+pub fn history_reply<T: Target>(t: &T, q: &HistoryQ) -> J {
+    let p = match HistoryPattern::of_scan(&q.pattern) {
+        Ok(p) => p,
+        Err(_) => return json!("unsupported-pattern"),
+    };
+    let after = q.after.map(|(at, kind, id, start)| HistoryCursor { at, kind, id, start, pin: None });
+    match t.history(q.lo, q.hi, &p, HistoryOptions { limit: q.limit, after }) {
+        None => json!(UNSUPPORTED),
+        Some(Err(StoreError::FutureView { .. })) => json!("future-view"),
+        Some(Err(StoreError::UnsupportedPattern(_))) => json!("unsupported-pattern"),
+        Some(Err(e)) => json!(format!("error: {e}")),
+        Some(Ok((evs, c))) => json!({
+            "events": evs.iter().map(event_j).collect::<Vec<_>>(),
+            "cursor": c.map(|c| cursor_j(&c.key())).unwrap_or(J::Null),
+        }),
+    }
+}
+
+/// Drain a store's history scan into its events and final cursor.
+pub fn drain_history(h: Result<History<'_>, StoreError>) -> Result<(Vec<Event>, Option<HistoryCursor>), StoreError> {
+    let mut h = h?;
+    let mut evs = Vec::new();
+    for ev in h.by_ref() {
+        evs.push(ev?);
+    }
+    Ok((evs, h.cursor()))
 }
 
 /// The answer to a `matches` query (`matchAnswer` in Lean).
@@ -737,9 +862,18 @@ impl Target for PureGraph {
     fn lookup(&self, at: AsOf, id: Id) -> Option<Option<Element>> {
         Some(kernel::view(&self.g, at).into_iter().find(|e| e.id == id))
     }
+    fn history(&self, lo: Timestamp, hi: Timestamp, p: &HistoryPattern, opts: HistoryOptions)
+        -> Option<Result<HistoryPage, StoreError>> {
+        Some(check_history_range(hi, kernel::last_tx(&self.g)).map(|()| {
+            let mut evs = history_list(&self.g, lo, hi, p, opts.after.as_ref());
+            evs.truncate(opts.limit as usize);
+            let c = evs.last().map(HistoryCursor::of);
+            (evs, c)
+        }))
+    }
 }
 
-fn resolve(last: Timestamp, a: &AsOfSpec) -> Option<AsOf> {
+pub fn resolve(last: Timestamp, a: &AsOfSpec) -> Option<AsOf> {
     let t = a.tx.unwrap_or(last);
     if t > last {
         return None;
@@ -820,6 +954,10 @@ pub fn run_request<T: Target>(t: &mut T, r: &Request) -> J {
             if q.affected {
                 c.insert("affected".into(), affected);
             }
+            if !q.history.is_empty() {
+                let m: Map<String, J> = q.history.iter().map(|hq| (hq.name.clone(), history_reply(t, hq))).collect();
+                c.insert("history".into(), J::Object(m));
+            }
         }
         commits.push(J::Object(c));
     }
@@ -835,13 +973,18 @@ pub fn run_request<T: Target>(t: &mut T, r: &Request) -> J {
 
 /// Normalise a reply for comparison: violation lists as sets, and no codec
 /// replies (the kernel replay does not run the
-/// codec; the codec replay compares them through the ABI).
+/// codec; the codec replay compares them through the ABI), and no `queries`
+/// or `planChecks` replies (the query conformance suite compares them).
 pub fn normalise(mut j: J) -> J {
     if let Some(m) = j.as_object_mut() {
         m.remove("codec");
     }
     if let Some(cs) = j.get_mut("commits").and_then(|c| c.as_array_mut()) {
         for c in cs {
+            if let Some(m) = c.as_object_mut() {
+                m.remove("queries");
+                m.remove("planChecks");
+            }
             if let Some(err) = c.pointer_mut("/result/err").and_then(|e| e.as_array_mut()) {
                 err.sort_by_key(|v| v.to_string());
             }
