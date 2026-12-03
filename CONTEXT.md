@@ -250,6 +250,30 @@ _Avoid_: scan atom, triple pattern, EDB atom
 A query atom that invokes a rule-defined predicate, or the builtin `of`, with positional arguments, in the scope of the innermost `M |- …` around it; inside a clause, `q.here` is the scope of the Call being evaluated.
 _Avoid_: IDB atom, predicate call, goal
 
+**Answer**:
+An assignment of a **Term** to each answer variable of a query. The result of a query is the set of its answers: no duplicates and no order.
+_Avoid_: binding (a **Binding** fills a **Parameter**), row, tuple, solution, result row
+
+**Variable**:
+A named placeholder in a query, filled by an **Answer** or by a witness. Inside the engine a variable is a number unique within one query; its name is only a hint.
+_Avoid_: logic variable (in user-facing text), placeholder, slot (a slot is a position of a **Match**)
+
+**Safe**:
+A query is safe when every variable it needs is bound somewhere in its conjunction, by a **Match** that is not under a negation or by an `=` whose other side is bound: answer variables, comparison variables, scope variables (bound outside their own scope) and the variables a negation shares with the goals around it; and some order of its goals runs each of them. Safety does not depend on goal order; the **Plan** orders the goals.
+_Avoid_: range-restricted, well-moded
+
+**Plan**:
+The goals of a query reordered within each conjunction, each **Match** with its access path (lookup or scan). Every valid plan has the same **Answers**.
+_Avoid_: query plan tree, execution plan, strategy
+
+**Run**:
+One execution of a query against one read view, with its own time, arguments, **Budget** and cancellation flag. It ends failed, cancelled, exhausted, truncated or complete; when several apply, the first in that list wins. Only a complete run has returned every **Answer**.
+_Avoid_: session, invocation, execution
+
+**History scan**:
+A store read that returns the assert and retract events whose transaction time lies in a range.
+_Avoid_: changelog, change data capture, time-range query, audit log
+
 **Closed** and **open** describe what may be *written* into a context (typing). They never change what a query *means*.
 
 **Datalog fragment**:

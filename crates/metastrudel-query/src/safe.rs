@@ -107,10 +107,12 @@ fn safe_b(b: &[Var], others: &[Var], g: &Goal) -> bool {
         Goal::Not { locals, body } => {
             vars_l(body).iter().all(|v| locals.contains(v) || b.contains(v)) && safe_conj(b, body)
         }
+        // a scoped body sees only what the other goals bind
         Goal::Scoped(s, body) => {
-            slot_vars(s).iter().all(|v| others.contains(v)) && *s != Slot::Any && safe_conj(b, body)
+            slot_vars(s).iter().all(|v| others.contains(v)) && *s != Slot::Any && safe_conj(others, body)
         }
-        Goal::Call(..) => true,
+        // M3 runs no Call: `prepare` refuses one before safety (`Goal.safeB`)
+        Goal::Call(..) => false,
     }
 }
 
@@ -124,11 +126,57 @@ fn safe_conj(outer: &[Var], gs: &[Goal]) -> bool {
     (0..gs.len()).all(|i| safe_b(&b, &bound_set(outer, &without(gs, i)), &gs[i]))
 }
 
+/// The variables a goal waits for under `b` (`Goal.waitsFor`).
+fn waits_for(b: &[Var], g: &Goal) -> Vec<Var> {
+    let mut vs = match g {
+        Goal::Match(m) => {
+            let mut v = scope_vars(&m.scope);
+            if m.with_subtypes {
+                v.extend(slot_vars(&m.ty));
+            }
+            v
+        }
+        Goal::Cmp(_, x, y) => slot_vars(x).into_iter().chain(slot_vars(y)).collect(),
+        Goal::Not { locals, body } => vars_l(body).into_iter().filter(|v| !locals.contains(v)).collect(),
+        _ => vec![],
+    };
+    vs.retain(|v| !b.contains(v));
+    vs
+}
+
+/// The eligibility closure over one level (`stuckGoals`): the first variable
+/// the first goal that never becomes eligible waits for.
+fn stuck_level(outer: &[Var], gs: &[Goal]) -> Option<Var> {
+    let mut b = outer.to_vec();
+    let mut pending: Vec<&Goal> = gs.iter().collect();
+    while !pending.is_empty() {
+        let Some(i) = pending.iter().position(|g| crate::plan::eligible(&b, g)) else {
+            return waits_for(&b, pending[0]).first().copied();
+        };
+        let g = pending.remove(i);
+        match g {
+            Goal::Not { body, .. } => {
+                if let Some(v) = stuck_level(&b, body) {
+                    return Some(v);
+                }
+            }
+            _ => b.extend(crate::plan::run_binds(g)),
+        }
+    }
+    None
+}
+
+/// The first variable that no order of the flattened body binds in time
+/// (`Query.stuck`): a cycle of scopes.
+pub fn stuck(q: &Query) -> Option<Var> {
+    stuck_level(&[], &q.flatten().body)
+}
+
 /// The Bool check of `Safe` (`Query.safe`).
 // @tg: implements:: [[openspec:query#Safe queries]]
 pub fn safe(q: &Query) -> bool {
     let b = bound_set(&[], &q.body);
-    q.answer.iter().all(|v| b.contains(v)) && safe_conj(&[], &q.body)
+    q.answer.iter().all(|v| b.contains(v)) && safe_conj(&[], &q.body) && stuck(q).is_none()
 }
 
 /// The variables that make one goal unsafe (`Goal.unsafeV`).
@@ -149,7 +197,7 @@ fn unsafe_v(b: &[Var], others: &[Var], g: &Goal) -> Vec<Var> {
         }
         Goal::Scoped(s, body) => {
             let mut out: Vec<Var> = slot_vars(s).into_iter().filter(|v| !others.contains(v)).collect();
-            out.extend(unsafe_conj(b, body));
+            out.extend(unsafe_conj(others, body));
             out
         }
         Goal::Call(..) => vec![],
@@ -164,7 +212,7 @@ fn unsafe_conj(outer: &[Var], gs: &[Goal]) -> Vec<Var> {
 /// The first variable that makes `q` unsafe (`Query.firstUnsafe`).
 pub fn first_unsafe(q: &Query) -> Option<Var> {
     let b = bound_set(&[], &q.body);
-    q.answer.iter().copied().filter(|v| !b.contains(v)).chain(unsafe_conj(&[], &q.body)).next()
+    q.answer.iter().copied().filter(|v| !b.contains(v)).chain(unsafe_conj(&[], &q.body)).chain(stuck(q)).next()
 }
 
 /// The predicates of the Calls of a conjunction, in order (`Goal.callsL`).

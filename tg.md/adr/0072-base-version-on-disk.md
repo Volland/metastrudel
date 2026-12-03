@@ -1,6 +1,6 @@
 ---
 type: [Decision, ADR]
-status: proposed
+status: accepted
 date: 2026-12-01
 decision-makers: [Volodymyr Pavlyshyn]
 ---
@@ -39,6 +39,8 @@ Record nothing and let each later change check for the Elements it needs. Every 
 ## Decision Outcome
 
 Chosen option: "base-version-refuse-or-upgrade". The base version is part of the header that open checks field by field; `upgrade_base` is the only explicit upgrade in v1, and the format version itself has none.
+
+The encoding hashed is framed per table, in the order `prelude`, `q` (and `chk` once M6 ships it): the table name as a `u32`-length-prefixed byte string, the table's element count as a `u32`, then each element's storage bytes, `u32`-length-prefixed; every `u32` is big endian (`metastrudel-core::vocab::base_tables` and `base_version`). The `q` table is the one `testvectors/v1/q-vocab.json` holds, from which `metastrudel-core/build.rs` generates it.
 
 ### Consequences
 

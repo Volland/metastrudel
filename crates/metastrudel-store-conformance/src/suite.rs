@@ -83,7 +83,10 @@ impl<S: Store> Harness<S> {
                 Op::Retract(i) => tx.retract(*i),
             }
         }
-        kernel::commit(tx, checker).map_err(|CommitError::Violations(v)| v)
+        kernel::commit(tx, checker).map_err(|e| match e {
+            CommitError::Violations(v) => v,
+            e => panic!("commit failed: {e}"),
+        })
     }
 
     pub fn commit(&self, d: &[Op], at: Timestamp) -> Result<CommitResult, Vec<Violation>> {
@@ -573,7 +576,7 @@ pub fn pending_writes_are_not_read<S: Store>(make: Make<S>) {
         link: None,
         valid: None,
     });
-    assert!(w.get(ALICE).is_none());
+    assert!(w.get(ALICE).unwrap().is_none());
 }
 
 // @tg: verifies:: [[openspec:store#Abandoned write transaction#Dropped writer releases the store]] {level: integration}
@@ -922,7 +925,7 @@ impl Checker for Recording {
 }
 
 /// A content-addressed Money atom with its key link (amount 1), for a store hashing with `h`.
-fn money(h: HashFn) -> (Delta, Delta) {
+pub(crate) fn money(h: HashFn) -> (Delta, Delta) {
     const MONEY: Id = Id(70007);
     const AMOUNT: Id = Id(70008);
     let schema = vec![
@@ -944,7 +947,7 @@ fn money(h: HashFn) -> (Delta, Delta) {
     (schema, m)
 }
 
-fn store_hash<S: Store>(h: &Harness<S>) -> HashFn {
+pub(crate) fn store_hash<S: Store>(h: &Harness<S>) -> HashFn {
     h.store.write().expect("writer free").hash()
 }
 
@@ -1123,7 +1126,10 @@ pub fn run_all<S: Store>(make: impl Fn(Arc<dyn Clock>) -> S) {
             fresh_store_has_no_last_checker::<S>,
         ),
     ];
-    let tests = tests.into_iter().chain(crate::query_store::tests::<S>());
+    let tests = tests
+        .into_iter()
+        .chain(crate::query_store::tests::<S>())
+        .chain(crate::compaction::tests::<S>());
     for (name, t) in tests {
         eprintln!("conformance: {name}");
         t(make);

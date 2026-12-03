@@ -286,6 +286,6 @@ trait Versions {
 impl Versions for H {
     fn store_versions(&self) -> Vec<Element> {
         let tx = self.store.write().expect("writer free");
-        tx.snapshot()
+        tx.snapshot().unwrap()
     }
 }

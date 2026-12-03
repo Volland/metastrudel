@@ -3,10 +3,42 @@
 use metastrudel_core::identity::{blake3, HashFn};
 use metastrudel_core::kernel::{self, CheckedDelta, Delta};
 use metastrudel_core::*;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+
+/// Open views per transaction time, and the horizon. Compaction holds this
+/// lock for its whole run, so a view opens wholly before or after it.
+struct Reg {
+    open: BTreeMap<Timestamp, usize>,
+    horizon: Timestamp,
+}
+
+fn register(reg: &Arc<Mutex<Reg>>, t: Timestamp) -> Result<Pin, StoreError> {
+    let mut g = reg.lock().unwrap();
+    if t < g.horizon {
+        return Err(StoreError::CompactedView { asked: t, horizon: g.horizon });
+    }
+    *g.open.entry(t).or_insert(0) += 1;
+    Ok(Pin(reg.clone(), t))
+}
+
+/// A registration, released on drop.
+struct Pin(Arc<Mutex<Reg>>, Timestamp);
+
+impl Drop for Pin {
+    fn drop(&mut self) {
+        let mut g = self.0.lock().unwrap();
+        let n = g.open.get_mut(&self.1).unwrap();
+        *n -= 1;
+        if *n == 0 {
+            g.open.remove(&self.1);
+        }
+    }
+}
 
 struct ListStore {
     versions: RwLock<Vec<Element>>,
+    reg: Arc<Mutex<Reg>>,
     last_checker: RwLock<Option<String>>,
     id: StoreId,
     writer: Mutex<()>,
@@ -14,7 +46,7 @@ struct ListStore {
     hash: HashFn,
 }
 
-struct ListView<'a>(&'a ListStore, AsOf);
+struct ListView<'a>(&'a ListStore, AsOf, #[allow(dead_code)] Pin);
 /// The store, the writer lock (held, never read) and the pending delta.
 struct ListTx<'a>(&'a ListStore, #[allow(dead_code)] MutexGuard<'a, ()>, Delta);
 
@@ -37,7 +69,7 @@ impl Store for ListStore {
         if t > last {
             return Err(StoreError::FutureView { asked: t, last });
         }
-        Ok(ListView(self, at))
+        Ok(ListView(self, at, register(&self.reg, t)?))
     }
     fn write(&self) -> Result<ListTx<'_>, StoreError> {
         Ok(ListTx(
@@ -67,8 +99,27 @@ impl Store for ListStore {
         opts: HistoryOptions,
     ) -> Result<History<'_>, StoreError> {
         check_history_range(hi, self.last_commit())?;
+        let pin = register(&self.reg, lo)?;
         let evs = history_list(&self.versions.read().unwrap(), lo, hi, p, opts.after.as_ref());
-        Ok(History::new(Box::new(evs.into_iter().map(Ok)), opts.limit, ViewPin::default()))
+        Ok(History::new(Box::new(evs.into_iter().map(Ok)), opts.limit, ViewPin::new(Box::new(move || drop(pin)))))
+    }
+    fn compact(&self, h: Timestamp) -> Result<Compaction, StoreError> {
+        let _w = self.writer.try_lock().map_err(|_| StoreError::WriteBusy)?;
+        let last = self.last_commit();
+        if h > last {
+            return Err(StoreError::FutureHorizon { asked: h, last });
+        }
+        let mut g = self.reg.lock().unwrap();
+        let m = g.open.keys().next().copied().unwrap_or(h);
+        let h2 = g.horizon.max(h.min(m));
+        let mut v = self.versions.write().unwrap();
+        let before = v.len();
+        v.retain(|e| kernel::retained(h2, e));
+        g.horizon = h2;
+        Ok(Compaction { horizon: h2, removed: (before - v.len()) as u64 })
+    }
+    fn horizon(&self) -> Timestamp {
+        self.reg.lock().unwrap().horizon
     }
 }
 
@@ -109,17 +160,18 @@ impl WriteTx for ListTx<'_> {
     fn delta(&self) -> &Delta {
         &self.2
     }
-    fn get(&self, id: Id) -> Option<Element> {
-        self.0
+    fn get(&self, id: Id) -> Result<Option<Element>, StoreError> {
+        Ok(self
+            .0
             .versions
             .read()
             .unwrap()
             .iter()
             .find(|e| e.id == id && e.live())
-            .cloned()
+            .cloned())
     }
-    fn snapshot(&self) -> Vec<Element> {
-        self.0.versions.read().unwrap().clone()
+    fn snapshot(&self) -> Result<Vec<Element>, StoreError> {
+        Ok(self.0.versions.read().unwrap().clone())
     }
     fn clock_now(&self) -> Timestamp {
         self.0.clock.now()
@@ -152,6 +204,7 @@ fn suite_runs_against_a_second_store_type() {
     // store does not keep (it reports 0), so they pass trivially here.
     metastrudel_store_conformance::run_all(|clock| ListStore {
         versions: RwLock::new(metastrudel_core::vocab::base()),
+        reg: Arc::new(Mutex::new(Reg { open: BTreeMap::new(), horizon: MIN_TIMESTAMP })),
         last_checker: RwLock::new(None),
         id: StoreId::fresh(),
         writer: Mutex::new(()),

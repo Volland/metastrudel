@@ -744,6 +744,18 @@ pub fn last_tx(g: &[Element]) -> Timestamp {
     })
 }
 
+/// Whether the version `e` survives compaction to horizon `h`: unless its
+/// transaction interval ended strictly before `h` (`retained` in
+/// `Compaction.lean`). The one predicate every store uses to decide what to
+/// remove and what to hide (design D1, D3).
+// @tg: implements:: [[openspec:store#Compaction removes closed history]]
+pub fn retained(h: Timestamp, e: &Element) -> bool {
+    match e.tx.end {
+        None => true,
+        Some(t) => h <= t,
+    }
+}
+
 /// `max(clock, last + 1)` (`openspec:store#Transaction time`).
 // @tg: implements:: [[openspec:store#Transaction time]]
 pub fn tx_time(g: &[Element], clock: Timestamp) -> Timestamp {
@@ -1723,19 +1735,25 @@ pub fn last_commit(g: &[Element]) -> Option<Timestamp> {
 
 /// The single commit driver (design D6): normalise, cascade, check the kernel
 /// rules over one post-delta view, run the checker over the same view, then
-/// let the store apply the checked delta. Nothing is written on any violation.
-/// After a commit that changed a version, the checker is notified
+/// let the store apply the checked delta. Nothing is written on any violation,
+/// on a failed read (`CommitError::Storage`) or on a checker error
+/// (`CommitError::Check`). The kernel reads the retained versions only, and
+/// the transaction time comes from `last_tx` over them (add-persistent-stores
+/// D3). After a commit that changed a version, the checker is notified
 /// (`Checker::committed`); a rejected or unchanged commit is not.
 // @tg: implements:: [[openspec:store#Commit order is fixed by the kernel]]
 // @tg: implements:: [[openspec:store#Atomic commit]]
 // @tg: implements:: [[openspec:store#Checker sees the commits it builds on]]
 // @tg: implements:: [[openspec:store#Commits record their checker]]
+// @tg: implements:: [[openspec:store#Commits after compaction]]
+// @tg: implements:: [[openspec:store#Transaction time]]
+// @tg: implements:: [[openspec:store#Checker errors abort the commit]]
 pub fn commit<T: crate::store::WriteTx>(
     tx: T,
     checker: &dyn crate::store::Checker,
 ) -> Result<crate::store::CommitResult, crate::store::CommitError> {
     use crate::store::{CommitError, CommitNotice, CommitResult, PostDeltaView};
-    let g = tx.snapshot();
+    let g = tx.snapshot().map_err(CommitError::Storage)?;
     let (c, changes) =
         evaluate(tx.hash(), &g, tx.delta(), tx.clock_now()).map_err(CommitError::Violations)?;
     let store = tx.store_id();
@@ -1743,7 +1761,7 @@ pub fn commit<T: crate::store::WriteTx>(
     let last_checker = tx.last_checker();
     let checker_delta = c.checker_delta();
     let view = PostDeltaView::new(&c, store, base, last_checker);
-    let vs = checker.check_delta(&view, &checker_delta);
+    let vs = checker.check(&view, &checker_delta).map_err(CommitError::Check)?;
     if !vs.is_empty() {
         return Err(CommitError::Violations(sort_violations(vs)));
     }

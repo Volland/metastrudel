@@ -31,7 +31,7 @@ impl Typing {
         }
     }
     fn graph(&self) -> Vec<Element> {
-        self.h.store.write().expect("writer free").snapshot()
+        self.h.store.write().expect("writer free").snapshot().unwrap()
     }
 }
 

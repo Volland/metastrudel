@@ -333,6 +333,7 @@ impl Fixture {
 fn violations(r: Result<CommitResult, CommitError>) -> Vec<metastrudel_core::kernel::Violation> {
     match r {
         Err(CommitError::Violations(vs)) => vs,
+        Err(e) => panic!("the commit failed: {e}"),
         Ok(_) => panic!("the commit was accepted"),
     }
 }

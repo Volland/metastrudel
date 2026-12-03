@@ -31,6 +31,24 @@ fn scope_variable_bound_only_inside_its_own_scope() {
     assert_eq!(prepare(&vec![], &query), Err(EngineError::UnsafeVariable(0)));
 }
 
+// @tg: verifies:: [[openspec:query#Safe queries#Scope variable bound only inside a nested scope]] {level: unit}
+#[test]
+fn scope_variable_bound_only_inside_a_nested_scope() {
+    let inner = Goal::Scoped(X, vec![el(Slot::Any, X, t(PERSON), Slot::Any, Slot::Any)]);
+    let query = q(&[0], vec![Goal::Scoped(t(TEAM42), vec![inner])]);
+    assert_eq!(prepare(&vec![], &query), Err(EngineError::UnsafeVariable(0)));
+}
+
+// @tg: verifies:: [[openspec:query#Safe queries#Scope variables bound in each other's scopes]] {level: unit}
+#[test]
+fn scope_variables_bound_in_each_others_scopes() {
+    let a = Goal::Scoped(X, vec![el(Slot::Any, Slot::Any, t(PERSON), Y, Slot::Any)]);
+    let b = Goal::Scoped(Y, vec![el(X, Slot::Any, Slot::Any, Slot::Any, Slot::Any)]);
+    let query = q(&[0, 1], vec![a, b]);
+    assert_eq!(prepare(&vec![], &query), Err(EngineError::UnsafeVariable(0)));
+    assert_eq!(metastrudel_query::safe::stuck(&query.annotate()), Some(0));
+}
+
 // @tg: verifies:: [[openspec:query#Subtype closure in a Match#Closure on an open type slot is refused]] {level: unit}
 #[test]
 fn closure_on_an_open_type_slot_is_refused() {

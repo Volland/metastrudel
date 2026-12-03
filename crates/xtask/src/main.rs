@@ -1,6 +1,7 @@
 //! `cargo xtask save-vector [LOG|-] [--name NAME]`: take the `VECTOR: {...}`
 //! line that a failing differential test prints (its shrunk sequence in
-//! vector format) and write it to `testvectors/v1/regressions/NAME.json`.
+//! vector format) and write it to `testvectors/v1/regressions/NAME.json`, or,
+//! for a format 2 vector (a query divergence), to `testvectors/v2/regressions/NAME.json`.
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -62,7 +63,8 @@ fn save_vector(args: &[String]) {
             )
         });
     v["scenario"] = serde_json::json!(name);
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v1/regressions");
+    let corpus = if v["format"] == 2 { "v2" } else { "v1" };
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testvectors").join(corpus).join("regressions");
     std::fs::create_dir_all(&dir).unwrap();
     let out = dir.join(format!("{name}.json"));
     std::fs::write(&out, serde_json::to_string_pretty(&v).unwrap() + "\n").unwrap();

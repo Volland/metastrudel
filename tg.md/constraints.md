@@ -82,3 +82,27 @@ Source: `docs/predesign.md` §4 and `openspec/config.yaml`, fixed constraints
 
 - constrains:: [[decisions#FastChecker crate]] {strength: must, note: "metastrudel-types depends on metastrudel-core only"}
 - constrains:: [[decisions#Crate layout]] {strength: must}
+
+## Operating-system durability
+
+A write is durable only once the operating system's sync for it returns (`fsync`, `F_FULLFSYNC` on macOS, and a directory sync after a rename).
+
+Source: POSIX `fsync`/`rename` semantics and the macOS `F_FULLFSYNC` note, as relied on by redb and SQLite
+
+- constrains:: [[tg.md/adr/0085-crash-model-and-synchronous-durability]] {strength: must, note: "the openspec:persistence#Durable commit edge is added when add-persistent-stores is archived"}
+
+## Advisory locks
+
+File locks between processes are advisory, belong to the open file description (`flock`) or the process (POSIX record locks), and are unreliable on network file systems.
+
+Source: `flock(2)` and `fcntl(2)` on Linux and macOS, and the `fs4` crate
+
+- constrains:: [[tg.md/adr/0057-one-process-per-database]] {strength: must, note: "the openspec:persistence#One process per database edge is added when add-persistent-stores is archived"}
+
+## Crash model
+
+A crash may lose any write after the last completed sync, keep any subset of them, and tear the last one at a sector boundary; synced writes survive (ADR 0085).
+
+Source: [[tg.md/adr/0085-crash-model-and-synchronous-durability]]
+
+- constrains:: [[tg.md/adr/0085-crash-model-and-synchronous-durability]] {strength: must, note: "the openspec:persistence#Fault-injection testing edge is added when add-persistent-stores is archived"}

@@ -383,6 +383,6 @@ Order: M0 → M1 → M2 → M3 → M5 → M4 → M6. There are no durable databa
 
 - **Bounded commit cost.** Default for M5: keep `snapshot()` (the kernel reads all retained versions per commit) and record the latency benchmark. A follow-up change would let the kernel read through indexes, with a refinement proof against the list model.
 - **Automatic compaction.** Decided (D11, [[tg.md/adr/0087-retention-policy]]): a retention policy given at open compacts in the background; the default keeps everything. The engine's `[store]` section, when it exists, only passes the policy through.
-- **ADR status.** ADRs 0055–0059 are `accepted`, with amendment notes from the round-3 review; the retention policy moved from 0055 to [[tg.md/adr/0087-retention-policy]]. ADRs 0072, 0085, 0086 and 0087 are `proposed` and gate the tasks that cite them (task 0.2).
+- **ADR status.** ADRs 0055–0059 are `accepted`, with amendment notes from the round-3 review; the retention policy moved from 0055 to [[tg.md/adr/0087-retention-policy]]. ADRs 0072, 0085, 0086 and 0087 were accepted on 2026-12-03 (task 0.2).
 - **Library versions.** Default: `redb` 2.x and `rusqlite` with `bundled` (pinned in `Cargo.lock`); a redb file-format change is absorbed by the store's own format version.
 - **Vector format number.** Resolved: 3 (D9; the registry is ADR 0073).

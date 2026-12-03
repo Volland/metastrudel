@@ -428,4 +428,53 @@ def retractAfter (steps : List (Delta × Timestamp)) (root : Id) : Graph × Grap
 -- a root that is not a live program of the home
 #guard (retractProgram blake3 lib owns (homed (Sc.run [(libSetup, 100)]).1 lib)).toOption.isNone
 
+/-! ## Why the laws assume what they assume
+
+A hash `Hw` that is blake3 except that the identity bytes of the `q:Var`
+nodes 0 and 1 collide. -/
+
+def varBytes (i : Nat) : Bytes := elIdentityBytes lib Q.Var (canonEntries [⟨Q.index, .val (.int i), []⟩])
+def Hw (b : Bytes) : Bytes := if b == varBytes 0 || b == varBytes 1 then [7] else blake3 b
+def qw : Program := ⟨[.mk (localId Hw lib (pred "p" 2)) [v 0, v 1] []]⟩
+def ew : List Element := (encode Hw lib qw [pred "p" 2]).map toElement
+
+-- `CollisionFree` is about key content: the two Var nodes give one atom, so the
+-- Elements of the encoding have distinct ids, yet the program is `Good` and
+-- does not decode, and its encoding is not key-hash correct.
+#guard qw.isNormal && isEncodable Hw lib [pred "p" 2] qw && isLocalsOk Hw lib [pred "p" 2] qw
+#guard ((encode Hw lib qw [pred "p" 2]).map (·.id)).Nodup
+#guard !decide (CollisionFree Hw lib qw [pred "p" 2])
+#guard (decode Hw lib (rootId Hw lib qw) ew).toOption.isNone
+#guard !((encode Hw lib qw [pred "p" 2]).all fun e => Rules.keyHashOk Hw (base ++ ew) (toElement e))
+
+-- `CollisionFreeIn`: a hash that collides the `q:Var` 0 node with the `q:Const`
+-- of `owns`. A program with `X0` is committed; a fact naming `owns` is
+-- `CollisionFree` on its own, but its Const atom meets the Var atom in the graph.
+def Hc (b : Bytes) : Bytes :=
+  if b == varBytes 0 || b == elIdentityBytes lib Q.Const (canonEntries [refE Q.target owns]) then [7] else blake3 b
+def qa : Program := ⟨[.mk (localId Hc lib (pred "a" 1)) [v 0] []]⟩
+def qb : Program := ⟨[.mk (localId Hc lib (pred "b" 1)) [.const owns] []]⟩
+#guard decide (CollisionFree Hc lib qa [pred "a" 1]) && decide (CollisionFree Hc lib qb [pred "b" 1])
+#guard
+  let (g, os) := Sc.replay Hc [(libSetup, 100), (asserts (encode Hc lib qa [pred "a" 1]), 200)]
+  os.all Sc.isOk && match commit Hc g (asserts (encode Hc lib qb [pred "b" 1])) 300 with
+    | .ok _ => false
+    | .error _ => true
+
+-- `RootUnreferenced`: another program of the home holds a `q:Const` whose target
+-- is the root; the root is retracted, the Const's key Link with it: `key-stable`.
+def pr1 : Program := ⟨[.mk (P "p" 1) [v 0] [.call (P "q" 1) [v 0]]]⟩
+def pr2 : Program := ⟨[.mk (P "r" 1) [.const (rootId blake3 lib pr1)] []]⟩
+def gr : Graph := (Sc.run [(libSetup, 100), (asserts (encode blake3 lib pr1 [pred "p" 1, pred "q" 1]), 200),
+  (asserts (encode blake3 lib pr2 [pred "r" 1]), 300)]).1
+#guard WF.check blake3 gr
+#guard gr.all fun e => !(e.live && e.home != lib) || (homed gr lib).all fun x =>
+  e.home != x.id && e.type != x.id && e.subject? != some x.id && e.object? != some (.ref x.id)
+#guard !(gr.all fun e => !(e.live && e.home == lib && e.object? == some (.ref (rootId blake3 lib pr1))))
+#guard match retractProgram blake3 lib (rootId blake3 lib pr1) (homed gr lib) with
+  | .ok d => match commit blake3 gr d 1000 with
+    | .ok _ => false
+    | .error vs => vs.all fun v => v.rule == .kernel .keyStable
+  | .error _ => false
+
 end Metastrudel.Query.CodecTests

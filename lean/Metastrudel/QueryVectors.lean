@@ -119,6 +119,10 @@ def queryVectors : List Named := [
     [qe "unsafe" ⟨[0], [personX, .cmp .ne y (.term (str ""))]⟩],
   qv "Safe queries" "Scope variable bound only inside its own scope" mgrD
     [qe "unsafe" ⟨[0], [.scoped x [el x .any (t 10) .any .any]]⟩],
+  qv "Safe queries" "Scope variable bound only inside a nested scope" mgrD
+    [qe "unsafe" ⟨[0], [.scoped (t team42) [.scoped x [el .any x (t person) .any .any]]]⟩],
+  qv "Safe queries" "Scope variables bound in each other's scopes" mgrD
+    [qe "unsafe" ⟨[0, 1], [.scoped x [el .any .any (t person) y .any], .scoped y [el x .any .any .any .any]]⟩],
   qv "Safe queries have plans" "Negation before its binder is safe" mgrD
     [qe "negation-first" ⟨[0], [.not [] [lk manager x y], personX]⟩,
      qe "negation-last" ⟨[0], [personX, .not [] [lk manager x y]]⟩],

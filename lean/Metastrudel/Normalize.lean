@@ -299,37 +299,49 @@ def astHypSizeL : List Elpi.Host.Ast.Hyp → Nat
 end
 
 mutual
-def goalOfTerm : Nat → Elpi.Host.Ast.Term → Elpi.Host.Ast.Goal
+/-- `bs`: the names bound around the term; a bound name heads a call, never
+goal syntax (so alpha-equivalent terms classify alike). -/
+def goalOfTerm (bs : List String) : Nat → Elpi.Host.Ast.Term → Elpi.Host.Ast.Goal
   | 0, t => .other t
-  | _ + 1, .const "true" => .true
-  | _ + 1, .const "fail" => .fail
-  | _ + 1, .const "!" => .cut
-  | _ + 1, .const n => .call n []
-  | f + 1, .app (.const ",") gs => .conj (goalsOfTerms f gs)
-  | f + 1, .app (.const ";") [a, b] => .disj (goalOfTerm f a) (goalOfTerm f b)
-  | f + 1, .app (.const "not") [g] => .not (goalOfTerm f g)
-  | f + 1, .app (.const "\\+") [g] => .not (goalOfTerm f g)
-  | f + 1, .app (.const "pi") [.lam x b] => .pi x (goalOfTerm f b)
-  | f + 1, .app (.const "sigma") [.lam x b] => .sigma x (goalOfTerm f b)
-  | f + 1, .app (.const "=>") [hs, b] => .impl (hypsOfTerm f hs) (goalOfTerm f b)
-  | f + 1, .app (.const "<=") [b, hs] => .impl (hypsOfTerm f hs) (goalOfTerm f b)
-  | _ + 1, .app (.const n) args => .call n args
+  | _ + 1, .const n =>
+    if bs.contains n then .call n [] else
+    match n with
+    | "true" => .true
+    | "fail" => .fail
+    | "!" => .cut
+    | n => .call n []
+  | f + 1, .app (.const n) args =>
+    if bs.contains n then .call n args else
+    match n, args with
+    | ",", gs => .conj (goalsOfTerms bs f gs)
+    | ";", [a, b] => .disj (goalOfTerm bs f a) (goalOfTerm bs f b)
+    | "not", [g] => .not (goalOfTerm bs f g)
+    | "\\+", [g] => .not (goalOfTerm bs f g)
+    | "pi", [.lam x b] => .pi x (goalOfTerm (x :: bs) f b)
+    | "sigma", [.lam x b] => .sigma x (goalOfTerm (x :: bs) f b)
+    | "=>", [hs, b] => .impl (hypsOfTerm bs f hs) (goalOfTerm bs f b)
+    | "<=", [b, hs] => .impl (hypsOfTerm bs f hs) (goalOfTerm bs f b)
+    | n, args => .call n args
   | _ + 1, t => .other t
-def goalsOfTerms : Nat → List Elpi.Host.Ast.Term → List Elpi.Host.Ast.Goal
+def goalsOfTerms (bs : List String) : Nat → List Elpi.Host.Ast.Term → List Elpi.Host.Ast.Goal
   | 0, _ => []
   | _, [] => []
-  | f + 1, t :: ts => goalOfTerm f t :: goalsOfTerms f ts
-def hypsOfTerm : Nat → Elpi.Host.Ast.Term → List Elpi.Host.Ast.Hyp
+  | f + 1, t :: ts => goalOfTerm bs f t :: goalsOfTerms bs f ts
+def hypsOfTerm (bs : List String) : Nat → Elpi.Host.Ast.Term → List Elpi.Host.Ast.Hyp
   | 0, h => [.mk h .true]
-  | f + 1, .app (.const ",") hs => hypsOfTerms f hs
-  | f + 1, .app (.const "::") [h, rest] => hypsOfTerm f h ++ hypsOfTerm f rest
-  | _ + 1, .const "[]" => []
-  | f + 1, .app (.const ":-") [h, b] => [.mk h (goalOfTerm f b)]
+  | f + 1, .app (.const n) hs =>
+    if bs.contains n then [.mk (.app (.const n) hs) .true] else
+    match n, hs with
+    | ",", hs => hypsOfTerms bs f hs
+    | "::", [h, rest] => hypsOfTerm bs f h ++ hypsOfTerm bs f rest
+    | ":-", [h, b] => [.mk h (goalOfTerm bs f b)]
+    | n, hs => [.mk (.app (.const n) hs) .true]
+  | _ + 1, .const n => if !bs.contains n && n == "[]" then [] else [.mk (.const n) .true]
   | _ + 1, h => [.mk h .true]
-def hypsOfTerms : Nat → List Elpi.Host.Ast.Term → List Elpi.Host.Ast.Hyp
+def hypsOfTerms (bs : List String) : Nat → List Elpi.Host.Ast.Term → List Elpi.Host.Ast.Hyp
   | 0, _ => []
   | _, [] => []
-  | f + 1, t :: ts => hypsOfTerm f t ++ hypsOfTerms f ts
+  | f + 1, t :: ts => hypsOfTerm bs f t ++ hypsOfTerms bs f ts
 end
 
 /-! ## Goals and clauses -/
@@ -355,7 +367,10 @@ def headParts (env : NEnv) : Elpi.Host.Ast.Term → NM (String × List Elpi.Host
 
 /-- The predicate of `q.call P …`. -/
 def callPred (env : NEnv) (n : Nat) : Elpi.Host.Ast.Term → NM Id
-  | .app (.const "metastrudel.ref") [.str s] => match parseRefText s with
+  | .app (.const "metastrudel.ref") [.str s] =>
+    if (List.lookup "metastrudel.ref" env.binders).isSome then
+      env.err .unsupportedConstruct "q.call of a variable or compound predicate" else
+    match parseRefText s with
     | some x => pure x
     | none => env.err .badValue "metastrudel.ref needs 32 lowercase hex digits"
   | .const p => do
@@ -376,6 +391,7 @@ def mkCall (env : NEnv) (name : String) (p : Id) (args : List Term) : NM (List G
 `q.answer` head of an ad-hoc goal (`adHocOk`). -/
 -- @tg: implements:: [[openspec:query-codec#Clause heads]]
 def headPred (env : NEnv) (adHocOk : Bool) (n : String) (k : Nat) : NM Id := do
+  if (List.lookup n env.binders).isSome then env.err .unsupportedConstruct "a clause head that is a bound variable" else
   if n == "q.answer" && adHocOk then pure answer else
   if isTagged n then env.err .headNotPredicate n else
   match ← resolveName env n with
@@ -425,6 +441,7 @@ def normHyps (env : NEnv) : Nat → List Elpi.Host.Ast.Hyp → NM (List Clause)
 def normCall (env : NEnv) (fuel : Nat) (builtin : Bool) (n : String) (args : List Elpi.Host.Ast.Term) :
     NM (List Goal) := do
   let slot (o : Bool) := normSlot env o
+  if (List.lookup n env.binders).isSome then env.err .unsupportedConstruct "a goal headed by a bound variable" else
   match n, args with
   | "el", [e, hm, t, s, o] => do
     let a ← slot false e
@@ -465,10 +482,9 @@ def normCall (env : NEnv) (fuel : Nat) (builtin : Bool) (n : String) (args : Lis
     let sc : Term := match s with | .var i => .var i | .const x => .const x | .val v => .val v
     match fuel with
     | 0 => env.err .tooLarge "goal nesting"
-    | f + 1 => pure [.within s (← normGoal { env with scope := sc } f (goalOfTerm (astTermSize g) g))]
+    | f + 1 => pure [.within s (← normGoal { env with scope := sc } f (goalOfTerm (env.binders.map (·.1)) (astTermSize g) g))]
   | "|-", _ => env.err .badArity "|-"
   | _, _ => do
-    if (List.lookup n env.binders).isSome then env.err .unsupportedConstruct "a goal headed by a bound variable" else
     if builtin && !builtinSpelled n then env.err .unsupportedBuiltin n else
     if isTagged n then env.err .unsupportedConstruct s!"{n} in goal position" else
     match ← resolveName env n with
@@ -755,13 +771,1025 @@ def AlphaEq (a b : Elpi.Host.Ast.Program) : Prop :=
   a.preds.isEmpty = b.preds.isEmpty ∧ a.accumulates.isEmpty = b.accumulates.isEmpty ∧
   a.clauses.size = b.clauses.size ∧ ∀ p ∈ a.clauses.toList.zip b.clauses.toList, AlphaClause p.1 p.2
 
+/-! ## Proof of `encode_alpha`
+
+A simulation of the two walks. `Sim ρ m₁ m₂`: from states related by `StRel ρ`
+(equal counters and locals, named variables related through `ρ`) the two
+computations fail with the same error or return the same value in related
+states. The binder stacks of the two sides are `bindL β` and `bindR β` (same
+temporary ids, names paired as in the `AlphaTerm` stack `sigOf β`). -/
+
+section AlphaProof
+
+
+def StRel (ρ : List (String × String)) (s t : NState) : Prop :=
+  s.next = t.next ∧ s.locals = t.locals ∧ ∀ a b, (a, b) ∈ ρ → List.lookup a s.names = List.lookup b t.names
+
+def ResRel {α} (ρ : List (String × String)) : Except CodecError (α × NState) → Except CodecError (α × NState) → Prop
+  | .ok (a, s), .ok (b, t) => a = b ∧ StRel ρ s t
+  | .error e, .error e' => e = e'
+  | _, _ => False
+
+def Sim {α} (ρ : List (String × String)) (m₁ m₂ : NM α) : Prop :=
+  ∀ s t, StRel ρ s t → ResRel ρ (m₁.run s) (m₂.run t)
+
+variable {ρ : List (String × String)}
+
+theorem Sim.pure' {α} (a : α) : Sim ρ (pure a) (pure a) := fun _ _ h => ⟨rfl, h⟩
+
+theorem Sim.throw' {α} (e : CodecError) : Sim ρ (throw e : NM α) (throw e) := fun _ _ _ => rfl
+
+theorem Sim.bind' {α β} {m₁ m₂ : NM α} {k₁ k₂ : α → NM β} (hm : Sim ρ m₁ m₂)
+    (hk : ∀ a, Sim ρ (k₁ a) (k₂ a)) : Sim ρ (m₁ >>= k₁) (m₂ >>= k₂) := by
+  intro s t h
+  have := hm s t h
+  simp only [StateT.run_bind]
+  revert this
+  rcases m₁.run s with e | ⟨a, s'⟩ <;> rcases m₂.run t with e' | ⟨b, t'⟩ <;> intro hr
+  · exact hr
+  · exact hr.elim
+  · exact hr.elim
+  · obtain ⟨rfl, hst⟩ := hr
+    exact hk a s' t' hst
+
+theorem NEnv.err_binders {α} (E : NEnv) (b) (c d) : NEnv.err (α := α) { E with binders := b } c d = E.err c d := rfl
+theorem resolveName_binders (E : NEnv) (b) (n) : resolveName { E with binders := b } n = resolveName E n := rfl
+theorem addLocal_binders (E : NEnv) (b) (l) : addLocal { E with binders := b } l = addLocal E l := rfl
+theorem mkCall_binders (E : NEnv) (b) (n p args) : mkCall { E with binders := b } n p args = mkCall E n p args := rfl
+
+
+def bindL (β : List (String × String × Nat)) : List (String × Nat) := β.map fun p => (p.1, p.2.2)
+def bindR (β : List (String × String × Nat)) : List (String × Nat) := β.map fun p => (p.2.1, p.2.2)
+def sigOf (β : List (String × String × Nat)) : List (String × String) := β.map fun p => (p.1, p.2.1)
+
+theorem lookup_cons' {β} (a k : String) (v : β) (l : List (String × β)) :
+    List.lookup a ((k, v) :: l) = if a = k then some v else List.lookup a l := by
+  simp only [List.lookup]
+  by_cases h : a = k
+  · simp [h]
+  · have : (a == k) = false := by simpa using h
+    simp [h, this]
+
+@[simp] theorem bindL_cons (x y : String) (t : Nat) (β : List (String × String × Nat)) :
+    bindL ((x, y, t) :: β) = (x, t) :: bindL β := rfl
+@[simp] theorem bindR_cons (x y : String) (t : Nat) (β : List (String × String × Nat)) :
+    bindR ((x, y, t) :: β) = (y, t) :: bindR β := rfl
+@[simp] theorem sigOf_cons (x y : String) (t : Nat) (β : List (String × String × Nat)) :
+    sigOf ((x, y, t) :: β) = (x, y) :: sigOf β := rfl
+@[simp] theorem bindL_nil : bindL [] = [] := rfl
+@[simp] theorem bindR_nil : bindR [] = [] := rfl
+@[simp] theorem sigOf_nil : sigOf [] = [] := rfl
+
+theorem boundAs_lookup : ∀ (β : List (String × String × Nat)) (a b : String), boundAs (sigOf β) a b = true →
+    ∃ t, List.lookup a (bindL β) = some t ∧ List.lookup b (bindR β) = some t
+  | [], _, _, h => by simp [boundAs] at h
+  | (x, y, t) :: β, a, b, h => by
+    rw [sigOf_cons, boundAs] at h
+    rw [bindL_cons, bindR_cons, lookup_cons', lookup_cons']
+    by_cases ha : a = x <;> by_cases hb : b = y
+    · simp [ha, hb]
+    · subst ha; simp at h; exact absurd h.symm hb
+    · subst hb; simp at h; exact absurd h.symm ha
+    · have h1 : (x == a) = false := by simpa using Ne.symm ha
+      have h2 : (y == b) = false := by simpa using Ne.symm hb
+      simp only [h1, h2, Bool.or_false, Bool.false_eq_true, ite_false] at h
+      simp only [ha, hb, ite_false]
+      exact boundAs_lookup β a b h
+
+theorem freeIn_cons (x y : String) (t : Nat) (β : List (String × String × Nat)) (a b : String) :
+    freeIn (sigOf ((x, y, t) :: β)) a b = true ↔ (x ≠ a ∧ y ≠ b ∧ freeIn (sigOf β) a b = true) := by
+  simp only [freeIn, sigOf_cons, List.any_cons, Bool.not_or, Bool.and_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne]
+  constructor
+  · rintro ⟨⟨h1, h2⟩, h3, h4⟩; exact ⟨h1, h3, h2, h4⟩
+  · rintro ⟨h1, h3, h2, h4⟩; exact ⟨⟨h1, h2⟩, h3, h4⟩
+
+theorem freeIn_lookup (β : List (String × String × Nat)) (a b : String) (h : freeIn (sigOf β) a b = true) :
+    List.lookup a (bindL β) = none ∧ List.lookup b (bindR β) = none := by
+  induction β with
+  | nil => simp
+  | cons p β ih =>
+    obtain ⟨x, y, t⟩ := p
+    rw [freeIn_cons] at h
+    rw [bindL_cons, bindR_cons, lookup_cons', lookup_cons']
+    have := ih h.2.2
+    simp [Ne.symm h.1, Ne.symm h.2.1, this]
+
+theorem sameName_lookup {β : List (String × String × Nat)} {a b : String} (h : sameName (sigOf β) a b) :
+    List.lookup a (bindL β) = List.lookup b (bindR β) ∧ (List.lookup a (bindL β) = none → a = b) := by
+  rcases h with h | ⟨rfl, h⟩
+  · obtain ⟨t, h1, h2⟩ := boundAs_lookup β a b h
+    simp [h1, h2]
+  · have := freeIn_lookup β a a h
+    simp [this.1, this.2]
+
+theorem Sim.freshVar' (x y : String) : Sim ρ (freshVar x) (freshVar y) := by
+  intro s t h
+  exact ⟨h.1, by simp [h.1], h.2.1, h.2.2⟩
+
+def RhoInj (ρ : List (String × String)) : Prop := ∀ a b a' b', (a, b) ∈ ρ → (a', b') ∈ ρ → (a = a' ↔ b = b')
+
+local macro "unfold_nm" : tactic => `(tactic| simp only [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get,
+  StateT.get, pure, StateT.pure, Except.pure, Except.bind, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
+  set, StateT.set, MonadStateOf.set])
+
+theorem Sim.namedVar' (hρ : RhoInj ρ) {a b : String} (hab : (a, b) ∈ ρ) : Sim ρ (namedVar a) (namedVar b) := by
+  intro s t h
+  have hl := h.2.2 a b hab
+  obtain ⟨hn, hloc, hnm⟩ := h
+  cases hb : List.lookup b t.names with
+  | some v =>
+    rw [hb] at hl
+    simp [namedVar, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, hl, hb, pure, StateT.pure, Except.pure, Except.bind, ResRel]
+    exact ⟨hn, hloc, hnm⟩
+  | none =>
+    rw [hb] at hl
+    simp [namedVar, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, hl, hb, pure, StateT.pure, Except.pure, Except.bind, ResRel, freshVar, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, set, StateT.set, MonadStateOf.set]
+    refine ⟨hn, by simp [hn], hloc, fun a' b' h' => ?_⟩
+    simp only [lookup_cons']
+    have := hρ a b a' b' hab h'
+    by_cases ha : a' = a
+    · have hb' : b' = b := (this.1 ha.symm).symm
+      simp [ha, hb', hn]
+    · have hb' : b' ≠ b := fun e => ha (this.2 e.symm).symm
+      simp [ha, hb', hnm a' b' h']
+
+theorem Sim.addLocal' (E : NEnv) (l : Local) : Sim ρ (addLocal E l) (addLocal E l) := by
+  intro s t h
+  obtain ⟨hn, hloc, hnm⟩ := h
+  simp only [addLocal]
+  unfold_nm
+  rw [hloc]
+  by_cases hc : (t.locals.any fun x => x.1 == localId E.H E.h l) = true
+  · simp only [hc, ite_true]; exact ⟨rfl, hn, hloc, hnm⟩
+  · simp only [hc]; exact ⟨rfl, hn, rfl, hnm⟩
+
+theorem NEnv.err_eq {α} (E : NEnv) (c d) : (E.err c d : NM α) = throw ⟨c, .pos E.pos.line E.pos.col, d⟩ := rfl
+
+theorem Sim.err' {α} (E : NEnv) (c d) : Sim ρ (E.err c d : NM α) (E.err c d) := Sim.throw' _
+
+theorem Sim.resolveName' (E : NEnv) (n : String) : Sim ρ (resolveName E n) (resolveName E n) := by
+  unfold resolveName
+  split
+  · exact Sim.pure' _
+  · split
+    · exact Sim.pure' _
+    · split
+      · exact Sim.pure' _
+      · exact Sim.err' _ _ _
+
+theorem Sim.ite' {α} {c : Prop} [Decidable c] {a b a' b' : NM α} (h1 : c → Sim ρ a b) (h2 : ¬c → Sim ρ a' b') :
+    Sim ρ (if c then a else a') (if c then b else b') := by
+  by_cases h : c
+  · simp only [h, ite_true]; exact h1 h
+  · simp only [h, ite_false]; exact h2 h
+
+theorem taggedValue_alpha {σ : List (String × String)} {p p' : Elpi.Host.Ast.Term} (k : String)
+    (h : AlphaTerm ρ σ p p') : taggedValue k p = taggedValue k p' := by
+  cases h <;> first | rfl | (unfold taggedValue; split <;> simp_all) 
+
+theorem bind_binders (E : NEnv) (β : List (String × String × Nat)) (x y : String) (t : Nat) :
+    ({ E with binders := bindR β } : NEnv).bind y t = { E.bind x t with binders := bindR ((x, y, t) :: β) } := rfl
+
+theorem normTerm_appConst (E : NEnv) (f : String) (args : List Elpi.Host.Ast.Term) :
+    normTerm E (.app (.const f) args) =
+    (if (List.lookup f E.binders).isSome then E.err .unsupportedConstruct "a term headed by a bound variable" else
+    if f == "metastrudel.ref" then
+      match args with
+      | [.str s] => match parseRefText s with
+        | some x => pure (.const x)
+        | none => E.err .badValue "metastrudel.ref needs 32 lowercase hex digits"
+      | _ => E.err .badValue "metastrudel.ref needs one Str"
+    else if isTagged f then
+      match args with
+      | [p] => match taggedValue ((f.drop 12).toString) p with
+        | some v => if v.inBounds then pure (.val v) else E.err .badValue s!"{f} payload out of bounds"
+        | none => E.err .badValue s!"bad payload of {f}"
+      | _ => E.err .badValue s!"{f} needs one payload"
+    else do
+      let fx ← match ← resolveName E f with
+        | some (x, _) => pure x
+        | none => addLocal E (.sym f)
+      pure (.app fx (← normTerms E args))) := by
+  rw [normTerm.eq_def] <;> rfl
+
+mutual
+theorem sim_normTerm (hρ : RhoInj ρ) : ∀ {σ t u}, AlphaTerm ρ σ t u → ∀ (β : List (String × String × Nat)) (E : NEnv),
+    σ = sigOf β → E.binders = bindL β → Sim ρ (normTerm E t) (normTerm { E with binders := bindR β } u)
+  | _, _, _, .anon, β, E, hσ, hE => by
+    simp only [normTerm]; exact Sim.bind' (Sim.freshVar' _ _) fun a => Sim.pure' _
+  | _, _, _, .var ha hb hab, β, E, hσ, hE => by
+    subst hσ
+    rw [normTerm.eq_2 _ _ ha, normTerm.eq_2 _ _ hb]
+    rcases hab with h | ⟨h, hm⟩
+    · obtain ⟨t, h1, h2⟩ := boundAs_lookup β _ _ h
+      simp only [hE, h1, h2]
+      exact Sim.pure' _
+    · obtain ⟨h1, h2⟩ := freeIn_lookup β _ _ h
+      simp only [hE, h1, h2]
+      exact Sim.bind' (Sim.namedVar' hρ hm) fun a => Sim.pure' _
+  | _, _, _, .const hs, β, E, hσ, hE => by
+    subst hσ
+    obtain ⟨hl, hn⟩ := sameName_lookup hs
+    rw [normTerm.eq_3, normTerm.eq_3]
+    simp only [hE] at hl hn ⊢
+    rw [← hl]
+    cases hlk : List.lookup _ (bindL β) with
+    | some t => exact Sim.pure' _
+    | none =>
+      cases hn hlk
+      simp only [NEnv.err_binders, resolveName_binders]
+      refine Sim.ite' (fun _ => Sim.err' _ _ _) fun _ => Sim.bind' (Sim.resolveName' _ _) fun r => ?_
+      rcases r with _ | ⟨x, _⟩
+      · exact Sim.err' _ _ _
+      · exact Sim.pure' _
+  | _, _, _, .int, β, E, hσ, hE => by
+    simp only [normTerm, NEnv.err_binders]
+    exact Sim.ite' (fun _ => Sim.pure' _) fun _ => Sim.err' _ _ _
+  | _, _, _, .str, β, E, hσ, hE => by
+    simp only [normTerm, NEnv.err_binders]
+    exact Sim.ite' (fun _ => Sim.pure' _) fun _ => Sim.err' _ _ _
+  | _, _, _, .float _, β, E, hσ, hE => by
+    simp only [normTerm, NEnv.err_binders]
+    exact Sim.err' _ _ _
+  | _, _, _, .lam hb, β, E, hσ, hE => by
+    subst hσ
+    simp only [normTerm]
+    refine Sim.bind' (Sim.freshVar' _ _) fun t => ?_
+    rw [bind_binders E β _ _ t]
+    exact Sim.bind' (sim_normTerm hρ hb _ _ (by simp) (by simp [NEnv.bind, hE])) fun _ => Sim.pure' _
+  | _, _, _, .app hf hargs, β, E, hσ, hE => by
+    subst hσ
+    cases hf with
+    | const hs =>
+      obtain ⟨hl, hn⟩ := sameName_lookup hs
+      rw [normTerm_appConst, normTerm_appConst]
+      simp only [hE] at hl hn ⊢
+      rw [← hl]
+      cases hlk : List.lookup _ (bindL β) with
+      | some t => simp only [Option.isSome_some, ite_true, NEnv.err_binders]; exact Sim.err' _ _ _
+      | none =>
+        cases hn hlk
+        simp only [Option.isSome_none, Bool.false_eq_true, ite_false, NEnv.err_binders, resolveName_binders,
+          addLocal_binders]
+        refine Sim.ite' (fun _ => ?_) fun _ => Sim.ite' (fun _ => ?_) fun _ => ?_
+        · rcases hargs with _ | ⟨h1, hr⟩
+          · exact Sim.err' _ _ _
+          · cases h1 <;> cases hr <;> dsimp only <;> try exact Sim.err' _ _ _
+            cases parseRefText _ <;> dsimp only
+            · exact Sim.err' _ _ _
+            · exact Sim.pure' _
+        · rcases hargs with _ | ⟨h1, hr⟩
+          · exact Sim.err' _ _ _
+          · cases hr
+            · dsimp only; rw [taggedValue_alpha _ h1]
+              cases taggedValue _ _ <;> dsimp only
+              · exact Sim.err' _ _ _
+              · exact Sim.ite' (fun _ => Sim.pure' _) fun _ => Sim.err' _ _ _
+            · exact Sim.err' _ _ _
+        · refine Sim.bind' (Sim.resolveName' _ _) fun r => ?_
+          rcases r with _ | ⟨x, _⟩
+          · exact Sim.bind' (Sim.addLocal' _ _) fun _ =>
+              Sim.bind' (sim_normTerms hρ hargs β E rfl hE) fun _ => Sim.pure' _
+          · exact Sim.bind' (Sim.pure' _) fun _ =>
+              Sim.bind' (sim_normTerms hρ hargs β E rfl hE) fun _ => Sim.pure' _
+    | _ =>
+      rw [normTerm.eq_10 _ _ _ (by intro _ h; cases h), normTerm.eq_10 _ _ _ (by intro _ h; cases h)]
+      exact Sim.err' _ _ _
+theorem sim_normTerms (hρ : RhoInj ρ) : ∀ {σ ts us}, AlphaTerms ρ σ ts us → ∀ (β : List (String × String × Nat)) (E : NEnv),
+    σ = sigOf β → E.binders = bindL β → Sim ρ (normTerms E ts) (normTerms { E with binders := bindR β } us)
+  | _, _, _, .nil, β, E, hσ, hE => by simp only [normTerms]; exact Sim.pure' _
+  | _, _, _, .cons h hs, β, E, hσ, hE => by
+    simp only [normTerms]
+    exact Sim.bind' (sim_normTerm hρ h β E hσ hE) fun _ =>
+      Sim.bind' (sim_normTerms hρ hs β E hσ hE) fun _ => Sim.pure' _
+end
+
+theorem alphaTerm_underscore {σ : List (String × String)} {t u : Elpi.Host.Ast.Term} (h : AlphaTerm ρ σ t u) :
+    (t = .var "_" ↔ u = .var "_") := by
+  cases h <;> simp_all
+
+theorem sim_normSlot (hρ : RhoInj ρ) {β : List (String × String × Nat)} {E : NEnv} (hE : E.binders = bindL β)
+    (o : Bool) {t u : Elpi.Host.Ast.Term} (h : AlphaTerm ρ (sigOf β) t u) :
+    Sim ρ (normSlot E o t) (normSlot { E with binders := bindR β } o u) := by
+  by_cases ht : t = .var "_"
+  · have hu := (alphaTerm_underscore h).1 ht
+    subst ht hu
+    simp only [normSlot]; exact Sim.pure' _
+  · have hu : ¬ u = .var "_" := fun e => ht ((alphaTerm_underscore h).2 e)
+    rw [normSlot.eq_2 _ _ _ ht, normSlot.eq_2 _ _ _ hu]
+    refine Sim.bind' (sim_normTerm hρ h β E rfl hE) fun r => ?_
+    simp only [NEnv.err_binders]
+    cases r <;> dsimp only
+    all_goals first | exact Sim.pure' _ | exact Sim.err' _ _ _ | exact Sim.ite' (fun _ => Sim.pure' _) fun _ => Sim.err' _ _ _
+
+theorem sim_normShape (hρ : RhoInj ρ) {β : List (String × String × Nat)} {E : NEnv} (hE : E.binders = bindL β)
+    {t u : Elpi.Host.Ast.Term} (h : AlphaTerm ρ (sigOf β) t u) :
+    Sim ρ (normShape E t) (normShape { E with binders := bindR β } u) := by
+  by_cases ht : t = .var "_"
+  · have hu := (alphaTerm_underscore h).1 ht
+    subst ht hu
+    simp only [normShape]; exact Sim.pure' _
+  · have hu : ¬ u = .var "_" := fun e => ht ((alphaTerm_underscore h).2 e)
+    rw [normShape.eq_2 _ _ ht, normShape.eq_2 _ _ hu]
+    refine Sim.bind' (sim_normTerm hρ h β E rfl hE) fun r => ?_
+    simp only [NEnv.err_binders]
+    cases r <;> dsimp only
+    all_goals first | exact Sim.err' _ _ _ |
+      exact Sim.ite' (fun _ => Sim.pure' _) fun _ => Sim.ite' (fun _ => Sim.pure' _) fun _ => Sim.err' _ _ _
+
+theorem Sim.mkCall' (E : NEnv) (n p args) : Sim ρ (mkCall E n p args) (mkCall E n p args) := by
+  unfold mkCall
+  refine Sim.ite' (fun _ => Sim.err' _ _ _) fun _ => ?_
+  split
+  · exact Sim.ite' (fun _ => Sim.pure' _) fun _ => Sim.err' _ _ _
+  · exact Sim.pure' _
+
+theorem sim_headPred {β : List (String × String × Nat)} {E : NEnv} (hE : E.binders = bindL β)
+    (ad : Bool) {a b : String} (h : sameName (sigOf β) a b) (k : Nat) :
+    Sim ρ (headPred E ad a k) (headPred { E with binders := bindR β } ad b k) := by
+  obtain ⟨hl, hn⟩ := sameName_lookup h
+  unfold headPred
+  simp only [hE, NEnv.err_binders, resolveName_binders, addLocal_binders] at hl hn ⊢
+  rw [← hl]
+  cases hlk : List.lookup a (bindL β) with
+  | some t => exact Sim.err' _ _ _
+  | none =>
+    cases hn hlk
+    simp only [Option.isSome_none, Bool.false_eq_true, ite_false]
+    refine Sim.ite' (fun _ => Sim.pure' _) fun _ => Sim.ite' (fun _ => Sim.err' _ _ _) fun _ => ?_
+    refine Sim.bind' (Sim.resolveName' _ _) fun r => ?_
+    cases r <;> dsimp only
+    · exact Sim.addLocal' _ _
+    · exact Sim.err' _ _ _
+
+theorem callPred_app (E : NEnv) (k : Nat) (a : String) (as : List Elpi.Host.Ast.Term) :
+    callPred E k (.app (.const a) as) =
+      if (List.lookup a E.binders).isSome then E.err .unsupportedConstruct "q.call of a variable or compound predicate"
+      else if a = "metastrudel.ref" then
+        (match as with
+         | [.str s] => match parseRefText s with
+           | some x => pure x
+           | none => E.err .badValue "metastrudel.ref needs 32 lowercase hex digits"
+         | _ => E.err .unsupportedConstruct "q.call of a variable or compound predicate")
+      else E.err .unsupportedConstruct "q.call of a variable or compound predicate" := by
+  by_cases ha : a = "metastrudel.ref"
+  · subst ha
+    rcases as with _ | ⟨t, _ | ⟨t', rest⟩⟩
+    · rw [callPred.eq_3 _ _ _ (by intro _ h; cases h) (by intro _ h; cases h)]; split <;> simp
+    · cases t
+      all_goals first
+        | (rw [callPred.eq_1]; split <;> (try simp_all) <;> (cases parseRefText _ <;> rfl))
+        | (rw [callPred.eq_3 _ _ _ (by intro _ h; cases h) (by intro _ h; cases h)]; split <;> simp)
+    · rw [callPred.eq_3 _ _ _ (by intro _ h; cases h) (by intro _ h; cases h)]; split <;> simp
+  · rw [callPred.eq_3 _ _ _ (by intro _ h; cases h; exact ha rfl) (by intro _ h; cases h)]
+    split <;> simp
+
+theorem sim_callPred {β : List (String × String × Nat)} {E : NEnv} (hE : E.binders = bindL β)
+    (k : Nat) {t u : Elpi.Host.Ast.Term} (h : AlphaTerm ρ (sigOf β) t u) :
+    Sim ρ (callPred E k t) (callPred { E with binders := bindR β } k u) := by
+  cases h with
+  | const hs =>
+    obtain ⟨hl, hn⟩ := sameName_lookup hs
+    rw [callPred.eq_2, callPred.eq_2]
+    simp only [hE, NEnv.err_binders, resolveName_binders, addLocal_binders] at hl hn ⊢
+    rw [← hl]
+    cases hlk : List.lookup _ (bindL β) with
+    | some t => exact Sim.err' _ _ _
+    | none =>
+      cases hn hlk
+      simp only [Option.isSome_none, Bool.false_eq_true, ite_false]
+      refine Sim.bind' (Sim.resolveName' _ _) fun r => ?_
+      cases r <;> dsimp only
+      · exact Sim.addLocal' _ _
+      · exact Sim.pure' _
+  | app hf hargs =>
+    cases hf with
+    | const hs =>
+      obtain ⟨hl, hn⟩ := sameName_lookup hs
+      rw [callPred_app, callPred_app]
+      simp only [hE, NEnv.err_binders] at hl hn ⊢
+      rw [← hl]
+      cases hlk : List.lookup _ (bindL β) with
+      | some t => exact Sim.err' _ _ _
+      | none =>
+        cases hn hlk
+        simp only [Option.isSome_none, Bool.false_eq_true, ite_false]
+        refine Sim.ite' (fun _ => ?_) fun _ => Sim.err' _ _ _
+        rcases hargs with _ | ⟨h1, hr⟩
+        · exact Sim.err' _ _ _
+        · cases h1 <;> cases hr <;> dsimp only <;> try exact Sim.err' _ _ _
+          cases parseRefText _ <;> dsimp only
+          · exact Sim.err' _ _ _
+          · exact Sim.pure' _
+    | _ =>
+      rw [callPred.eq_3 _ _ _ (by intro _ h; cases h) (by intro _ h; cases h),
+        callPred.eq_3 _ _ _ (by intro _ h; cases h) (by intro _ h; cases h)]
+      exact Sim.err' _ _ _
+  | _ =>
+    rw [callPred.eq_3 _ _ _ (by intro _ h; cases h) (by intro _ h; cases h),
+      callPred.eq_3 _ _ _ (by intro _ h; cases h) (by intro _ h; cases h)]
+    exact Sim.err' _ _ _
+
+theorem boundAs_mem : ∀ (σ : List (String × String)) (a b : String), boundAs σ a b = true →
+    (σ.map (·.1)).contains a = true ∧ (σ.map (·.2)).contains b = true
+  | [], _, _, h => by simp [boundAs] at h
+  | (x, y) :: σ, a, b, h => by
+    simp only [boundAs] at h
+    split at h
+    · simp_all
+    · have := boundAs_mem σ a b h; simp_all
+
+theorem contains_map_fst (σ : List (String × String)) (a : String) :
+    (σ.map (·.1)).contains a = σ.any (·.1 == a) := by
+  induction σ with
+  | nil => rfl
+  | cons p σ ih => simp only [List.map_cons, List.contains_cons, List.any_cons, ih, BEq.comm]
+
+theorem contains_map_snd (σ : List (String × String)) (a : String) :
+    (σ.map (·.2)).contains a = σ.any (·.2 == a) := by
+  induction σ with
+  | nil => rfl
+  | cons p σ ih => simp only [List.map_cons, List.contains_cons, List.any_cons, ih, BEq.comm]
+
+theorem freeIn_mem (σ : List (String × String)) (a b : String) (h : freeIn σ a b = true) :
+    (σ.map (·.1)).contains a = false ∧ (σ.map (·.2)).contains b = false := by
+  simp only [freeIn, Bool.and_eq_true, Bool.not_eq_true'] at h
+  rw [contains_map_fst, contains_map_snd]; exact h
+
+theorem sameName_mem {σ : List (String × String)} {a b : String} (h : sameName σ a b) :
+    (σ.map (·.1)).contains a = (σ.map (·.2)).contains b ∧ ((σ.map (·.1)).contains a = false → a = b) := by
+  rcases h with h | ⟨rfl, h⟩
+  · have := boundAs_mem σ a b h; rw [this.1, this.2]; exact ⟨rfl, fun e => nomatch e⟩
+  · have := freeIn_mem σ a a h; rw [this.1, this.2]; exact ⟨rfl, fun _ => rfl⟩
+
+theorem AlphaHyps.append' {σ : List (String × String)} : ∀ {a b c d : List Elpi.Host.Ast.Hyp},
+    AlphaHyps ρ σ a b → AlphaHyps ρ σ c d → AlphaHyps ρ σ (a ++ c) (b ++ d)
+  | _, _, _, _, .nil, h2 => h2
+  | _, _, _, _, .cons h g t, h2 => .cons h g (AlphaHyps.append' t h2)
+
+mutual
+theorem alpha_goalOfTerm : ∀ (f : Nat) {σ : List (String × String)} {t u : Elpi.Host.Ast.Term}, AlphaTerm ρ σ t u →
+    AlphaGoal ρ σ (goalOfTerm (σ.map (·.1)) f t) (goalOfTerm (σ.map (·.2)) f u)
+  | 0, _, _, _, h => by simp only [goalOfTerm]; exact .other h
+  | f + 1, σ, _, _, h => by
+    have h0 := h
+    cases h with
+    | const hs =>
+      obtain ⟨hc, hn⟩ := sameName_mem hs
+      simp only [goalOfTerm]
+      rw [← hc]
+      cases hca : (σ.map (·.1)).contains _ with
+      | true => exact .call hs .nil
+      | false =>
+        cases hn hca
+        simp only [Bool.false_eq_true, ite_false]
+        split
+        · exact .true
+        · exact .fail
+        · exact .cut
+        · exact .call hs .nil
+    | app hf hargs =>
+      cases hf with
+      | const hs =>
+        obtain ⟨hc, hn⟩ := sameName_mem hs
+        simp only [goalOfTerm]
+        rw [← hc]
+        cases hca : (σ.map (·.1)).contains _ with
+        | true => exact .call hs hargs
+        | false =>
+          cases hn hca
+          simp only [Bool.false_eq_true, ite_false]
+          split <;> (try split)
+          all_goals first
+            | exact .conj (alpha_goalsOfTerms f hargs)
+            | exact .call hs hargs
+            | (rcases hargs with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, hr⟩⟩⟩ <;> first
+                | (cases h1 with | lam hb => exact .pi (alpha_goalOfTerm f hb))
+                | (cases h1 with | lam hb => exact .sigma (alpha_goalOfTerm f hb))
+                | exact .not (alpha_goalOfTerm f h1)
+                | exact .disj (alpha_goalOfTerm f h1) (alpha_goalOfTerm f h2)
+                | exact .impl (alpha_hypsOfTerm f h1) (alpha_goalOfTerm f h2)
+                | exact .impl (alpha_hypsOfTerm f h2) (alpha_goalOfTerm f h1)
+                | (exfalso; clear h0 hc hn hca hs; (try cases h1) <;> simp_all))
+      | _ => simp only [goalOfTerm]; exact .other h0
+    | _ => simp only [goalOfTerm]; exact .other h0
+theorem alpha_goalsOfTerms : ∀ (f : Nat) {σ : List (String × String)} {ts us : List Elpi.Host.Ast.Term},
+    AlphaTerms ρ σ ts us → AlphaGoals ρ σ (goalsOfTerms (σ.map (·.1)) f ts) (goalsOfTerms (σ.map (·.2)) f us)
+  | 0, _, _, _, _ => by simp only [goalsOfTerms]; exact .nil
+  | f + 1, _, _, _, .nil => by simp only [goalsOfTerms]; exact .nil
+  | f + 1, _, _, _, .cons h hs => by
+    simp only [goalsOfTerms]; exact .cons (alpha_goalOfTerm f h) (alpha_goalsOfTerms f hs)
+theorem alpha_hypsOfTerm : ∀ (f : Nat) {σ : List (String × String)} {t u : Elpi.Host.Ast.Term}, AlphaTerm ρ σ t u →
+    AlphaHyps ρ σ (hypsOfTerm (σ.map (·.1)) f t) (hypsOfTerm (σ.map (·.2)) f u)
+  | 0, _, _, _, h => by simp only [hypsOfTerm]; exact .cons h .true .nil
+  | f + 1, σ, _, _, h => by
+    have h0 := h
+    cases h with
+    | const hs =>
+      obtain ⟨hc, hn⟩ := sameName_mem hs
+      simp only [hypsOfTerm]
+      rw [← hc]
+      cases hca : (σ.map (·.1)).contains _ with
+      | true => simp only [Bool.not_true, Bool.false_and, Bool.false_eq_true, ite_false]; exact .cons h0 .true .nil
+      | false =>
+        cases hn hca
+        split
+        · exact .nil
+        · exact .cons h0 .true .nil
+    | app hf hargs =>
+      cases hf with
+      | const hs =>
+        obtain ⟨hc, hn⟩ := sameName_mem hs
+        simp only [hypsOfTerm]
+        rw [← hc]
+        cases hca : (σ.map (·.1)).contains _ with
+        | true => exact .cons h0 .true .nil
+        | false =>
+          cases hn hca
+          simp only [Bool.false_eq_true, ite_false]
+          split <;> (try split)
+          all_goals first
+            | exact alpha_hypsOfTerms f hargs
+            | exact .cons h0 .true .nil
+            | (rcases hargs with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, hr⟩⟩⟩ <;> first
+                | exact .cons h1 (alpha_goalOfTerm f h2) .nil
+                | exact (alpha_hypsOfTerm f h1).append' (alpha_hypsOfTerm f h2)
+                | (exfalso; clear h0 hc hn hca hs; (try cases h1) <;> simp_all))
+      | _ => simp only [hypsOfTerm]; exact .cons h0 .true .nil
+    | _ => simp only [hypsOfTerm]; exact .cons h0 .true .nil
+theorem alpha_hypsOfTerms : ∀ (f : Nat) {σ : List (String × String)} {ts us : List Elpi.Host.Ast.Term},
+    AlphaTerms ρ σ ts us → AlphaHyps ρ σ (hypsOfTerms (σ.map (·.1)) f ts) (hypsOfTerms (σ.map (·.2)) f us)
+  | 0, _, _, _, _ => by simp only [hypsOfTerms]; exact .nil
+  | f + 1, _, _, _, .nil => by simp only [hypsOfTerms]; exact .nil
+  | f + 1, _, _, _, .cons h hs => by
+    simp only [hypsOfTerms]; exact (alpha_hypsOfTerm f h).append' (alpha_hypsOfTerms f hs)
+end
+
+theorem AlphaTerms.length_eq {σ : List (String × String)} : ∀ {as bs : List Elpi.Host.Ast.Term},
+    AlphaTerms ρ σ as bs → as.length = bs.length
+  | _, _, .nil => rfl
+  | _, _, .cons _ t => by simp [AlphaTerms.length_eq t]
+
+mutual
+theorem alpha_astTermSize {σ : List (String × String)} : ∀ {t u : Elpi.Host.Ast.Term},
+    AlphaTerm ρ σ t u → astTermSize t = astTermSize u
+  | _, _, .anon | _, _, .var _ _ _ | _, _, .const _ | _, _, .int | _, _, .str | _, _, .float _ => by simp [astTermSize]
+  | _, _, .app hf ha => by simp only [astTermSize, alpha_astTermSize hf, alpha_astTermSizeL ha]
+  | _, _, .lam hb => by simp only [astTermSize, alpha_astTermSize hb]
+theorem alpha_astTermSizeL {σ : List (String × String)} : ∀ {t u : List Elpi.Host.Ast.Term},
+    AlphaTerms ρ σ t u → astTermSizeL t = astTermSizeL u
+  | _, _, .nil => rfl
+  | _, _, .cons h t => by simp only [astTermSizeL, alpha_astTermSize h, alpha_astTermSizeL t]
+end
+
+mutual
+theorem alpha_astGoalSize {σ : List (String × String)} : ∀ {g g' : Elpi.Host.Ast.Goal},
+    AlphaGoal ρ σ g g' → astGoalSize g = astGoalSize g'
+  | _, _, .true | _, _, .fail | _, _, .cut => rfl
+  | _, _, .conj h => by simp only [astGoalSize, alpha_astGoalSizeL h]
+  | _, _, .disj h1 h2 => by simp only [astGoalSize, alpha_astGoalSize h1, alpha_astGoalSize h2]
+  | _, _, .not h | _, _, .pi h | _, _, .sigma h => by simp only [astGoalSize, alpha_astGoalSize h]
+  | _, _, .impl hh h => by simp only [astGoalSize, alpha_astHypSizeL hh, alpha_astGoalSize h]
+  | _, _, .call _ h | _, _, .builtin _ h => by simp only [astGoalSize, alpha_astTermSizeL h]
+  | _, _, .other h => by simp only [astGoalSize, alpha_astTermSize h]
+theorem alpha_astGoalSizeL {σ : List (String × String)} : ∀ {g g' : List Elpi.Host.Ast.Goal},
+    AlphaGoals ρ σ g g' → astGoalSizeL g = astGoalSizeL g'
+  | _, _, .nil => rfl
+  | _, _, .cons h t => by simp only [astGoalSizeL, alpha_astGoalSize h, alpha_astGoalSizeL t]
+theorem alpha_astHypSizeL {σ : List (String × String)} : ∀ {g g' : List Elpi.Host.Ast.Hyp},
+    AlphaHyps ρ σ g g' → astHypSizeL g = astHypSizeL g'
+  | _, _, .nil => rfl
+  | _, _, .cons h g t => by simp only [astHypSizeL, alpha_astTermSize h, alpha_astGoalSize g, alpha_astHypSizeL t]
+end
+
+theorem map_bindL (β : List (String × String × Nat)) : (bindL β).map (·.1) = (sigOf β).map (·.1) := by
+  simp [bindL, sigOf]
+theorem map_bindR (β : List (String × String × Nat)) : (bindR β).map (·.1) = (sigOf β).map (·.2) := by
+  simp [bindR, sigOf]
+
+theorem sim_callPred' {β : List (String × String × Nat)} {E : NEnv} (hE : E.binders = bindL β)
+    {k k' : Nat} (hk : k = k') {t u : Elpi.Host.Ast.Term} (h : AlphaTerm ρ (sigOf β) t u) :
+    Sim ρ (callPred E k t) (callPred { E with binders := bindR β } k' u) := hk ▸ sim_callPred hE k h
+
+theorem Sim.addLocalLen' (E : NEnv) {n : String} {k k' : Nat} (hk : k = k') :
+    Sim ρ (addLocal E (.pred n k)) (addLocal E (.pred n k')) := hk ▸ Sim.addLocal' E _
+
+local macro "sim_step" : tactic => `(tactic| first
+  | with_reducible exact Sim.pure' _
+  | with_reducible exact Sim.err' _ _ _
+  | with_reducible exact Sim.throw' _
+  | with_reducible exact Sim.resolveName' _ _
+  | with_reducible exact Sim.addLocal' _ _
+  | with_reducible exact Sim.mkCall' _ _ _ _
+  | with_reducible exact sim_normSlot ‹RhoInj _› ‹_ = bindL _› _ (by assumption)
+  | with_reducible exact sim_normShape ‹RhoInj _› ‹_ = bindL _› (by assumption)
+  | with_reducible exact sim_normTerm ‹RhoInj _› (by assumption) _ _ rfl ‹_ = bindL _›
+  | with_reducible exact sim_normTerms ‹RhoInj _› (by assumption) _ _ rfl ‹_ = bindL _›
+  | with_reducible exact sim_callPred ‹_ = bindL _› _ (by assumption)
+  | with_reducible exact sim_callPred' ‹_ = bindL _› (AlphaTerms.length_eq (by assumption)) (by assumption)
+  | with_reducible exact Sim.addLocalLen' _ (AlphaTerms.length_eq (by assumption))
+  | with_reducible (refine Sim.ite' (fun _ => ?_) (fun _ => ?_))
+  | with_reducible (refine Sim.bind' ?_ (fun _ => ?_)))
+
+/-- The last alternative of `normCall`: a goal that is no reserved form. -/
+def normCallOther (env : NEnv) (builtin : Bool) (n : String) (args : List Elpi.Host.Ast.Term) : NM (List Goal) := do
+  let slot (o : Bool) := normSlot env o
+  if builtin && !builtinSpelled n then env.err .unsupportedBuiltin n else
+  if isTagged n then env.err .unsupportedConstruct s!"{n} in goal position" else
+  match ← resolveName env n with
+  | some (x, decl) =>
+    match NameKind.of decl, args with
+    | .atomType, [a] => do pure [.call 32898 [env.scope, ← normTerm env a, .const x]]
+    | .atomType, _ => env.err .badArity n
+    | .linkType, [s, o] => do
+      let subject ← slot false s
+      let object ← slot true o
+      pure [.match_ (MatchPat.mk none none (some (.const x)) subject object true none)]
+    | .linkType, _ => env.err .badArity n
+    | _, _ => do mkCall env n x (← normTerms env args)
+  | none => do
+    let p ← addLocal env (.pred n args.length)
+    pure [.call p (← normTerms env args)]
+
+def Reserved (n : String) : Prop := n = "el" ∨ n = "q.atom" ∨ n = "q.match" ∨ n = "q.call" ∨ n = "|-"
+
+theorem normCall_other (E : NEnv) (fuel : Nat) (b : Bool) {n : String} (hn : ¬ Reserved n)
+    (args : List Elpi.Host.Ast.Term) :
+    normCall E fuel b n args =
+      if (List.lookup n E.binders).isSome then E.err .unsupportedConstruct "a goal headed by a bound variable"
+      else normCallOther E b n args := by
+  simp only [Reserved, not_or] at hn
+  rw [normCall.eq_def]
+  split
+  · rfl
+  · split <;> first | (exfalso; simp_all; done) | rfl
+
+local macro "alpha_kill" : tactic => `(tactic|
+  (exfalso
+   rcases ‹AlphaTerms _ _ _ _› with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | ⟨h5, _ | ⟨h6, _ | ⟨h7, _ | ⟨h8, hr⟩⟩⟩⟩⟩⟩⟩⟩ <;>
+     first | contradiction | solve_by_elim))
+
+set_option maxHeartbeats 4000000 in
+theorem sim_normCallOther (hρ : RhoInj ρ) {β : List (String × String × Nat)} {E : NEnv} (hE : E.binders = bindL β)
+    (b : Bool) (n : String) {as bs : List Elpi.Host.Ast.Term} (hargs : AlphaTerms ρ (sigOf β) as bs) :
+    Sim ρ (normCallOther E b n as) (normCallOther { E with binders := bindR β } b n bs) := by
+  have hlen := hargs.length_eq
+  unfold normCallOther
+  simp only [NEnv.err_binders, resolveName_binders, addLocal_binders, mkCall_binders]
+  refine Sim.ite' (fun _ => Sim.err' _ _ _) fun _ => Sim.ite' (fun _ => Sim.err' _ _ _) fun _ => ?_
+  refine Sim.bind' (Sim.resolveName' _ _) fun r => ?_
+  rcases r with _ | ⟨x, decl⟩
+  · exact Sim.bind' (Sim.addLocalLen' _ hlen) fun _ => Sim.bind' (sim_normTerms hρ hargs β E rfl hE) fun _ => Sim.pure' _
+  · dsimp only
+    cases NameKind.of decl <;> split <;> (try split)
+    all_goals first
+      | (clear hlen; alpha_kill; done)
+      | skip
+    all_goals (repeat (cases ‹AlphaTerms _ _ (_ :: _) _›)) <;> (repeat sim_step)
+
+set_option maxHeartbeats 4000000 in
+theorem sim_normCall (hρ : RhoInj ρ) {fuel : Nat}
+    (ih : ∀ f', fuel = f' + 1 → ∀ (β : List (String × String × Nat)) (E : NEnv) (g g' : Elpi.Host.Ast.Goal),
+      E.binders = bindL β → AlphaGoal ρ (sigOf β) g g' →
+      Sim ρ (normGoal E f' g) (normGoal { E with binders := bindR β } f' g'))
+    {β : List (String × String × Nat)} {E : NEnv} (hE : E.binders = bindL β) (b : Bool) {n n' : String}
+    (hs : sameName (sigOf β) n n') {as bs : List Elpi.Host.Ast.Term} (hargs : AlphaTerms ρ (sigOf β) as bs) :
+    Sim ρ (normCall E fuel b n as) (normCall { E with binders := bindR β } fuel b n' bs) := by
+  obtain ⟨hl, hn⟩ := sameName_lookup hs
+  have hlen := hargs.length_eq
+  cases hlk : List.lookup n (bindL β) with
+  | some t =>
+    rw [normCall.eq_def, normCall.eq_def]
+    simp only [hE, ← hl, hlk, NEnv.err_binders, Option.isSome_some, ite_true]
+    exact Sim.err' _ _ _
+  | none =>
+  cases hn hlk
+  clear hn hs
+  by_cases hres : Reserved n
+  case neg =>
+    rw [normCall_other _ _ _ hres, normCall_other _ _ _ hres]
+    simp only [hE, ← hl, hlk, Option.isSome_none, Bool.false_eq_true, ite_false]
+    exact sim_normCallOther hρ hE b n hargs
+  case pos =>
+  have hl' : List.lookup n (bindR β) = none := hl ▸ hlk
+  clear hl
+  rcases hres with rfl | rfl | rfl | rfl | rfl
+  rotate_left 3
+  · rcases hargs with _ | ⟨h1, hr⟩ <;>
+    simp only [normCall, hE, hlk, hl', Option.isSome_none, Bool.false_eq_true, ite_false, NEnv.err_binders,
+      mkCall_binders]
+    · exact Sim.err' _ _ _
+    · exact Sim.bind' (sim_callPred' hE hr.length_eq h1) fun _ =>
+        Sim.bind' (sim_normTerms hρ hr β E rfl hE) fun _ => Sim.mkCall' _ _ _ _
+  all_goals
+    rcases hargs with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | ⟨h5, _ | ⟨h6, _ | ⟨h7, _ | ⟨h8, hr⟩⟩⟩⟩⟩⟩⟩⟩ <;>
+    simp only [normCall, hE, hlk, hl', Option.isSome_none, Bool.false_eq_true, ite_false, NEnv.err_binders] <;>
+    (repeat sim_step)
+  -- `M |- G`
+  rename_i x
+  rcases x with _ | s
+  · exact Sim.err' _ _ _
+  · cases fuel with
+    | zero => exact Sim.err' _ _ _
+    | succ f =>
+      dsimp only
+      rw [map_bindL, map_bindR, alpha_astTermSize h2]
+      refine Sim.bind' ?_ fun _ => Sim.pure' _
+      exact ih f rfl β { E with binders := bindL β, scope := match s with
+        | Slot.var i => Term.var i
+        | Slot.const x => Term.const x
+        | Slot.val v => Term.val v } _ _ rfl (alpha_goalOfTerm _ h2)
+
+theorem sim_headPred' {β : List (String × String × Nat)} {E : NEnv} (hE : E.binders = bindL β)
+    (ad : Bool) {a b : String} (h : sameName (sigOf β) a b) {k k' : Nat} (hk : k = k') :
+    Sim ρ (headPred E ad a k) (headPred { E with binders := bindR β } ad b k') := hk ▸ sim_headPred hE ad h k
+
+theorem Sim.err_bind' {α β} (E : NEnv) (c d) (k₁ k₂ : α → NM β) : Sim ρ (E.err c d >>= k₁) (E.err c d >>= k₂) :=
+  fun _ _ _ => rfl
+
+def GoalSim (ρ : List (String × String)) (f : Nat) : Prop :=
+  (∀ (β : List (String × String × Nat)) (E : NEnv) (g g' : Elpi.Host.Ast.Goal), E.binders = bindL β →
+    AlphaGoal ρ (sigOf β) g g' → Sim ρ (normGoal E f g) (normGoal { E with binders := bindR β } f g')) ∧
+  (∀ (β : List (String × String × Nat)) (E : NEnv) (g g' : List Elpi.Host.Ast.Goal), E.binders = bindL β →
+    AlphaGoals ρ (sigOf β) g g' → Sim ρ (normGoals E f g) (normGoals { E with binders := bindR β } f g')) ∧
+  (∀ (β : List (String × String × Nat)) (E : NEnv) (g g' : List Elpi.Host.Ast.Hyp), E.binders = bindL β →
+    AlphaHyps ρ (sigOf β) g g' → Sim ρ (normHyps E f g) (normHyps { E with binders := bindR β } f g'))
+
+theorem goalSim (hρ : RhoInj ρ) : ∀ f, GoalSim ρ f
+  | 0 => ⟨fun _ _ _ _ _ _ => by simp only [normGoal, NEnv.err_binders]; exact Sim.err' _ _ _,
+          fun _ _ _ _ _ _ => by simp only [normGoals, NEnv.err_binders]; exact Sim.err' _ _ _,
+          fun _ _ _ _ _ _ => by simp only [normHyps, NEnv.err_binders]; exact Sim.err' _ _ _⟩
+  | f + 1 => by
+    have ih := goalSim hρ f
+    have ihc : ∀ f', f = f' + 1 → ∀ (β : List (String × String × Nat)) (E : NEnv) (g g' : Elpi.Host.Ast.Goal),
+        E.binders = bindL β → AlphaGoal ρ (sigOf β) g g' →
+        Sim ρ (normGoal E f' g) (normGoal { E with binders := bindR β } f' g') := by
+      intro f' hf
+      have : f' < f + 1 := by omega
+      exact (goalSim hρ f').1
+    refine ⟨fun β E g g' hE h => ?_, fun β E g g' hE h => ?_, fun β E g g' hE h => ?_⟩
+    · cases h with
+      | true | fail | cut => simp only [normGoal]; exact Sim.pure' _
+      | conj hs => simp only [normGoal]; exact ih.2.1 β E _ _ hE hs
+      | disj h1 h2 =>
+        simp only [normGoal]
+        exact Sim.bind' (ih.1 β E _ _ hE h1) fun _ => Sim.bind' (ih.1 β E _ _ hE h2) fun _ => Sim.pure' _
+      | not h1 =>
+        simp only [normGoal]
+        exact Sim.bind' (ih.1 β E _ _ hE h1) fun _ => Sim.pure' _
+      | pi hb =>
+        simp only [normGoal]
+        refine Sim.bind' (Sim.freshVar' _ _) fun t => ?_
+        rw [bind_binders E β _ _ t]
+        exact Sim.bind' (ih.1 _ _ _ _ (by simp [NEnv.bind, hE]) hb) fun _ => Sim.pure' _
+      | sigma hb =>
+        simp only [normGoal]
+        refine Sim.bind' (Sim.freshVar' _ _) fun t => ?_
+        rw [bind_binders E β _ _ t]
+        exact Sim.bind' (ih.1 _ _ _ _ (by simp [NEnv.bind, hE]) hb) fun _ => Sim.pure' _
+      | impl hh hb =>
+        simp only [normGoal]
+        exact Sim.bind' (ih.2.2 β E _ _ hE hh) fun _ => Sim.bind' (ih.1 β E _ _ hE hb) fun _ => Sim.pure' _
+      | call hs hargs =>
+        simp only [normGoal]
+        exact sim_normCall hρ ihc hE false hs hargs
+      | builtin hs hargs =>
+        simp only [normGoal]
+        exact sim_normCall hρ ihc hE true hs hargs
+      | other _ =>
+        simp only [normGoal, NEnv.err_binders]; exact Sim.err' _ _ _
+    · cases h with
+      | nil => simp only [normGoals]; exact Sim.pure' _
+      | cons h1 hs =>
+        simp only [normGoals]
+        exact Sim.bind' (ih.1 β E _ _ hE h1) fun _ => Sim.bind' (ih.2.1 β E _ _ hE hs) fun _ => Sim.pure' _
+    · cases h with
+      | nil => simp only [normHyps]; exact Sim.pure' _
+      | cons hk hb hs =>
+        rename_i k _ _ _ _
+        have hk0 := hk
+        cases hk with
+        | const hn =>
+          simp only [normHyps, headParts, pure_bind]
+          exact Sim.bind' (sim_headPred' hE false hn rfl) fun _ =>
+            Sim.bind' (sim_normTerms hρ .nil β E rfl hE) fun _ =>
+            Sim.bind' (ih.1 β E _ _ hE hb) fun _ => Sim.bind' (ih.2.2 β E _ _ hE hs) fun _ => Sim.pure' _
+        | app hf hargs =>
+          cases hf with
+          | const hn =>
+            simp only [normHyps, headParts, pure_bind]
+            exact Sim.bind' (sim_headPred' hE false hn hargs.length_eq) fun _ =>
+              Sim.bind' (sim_normTerms hρ hargs β E rfl hE) fun _ =>
+              Sim.bind' (ih.1 β E _ _ hE hb) fun _ => Sim.bind' (ih.2.2 β E _ _ hE hs) fun _ => Sim.pure' _
+          | _ =>
+            simp only [normHyps]
+            rw [headParts.eq_3 _ _ (by intro _ h; cases h) (by intro _ _ h; cases h),
+              headParts.eq_3 _ _ (by intro _ h; cases h) (by intro _ _ h; cases h)]
+            simp only [NEnv.err_binders]
+            exact Sim.err_bind' _ _ _ _ _
+        | _ =>
+          simp only [normHyps]
+          rw [headParts.eq_3 _ _ (by intro _ h; cases h) (by intro _ _ h; cases h),
+            headParts.eq_3 _ _ (by intro _ h; cases h) (by intro _ _ h; cases h)]
+          simp only [NEnv.err_binders]
+          exact Sim.err_bind' _ _ _ _ _
+termination_by f => f
+
+theorem nodup_fst_inj : ∀ {ρ : List (String × String)}, (ρ.map (·.1)).Nodup →
+    ∀ {a b b'}, (a, b) ∈ ρ → (a, b') ∈ ρ → b = b'
+  | [], _, _, _, _, h, _ => nomatch h
+  | (x, y) :: ρ, hn, a, b, b', h1, h2 => by
+    rw [List.map_cons, List.nodup_cons] at hn
+    simp only [List.mem_cons, Prod.mk.injEq] at h1 h2
+    rcases h1 with ⟨rfl, rfl⟩ | h1 <;> rcases h2 with ⟨h2a, rfl⟩ | h2
+    · rfl
+    · exact absurd (List.mem_map.2 ⟨_, h2, rfl⟩) hn.1
+    · subst h2a; exact absurd (List.mem_map.2 ⟨_, h1, rfl⟩) hn.1
+    · exact nodup_fst_inj hn.2 h1 h2
+
+theorem nodup_snd_inj : ∀ {ρ : List (String × String)}, (ρ.map (·.2)).Nodup →
+    ∀ {a a' b}, (a, b) ∈ ρ → (a', b) ∈ ρ → a = a'
+  | [], _, _, _, _, h, _ => nomatch h
+  | (x, y) :: ρ, hn, a, a', b, h1, h2 => by
+    rw [List.map_cons, List.nodup_cons] at hn
+    simp only [List.mem_cons, Prod.mk.injEq] at h1 h2
+    rcases h1 with ⟨rfl, rfl⟩ | h1 <;> rcases h2 with ⟨rfl, h2b⟩ | h2
+    · rfl
+    · exact absurd (List.mem_map.2 ⟨_, h2, rfl⟩) hn.1
+    · subst h2b; exact absurd (List.mem_map.2 ⟨_, h1, rfl⟩) hn.1
+    · exact nodup_snd_inj hn.2 h1 h2
+
+theorem rhoInj_of_nodup {ρ : List (String × String)} (h1 : (ρ.map (·.1)).Nodup) (h2 : (ρ.map (·.2)).Nodup) :
+    RhoInj ρ := by
+  intro a b a' b' ha hb
+  constructor
+  · rintro rfl; exact nodup_fst_inj h1 ha hb
+  · rintro rfl; exact nodup_snd_inj h2 ha hb
+
+/-! ### Clauses and programs: results agree up to the hints -/
+
+def ResRelR {α} (ρ : List (String × String)) (r : α → α → Prop) :
+    Except CodecError (α × NState) → Except CodecError (α × NState) → Prop
+  | .ok (a, s), .ok (b, t) => r a b ∧ StRel ρ s t
+  | .error e, .error e' => e = e'
+  | _, _ => False
+
+def SimR {α} (ρ : List (String × String)) (r : α → α → Prop) (m₁ m₂ : NM α) : Prop :=
+  ∀ s t, StRel ρ s t → ResRelR ρ r (m₁.run s) (m₂.run t)
+
+theorem SimR.bind' {α β} {r : β → β → Prop} {m₁ m₂ : NM α} {k₁ k₂ : α → NM β} (hm : Sim ρ m₁ m₂)
+    (hk : ∀ a, SimR ρ r (k₁ a) (k₂ a)) : SimR ρ r (m₁ >>= k₁) (m₂ >>= k₂) := by
+  intro s t h
+  have := hm s t h
+  simp only [StateT.run_bind]
+  revert this
+  rcases m₁.run s with e | ⟨a, s'⟩ <;> rcases m₂.run t with e' | ⟨b, t'⟩ <;> intro hr
+  · exact hr
+  · exact hr.elim
+  · exact hr.elim
+  · obtain ⟨rfl, hst⟩ := hr
+    exact hk a s' t' hst
+
+theorem SimR.err_bind' {α β} {r : β → β → Prop} (E : NEnv) (c d) (k₁ k₂ : α → NM β) :
+    SimR ρ r (E.err c d >>= k₁) (E.err c d >>= k₂) := fun _ _ _ => rfl
+
+theorem SimR.canon (C : Clause) :
+    SimR ρ (fun x y => x.1 = y.1) (do let st ← get; pure (canonClause st.display C))
+      (do let st ← get; pure (canonClause st.display C)) := by
+  intro s t h
+  exact ⟨rfl, h⟩
+
+def ResL {α} (r : α → α → Prop) : Except CodecError (α × NState) → Except CodecError (α × NState) → Prop
+  | .ok (a, s), .ok (b, t) => r a b ∧ s.locals = t.locals
+  | .error e, .error e' => e = e'
+  | _, _ => False
+
+def SimL {α} (r : α → α → Prop) (m₁ m₂ : NM α) : Prop :=
+  ∀ s t, s.locals = t.locals → ResL r (m₁.run s) (m₂.run t)
+
+theorem SimL.reset {α} {r : α → α → Prop} {k₁ k₂ : NM α}
+    (hk : SimR ρ r k₁ k₂) :
+    SimL r (modify (fun s : NState => { s with names := [], next := 0, display := [] }) >>= fun _ => k₁)
+      (modify (fun s : NState => { s with names := [], next := 0, display := [] }) >>= fun _ => k₂) := by
+  intro s t hloc
+  have := hk { s with names := [], next := 0, display := [] } { t with names := [], next := 0, display := [] }
+    ⟨rfl, hloc, fun _ _ _ => rfl⟩
+  have e1 : (modify (fun s : NState => { s with names := [], next := 0, display := [] }) >>= fun _ => k₁).run s =
+    k₁.run { s with names := [], next := 0, display := [] } := rfl
+  have e2 : (modify (fun s : NState => { s with names := [], next := 0, display := [] }) >>= fun _ => k₂).run t =
+    k₂.run { t with names := [], next := 0, display := [] } := rfl
+  rw [e1, e2]
+  revert this
+  generalize k₁.run _ = x; generalize k₂.run _ = y
+  rcases x with e | ⟨a, s'⟩ <;> rcases y with e' | ⟨b, t'⟩ <;> intro hr
+  · exact hr
+  · exact hr.elim
+  · exact hr.elim
+  · exact ⟨hr.1, hr.2.2.1⟩
+
+theorem SimL.err' {α} {r : α → α → Prop} (E : NEnv) (c d) : SimL r (E.err c d : NM α) (E.err c d) :=
+  fun _ _ _ => rfl
+
+theorem sim_normClause {H : Bytes → Bytes} {N : NameTable} {h : Id} (ad : Bool) {c d : Elpi.Host.Ast.Clause}
+    (hcd : AlphaClause c d) :
+    SimL (fun x y => x.1 = y.1) (normClause H N h ad c) (normClause H N h ad d) := by
+  obtain ⟨_, hname, hpos, ρ, hn1, hn2, hhead, hbody⟩ := hcd
+  have hρ := rhoInj_of_nodup hn1 hn2
+  unfold normClause
+  rw [hname, hpos]
+  by_cases hc : d.name?.isSome = true
+  · simp only [hc, ite_true]; exact SimL.err' _ _ _
+  · simp only [hc, Bool.false_eq_true, ite_false]
+    refine SimL.reset (ρ := ρ) ?_
+    have hfuel := alpha_astGoalSize hbody
+    rw [hfuel]
+    have hg := (goalSim hρ (4 * astGoalSize d.body + 16)).1 [] { H := H, N := N, h := h, pos := d.pos } _ _ rfl hbody
+    revert hhead hg
+    generalize c.head = ch; generalize d.head = dh
+    intro hhead hg
+    cases hhead with
+    | const hs =>
+      simp only [headParts, pure_bind]
+      exact SimR.bind' (sim_headPred' (β := []) rfl ad hs rfl) fun _ =>
+        SimR.bind' (sim_normTerms hρ .nil [] _ rfl rfl) fun _ => SimR.bind' hg fun _ => SimR.canon _
+    | app hf hargs =>
+      cases hf with
+      | const hs =>
+        simp only [headParts, pure_bind]
+        exact SimR.bind' (sim_headPred' (β := []) rfl ad hs hargs.length_eq) fun _ =>
+          SimR.bind' (sim_normTerms hρ hargs [] _ rfl rfl) fun _ => SimR.bind' hg fun _ => SimR.canon _
+      | _ => first | exact SimR.err_bind' _ _ _ _ _ | (simp only [headParts]; exact SimR.err_bind' _ _ _ _ _)
+    | _ => first | exact SimR.err_bind' _ _ _ _ _ | (simp only [headParts]; exact SimR.err_bind' _ _ _ _ _)
+
+theorem SimL.bind' {α β} {r₁ : α → α → Prop} {r₂ : β → β → Prop} {m₁ m₂ : NM α} {k₁ k₂ : α → NM β}
+    (hm : SimL r₁ m₁ m₂) (hk : ∀ a b, r₁ a b → SimL r₂ (k₁ a) (k₂ b)) : SimL r₂ (m₁ >>= k₁) (m₂ >>= k₂) := by
+  intro s t h
+  have := hm s t h
+  simp only [StateT.run_bind]
+  revert this
+  rcases m₁.run s with e | ⟨a, s'⟩ <;> rcases m₂.run t with e' | ⟨b, t'⟩ <;> intro hr
+  · exact hr
+  · exact hr.elim
+  · exact hr.elim
+  · exact hk a b hr.1 s' t' hr.2
+
+theorem SimL.pure' {α} {r : α → α → Prop} {a b : α} (hab : r a b) : SimL r (pure a) (pure b) :=
+  fun _ _ h => ⟨hab, h⟩
+
+theorem sim_normClauses {H : Bytes → Bytes} {N : NameTable} {h : Id} (ad : Bool) :
+    ∀ (cs ds : List Elpi.Host.Ast.Clause), cs.length = ds.length → (∀ p ∈ cs.zip ds, AlphaClause p.1 p.2) →
+    SimL (fun xs ys => xs.map (·.1) = ys.map (·.1)) (cs.mapM (normClause H N h ad)) (ds.mapM (normClause H N h ad))
+  | [], [], _, _ => SimL.pure' rfl
+  | [], _ :: _, hl, _ => nomatch hl
+  | _ :: _, [], hl, _ => nomatch hl
+  | c :: cs, d :: ds, hl, hz => by
+    rw [List.mapM_cons, List.mapM_cons]
+    refine SimL.bind' (sim_normClause ad (hz (c, d) (by simp))) fun a b hab => ?_
+    refine SimL.bind' (sim_normClauses ad cs ds (by simpa using hl) (fun p hp => hz p (by simp [hp])))
+      fun xs ys hxy => SimL.pure' ?_
+    simp [hab, hxy]
+
+theorem finish_map {H : Bytes → Bytes} {h : Id} (locals : List (Id × Local)) {ps₁ ps₂ : List (Clause × String)}
+    (hp : ps₁.map (·.1) = ps₂.map (·.1)) :
+    (finish H h locals ps₁).map (fun (q, ls, _) => encode H h q ls) =
+      (finish H h locals ps₂).map (fun (q, ls, _) => encode H h q ls) := by
+  unfold finish
+  simp only [hp]
+  split <;> rfl
+
+end AlphaProof
+
 -- @tg: verifies:: [[openspec:query-codec#Alpha-normal form]] {level: proof}
 /-- Alpha-equivalent programs normalise to the same encoding, or fail alike.
-Left open and counted in the Lean baseline (task 3.4): the proof is a simulation of the two walks, with
-the states related by `ρ` (named variables), equal counters and equal locals. -/
+The proof is a simulation of the two walks, with the states related by `ρ`
+(named variables), equal counters and equal locals (`sim_normClauses`). -/
 theorem encode_alpha {H : Bytes → Bytes} {N : NameTable} {h : Id} {a₁ a₂ : Elpi.Host.Ast.Program} :
     AlphaEq a₁ a₂ →
     (normalize H N h a₁).map (fun (q, ls, _) => encode H h q ls) =
-      (normalize H N h a₂).map (fun (q, ls, _) => encode H h q ls) := sorry
+      (normalize H N h a₂).map (fun (q, ls, _) => encode H h q ls) := by
+  rintro ⟨hk, ht, hp, hacc, hsz, hz⟩
+  have hce : a₁.clauses.isEmpty = a₂.clauses.isEmpty := by simp [Array.isEmpty, hsz]
+  have hm := sim_normClauses (H := H) (N := N) (h := h) (a₁.clauses.size == 1) a₁.clauses.toList a₂.clauses.toList
+    (by simp [hsz]) hz {} {} rfl
+  unfold normalize
+  rw [hk, ht, hp, hacc, hce]
+  rw [hsz] at hm ⊢
+  split
+  · rfl
+  · split
+    · rfl
+    · dsimp only
+      revert hm
+      generalize StateT.run (a₁.clauses.toList.mapM (normClause H N h (a₂.clauses.size == 1))) {} = x
+      generalize StateT.run (a₂.clauses.toList.mapM (normClause H N h (a₂.clauses.size == 1))) {} = y
+      intro hm
+      rcases x with e | ⟨ps, s⟩ <;> rcases y with e' | ⟨ps', t⟩
+      · cases hm; rfl
+      · exact hm.elim
+      · exact hm.elim
+      · obtain ⟨hps, hloc⟩ := hm
+        dsimp only
+        rw [hloc]
+        exact finish_map _ hps
 
 end Metastrudel.Query

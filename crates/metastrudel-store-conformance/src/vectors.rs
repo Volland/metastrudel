@@ -779,6 +779,10 @@ pub trait Target {
 
 /// The reply to a `history` entry (`historyReply` in Lean).
 pub fn history_reply<T: Target>(t: &T, q: &HistoryQ) -> J {
+    // the range is refused before the pattern, as in `historyReply`
+    if check_history_range(q.hi, t.last()).is_err() {
+        return json!("future-view");
+    }
     let p = match HistoryPattern::of_scan(&q.pattern) {
         Ok(p) => p,
         Err(_) => return json!("unsupported-pattern"),
@@ -890,6 +894,7 @@ pub fn sort_versions(mut v: Vec<Element>) -> Vec<Element> {
 }
 
 /// Run a request and build the reply exactly as `Js.runRequest` does.
+// @tg: implements:: [[openspec:store#Format 2 vectors]]
 pub fn run_request<T: Target>(t: &mut T, r: &Request) -> J {
     let v2 = r.format >= 2;
     let mut commits = Vec::new();

@@ -185,7 +185,7 @@ Verification: proof (`bound_check_iff`).
 - **THEN** Z is bound in the body, although its `=` comes last
 
 ### Requirement: Safe queries
-A query SHALL be safe when every answer variable is bound in the body; every comparison variable in C is bound in C; every scope variable of `M |- G` in C, and every variable in a closure Match's type slot, is bound in C by goals other than G or that Match; and every variable a negation in C shares with the goals outside it is bound in C. An unsafe query SHALL be refused with `unsafe-variable` naming its first such variable, opening no view.
+A query SHALL be safe when the body binds every answer variable; C binds each comparison variable in C; goals of C other than G bind each scope variable of `M |- G`, and goals other than a closure Match its type-slot variables; C binds each variable a negation shares with the rest; and some order runs every goal. An unsafe query SHALL be refused with `unsafe-variable` naming its first such variable, opening no view.
 Verification: proof (`safe_check_iff`); unit.
 
 #### Scenario: Answer variable only under negation
@@ -199,6 +199,14 @@ Verification: proof (`safe_check_iff`); unit.
 #### Scenario: Scope variable bound only inside its own scope
 - **WHEN** the query with answer variable M and body `M |- (el M _ Context _ _)` is submitted
 - **THEN** it is refused with `unsafe-variable` naming M
+
+#### Scenario: Scope variable bound only inside a nested scope
+- **WHEN** the query with answer variable M and body `Team42 |- (M |- (el _ M Person _ _))` is submitted
+- **THEN** it is refused with `unsafe-variable` naming M, as a scoped body sees only the variables that goals other than it bind
+
+#### Scenario: Scope variables bound in each other's scopes
+- **WHEN** the query with answer variables M and N and body `M |- (el _ _ Person N _), N |- (el M _ _ _ _)` is submitted
+- **THEN** it is refused with `unsafe-variable` naming M, as no order binds M or N before the goal that needs it
 
 ### Requirement: Safe queries have plans
 Safety SHALL NOT depend on goal order, and every safe query SHALL have a plan that `planOk` accepts: `safe_has_plan : Safe q → planOk q (canonicalPlan q) = true`. See [[tg.md/adr/0076-safety-is-order-free-and-equality-binds]].

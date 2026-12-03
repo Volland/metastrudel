@@ -5,8 +5,8 @@
 //!
 //! Read bounds are taken from `Counters::versions_touched`; a store that does
 //! not count (it reports 0) meets them trivially. The compaction scenarios
-//! (History scans below the horizon, History scans hold their range) need a
-//! store with compaction, which M5 adds; they have no test here yet.
+//! (History scans below the horizon, History scans hold their range) are in
+//! [`crate::compaction`].
 use crate::suite::{atom, link, Harness, Make, ALICE, BOB, PERSON};
 use metastrudel_core::kernel;
 use metastrudel_core::prelude as p;
@@ -14,6 +14,11 @@ use metastrudel_core::*;
 use std::cell::Cell;
 
 /* ---------- the fault-injecting wrapper view ---------- */
+
+/// The fault a [`FaultyView`] injects: a read failure before any sync.
+pub fn injected() -> StoreError {
+    StoreError::Storage { op: "read", cause: "injected".into(), applied: Applied::No }
+}
 
 /// A view whose scans fail with a store fault after `after` results, and
 /// whose lookups fail once `after` is 0. It counts the elements its scans
@@ -48,7 +53,7 @@ impl<V: ReadView> ReadView for FaultyView<V> {
     }
     fn get(&self, id: Id) -> Result<Option<Element>, StoreError> {
         if self.after == 0 {
-            return Err(StoreError::Fault("injected".into()));
+            return Err(injected());
         }
         self.inner.get(id)
     }
@@ -62,7 +67,7 @@ impl<V: ReadView> ReadView for FaultyView<V> {
             }
             if n == self.after {
                 failed = true;
-                return Some(Err(StoreError::Fault("injected".into())));
+                return Some(Err(injected()));
             }
             let r = inner.next()?;
             if r.is_ok() {
@@ -136,7 +141,7 @@ pub fn first_results_of_a_large_scan<S: Store>(make: Make<S>) {
 }
 
 /// Small graphs, a set of patterns, and every commit time.
-fn patterns() -> Vec<ScanPattern> {
+pub(crate) fn patterns() -> Vec<ScanPattern> {
     let team = Id(70_004);
     vec![
         ScanPattern::default(),
@@ -153,7 +158,7 @@ fn patterns() -> Vec<ScanPattern> {
 }
 
 /// Five commits over teams, subtypes, memberships and a retract.
-fn small_history<S: Store>(h: &Harness<S>) -> Vec<Timestamp> {
+pub(crate) fn small_history<S: Store>(h: &Harness<S>) -> Vec<Timestamp> {
     let team = Id(70_004);
     let employee = Id(70_007);
     let knows = Id(70_019);
@@ -177,7 +182,7 @@ fn small_history<S: Store>(h: &Harness<S>) -> Vec<Timestamp> {
 pub fn drained_stream_equals_the_scan<S: Store>(make: Make<S>) {
     let h = Harness::new(make);
     let ts = small_history(&h);
-    let g = h.store.write().unwrap().snapshot();
+    let g = h.store.write().unwrap().snapshot().unwrap();
     for t in ts {
         let v = h.store.view(AsOf::Tx(t)).unwrap();
         for p in patterns() {
@@ -236,7 +241,7 @@ pub fn error_ends_a_stream<S: Store>(make: Make<S>) {
     let out: Vec<Result<Element, StoreError>> = f.scan(&persons()).collect();
     assert_eq!(out.len(), 21);
     assert!(out[..20].iter().all(|r| r.as_ref().is_ok_and(|e| e.ty == PERSON)));
-    assert!(matches!(out[20], Err(StoreError::Fault(_))));
+    assert!(matches!(out[20], Err(StoreError::Storage { applied: Applied::No, .. })));
     assert_eq!(f.yielded.get(), 20);
     let mut s = f.scan(&persons());
     for _ in 0..21 {

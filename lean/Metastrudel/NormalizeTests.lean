@@ -283,4 +283,22 @@ def valCode (t : A) : Option CodecErrorCode := code [clause "p" [t]]
 #guard List.lookup "q.Match" shippedNames == some Q.Match
 #guard List.lookup "q.clause" shippedNames == some Q.clause
 
+/-! ## Bound names shadow reserved spellings (`encode_alpha`)
+
+A binder named like a reserved goal form is a variable, so renaming it changes
+nothing. Before the fix each pair normalised differently. -/
+
+-- p A B C :- pi el\ el A B C.   ~   p A B C :- pi x\ x A B C.
+#guard code [clause "p" [v "A", v "B", v "C"] (.pi "el" (call "el" [v "A", v "B", v "C"]))] ==
+  some .unsupportedConstruct
+#guard code [clause "p" [v "A", v "B", v "C"] (.pi "x" (call "x" [v "A", v "B", v "C"]))] ==
+  some .unsupportedConstruct
+-- p M :- M |- (pi true\ true).   ~   p M :- M |- (pi y\ y).
+#guard code [clause "p" [v "M"] (call "|-" [v "M", ap "pi" [.lam "true" (c "true")]])] ==
+  some .unsupportedConstruct
+#guard code [clause "p" [v "M"] (call "|-" [v "M", ap "pi" [.lam "y" (c "y")]])] ==
+  some .unsupportedConstruct
+#guard (norm [clause "p" [v "M"] (call "|-" [v "M", ap "pi" [.lam "true" (c "true")]])] matches
+  .error ⟨_, _, "a goal headed by a bound variable"⟩)
+
 end Metastrudel.Query.NormalizeTests

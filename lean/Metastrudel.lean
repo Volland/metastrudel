@@ -30,11 +30,18 @@ import Metastrudel.QueryVectors
 import Metastrudel.Laws
 import Metastrudel.Wf
 import Metastrudel.Perm
+import Metastrudel.Walk
+import Metastrudel.CommitWf
+import Metastrudel.CommitWfKeep
+import Metastrudel.CommitInv
 import Metastrudel.Cascade
+import Metastrudel.CommitWfCex
 import Metastrudel.Pattern
 import Metastrudel.Sig
 import Metastrudel.Typing
 import Metastrudel.FastCheck
+import Metastrudel.ViewWf
+import Metastrudel.Compaction
 import Metastrudel.CheckSmallTyping
 import Metastrudel.TypingVectors
 

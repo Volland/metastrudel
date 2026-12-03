@@ -1,6 +1,6 @@
 ---
 type: [Decision, ADR]
-status: proposed
+status: accepted
 date: 2026-12-01
 decision-makers: [Volodymyr Pavlyshyn]
 ---
@@ -22,7 +22,7 @@ The options weighed, each with the reason it won or lost.
 
 <option id="equality-binds" outcome="chosen">
 
-`X = t` binds X when exactly one side is an unbound variable, in M3 query bodies and M4 rules; it counts as a binder for safety and for head safety. `!=`, `<` and `=<` need both sides bound. In M3, boundness is the least set closed under the binding rules, so it does not depend on goal order. A scope variable of `M |- G` must be bound in the enclosing conjunction by goals other than G, and so must a variable in the type slot of a Match with the closure flag. Every safe query has a plan (`safe_has_plan`). Values reach lean-elpi in normal form (Dec normalised), so equality there is syntactic, and M4 proves `valueOfTerm_termOfValue`.
+`X = t` binds X when exactly one side is an unbound variable, in M3 query bodies and M4 rules; it counts as a binder for safety and for head safety. `!=`, `<` and `=<` need both sides bound. In M3, boundness is the least set closed under the binding rules, so it does not depend on goal order. A scope variable of `M |- G` must be bound in the enclosing conjunction by goals other than G, and so must a variable in the type slot of a Match with the closure flag; the body of `M |- G` is judged with only what those other goals bind. Some order of the flattened body must run every goal (the planner's eligibility closure, a least fixpoint), which rules out scopes whose variables each other's bodies bind. Every safe query has a plan (`safe_has_plan`). Values reach lean-elpi in normal form (Dec normalised), so equality there is syntactic, and M4 proves `valueOfTerm_termOfValue`.
 
 </option>
 

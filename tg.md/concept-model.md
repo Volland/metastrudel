@@ -1,6 +1,6 @@
 ---
 type: Concept
-openspec: [kernel, store, typing, query-codec]
+openspec: [kernel, store, typing, query-codec, query]
 ---
 # Concept model
 
@@ -140,10 +140,14 @@ A refined type narrows the Values of its base primitive with **refinement predic
 
 In the scope All, it means no proof from any visible element. Closed and open describe typing only, never query meaning.
 
+Scopes do not accumulate: a goal is judged in its innermost `M |- …`, and the engine pushes that scope onto each Match. A query's result is a set of Answers, with no duplicates and no order. Without Calls (M3), a query's negations are stratified by construction, since a negation only tests stored elements.
+
 The planner may attach an informational note to a negation over an open context, but it never rejects the query.
 
 - decided_by:: [[tg.md/adr/0010-negation-is-scoped-absence]]
 - decided_by:: [[tg.md/adr/0028-global-view-is-a-scope]] {aspect: "the scope All"}
+- decided_by:: [[tg.md/adr/0045-query-answers-are-sets]] {aspect: "Answers are sets"}
+- decided_by:: [[tg.md/adr/0046-scopes-do-not-accumulate]] {aspect: "innermost scope"}
 
 ## Stored queries
 
@@ -163,5 +167,8 @@ A unary surface atom `p X` means derived typing in the current scope, not the de
 - decided_by:: [[tg.md/adr/0042-predicates-are-keyed-by-home-name-and-arity]] {aspect: "predicates keyed by home, name and arity"}
 - decided_by:: [[tg.md/adr/0043-one-lean-decoder-and-a-canonical-query-ast]] {aspect: "one Lean decoder, canonical AST"}
 - decided_by:: [[tg.md/adr/0044-match-type-slot-exact-or-with-subtypes]] {aspect: "q:type and q:isa slots, shape"}
+- decided_by:: [[tg.md/adr/0047-query-time-is-a-run-parameter]] {aspect: "query time is a run parameter"}
+
+The `query` spec states how a query runs (M3): the `metastrudel-query` engine checks safety, plans the body from the store's advisory statistics and streams its Answers over one read view, as of a time given to the run, not stored with the query.
 
 The `query-codec` spec states the stored form: a program is a `q:Program` atom whose clauses, goals and terms are content-addressed nodes homed in the program's library, and only the codec reads or writes those nodes: the Lean exports (parse, normalise, encode, decode, present) and `metastrudel-codec`, which loads them from a view and stores the `q:hints` Links.

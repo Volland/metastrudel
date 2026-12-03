@@ -5,7 +5,7 @@ import Metastrudel.CheckSmall
 # Small-scope model check of typing (`metastrudel-ref check-small --typing`)
 
 Design D10 of `add-typing`: the laws of `FastCheck.lean` checked by
-evaluation, chiefly `affected_complete`, the tracked exception of task 6.3. Three sources of
+evaluation, chiefly `affected_complete` (task 6.3, now also proved). Three sources of
 graphs, each explored breadth-first from the prelude by kernel commits of at
 most 2 operations (any Checker may have made them, so the graphs need not be
 typed-well-formed), up to a bound on live client Elements:

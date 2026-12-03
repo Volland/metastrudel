@@ -13,6 +13,8 @@ members = [
   "crates/metastrudel-dsl-elpi",
   "crates/metastrudel-query",
   "crates/metastrudel-query-conformance",
+  "crates/metastrudel-store-redb",
+  "crates/metastrudel-store-sqlite",
   "crates/xtask",
 ]
 
@@ -44,3 +46,7 @@ proptest = "1"
 loom = "0.7"
 base64 = "0.22"
 trybuild = "1"
+redb = "2"
+rusqlite = { version = "0.40", features = ["bundled"] }
+fs4 = { version = "0.13", features = ["sync"] }
+tempfile = "3"

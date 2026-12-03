@@ -1,6 +1,7 @@
 //! The in-memory store (design D8): versions keyed by `(id, tx.start)` in
 //! insertion order, six logical indexes, as-of views bounded by the last
-//! commit, one writer at a time. No persistence.
+//! commit and by the compaction horizon, one writer at a time, and a view
+//! registry that clamps compaction (add-persistent-stores D2). No persistence.
 
 use metastrudel_core::identity::{blake3, HashFn};
 use metastrudel_core::kernel::{self, CheckedDelta, Delta};
@@ -13,11 +14,11 @@ mod sync {
     #[cfg(loom)]
     pub use loom::sync::atomic::{AtomicU64, Ordering};
     #[cfg(loom)]
-    pub use loom::sync::{Mutex, MutexGuard, RwLock};
+    pub use loom::sync::{Arc as RegArc, Condvar, Mutex, MutexGuard, RwLock};
     #[cfg(not(loom))]
     pub use std::sync::atomic::{AtomicU64, Ordering};
     #[cfg(not(loom))]
-    pub use std::sync::{Mutex, MutexGuard, RwLock};
+    pub use std::sync::{Arc as RegArc, Condvar, Mutex, MutexGuard, RwLock};
 }
 use sync::*;
 
@@ -48,8 +49,10 @@ struct State {
     last_checker: Option<String>,
 }
 
-/// Index entries per key. A retract adds nothing, so every count only grows,
-/// and an estimate taken later still bounds an earlier view's scan.
+/// Index entries per key. A retract adds nothing, so between compactions every
+/// count only grows, and an estimate taken later still bounds an earlier
+/// view's scan; compaction recounts over the retained versions, which still
+/// bound every view at or above the horizon.
 #[derive(Default)]
 struct Counts {
     id: HashMap<Id, u64>,
@@ -118,6 +121,49 @@ impl State {
         false
     }
 
+    /// Remove every version that `retained(h, _)` rejects, from the version
+    /// list and every index, and recount; the number removed.
+    fn compact(&mut self, h: Timestamp) -> u64 {
+        let dead: HashSet<Key> = self
+            .versions
+            .iter()
+            .filter(|e| !kernel::retained(h, e))
+            .map(|e| (e.id, e.tx.start))
+            .collect();
+        if dead.is_empty() {
+            return 0;
+        }
+        self.versions.retain(|e| kernel::retained(h, e));
+        self.by_id = self.versions.iter().enumerate().map(|(i, e)| ((e.id, e.tx.start), i)).collect();
+        self.spo.retain(|r| !dead.contains(&(r.2, r.3)));
+        self.ops.retain(|r| !dead.contains(&(r.3, r.4)));
+        self.by_home.retain(|r| !dead.contains(&(r.2, r.3)));
+        self.by_type.retain(|r| !dead.contains(&(r.1, r.2)));
+        self.members.retain(|r| !dead.contains(&(r.2, r.3)));
+        self.by_tx.retain(|r| !dead.contains(&(r.2, r.3)));
+        let mut c = Counts::default();
+        for (id, _) in self.by_id.keys() {
+            bump(&mut c.id, *id);
+        }
+        for r in &self.spo {
+            bump(&mut c.subject, r.0);
+        }
+        for r in &self.ops {
+            bump(&mut c.object, r.0.clone());
+        }
+        for r in &self.by_home {
+            bump(&mut c.home, r.0);
+        }
+        for r in &self.by_type {
+            bump(&mut c.ty, r.0);
+        }
+        for r in &self.members {
+            bump(&mut c.member, r.0);
+        }
+        self.counts = c;
+        dead.len() as u64
+    }
+
     fn get(&self, k: &Key) -> &Element {
         &self.versions[self.by_id[k]]
     }
@@ -130,11 +176,116 @@ impl State {
     }
 }
 
+/* ---------- the view registry (add-persistent-stores D2) ---------- */
+
+/// The registry's state, under one mutex: the open views per transaction
+/// time, the horizon, and the pending horizon of a compaction in progress.
+struct Reg {
+    open: BTreeMap<Timestamp, usize>,
+    horizon: Timestamp,
+    pending: Option<Timestamp>,
+}
+
+/// The view registry: views and history scans register their time before
+/// they check the horizon, and compaction clamps its horizon by the least
+/// registered time (register, then re-check).
+// @tg: implements:: [[openspec:store#Compaction is clamped by open views]]
+// @tg: implements:: [[openspec:store#Opening a view does not race with compaction]]
+struct Registry {
+    reg: Mutex<Reg>,
+    done: Condvar,
+}
+
+impl Registry {
+    fn new() -> Registry {
+        Registry {
+            reg: Mutex::new(Reg { open: BTreeMap::new(), horizon: MIN_TIMESTAMP, pending: None }),
+            done: Condvar::new(),
+        }
+    }
+
+    fn horizon(&self) -> Timestamp {
+        self.reg.lock().unwrap().horizon
+    }
+
+    /// Register a view at `t`, then check: below the horizon it is refused;
+    /// below the pending horizon of a running compaction it waits for that
+    /// compaction to end and checks again.
+    fn register(&self, t: Timestamp) -> Result<(), StoreError> {
+        let mut g = self.reg.lock().unwrap();
+        *g.open.entry(t).or_insert(0) += 1;
+        loop {
+            if t < g.horizon {
+                let horizon = g.horizon;
+                Self::remove(&mut g, t);
+                return Err(StoreError::CompactedView { asked: t, horizon });
+            }
+            match g.pending {
+                Some(p) if t < p => g = self.done.wait(g).unwrap(),
+                _ => return Ok(()),
+            }
+        }
+    }
+
+    fn deregister(&self, t: Timestamp) {
+        Self::remove(&mut self.reg.lock().unwrap(), t);
+    }
+
+    fn remove(g: &mut Reg, t: Timestamp) {
+        if let Some(n) = g.open.get_mut(&t) {
+            *n -= 1;
+            if *n == 0 {
+                g.open.remove(&t);
+            }
+        }
+    }
+
+    /// Compaction, step 1: publish the pending horizon `max(horizon, h)`.
+    fn publish(&self, h: Timestamp) {
+        let mut g = self.reg.lock().unwrap();
+        g.pending = Some(g.horizon.max(h));
+    }
+
+    /// Compaction, step 2: read the least registered time `m` and fix the
+    /// horizon reached, `max(horizon, min(h, m))`, as the pending horizon.
+    fn clamp(&self, h: Timestamp) -> Timestamp {
+        let mut g = self.reg.lock().unwrap();
+        let m = g.open.keys().next().copied().unwrap_or(h);
+        let h2 = g.horizon.max(h.min(m));
+        g.pending = Some(h2);
+        h2
+    }
+
+    /// Compaction, last step: publish the horizon reached (if it succeeded),
+    /// clear the pending horizon and wake the views that wait.
+    fn finish(&self, reached: Option<Timestamp>) {
+        let mut g = self.reg.lock().unwrap();
+        if let Some(h) = reached {
+            g.horizon = g.horizon.max(h);
+        }
+        g.pending = None;
+        self.done.notify_all();
+    }
+}
+
+/// A view's registration; dropping it deregisters.
+struct Registration {
+    reg: RegArc<Registry>,
+    t: Timestamp,
+}
+
+impl Drop for Registration {
+    fn drop(&mut self) {
+        self.reg.deregister(self.t);
+    }
+}
+
 /// The in-memory store.
 // @tg: implements:: [[openspec:store#In-memory store]]
 pub struct MemStore {
     state: RwLock<State>,
     writer: Mutex<()>,
+    registry: RegArc<Registry>,
     clock: Arc<dyn Clock>,
     hash: HashFn,
     touched: AtomicU64,
@@ -150,6 +301,7 @@ impl OpenStore for MemStore {
         MemStore {
             state: RwLock::new(st),
             writer: Mutex::new(()),
+            registry: RegArc::new(Registry::new()),
             clock,
             hash,
             touched: AtomicU64::new(0),
@@ -164,11 +316,12 @@ impl MemStore {
     }
 }
 
-/// A view as of a fixed time. It pins its time when opened and takes the read
-/// lock for each call.
+/// A view as of a fixed time. It pins its time when opened (registering it,
+/// which holds compaction back) and takes the read lock for each call.
 pub struct MemView<'a> {
     store: &'a MemStore,
     at: AsOf,
+    _reg: Registration,
 }
 
 /// The one open write transaction.
@@ -184,23 +337,35 @@ impl Store for MemStore {
 
     // @tg: implements:: [[openspec:store#Views are bounded by the last commit]]
     // @tg: implements:: [[openspec:store#View as of now]]
-    fn view(&self, at: AsOf) -> Result<MemView<'_>, StoreError> {
-        let last = self.last_commit();
-        let at = match at {
-            AsOf::Now => AsOf::Bitemporal {
-                tx: last,
-                valid: self.clock.now().max(last),
-            },
-            other => other,
-        };
-        let t = match at {
-            AsOf::Tx(t) | AsOf::Bitemporal { tx: t, .. } => t,
-            AsOf::Now => last,
-        };
-        if t > last {
-            return Err(StoreError::FutureView { asked: t, last });
+    // @tg: implements:: [[openspec:store#Views are bounded by the compaction horizon]]
+    // @tg: implements:: [[openspec:store#Opening a view does not race with compaction]]
+    fn view(&self, asked: AsOf) -> Result<MemView<'_>, StoreError> {
+        loop {
+            let last = self.last_commit();
+            let at = match asked {
+                AsOf::Now => AsOf::Bitemporal {
+                    tx: last,
+                    valid: self.clock.now().max(last),
+                },
+                other => other,
+            };
+            let t = match at {
+                AsOf::Tx(t) | AsOf::Bitemporal { tx: t, .. } => t,
+                AsOf::Now => last,
+            };
+            if t > last {
+                return Err(StoreError::FutureView { asked: t, last });
+            }
+            match self.registry.register(t) {
+                Ok(()) => {
+                    let _reg = Registration { reg: self.registry.clone(), t };
+                    return Ok(MemView { store: self, at, _reg });
+                }
+                // a commit and a compaction past it ran since `last` was read
+                Err(StoreError::CompactedView { .. }) if asked == AsOf::Now => continue,
+                Err(e) => return Err(e),
+            }
         }
-        Ok(MemView { store: self, at })
     }
 
     // @tg: implements:: [[openspec:store#Isolation]]
@@ -242,15 +407,36 @@ impl Store for MemStore {
         p: &HistoryPattern,
         opts: HistoryOptions,
     ) -> Result<History<'_>, StoreError> {
-        // The in-memory store does not compact: its horizon is the least timestamp.
         check_history_range(hi, self.last_commit())?;
-        let horizon = i64::MIN;
-        if lo < horizon {
-            return Err(StoreError::CompactedView { asked: lo, horizon });
-        }
+        // The scan registers the start of its range for as long as it runs.
+        self.registry.register(lo)?;
+        let reg = self.registry.clone();
+        let pin = ViewPin::new(Box::new(move || reg.deregister(lo)));
         let after = opts.after.as_ref().map(|c| c.key());
         let iter = HistoryIter { store: self, lo, hi, after, pattern: p.clone(), buf: Vec::new(), done: false };
-        Ok(History::new(Box::new(iter), opts.limit, ViewPin::default()))
+        Ok(History::new(Box::new(iter), opts.limit, pin))
+    }
+
+    // @tg: implements:: [[openspec:store#Compaction horizon]]
+    // @tg: implements:: [[openspec:store#Compaction removes closed history]]
+    // @tg: implements:: [[openspec:store#Compaction is clamped by open views]]
+    // @tg: implements:: [[openspec:store#Opening a view does not race with compaction]]
+    // @tg: implements:: [[openspec:store#Compaction is atomic]]
+    fn compact(&self, h: Timestamp) -> Result<Compaction, StoreError> {
+        let _writer = self.writer.try_lock().map_err(|_| StoreError::WriteBusy)?;
+        let last = self.last_commit();
+        if h > last {
+            return Err(StoreError::FutureHorizon { asked: h, last });
+        }
+        self.registry.publish(h);
+        let reached = self.registry.clamp(h);
+        let removed = self.state.write().unwrap().compact(reached);
+        self.registry.finish(Some(reached));
+        Ok(Compaction { horizon: reached, removed })
+    }
+
+    fn horizon(&self) -> Timestamp {
+        self.registry.horizon()
     }
 }
 
@@ -318,11 +504,12 @@ impl WriteTx for MemTx<'_> {
     fn delta(&self) -> &Delta {
         &self.delta
     }
-    fn get(&self, id: Id) -> Option<Element> {
-        self.store.state.read().unwrap().live_version(id).cloned()
+    fn get(&self, id: Id) -> Result<Option<Element>, StoreError> {
+        Ok(self.store.state.read().unwrap().live_version(id).cloned())
     }
-    fn snapshot(&self) -> Vec<Element> {
-        self.store.state.read().unwrap().versions.clone()
+    /// Compaction removes what it does not retain, so every stored version is retained.
+    fn snapshot(&self) -> Result<Vec<Element>, StoreError> {
+        Ok(self.store.state.read().unwrap().versions.clone())
     }
     fn clock_now(&self) -> Timestamp {
         self.store.clock.now()

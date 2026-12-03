@@ -32,6 +32,8 @@ pub fn all<S: OpenStore>() -> Vec<(&'static str, Test<S>)> {
         ("planning_a_sugared_query_reads_only_the_closure", planning_a_sugared_query_reads_only_the_closure::<S>),
         ("negation_before_its_binder_is_safe", negation_before_its_binder_is_safe::<S>),
         ("equality_binds_in_any_order", equality_binds_in_any_order::<S>),
+        ("open_and_closed_contexts_answer_alike", open_and_closed_contexts_answer_alike::<S>),
+        ("later_retract_leaves_a_past_run_unchanged", later_retract_leaves_a_past_run_unchanged::<S>),
     ]
 }
 

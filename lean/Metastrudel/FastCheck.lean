@@ -1,5 +1,6 @@
 import Metastrudel.Typing
 import Metastrudel.Cascade
+import Metastrudel.AffectedLemmas
 
 /-!
 # Affected contexts and the FastChecker
@@ -11,10 +12,10 @@ check `fullCheck` and `fastCheckAfter` ([[tg.md/adr/0080-checker-lifetime-per-st
 the deferred External Obligations, `commitChecked`, runs over mixed
 Checkers, and their laws.
 
-`affected_complete` is the one tracked exception of this module (task 6.3): its
-proof follows every rule's dependencies through the five clauses. It is
-checked on every scenario below (`completeOn`), and every other law here is
-proved from it or without it.
+`affected_complete` (task 6.3) is proved for candidates as `mkCand` builds
+them on a typed-well-formed graph: its proof follows every rule's dependencies
+through the five clauses (lemmas in `AffectedLemmas` and `AffProof` below). It
+is also checked on every scenario below (`completeOn`).
 -/
 namespace Metastrudel
 
@@ -503,28 +504,929 @@ theorem refinement_untouched {c : Cand} (hc : c.Shaped) (h : ¬ refTouched c = t
   · intro x hx; simp [hx]
   · intro x hx; simp [hx]
 
--- Tracked exception: states [[openspec:typing#Affected contexts]]; no `verifies` edge until proved.
--- Task 6.3 allows it for this theorem only; the baseline file in `lean/` counts it. The proof
--- follows every typing rule's dependencies through the five clauses of design D5.
--- Checked on every scenario of this module by `Fx.completeOn`.
-/-- Outside the affected set, the judgment of a kernel-clean candidate does not change. -/
-theorem affected_complete {c : Cand} {m : Id} (hk : Rules.all c = []) (hwf : WF c.H c.g) (hc : c.Shaped)
+/-! ## Proof of `affected_complete`
+
+What each clause of `affected` rules out (`AffProof`), and the facts of a
+`Proper` candidate outside the affected set (`Aff.Proper`): the frames of
+`TabHyp`, `CtxHyp` and `SigHyp` and value typing through canonical types. -/
+
+namespace AffProof
+open Aff
+
+variable {c : Cand}
+
+theorem touched_eq : touched c = touchedOf c := rfl
+
+theorem mem_affected {S : List Element} {m : Id} (hS : S = c.G ∨ S = c.P) (h : m ∈ affectedIn c S) :
+    m ∈ affected c := by
+  unfold affected; rw [CascadeL.mem_sortIds]
+  rcases hS with rfl | rfl
+  · exact List.mem_append_left _ h
+  · exact List.mem_append_right _ h
+
+theorem memberOf_of_memberB {S : List Element} {M x : Id} (h : memberB S M x = true) : M ∈ memberOf S x := by
+  unfold memberB at h; unfold memberOf
+  simp only [Bool.or_eq_true] at h
+  rcases h with h | h
+  · apply List.mem_append_left
+    split at h
+    · rename_i e _; simp at h; simp [*]
+    · cases h
+  · apply List.mem_append_right
+    simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨l, hl, ⟨hm, hlk⟩, hh⟩ := h
+    simp only [List.mem_filterMap]
+    exact ⟨l, hl, by simp [hlk, hm, hh]⟩
+
+theorem mem_clause1 {S : List Element} {M : Id} {t : Element} (ht : t ∈ touched c)
+    (h : memberB S M t.id = true) : M ∈ clause1 c S :=
+  List.mem_flatMap.2 ⟨t, ht, memberOf_of_memberB h⟩
+
+theorem mem_clause2 {S : List Element} {M : Id} {l : Element} (hl : l ∈ touched c)
+    (h : PS.isMembershipType S l.type = true) (hs : l.subject? = some M) : M ∈ clause2 c S :=
+  List.mem_filterMap.2 ⟨l, hl, by simp [h, hs]⟩
+
+theorem mem_clause3_conf {S : List Element} {M : Id} {t : Element} (ht : t ∈ touched c)
+    (h : t.type = P.conforms_to) (hs : t.subject? = some M) : M ∈ clause3 c S :=
+  List.mem_filterMap.2 ⟨t, ht, by simp [h, hs]⟩
+
+theorem mem_clause3_bind {S : List Element} {M c' : Id} {t l : Element} (ht : t ∈ touched c)
+    (h : t.type ≠ P.conforms_to) (hp : isParam S t.type = true) (hs : t.subject? = some c')
+    (hf : PS.find S c' = some l) (hl : l.subject? = some M) : M ∈ clause3 c S :=
+  List.mem_filterMap.2 ⟨t, ht, by simp [h, hp, hs, hf, hl]⟩
+
+theorem mem_sig0_ext {S : List Element} {u : Id} {t : Element} (ht : t ∈ touched c)
+    (h : t.type = P.extends_) (hs : t.subject? = some u) : u ∈ sig0 c S :=
+  List.mem_append_right _ (List.mem_filterMap.2 ⟨t, ht, by simp [h, hs]⟩)
+
+theorem mem_sig0 {S : List Element} {x : Id} (h : x ∈ clause1 c S ∨ x ∈ clause2 c S ∨ x ∈ clause3 c S)
+    (hs : isSignatureB S x = true) : x ∈ sig0 c S := by
+  apply List.mem_append_left
+  refine List.mem_filter.2 ⟨?_, hs⟩
+  rcases h with h | h | h <;> simp [h]
+
+theorem mem_clause4 {S : List Element} {M c' s x : Id} (hs : isSignatureB S s = true)
+    (hx : x ∈ closure S s) (h0 : x ∈ sig0 c S) (hcs : (c', s) ∈ conformances S M) : M ∈ clause4 c S := by
+  unfold clause4
+  have hsig : s ∈ (signatures S).filter fun s' => (closure S s').any (sig0 c S).contains :=
+    List.mem_filter.2 ⟨mem_signatures hs, List.any_eq_true.2 ⟨x, hx, by simpa using h0⟩⟩
+  refine List.mem_append_right _ (List.mem_filter.2 ⟨mem_closedContexts hcs, List.any_eq_true.2 ⟨(c', s), hcs, ?_⟩⟩)
+  simpa using hsig
+
+
+theorem mem_clause4_sig {S : List Element} {s x : Id} (hs : s ∈ signatures S) (hx : x ∈ closure S s)
+    (h0 : x ∈ sig0 c S) : s ∈ clause4 c S :=
+  List.mem_append_left _ (List.mem_filter.2 ⟨hs, List.any_eq_true.2 ⟨x, hx, by simpa using h0⟩⟩)
+
+theorem sigNames_lt {S : List Element} {s : Id} {r : SigRule} (hr : r ∈ (ownTable S s).rules) :
+    r.lt ∈ sigNames S s :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_flatMap.2 ⟨r, hr, List.mem_cons_self⟩))
+
+theorem sigNames_named {S : List Element} {s D : Id} {r : SigRule} (hr : r ∈ (ownTable S s).rules)
+    (hD : namedType r = some D) : D ∈ sigNames S s :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_flatMap.2 ⟨r, hr, by simp [hD]⟩))
+
+theorem mem_deltaDown {S : List Element} {y : Id} (h : y ∈ delta5 c) : y ∈ deltaDown c S :=
+  reachFrom_seen _ _ _ _ h
+
+theorem mem_upSet {S : List Element} {y x : Id} (hy : y ∈ deltaDown c S) (h : Reach (ordEdges S) y x) :
+    x ∈ upSet c S :=
+  reachFrom_complete (ordEdges S) (deltaDown c S) (Nat.le_refl _) hy h
+
+theorem mem_clause5 {S : List Element} {M x : Id} (hM : M ∈ closedContexts S) (hx : x ∈ contextNames S M)
+    (hu : x ∈ upSet c S) : M ∈ clause5 c S := by
+  unfold clause5
+  have hne : (upSet c S).isEmpty = false := by
+    cases h : upSet c S with
+    | nil => rw [h] at hu; cases hu
+    | cons _ _ => rfl
+  simp only [hne, Bool.false_eq_true, ite_false]
+  exact List.mem_append_left _ (List.mem_filter.2 ⟨hM, List.any_eq_true.2 ⟨x, hx, by simpa using hu⟩⟩)
+
+theorem mem_clause5_sig {S : List Element} {s x : Id} (hs : s ∈ signatures S) (hx : x ∈ sigNames S s)
+    (hu : x ∈ upSet c S) : s ∈ clause5 c S := by
+  unfold clause5
+  have hne : (upSet c S).isEmpty = false := by
+    cases h : upSet c S with
+    | nil => rw [h] at hu; cases hu
+    | cons _ _ => rfl
+  simp only [hne, Bool.false_eq_true, ite_false]
+  exact List.mem_append_right _ (List.mem_filter.2 ⟨hs, List.any_eq_true.2 ⟨x, hx, by simpa using hu⟩⟩)
+
+theorem mem_delta5_edge {t : Element} (ht : t ∈ touched c) (hty : t.type = P.sub_of ∨ t.type = P.refines)
+    {a b : Id} (hl : t.link = some (a, .ref b)) : a ∈ delta5 c ∧ b ∈ delta5 c := by
+  have hb : (t.type == P.sub_of || t.type == P.refines) = true := by
+    rcases hty with h | h <;> simp [h]
+  constructor <;> exact List.mem_flatMap.2 ⟨t, ht, by simp [hb, hl]⟩
+
+theorem mem_delta5_pred {t : Element} (ht : t ∈ touched c) (hty : isPredLinkType t.type = true)
+    {a : Id} (hs : t.subject? = some a) : a ∈ delta5 c := by
+  refine List.mem_flatMap.2 ⟨t, ht, ?_⟩
+  by_cases hb : (t.type == P.sub_of || t.type == P.refines) = true
+  · simp only [Element.subject?, Option.map_eq_some_iff] at hs
+    obtain ⟨⟨a', o⟩, hl, rfl⟩ := hs
+    simp only [hb, ite_true, hl]
+    cases o <;> simp
+  · simp only [Bool.not_eq_true] at hb
+    simp [hb, hty, hs]
+
+theorem names_rule_lt {S : List Element} {M : Id} {r : SigRule} (hr : r ∈ (table S M).rules) :
+    r.lt ∈ contextNames S M :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_flatMap.2 ⟨r, hr, List.mem_cons_self⟩))
+
+theorem names_rule_named {S : List Element} {M D : Id} {r : SigRule} (hr : r ∈ (table S M).rules)
+    (hD : namedType r = some D) : D ∈ contextNames S M :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_flatMap.2 ⟨r, hr, by simp [hD]⟩))
+
+theorem names_card {S : List Element} {M : Id} {mc : MemberCard} (hm : mc ∈ (table S M).memberCards) :
+    mc.type ∈ contextNames S M :=
+  List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨mc, hm, rfl⟩))
+
+theorem names_allowed {S : List Element} {M c' A : Id} (hA : A ∈ allowed S M c') :
+    A ∈ contextNames S M := by
+  unfold allowed at hA
+  split at hA
+  · rename_i c'' s hf
+    have hm := List.mem_of_find?_eq_some hf
+    have hc := List.find?_some hf
+    simp only [beq_iff_eq] at hc
+    subst hc
+    refine List.mem_append_right _ (List.mem_flatMap.2 ⟨(c'', s), hm, ?_⟩)
+    unfold allowed; rw [hf]; exact hA
+  · cases hA
+
+
+theorem predOf_link {S : List Element} {y : Id} {e : Element} {p : Pred} (h : predOf S y e = some p) :
+    isPredLinkType e.type = true ∧ e.subject? = some y := by
+  unfold predOf at h
+  split at h
+  · rename_i s w hl
+    split at h
+    · cases h
+    · rename_i hs
+      have hs' : s = y := Classical.byContradiction hs
+      subst hs'
+      have hsub : e.subject? = some s := by simp [Element.subject?, hl]
+      split at h
+      · rename_i ht; exact ⟨by simp [isPredLinkType, predicateLinkTypes, ht], hsub⟩
+      split at h
+      · rename_i ht; exact ⟨by simp [isPredLinkType, predicateLinkTypes, ht], hsub⟩
+      split at h
+      · rename_i ht; exact ⟨by simp [isPredLinkType, predicateLinkTypes, ht], hsub⟩
+      split at h
+      · rename_i ht; exact ⟨by simp [isPredLinkType, predicateLinkTypes, ht], hsub⟩
+      split at h
+      · rename_i ht; exact ⟨by simp [isPredLinkType, predicateLinkTypes, ht], hsub⟩
+      cases h
+  · rename_i s q hl
+    split at h
+    · rename_i hs; obtain ⟨rfl, ht⟩ := hs
+      exact ⟨by simp [isPredLinkType, ht], by simp [Element.subject?, hl]⟩
+    · cases h
+  · cases h
+
+end AffProof
+namespace Aff.Proper
+open AffProof
+variable {c : Cand} (K : Proper c)
+include K
+
+omit K in
+theorem mem_T {t : Element} : t ∈ touched c ↔ t ∈ c.N ∨ (t ∈ c.G ∧ t.id ∈ c.C) := by
+  simp [touched]
+
+theorem T_in {t : Element} (ht : t ∈ touched c) : t ∈ c.G ∨ t ∈ c.P := by
+  rcases mem_T.1 ht with h | h
+  · exact .inr ((mem_P K.hpost).2 (.inr ⟨h, K.hNlive t h⟩))
+  · exact .inl h.1
+
+/-! A Signature `s` whose closure meets no `Sig0`, before or after. -/
+section Quiet
+variable {s : Id} (hsG : isSignatureB c.G s = true) (hsC : s ∉ c.C)
+  (hq : ∀ S, (S = c.G ∨ S = c.P) → ∀ x ∈ closure S s, x ∉ sig0 c S)
+
+include hsC hq in
+theorem q_noC {x : Id} (hx : x ∈ closure c.G s) : x ∉ c.C := by
+  rw [mem_closure_iff] at hx
+  induction hx with
+  | refl => exact hsC
+  | @step y x hr he _ =>
+    intro hxC
+    obtain ⟨l, hl, ht, hlk⟩ := mem_ext.1 he
+    have hlC := K.cascade_obj hl hlk hxC (by rw [ht]; decide) (by rw [ht]; decide)
+    exact hq _ (.inl rfl) y ((mem_closure_iff _ _ _).2 hr)
+      (mem_sig0_ext (mem_T.2 (.inr ⟨hl, hlC⟩)) ht (by simp [Element.subject?, hlk]))
+
+include hq in
+omit K in
+theorem q_extG {t : Element} (ht : t ∈ touched c) {u v : Id}
+    (he : extendsFn t = some (u, v)) : u ∉ closure c.G s := fun hu => by
+  obtain ⟨hty, hl⟩ := extendsFn_some he
+  exact hq _ (.inl rfl) u hu (mem_sig0_ext ht hty (by simp [Element.subject?, hl]))
+
+include hq in
+theorem q_extP {t : Element} (ht : t ∈ touched c) {u v : Id}
+    (he : extendsFn t = some (u, v)) : u ∉ closure c.P s := fun hu => by
+  rw [mem_closure_iff] at hu
+  rcases reach_first_new (es := extendsEdges c.G) hu with h | ⟨x, y, h1, h2, h3, -⟩
+  · exact q_extG hq ht he ((mem_closure_iff _ _ _).2 h)
+  · obtain ⟨e, he', hty, hl⟩ := mem_ext.1 h1
+    have heG : e ∉ c.G := fun hg => h2 (mem_ext.2 ⟨e, hg, hty, hl⟩)
+    have heT : e ∈ touched c := (K.frame.pg e he').resolve_left heG
+    exact hq _ (.inl rfl) x ((mem_closure_iff _ _ _).2 h3) (mem_sig0_ext heT hty (by simp [Element.subject?, hl]))
+
+include hq in
+theorem q_closure_eq {x : Id} : x ∈ closure c.G s ↔ x ∈ closure c.P s :=
+  K.frame.closure_iff (fun _ ht _ _ he => ⟨q_extG hq ht he, K.q_extP hq ht he⟩)
+
+include hsG hq in
+theorem q_affG {x : Id} (hx : x ∈ closure c.G s)
+    (h : x ∈ clause1 c c.G ∨ x ∈ clause2 c c.G ∨ x ∈ clause3 c c.G) : False :=
+  hq _ (.inl rfl) x hx (mem_sig0 h (K.closure_sig hsG hx))
+
+include hsG hsC hq in
+theorem q_affP {x : Id} (hx : x ∈ closure c.G s)
+    (h : x ∈ clause1 c c.P ∨ x ∈ clause2 c c.P ∨ x ∈ clause3 c c.P) : False :=
+  hq _ (.inr rfl) x ((K.q_closure_eq hq).1 hx) (mem_sig0 h (K.sig_P (K.closure_sig hsG hx) (K.q_noC hsC hq hx)))
+
+include hsG hsC hq in
+theorem q_hMemST {s' : Id} (hs' : s' ∈ closure c.G s)
+    {t : Element} (ht : t ∈ touched c) : memberB c.G s' t.id = false ∧ memberB c.P s' t.id = false :=
+  ⟨Bool.eq_false_iff.2 fun h => K.q_affG hsG hq hs' (.inl (mem_clause1 ht h)),
+   Bool.eq_false_iff.2 fun h => K.q_affP hsG hsC hq hs' (.inl (mem_clause1 ht h))⟩
+
+include hsG hsC hq in
+theorem q_hMemS {s' : Id} (hs' : s' ∈ closure c.G s) (x : Id) : memberB c.G s' x = memberB c.P s' x := by
+  refine K.frame.memberB_eq (fun t ht => K.q_hMemST hsG hsC hq hs' ht) (fun l hl x hlk => ⟨fun _ => ?_, fun _ => ?_⟩)
+    K.memberFrozen x
+  · exact Bool.eq_false_iff.2 fun h => K.q_affG hsG hq hs' (.inr (.inl (mem_clause2 hl h (by simp [Element.subject?, hlk]))))
+  · exact Bool.eq_false_iff.2 fun h => K.q_affP hsG hsC hq hs' (.inr (.inl (mem_clause2 hl h (by simp [Element.subject?, hlk]))))
+
+include hsG hsC hq in
+theorem q_hHome {s' : Id} (hs' : s' ∈ closure c.G s) {t : Element} (ht : t ∈ touched c) : t.home ≠ s' := by
+  intro heq; subst heq
+  rcases K.T_in ht with hg | hp
+  · exact K.q_affG hsG hq hs' (.inl (mem_clause1 ht (memberB_of_find (K.find_G hg))))
+  · exact K.q_affP hsG hsC hq hs' (.inl (mem_clause1 ht (memberB_of_find (K.find_P hp))))
+
+end Quiet
+
+section Aff
+variable {m : Id} (hm : m ∉ affected c)
+include hm
+
+
+omit K in
+theorem no1 {S : List Element} (hS : S = c.G ∨ S = c.P) : m ∉ clause1 c S := fun h =>
+  hm (mem_affected hS (by unfold affectedIn; simp [h]))
+omit K in
+theorem no2 {S : List Element} (hS : S = c.G ∨ S = c.P) : m ∉ clause2 c S := fun h =>
+  hm (mem_affected hS (by unfold affectedIn; simp [h]))
+omit K in
+theorem no3 {S : List Element} (hS : S = c.G ∨ S = c.P) : m ∉ clause3 c S := fun h =>
+  hm (mem_affected hS (by unfold affectedIn; simp [h]))
+omit K in
+theorem no4 {S : List Element} (hS : S = c.G ∨ S = c.P) : m ∉ clause4 c S := fun h =>
+  hm (mem_affected hS (by unfold affectedIn; simp [h]))
+omit K in
+theorem no5 {S : List Element} (hS : S = c.G ∨ S = c.P) : m ∉ clause5 c S := fun h =>
+  hm (mem_affected hS (by unfold affectedIn; simp [h]))
+
+omit K in
+theorem hCT : ∀ t ∈ touched c, confFn m t = none := by
+  intro t ht
+  cases h : confFn m t with
+  | none => rfl
+  | some p =>
+    unfold confFn at h
+    split at h
+    · rename_i hty
+      split at h
+      · rename_i m' s' hl
+        split at h
+        · rename_i hmm; subst hmm
+          exact absurd (mem_clause3_conf (S := c.G) ht hty (by simp [Element.subject?, hl])) (no3 hm (.inl rfl))
+        · cases h
+      · cases h
+    · cases h
+
+theorem conf_iff {p : Id × Id} : p ∈ conformances c.G m ↔ p ∈ conformances c.P m :=
+  K.frame.conformances_iff (hCT hm)
+
+theorem conf_sC {c' s : Id} (hcs : (c', s) ∈ conformances c.G m) : s ∉ c.C := by
+  intro hsC
+  obtain ⟨e, he, -, ht, hl⟩ := mem_conf.1 hcs
+  have := K.cascade_obj he hl hsC (by rw [ht]; decide) (by rw [ht]; decide)
+  exact no3 hm (.inl rfl) (mem_clause3_conf (mem_T.2 (.inr ⟨he, this⟩)) ht (by simp [Element.subject?, hl]))
+
+theorem conf_q {c' s : Id} (hcs : (c', s) ∈ conformances c.G m) :
+    ∀ S, (S = c.G ∨ S = c.P) → ∀ x ∈ closure S s, x ∉ sig0 c S := by
+  intro S hS x hx h0
+  rcases hS with rfl | rfl
+  · exact no4 hm (.inl rfl) (mem_clause4 (K.conf_sig hcs) hx h0 hcs)
+  · exact no4 hm (.inr rfl) (mem_clause4 (K.sig_P (K.conf_sig hcs) (K.conf_sC hm hcs)) hx h0 ((K.conf_iff hm).1 hcs))
+
+theorem closure_noC {c' s x : Id} (hcs : (c', s) ∈ conformances c.G m) (hx : x ∈ closure c.G s) : x ∉ c.C :=
+  K.q_noC (K.conf_sC hm hcs) (K.conf_q hm hcs) hx
+
+theorem sigAffG {c' s x : Id} (hcs : (c', s) ∈ conformances c.G m) (hx : x ∈ closure c.G s)
+    (h : x ∈ clause1 c c.G ∨ x ∈ clause2 c c.G ∨ x ∈ clause3 c c.G) : False :=
+  K.q_affG (K.conf_sig hcs) (K.conf_q hm hcs) hx h
+
+theorem extG {c' s : Id} (hcs : (c', s) ∈ conformances c.G m) {t : Element} (ht : t ∈ touched c) {u v : Id}
+    (he : extendsFn t = some (u, v)) : u ∉ closure c.G s := q_extG (K.conf_q hm hcs) ht he
+
+theorem extP {c' s : Id} (hcs : (c', s) ∈ conformances c.G m) {t : Element} (ht : t ∈ touched c) {u v : Id}
+    (he : extendsFn t = some (u, v)) : u ∉ closure c.P s := K.q_extP (K.conf_q hm hcs) ht he
+
+theorem closure_eq {c' s : Id} (hcs : (c', s) ∈ conformances c.G m) {x : Id} :
+    x ∈ closure c.G s ↔ x ∈ closure c.P s := K.q_closure_eq (K.conf_q hm hcs)
+
+theorem sigAffP {c' s x : Id} (hcs : (c', s) ∈ conformances c.G m) (hx : x ∈ closure c.G s)
+    (h : x ∈ clause1 c c.P ∨ x ∈ clause2 c c.P ∨ x ∈ clause3 c c.P) : False :=
+  K.q_affP (K.conf_sig hcs) (K.conf_sC hm hcs) (K.conf_q hm hcs) hx h
+
+theorem hMemST {c' s : Id} (hcs : (c', s) ∈ conformances c.G m) {s' : Id} (hs' : s' ∈ closure c.G s)
+    {t : Element} (ht : t ∈ touched c) : memberB c.G s' t.id = false ∧ memberB c.P s' t.id = false :=
+  K.q_hMemST (K.conf_sig hcs) (K.conf_sC hm hcs) (K.conf_q hm hcs) hs' ht
+
+theorem hMemS {c' s : Id} (hcs : (c', s) ∈ conformances c.G m) {s' : Id} (hs' : s' ∈ closure c.G s) (x : Id) :
+    memberB c.G s' x = memberB c.P s' x :=
+  K.q_hMemS (K.conf_sig hcs) (K.conf_sC hm hcs) (K.conf_q hm hcs) hs' x
+
+theorem hHome {c' s : Id} (hcs : (c', s) ∈ conformances c.G m) {s' : Id} (hs' : s' ∈ closure c.G s)
+    {t : Element} (ht : t ∈ touched c) : t.home ≠ s' :=
+  K.q_hHome (K.conf_sig hcs) (K.conf_sC hm hcs) (K.conf_q hm hcs) hs' ht
+
+set_option linter.unusedSectionVars false in
+theorem conf_noC {c' s : Id} (hcs : (c', s) ∈ conformances c.G m) : c' ∉ c.C := by
+  intro hC
+  obtain ⟨e, he, rfl, ht, hl⟩ := mem_conf.1 hcs
+  exact no3 hm (.inl rfl) (mem_clause3_conf (mem_T.2 (.inr ⟨he, hC⟩)) ht (by simp [Element.subject?, hl]))
+
+theorem hBT {c' s : Id} (hcs : (c', s) ∈ conformances c.G m) {t : Element} (ht : t ∈ touched c)
+    (hsub : t.subject? = some c') :
+    (t ∈ c.G → isParam c.G t.type = false) ∧ (t ∈ c.P → isParam c.P t.type = false) := by
+  obtain ⟨e, he, rfl, hty, hl⟩ := mem_conf.1 hcs
+  have heP : e ∈ c.P := (mem_P K.hpost).2 (.inl ⟨he, K.conf_noC hm hcs⟩)
+  have hne : ∀ S, (S = c.G ∨ S = c.P) → isParam S t.type = true → t.type ≠ P.conforms_to := by
+    intro S hS hp hc
+    rw [hc] at hp
+    obtain ⟨p, hpp, hpid, hpty⟩ := conf_prelude
+    have hf : PS.find S P.conforms_to = some p := by
+      rw [← hpid]
+      rcases hS with rfl | rfl
+      · exact K.find_G (K.prelude_G hpp)
+      · exact K.find_P (K.prelude_P hpp)
+    simp [isParam, PS.typeIs, PS.typeOf, hf, hpty] at hp
+  constructor
+  · intro _
+    refine Bool.eq_false_iff.2 fun hp => no3 hm (.inl rfl) ?_
+    exact mem_clause3_bind ht (hne _ (.inl rfl) hp) hp hsub (K.find_G he) (by simp [Element.subject?, hl])
+  · intro _
+    refine Bool.eq_false_iff.2 fun hp => no3 hm (.inr rfl) ?_
+    exact mem_clause3_bind ht (hne _ (.inr rfl) hp) hp hsub (K.find_P heP) (by simp [Element.subject?, hl])
+
+theorem tabHyp : TabHyp c.G c.P (touchedOf c) m where
+  F := K.frame
+  hS := K.survOk
+  hfz := K.memberFrozen
+  hCT := hCT hm
+  hExt := fun _ _ hcs _ ht _ _ he => ⟨K.extG hm hcs ht he, K.extP hm hcs ht he⟩
+  hHome := fun _ _ hcs _ hs' _ ht => K.hHome hm hcs hs' ht
+  hMemS := fun _ _ hcs _ hs' x => K.hMemS hm hcs hs' x
+  hMemST := fun _ _ hcs _ hs' _ ht => K.hMemST hm hcs hs' ht
+  hBT := fun _ _ hcs _ ht hsub => K.hBT hm hcs ht hsub
+
+set_option linter.unusedSectionVars false in
+theorem hMemT' : ∀ t ∈ touched c, memberB c.G m t.id = false ∧ memberB c.P m t.id = false := fun _ ht =>
+  ⟨Bool.eq_false_iff.2 fun h => no1 hm (.inl rfl) (mem_clause1 ht h),
+   Bool.eq_false_iff.2 fun h => no1 hm (.inr rfl) (mem_clause1 ht h)⟩
+
+theorem hMem' (x : Id) : memberB c.G m x = memberB c.P m x :=
+  K.frame.memberB_eq (K.hMemT' hm) (fun l hl _ hlk =>
+    ⟨fun _ => Bool.eq_false_iff.2 fun h => no2 hm (.inl rfl) (mem_clause2 hl h (by simp [Element.subject?, hlk])),
+     fun _ => Bool.eq_false_iff.2 fun h => no2 hm (.inr rfl) (mem_clause2 hl h (by simp [Element.subject?, hlk]))⟩)
+    K.memberFrozen x
+
+set_option linter.unusedSectionVars false in
+theorem up5 {S : List Element} (hS : S = c.G ∨ S = c.P) (hM : m ∈ closedContexts S) {v x : Id}
+    (hv : v ∈ delta5 c) (hr : Reach (ordEdges S) v x) (hx : x ∈ contextNames S m) : False :=
+  no5 hm hS (mem_clause5 hM hx (mem_upSet (mem_deltaDown hv) hr))
+
+set_option linter.unusedSectionVars false in
+theorem up5d {S : List Element} (hS : S = c.G ∨ S = c.P) (hM : m ∈ closedContexts S) {d x : Id}
+    (hd : d ∈ deltaDown c S) (hr : Reach (ordEdges S) d x) (hx : x ∈ contextNames S m) : False :=
+  no5 hm hS (mem_clause5 hM hx (mem_upSet hd hr))
+
+section Closed
+variable (hM : m ∈ closedContexts c.G) (hMP : m ∈ closedContexts c.P)
+include hM hMP
+
+theorem hDesc' : ∀ a, ∀ r ∈ (table c.G m).rules, PS.descends c.G a r.lt = PS.descends c.P a r.lt := by
+  intro a r hr
+  have hrP := ((K.tabHyp hm).table_rules).1 hr
+  have one : ∀ {A B : List Element}, Frame A B (touchedOf c) → (B = c.G ∨ B = c.P) → m ∈ closedContexts B →
+      r.lt ∈ contextNames B m → Reach (PS.subOfEdges A) a r.lt → Reach (PS.subOfEdges B) a r.lt := by
+    intro A B F hB hMB hn h
+    refine reach_transfer (fun p hp hnp v hv hr' => ?_) h
+    obtain ⟨e, he, hty, hl⟩ := mem_subOfEdges.1 hp
+    have heB : e ∉ B := fun h' => hnp (mem_subOfEdges.2 ⟨e, h', hty, hl⟩)
+    have heT : e ∈ touched c := (F.gp e he).resolve_left heB
+    subst hv
+    exact K.up5 hm hB hMB (mem_delta5_edge heT (.inl hty) hl).2 (sub_ord hr') hn
+  cases hG : PS.descends c.G a r.lt <;> cases hP : PS.descends c.P a r.lt <;> try rfl
+  · rw [descends_iff] at hP
+    have := one K.frame.symm (.inl rfl) hM (names_rule_lt hr) hP
+    rw [← descends_iff, hG] at this; cases this
+  · rw [descends_iff] at hG
+    have := one K.frame (.inr rfl) hMP (names_rule_lt hrP) hG
+    rw [← descends_iff, hP] at this; cases this
+
+theorem hLe' : ∀ a A, ((∃ c', A ∈ allowed c.G m c') ∨ ∃ r ∈ (table c.G m).rules, namedType r = some A) →
+    (TypeLe c.G a A ↔ TypeLe c.P a A) := by
+  intro a A hA
+  have hnG : A ∈ contextNames c.G m := by
+    rcases hA with ⟨_, h⟩ | ⟨r, hr, hD⟩
+    · exact names_allowed h
+    · exact names_rule_named hr hD
+  have hnP : A ∈ contextNames c.P m := by
+    rcases hA with ⟨_, h⟩ | ⟨r, hr, hD⟩
+    · exact names_allowed ((K.tabHyp hm).allowed_iff.1 h)
+    · exact names_rule_named ((K.tabHyp hm).table_rules.1 hr) hD
+  refine K.frame.typeLe_transfer (fun t ht u v hf => ?_)
+  obtain ⟨hty, hl⟩ := ordFn_some hf
+  have hv := (mem_delta5_edge ht hty hl).2
+  exact ⟨fun h => K.up5 hm (.inl rfl) hM hv h hnG, fun h => K.up5 hm (.inr rfl) hMP hv h hnP⟩
+
+theorem hU' : ∀ D, ((∃ r ∈ (table c.G m).rules, namedType r = some D) ∨
+    ∃ mc ∈ (table c.G m).memberCards, mc.type = D) →
+    ∀ t ∈ touchedOf c, ∀ u v, subOfFn t = some (u, v) →
+      ¬ Reach (typeEdges c.G m) v D ∧ ¬ Reach (typeEdges c.P m) v D := by
+  intro D hD t ht u v hf
+  have hnG : D ∈ contextNames c.G m := by
+    rcases hD with ⟨r, hr, hD⟩ | ⟨mc, hmc, rfl⟩
+    · exact names_rule_named hr hD
+    · exact names_card hmc
+  have hnP : D ∈ contextNames c.P m := by
+    rcases hD with ⟨r, hr, hD⟩ | ⟨mc, hmc, rfl⟩
+    · exact names_rule_named ((K.tabHyp hm).table_rules.1 hr) hD
+    · exact names_card ((K.tabHyp hm).table_cards.1 hmc)
+  obtain ⟨hty, hl⟩ := ordFn_some (.inl hf)
+  have hv := (mem_delta5_edge ht hty hl).2
+  have one : ∀ S, (S = c.G ∨ S = c.P) → m ∈ closedContexts S → D ∈ contextNames S m →
+      ¬ Reach (typeEdges S m) v D := by
+    intro S hS hMS hn h
+    rcases reach_first_new (es := PS.subOfEdges S) h with h | ⟨a, p, h1, h2, h3, -⟩
+    · exact K.up5 hm hS hMS hv (sub_ord h) hn
+    · rcases List.mem_append.1 h1 with h1 | h1
+      · exact h2 h1
+      · obtain ⟨_, ha⟩ := bindEdge_allowed h1
+        exact K.up5 hm hS hMS hv (sub_ord h3) (names_allowed ha)
+  exact ⟨one _ (.inl rfl) hM hnG, one _ (.inr rfl) hMP hnP⟩
+
+set_option linter.unusedSectionVars false in
+theorem hLtP' : ∀ L ∈ linkTypes c.P, L ∈ linkTypes c.G ∨
+    ∀ r ∈ (table c.G m).rules, PS.descends c.P L r.lt = false := by
+  intro L hL
+  by_cases hT : TId (touchedOf c) L
+  · right; intro r hr
+    have hrP := (K.tabHyp hm).table_rules.1 hr
+    refine Bool.eq_false_iff.2 fun h => ?_
+    rw [descends_iff] at h
+    rcases Reach.head h with heq | ⟨y, hy, hyr⟩
+    · exact (K.tabHyp hm).lt_untouched hr (heq ▸ hT)
+    · obtain ⟨e, he, hty, hl⟩ := mem_subOfEdges.1 hy
+      have heT : e ∈ touched c := by
+        rcases K.frame.pg e he with hg | ht
+        · exact absurd hT ((K.survOk e hg he).2.2 _ _ hl).1
+        · exact ht
+      exact K.up5 hm (.inr rfl) hMP (mem_delta5_edge heT (.inl hty) hl).2 (sub_ord hyr) (names_rule_lt hrP)
+  · left
+    unfold linkTypes at hL ⊢; rw [mem_dedupIds] at hL ⊢
+    obtain ⟨e, he, rfl⟩ := List.mem_map.1 hL
+    have ⟨heP, hlt⟩ := List.mem_filter.1 he
+    have heG : e ∈ c.G := (K.frame.pg e heP).resolve_right (fun ht => hT ⟨e, ht, rfl⟩)
+    refine List.mem_map.2 ⟨e, List.mem_filter.2 ⟨heG, ?_⟩, rfl⟩
+    unfold PS.isLinkType at hlt ⊢; rw [K.frame.typeIn_eq hT]; exact hlt
+
+set_option linter.unusedSectionVars false in
+theorem hLb' : ∀ e ∈ c.G, PS.isType c.G e.id = true → ∀ r ∈ (table c.G m).rules, ∀ D,
+    namedType r = some D → TypeLe c.G e.id D → e ∈ c.P := by
+  intro e he _ r hr D hD hle
+  refine Classical.byContradiction fun hnP => ?_
+  have heT : e ∈ touched c := (K.frame.gp e he).resolve_left hnP
+  rcases Reach.head hle with heq | ⟨y, hy, hyr⟩
+  · exact (K.tabHyp hm).named_untouched hr hD ⟨e, heT, heq⟩
+  · obtain ⟨l, hl, hf⟩ := mem_ordEdges.1 hy
+    obtain ⟨hty, hlk⟩ := ordFn_some hf
+    have hlT : l ∈ touched c := by
+      rcases K.frame.gp l hl with hp | ht
+      · exact absurd ⟨e, heT, rfl⟩ ((K.survOk l hl hp).2.2 _ _ hlk).1
+      · exact ht
+    exact K.up5 hm (.inl rfl) hM (mem_delta5_edge hlT hty hlk).2 hyr (names_rule_named hr hD)
+
+theorem ctxHyp'
+    (hTyV : ∀ v k D, (∃ r ∈ (table c.G m).rules, rangeOf r = some D) →
+      Typed holdsAll c.G m k (.val v) D → Typed holdsAll c.P m k (.val v) D) :
+    CtxHyp c.G c.P (touchedOf c) m :=
+  (K.tabHyp hm).ctxHyp (K.hMem' hm) (K.hMemT' hm) (K.hDesc' hm hM hMP) (K.hLe' hm hM hMP) (K.hU' hm hM hMP)
+    hTyV (K.hLtP' hm hM hMP) (K.hLb' hm hM hMP)
+
+theorem tyV (hR : RefinementsOk c.G)
+    {v : Value} {k D : Id} (hD : ∃ r ∈ (table c.G m).rules, rangeOf r = some D)
+    (h : Typed holdsAll c.G m k (.val v) D) : Typed holdsAll c.P m k (.val v) D := by
+  have hD' : ∃ r ∈ (table c.G m).rules, namedType r = some D := by
+    obtain ⟨r, hr, hD⟩ := hD
+    refine ⟨r, hr, ?_⟩
+    unfold rangeOf at hD; unfold namedType
+    split at hD <;> simp_all
+  have hnG : D ∈ contextNames c.G m := by obtain ⟨r, hr, hD⟩ := hD'; exact names_rule_named hr hD
+  obtain ⟨x0, hc, hr⟩ := spine hR.1 hR.2 h
+  have hdown : ∀ d ∈ deltaDown c c.G, ¬ Reach (typeEdges c.G m) d D := by
+    intro d hd h
+    rcases reach_first_new (es := PS.subOfEdges c.G) h with h | ⟨a, p, h1, h2, h3, -⟩
+    · exact K.up5d hm (.inl rfl) hM hd (sub_ord h) hnG
+    · rcases List.mem_append.1 h1 with h1 | h1
+      · exact h2 h1
+      · obtain ⟨_, ha⟩ := bindEdge_allowed h1
+        exact K.up5d hm (.inl rfl) hM hd (sub_ord h3) (names_allowed ha)
+  -- the spine is a path after
+  have hU := K.hU' hm hM hMP D (.inl hD')
+  have hr' : Reach (typeEdges c.P m) x0 D := by
+    refine reach_transfer (fun p hp hn w hw => ?_) hr
+    rcases List.mem_append.1 hp with hp | hp
+    · rw [subOfEdges_eq] at hp
+      rcases K.frame.filterMap_sub (fP := subOfFn) (fun _ _ _ => rfl) hp with h' | ⟨t, ht, -, hf⟩
+      · exact absurd (List.mem_append_left _ h') hn
+      · subst hw; exact (hU t ht p.1 p.2 hf).2
+    · exact absurd (List.mem_append_right _ (((K.tabHyp hm).bindEdges_iff).1 hp)) hn
+  -- the canonical typing is one after
+  have hx0 : Typed holdsAll c.P m k (.val v) x0 := by
+    suffices ∀ y, Canon holdsAll c.G m k v y → Reach (refinesEdges c.G) x0 y →
+        Typed holdsAll c.P m k (.val v) y from this x0 hc .refl
+    intro y hy
+    induction hy with
+    | prim => intro _; exact .prim
+    | @refined y hb _ hp ih =>
+      intro hxy
+      have hun : ∀ t ∈ touchedOf c, (t.type = P.refines ∨ isPredLinkType t.type = true) →
+          t.subject? ≠ some y := by
+        intro t ht hty hs
+        have hy5 : y ∈ delta5 c := by
+          rcases hty with hty | hty
+          · simp only [Element.subject?, Option.map_eq_some_iff] at hs
+            obtain ⟨⟨a, o⟩, hl, rfl⟩ := hs
+            cases o with
+            | ref b => exact (mem_delta5_edge ht (.inr hty) hl).1
+            | val w =>
+              refine List.mem_flatMap.2 ⟨t, ht, ?_⟩
+              have : (t.type == P.sub_of || t.type == P.refines) = true := by simp [hty]
+              simp [this, hl]
+          · by_cases hsr : t.type = P.sub_of ∨ t.type = P.refines
+            · simp only [Element.subject?, Option.map_eq_some_iff] at hs
+              obtain ⟨⟨a, o⟩, hl, rfl⟩ := hs
+              refine List.mem_flatMap.2 ⟨t, ht, ?_⟩
+              have : (t.type == P.sub_of || t.type == P.refines) = true := by
+                rcases hsr with h | h <;> simp [h]
+              simp only [this, ite_true, hl]
+              cases o <;> simp
+            · exact mem_delta5_pred ht hty hs
+        have hx0d : x0 ∈ deltaDown c c.G := by
+          unfold deltaDown
+          refine reachFrom_complete _ _ (Nat.le_refl _) hy5 (reach_rev (Reach.mono (fun p hp => ?_) hxy))
+          exact List.mem_append_left _ hp
+        exact hdown x0 hx0d hr
+      have hbases : ∀ b, b ∈ bases c.G y ↔ b ∈ bases c.P y := by
+        intro b
+        rw [mem_bases, mem_bases, refinesEdges_eq, refinesEdges_eq]
+        constructor
+        · intro hb'
+          obtain ⟨e, he, hf⟩ := List.mem_filterMap.1 hb'
+          obtain ⟨hty, hl⟩ := ordFn_some (.inr hf)
+          rcases K.frame.gp e he with hp | ht
+          · exact List.mem_filterMap.2 ⟨e, hp, hf⟩
+          · exact absurd (by simp [Element.subject?, hl]) (hun e ht (.inl (hty.resolve_left (by
+              intro h'; simp (config := {decide := true}) [refinesFn, h'] at hf))))
+        · intro hb'
+          obtain ⟨e, he, hf⟩ := List.mem_filterMap.1 hb'
+          obtain ⟨hty, hl⟩ := ordFn_some (.inr hf)
+          rcases K.frame.pg e he with hg | ht
+          · exact List.mem_filterMap.2 ⟨e, hg, hf⟩
+          · exact absurd (by simp [Element.subject?, hl]) (hun e ht (.inl (hty.resolve_left (by
+              intro h'; simp (config := {decide := true}) [refinesFn, h'] at hf))))
+      have hpre : ∀ p, (∀ q mo, p ≠ .external q mo) → (p ∈ preds c.G y ↔ p ∈ preds c.P y) := by
+        intro p hp
+        rw [mem_preds, mem_preds]
+        constructor
+        · rintro ⟨e, he, hf⟩
+          rcases K.frame.gp e he with h' | ht
+          · exact ⟨e, h', predOf_val hf hp⟩
+          · exact absurd (predOf_link hf).2 (hun e ht (.inr (predOf_link hf).1))
+        · rintro ⟨e, he, hf⟩
+          rcases K.frame.pg e he with h' | ht
+          · exact ⟨e, h', predOf_val hf hp⟩
+          · exact absurd (predOf_link hf).2 (hun e ht (.inr (predOf_link hf).1))
+      have hpP : predsHold holdsAll c.P m k y v := by
+        obtain ⟨hp1, hp2⟩ := hp
+        refine ⟨fun p hpm => ?_, ?_⟩
+        · cases p with
+          | external q mo => simp [predOk, holdsAll]
+          | _ => exact hp1 _ ((hpre _ (by intro q mo h; cases h)).2 hpm)
+        · rcases hp2 with h0 | h0
+          · left
+            rw [List.eq_nil_iff_forall_not_mem]; intro w hw
+            rw [mem_oneOfs, ← hpre _ (by intro q mo h; cases h), ← mem_oneOfs, h0] at hw; cases hw
+          · right
+            rw [mem_oneOfs, ← hpre _ (by intro q mo h; cases h), ← mem_oneOfs]; exact h0
+      refine .refined ?_ (fun b hb' => ih b ((hbases b).2 hb') (.step hxy (mem_bases.1 ((hbases b).2 hb')))) hpP
+      intro h0
+      obtain ⟨b, hb'⟩ := List.exists_mem_of_ne_nil _ hb
+      have := (hbases b).1 hb'; rw [h0] at this; cases this
+  exact typed_reach hr' hx0
+
+end Closed
+
+section Sig
+variable (hsG : isSignatureB c.G m = true) (hsP : isSignatureB c.P m = true) (hsC : m ∉ c.C)
+
+include hsG hsP in
+omit K in
+theorem sig_q : ∀ S, (S = c.G ∨ S = c.P) → ∀ x ∈ closure S m, x ∉ sig0 c S := by
+  intro S hS x hx h0
+  rcases hS with rfl | rfl
+  · exact no4 hm (.inl rfl) (mem_clause4_sig (mem_signatures hsG) hx h0)
+  · exact no4 hm (.inr rfl) (mem_clause4_sig (mem_signatures hsP) hx h0)
+
+include hsG hsP hsC
+
+theorem sHome {s' : Id} (hs' : s' ∈ closure c.G m) : ∀ t ∈ touchedOf c, t.home ≠ s' :=
+  fun _ ht => K.q_hHome hsG hsC (sig_q hm hsG hsP) hs' ht
+
+theorem own_rules {r : SigRule} : r ∈ (ownTable c.G m).rules ↔ r ∈ (ownTable c.P m).rules := by
+  have hq := sig_q hm hsG hsP
+  simp only [ownTable, List.mem_flatMap]
+  constructor
+  · rintro ⟨s', hs', hr⟩
+    exact ⟨s', (K.q_closure_eq hq).1 hs', (K.frame.rules_iff K.survOk (K.sHome hm hsG hsP hsC hs')).1 hr⟩
+  · rintro ⟨s', hs', hr⟩
+    have hs'' := (K.q_closure_eq hq).2 hs'
+    exact ⟨s', hs'', (K.frame.rules_iff K.survOk (K.sHome hm hsG hsP hsC hs'')).2 hr⟩
+
+theorem own_cards {mc : MemberCard} : mc ∈ (ownTable c.G m).memberCards ↔ mc ∈ (ownTable c.P m).memberCards := by
+  have hq := sig_q hm hsG hsP
+  simp only [ownTable, List.mem_flatMap]
+  constructor
+  · rintro ⟨s', hs', hr⟩
+    exact ⟨s', (K.q_closure_eq hq).1 hs',
+      (K.frame.memberCards_iff K.survOk K.memberFrozen (K.sHome hm hsG hsP hsC hs')).1 hr⟩
+  · rintro ⟨s', hs', hr⟩
+    have hs'' := (K.q_closure_eq hq).2 hs'
+    exact ⟨s', hs'', (K.frame.memberCards_iff K.survOk K.memberFrozen (K.sHome hm hsG hsP hsC hs'')).2 hr⟩
+
+theorem own_untouched {r : SigRule} (hr : r ∈ (ownTable c.G m).rules) :
+    ¬ TId (touchedOf c) r.lt ∧ ∀ D, namedType r = some D → ¬ TId (touchedOf c) D := by
+  obtain ⟨s', hs', hr0⟩ := List.mem_flatMap.1 hr
+  obtain ⟨e, he, hrl⟩ := ((decodeSig_sound c.G s').2.2.1 r).1 hr0
+  have heT : e ∉ touchedOf c := fun ht => K.sHome hm hsG hsP hsC hs' e ht hrl.2.1
+  have hp : e ∈ c.P := (K.frame.gp e he).resolve_right heT
+  have hsv := K.survOk e he hp
+  obtain ⟨-, -, -, hb⟩ := hrl
+  rcases hb with ⟨-, T0, hl, hbody⟩ | ⟨-, T0, hl, hbody⟩ | ⟨-, v, lo, hi, hl, -, hbody⟩
+  · refine ⟨(hsv.2.2 _ _ hl).1, fun D hD => ?_⟩
+    simp only [namedType, hbody, Option.some.injEq] at hD; subst hD; exact (hsv.2.2 _ _ hl).2 _ rfl
+  · refine ⟨(hsv.2.2 _ _ hl).1, fun D hD => ?_⟩
+    simp only [namedType, hbody, Option.some.injEq] at hD; subst hD; exact (hsv.2.2 _ _ hl).2 _ rfl
+  · exact ⟨(hsv.2.2 _ _ hl).1, fun D hD => by simp [namedType, hbody] at hD⟩
+
+theorem own_card_untouched {mc : MemberCard} (h : mc ∈ (ownTable c.G m).memberCards) :
+    ¬ TId (touchedOf c) mc.type := by
+  obtain ⟨s', hs', hm0⟩ := List.mem_flatMap.1 h
+  obtain ⟨e, he, hml⟩ := ((decodeSig_sound c.G s').2.2.2 mc).1 hm0
+  obtain ⟨-, hh, -, ml, v, hl, hf, -, hmll, -⟩ := hml
+  have heT : e ∉ touchedOf c := fun ht => K.sHome hm hsG hsP hsC hs' e ht hh
+  have hp : e ∈ c.P := (K.frame.gp e he).resolve_right heT
+  have hsv := K.survOk e he hp
+  have hmlx := (hsv.2.2 _ _ hl).1
+  have hmlG := find_mem hf
+  have hmlP : ml ∈ c.P := by rw [K.frame.find_eq hmlx] at hf; exact find_mem hf
+  exact ((K.survOk ml hmlG hmlP).2.2 _ _ hmll).2 mc.type rfl
+
+set_option linter.unusedSectionVars false in
+theorem up5s {S : List Element} (hS : S = c.G ∨ S = c.P) {v x : Id}
+    (hv : v ∈ delta5 c) (hr : Reach (ordEdges S) v x) (hx : x ∈ sigNames S m) : False := by
+  have hs : m ∈ signatures S := by rcases hS with rfl | rfl; exact mem_signatures hsG; exact mem_signatures hsP
+  exact no5 hm hS (mem_clause5_sig hs hx (mem_upSet (mem_deltaDown hv) hr))
+
+theorem sigHyp : SigHyp c.G c.P (touchedOf c) m where
+  F := K.frame
+  hRules := fun _ => K.own_rules hm hsG hsP hsC
+  hCards := fun _ => K.own_cards hm hsG hsP hsC
+  hDesc := by
+    intro a r hr
+    have hrP := (K.own_rules hm hsG hsP hsC).1 hr
+    have one : ∀ {A B : List Element}, Frame A B (touchedOf c) → (B = c.G ∨ B = c.P) →
+        r.lt ∈ sigNames B m → Reach (PS.subOfEdges A) a r.lt → Reach (PS.subOfEdges B) a r.lt := by
+      intro A B F hB hn h
+      refine reach_transfer (fun p hp hnp v hv hr' => ?_) h
+      obtain ⟨e, he, hty, hl⟩ := mem_subOfEdges.1 hp
+      have heB : e ∉ B := fun h' => hnp (mem_subOfEdges.2 ⟨e, h', hty, hl⟩)
+      have heT : e ∈ touched c := (F.gp e he).resolve_left heB
+      subst hv
+      exact K.up5s hm hsG hsP hsC hB (mem_delta5_edge heT (.inl hty) hl).2 (sub_ord hr') hn
+    cases hG : PS.descends c.G a r.lt <;> cases hP : PS.descends c.P a r.lt <;> try rfl
+    · rw [descends_iff] at hP
+      have := one K.frame.symm (.inl rfl) (sigNames_lt hr) hP
+      rw [← descends_iff, hG] at this; cases this
+    · rw [descends_iff] at hG
+      have := one K.frame (.inr rfl) (sigNames_lt hrP) hG
+      rw [← descends_iff, hP] at this; cases this
+  hParam := fun r hr D hD => by
+    rw [isParam, isParam, K.frame.typeIs_eq ((K.own_untouched hm hsG hsP hsC hr).2 D hD)]
+  hCparam := fun mc hmc => by
+    rw [isParam, isParam, K.frame.typeIs_eq (K.own_card_untouched hm hsG hsP hsC hmc)]
+  hLe := by
+    intro a r hr D hD
+    have hnG := sigNames_named hr hD
+    have hnP := sigNames_named ((K.own_rules hm hsG hsP hsC).1 hr) hD
+    refine K.frame.typeLe_transfer (fun t ht u v hf => ?_)
+    obtain ⟨hty, hl⟩ := ordFn_some hf
+    have hv := (mem_delta5_edge ht hty hl).2
+    exact ⟨fun h => K.up5s hm hsG hsP hsC (.inl rfl) hv h hnG, fun h => K.up5s hm hsG hsP hsC (.inr rfl) hv h hnP⟩
+  hLtP := by
+    intro L hL
+    by_cases hT : TId (touchedOf c) L
+    · right; intro r hr
+      have hrP := (K.own_rules hm hsG hsP hsC).1 hr
+      refine Bool.eq_false_iff.2 fun h => ?_
+      rw [descends_iff] at h
+      rcases Reach.head h with heq | ⟨y, hy, hyr⟩
+      · exact (K.own_untouched hm hsG hsP hsC hr).1 (heq ▸ hT)
+      · obtain ⟨e, he, hty, hl⟩ := mem_subOfEdges.1 hy
+        have heT : e ∈ touched c := by
+          rcases K.frame.pg e he with hg | ht
+          · exact absurd hT ((K.survOk e hg he).2.2 _ _ hl).1
+          · exact ht
+        exact K.up5s hm hsG hsP hsC (.inr rfl) (mem_delta5_edge heT (.inl hty) hl).2 (sub_ord hyr) (sigNames_lt hrP)
+    · left
+      unfold linkTypes at hL ⊢; rw [mem_dedupIds] at hL ⊢
+      obtain ⟨e, he, rfl⟩ := List.mem_map.1 hL
+      have ⟨heP, hlt⟩ := List.mem_filter.1 he
+      have heG : e ∈ c.G := (K.frame.pg e heP).resolve_right (fun ht => hT ⟨e, ht, rfl⟩)
+      refine List.mem_map.2 ⟨e, List.mem_filter.2 ⟨heG, ?_⟩, rfl⟩
+      unfold PS.isLinkType at hlt ⊢; rw [K.frame.typeIn_eq hT]; exact hlt
+  hLb := by
+    intro e he _ r hr D hD hle
+    refine Classical.byContradiction fun hnP => ?_
+    have heT : e ∈ touched c := (K.frame.gp e he).resolve_left hnP
+    rcases Reach.head hle with heq | ⟨y, hy, hyr⟩
+    · exact (K.own_untouched hm hsG hsP hsC hr).2 D hD ⟨e, heT, heq⟩
+    · obtain ⟨l, hl, hf⟩ := mem_ordEdges.1 hy
+      obtain ⟨hty, hlk⟩ := ordFn_some hf
+      have hlT : l ∈ touched c := by
+        rcases K.frame.gp l hl with hp | ht
+        · exact absurd ⟨e, heT, rfl⟩ ((K.survOk l hl hp).2.2 _ _ hlk).1
+        · exact ht
+      exact K.up5s hm hsG hsP hsC (.inl rfl) (mem_delta5_edge hlT hty hlk).2 hyr (sigNames_named hr hD)
+  hSurv := fun e he hp => (K.survOk e he hp).1
+  hOwnRules := fun _ => K.frame.rules_iff K.survOk (K.sHome hm hsG hsP hsC (self_mem_closure _ _))
+  hOwnCards := fun _ => K.frame.memberCards_iff K.survOk K.memberFrozen (K.sHome hm hsG hsP hsC (self_mem_closure _ _))
+  hParams := by
+    intro p
+    have hq := sig_q hm hsG hsP
+    simp only [params, List.mem_flatMap]
+    constructor
+    · rintro ⟨s', hs', hp⟩
+      exact ⟨s', (K.q_closure_eq hq).1 hs',
+        (K.frame.sigParams_iff (K.q_hMemS hsG hsC hq hs') (fun t ht => K.q_hMemST hsG hsC hq hs' ht)).1 hp⟩
+    · rintro ⟨s', hs', hp⟩
+      have hs'' := (K.q_closure_eq hq).2 hs'
+      exact ⟨s', hs'',
+        (K.frame.sigParams_iff (K.q_hMemS hsG hsC hq hs'') (fun t ht => K.q_hMemST hsG hsC hq hs'' ht)).2 hp⟩
+
+end Sig
+
+set_option linter.unusedSectionVars false in
+theorem home_touched {e : Element} (he : e ∈ c.P) {x : Id} (hh : e.home = x) (hT : TId (touchedOf c) x) :
+    e ∈ touched c := by
+  rcases K.frame.pg e he with hg | ht
+  · exfalso
+    have hw := K.wfEl_G hg
+    simp only [wfEl, Bool.and_eq_true] at hw
+    have hho := hw.1.1.2
+    unfold homeOk at hho; simp only [Bool.and_eq_true] at hho
+    have hctx := hho.1
+    rw [hh] at hctx
+    have hpres : ∃ y ∈ c.G, y.id = x := by
+      unfold PS.isContext PS.typeOf at hctx
+      cases hf : PS.find c.G x with
+      | none => rw [hf] at hctx; cases hctx
+      | some y => exact ⟨y, find_mem hf, PS.find_id hf⟩
+    have hxC : x ∈ c.C := Classical.byContradiction fun hn => K.notTId hpres hn hT
+    by_cases hid : e.id = x
+    · exact K.surv_C hg he (hid ▸ hxC)
+    · exact K.surv_C hg he (K.hA.2.2.2.2.2.2.2.2.2.1 x hxC hctx e hg hh hid)
+  · exact ht
+
+theorem newSig (hsP : isSignatureB c.P m = true) (hT : TId (touchedOf c) m) : SigConsistent c.P m := by
+  have h4 : m ∉ sig0 c c.P := fun h0 =>
+    no4 hm (.inr rfl) (mem_clause4_sig (mem_signatures hsP) (self_mem_closure _ _) h0)
+  have hcl : ∀ x ∈ closure c.P m, x = m := by
+    intro x hx; rw [mem_closure_iff] at hx
+    rcases Reach.head hx with h | ⟨y, hy, -⟩
+    · exact h.symm
+    · exfalso
+      obtain ⟨l, hl, hty, hlk⟩ := mem_ext.1 hy
+      have hlT : l ∈ touched c := by
+        rcases K.frame.pg l hl with hg | ht
+        · exact absurd hT ((K.survOk l hg hl).2.2 _ _ hlk).1
+        · exact ht
+      exact h4 (mem_sig0_ext hlT hty (by simp [Element.subject?, hlk]))
+  have hhome : ∀ e ∈ c.P, e.home = m → False := by
+    intro e he hh
+    have heT := K.home_touched hm he hh hT
+    have hmem : memberB c.P m e.id = true := by rw [← hh]; exact memberB_of_find (K.find_P he)
+    exact h4 (mem_sig0 (.inl (mem_clause1 heT hmem)) hsP)
+  apply sigConsistent_of_empty
+  · rw [List.eq_nil_iff_forall_not_mem]; intro r hr
+    obtain ⟨s', hs', hr0⟩ := List.mem_flatMap.1 hr
+    rw [hcl s' hs'] at hr0
+    obtain ⟨e, he, hrl⟩ := ((decodeSig_sound c.P m).2.2.1 r).1 hr0
+    exact hhome e he hrl.2.1
+  · rw [List.eq_nil_iff_forall_not_mem]; intro mc hmc
+    obtain ⟨s', hs', hm0⟩ := List.mem_flatMap.1 hmc
+    rw [hcl s' hs'] at hm0
+    obtain ⟨e, he, hml⟩ := ((decodeSig_sound c.P m).2.2.2 mc).1 hm0
+    exact hhome e he hml.2.1
+
+end Aff
+
+end Aff.Proper
+namespace AffProof
+
+
+end AffProof
+
+-- @tg: verifies:: [[openspec:typing#Affected contexts]] {level: proof}
+/-- Outside the affected set, the judgment of a kernel-clean candidate on a
+typed-well-formed graph does not change. Without `hG` it is false (`Fx.ceGiven`), and
+without `hm` too (`Fx.ccGiven`: a `Shaped` candidate whose `C` is not cascade-closed). -/
+theorem affected_complete {c : Cand} {m : Id} (hk : Rules.all c = []) (hwf : WF c.H c.g) (_hc : c.Shaped)
+    (hm : ∃ H g d clock, c = mkCand H g d (txTime g clock)) (hG : TypedWF holdsAll c.G)
     (h : m ∉ affected c) : judged c.G m = judged c.P m := by
-  sorry
+  open Aff AffProof in
+  have K := Proper.of_mk hk hwf hm
+  rw [(typedWF_iff_judged.1 hG).1 m]; symm
+  obtain ⟨hGc, hGs, hGr⟩ := hG
+  unfold judged
+  rw [List.append_eq_nil_iff]
+  constructor
+  · split
+    · rename_i hcl
+      obtain ⟨⟨c', s⟩, hcs⟩ : ∃ p, p ∈ conformances c.P m := by
+        unfold closedB at hcl
+        cases hh : conformances c.P m with
+        | nil => simp [hh] at hcl
+        | cons p _ => exact ⟨p, by simp⟩
+      have hcsG := (K.conf_iff h).2 hcs
+      have hclG : closedB c.G m = true := by
+        unfold closedB; cases hh : conformances c.G m with
+        | nil => simp [hh] at hcsG
+        | cons _ _ => rfl
+      have hM := mem_closedContexts hcsG
+      have hMP := mem_closedContexts hcs
+      exact contextViolations_nil ((K.ctxHyp' h hM hMP (fun _ _ _ hD hty => K.tyV h hM hMP hGr hD hty)).conforms_t
+        (hGc m hclG))
+    · rfl
+  · split
+    · rename_i hsP
+      by_cases hT : TId (touchedOf c) m
+      · exact sigViolations_nil (K.newSig h hsP hT)
+      · have hsG : isSignatureB c.G m = true := by
+          unfold isSignatureB at hsP ⊢; rw [K.frame.typeIs_eq hT]; exact hsP
+        have hsC : m ∉ c.C := by
+          intro hC
+          unfold isSignatureB PS.typeIs PS.typeOf at hsG
+          cases hf : PS.find c.G m with
+          | none => rw [hf] at hsG; cases hsG
+          | some e =>
+            exact hT ⟨e, Proper.mem_T.2 (.inr ⟨find_mem hf, by rw [PS.find_id hf]; exact hC⟩), PS.find_id hf⟩
+        exact sigViolations_nil ((K.sigHyp h hsG hsP hsC).sigConsistent_t (hGs m hsG))
+    · rfl
 
 -- @tg: verifies:: [[openspec:typing#FastChecker verdict]] {level: proof}
 /-- On a typed-well-formed graph, the FastChecker accepts exactly when the graph
 after the delta is typed-well-formed. -/
 theorem fastcheck_preserves_typedwf {c : Cand} (hk : Rules.all c = []) (hwf : WF c.H c.g) (hc : c.Shaped)
-    (hG : TypedWF holdsAll c.G) : fastCheck c = [] ↔ TypedWF holdsAll c.P := by
+    (hm : ∃ H g d clock, c = mkCand H g d (txTime g clock)) (hG : TypedWF holdsAll c.G) : fastCheck c = [] ↔ TypedWF holdsAll c.P := by
   have hG' := typedWF_iff_judged.1 hG
   constructor
   · intro h
     have hs := fastcheck_sound h
     refine typedWF_iff_judged.2 ⟨fun m => ?_, ?_⟩
-    · by_cases hm : m ∈ affected c
-      · exact hs.1 m hm
-      · unfold Judged; rw [← affected_complete hk hwf hc hm]; exact hG'.1 m
+    · by_cases hm' : m ∈ affected c
+      · exact hs.1 m hm'
+      · unfold Judged; rw [← affected_complete hk hwf hc hm hG hm']; exact hG'.1 m
     · cases hr : refTouched c
       · rw [← refinement_untouched hc (by simp [hr])]; exact hG'.2
       · exact refinementsOk_iff_nil.1 (hs.2 hr)
@@ -662,26 +1564,27 @@ commit the graph is well-formed and typed-well-formed, whatever Checkers the
 earlier commits used. -/
 theorem commitChecked_typedwf {H : Bytes → Bytes} {g : Graph} (h : RunReachable H (g, some "fast")) :
     WF H g ∧ TypedWF holdsAll g.liveSet := by
-  suffices ∀ s, RunReachable H s → WF H s.1 ∧ (s.2 = some "fast" → TypedWF holdsAll s.1.liveSet) by
-    exact ⟨(this _ h).1, (this _ h).2 rfl⟩
+  suffices ∀ s, RunReachable H s → Reachable H s.1 ∧ WF H s.1 ∧
+      (s.2 = some "fast" → TypedWF holdsAll s.1.liveSet) by
+    exact ⟨(this _ h).2.1, (this _ h).2.2 rfl⟩
   intro s hs
   induction hs with
-  | init => exact ⟨base_wf_any H, fun h => by cases h⟩
+  | init => exact ⟨.base, base_wf_any H, fun h => by cases h⟩
   | step _ hst ih =>
     cases hst with
     | @fast g g' last d clock r hc =>
       obtain ⟨hk, hchk, hcm, hlive⟩ := commitChecked_ok hc
-      refine ⟨commit_preserves_wf ih.1 hcm, fun _ => ?_⟩
+      refine ⟨.step ih.1 hcm, commit_preserves_wf ih.1 ih.2.1 hcm, fun _ => ?_⟩
       show TypedWF holdsAll g'.liveSet
       rw [hlive]
       by_cases hl : last = some "fast"
       · simp only [fastCheckAfter, hl, ite_true] at hchk
-        exact (fastcheck_preserves_typedwf hk ih.1 (mkCand_shaped _ _ _ _) (ih.2 hl)).1 hchk
+        exact (fastcheck_preserves_typedwf hk ih.2.1 (mkCand_shaped _ _ _ _) ⟨_, _, _, _, rfl⟩ (ih.2.2 hl)).1 hchk
       · simp only [fastCheckAfter, hl, ite_false] at hchk
         exact fullcheck_iff.1 hchk
     | @other g g' last d clock r chk name hc hn =>
       obtain ⟨-, -, hcm, -⟩ := commitChecked_ok hc
-      refine ⟨commit_preserves_wf ih.1 hcm, fun h => ?_⟩
+      refine ⟨.step ih.1 hcm, commit_preserves_wf ih.1 ih.2.1 hcm, fun h => ?_⟩
       simp only [Option.some.injEq] at h; exact absurd h hn
 
 /-! ## Checks
@@ -760,6 +1663,41 @@ def adultGiven : List Delta :=
 #guard (aff adultGiven [link 73352 lib 30 ageT (int 10)]).map (·.contains team42) == some true &&
   fast adultGiven [link 73352 lib 30 ageT (int 10)] == some [v "range" [73351, 73350] (some team42)] &&
   check adultGiven [link 73352 lib 30 ageT (int 10)]
+
+/-- Why `affected_complete` assumes `TypedWF holdsAll c.G`: r0 (73500) `refines` Int and
+is `sub_of` the plain type b (73501), r' (73502) `refines` b (a `refinement` violation
+before), Team has `age range r'`, and team42 has `age alice 5`. A `min_value 10` on r0
+changes whether 5 is an r' (through b), yet `U` holds only the types at or above r0. -/
+def ceGiven : List Delta :=
+  [[conf42, atom 73500 lib 2, atom 73501 lib 2, atom 73502 lib 2,
+    link 73503 lib 13 73500 (ref 22), link 73504 lib 12 73500 (ref 73501),
+    link 73505 lib 13 73502 (ref 73501), link 73506 team 15 age (ref 73502)],
+   [link 73507 team42 age alice (int 5)]]
+def ceWhen : Delta := [link 73508 lib 29 73500 (int 10)]
+
+#guard (candOf ceGiven ceWhen).map (fun c =>
+  (fullCheckS c.G == [], (affected c).contains ⟨team42⟩,
+   (judged c.G ⟨team42⟩).map toV, (judged c.P ⟨team42⟩).map toV)) ==
+  some (false, false, [], [v "range" [73507, 73506] (some team42)])
+
+/-- Why `affected_complete` assumes the candidate is `mkCand`'s: team42 conforms to Team,
+Team has `owner range person` and team42 has `owner owns7 alice`. A `Shaped` candidate
+that retracts alice without its cascade keeps the owner Link live, is kernel-clean and
+leaves team42 outside `affected`, yet team42's judgment changes; `mkCand` puts the Link in `C`. -/
+def ccGiven : List Delta :=
+  [[conf42, link 73600 team 15 owner (ref person)], [link 73601 team42 owner owns7 (ref alice)]]
+
+def ccCand : Option Cand := (graphOf ccGiven).map fun g =>
+  let t := txTime g (clockAfter ccGiven)
+  let C : List Id := [⟨alice⟩]
+  { H := blake3, g := g, t := t, d := [retract alice], R := [⟨alice⟩], C := C, N := [], noops := [],
+    post := g.map (closeAt C t) ++ [] }
+
+#guard ccCand.map (fun c => (Rules.all c == [], fullCheckS c.G == [], (affected c).contains ⟨team42⟩,
+  (judged c.G ⟨team42⟩).map toV, (judged c.P ⟨team42⟩).map toV)) ==
+  some (true, true, false, [], [v "range" [73601, 73600] (some team42)])
+#guard (graphOf ccGiven).map (fun g =>
+  (mkCand blake3 g [retract alice] (txTime g (clockAfter ccGiven))).C.map (·.raw)) == some [alice, 73601]
 
 /-! ### FastChecker verdict -/
 

@@ -187,6 +187,16 @@ def mgrG := graphOf [atom alice team42 person, atom bob team42 person, link 7005
 #guard !(Query.annotate ⟨[0], [.scoped x [el x .any (t 10) .any .any]]⟩).safe &&
   Query.prepare [] ⟨[0], [.scoped x [el x .any (t 10) .any .any]]⟩ == .error (.unsafeVariable 0)
 
+-- a scoped body sees only what the other goals bind (found by the query differential)
+-- @tg: verifies:: [[openspec:query#Safe queries#Scope variable bound only inside a nested scope]] {level: unit}
+#guard !(Query.annotate ⟨[0], [.scoped (t team42) [.scoped x [el .any x (t person) .any .any]]]⟩).safe &&
+  Query.prepare [] ⟨[0], [.scoped (t team42) [.scoped x [el .any x (t person) .any .any]]]⟩ == .error (.unsafeVariable 0)
+
+-- two scopes whose variables each other bind: no order runs either Match
+-- @tg: verifies:: [[openspec:query#Safe queries#Scope variables bound in each other's scopes]] {level: unit}
+#guard let q : Query := ⟨[0, 1], [.scoped x [el .any .any (t person) y .any], .scoped y [el x .any .any .any .any]]⟩
+  !q.annotate.safe && Query.prepare [] q == .error (.unsafeVariable 0) && q.annotate.stuck == some 0
+
 -- the Lean front door refuses a Call before it judges safety
 -- @tg: verifies:: [[openspec:query#Calls need a reasoner#Derived typing is refused]] {level: unit}
 #guard Query.prepare [] ⟨[0], [el x .any (t person) .any .any, .call Builtin.of [.any, x, t person]]⟩ ==

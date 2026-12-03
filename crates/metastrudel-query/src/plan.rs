@@ -181,12 +181,14 @@ impl<'s> Planner<'s> {
     pub fn plan(&mut self, q: &Query) -> Result<Plan, EngineError> {
         crate::safe::check(q)?;
         let body = q.flatten().body;
-        Ok(Plan { answer: q.answer.clone(), steps: self.level(&[], &body) })
+        Ok(Plan { answer: q.answer.clone(), steps: self.level(&[], &body)? })
     }
 
     /// One conjunction: filters (comparisons, negations) as soon as they are
     /// eligible, otherwise the eligible Match of least cost, ties by position.
-    fn level(&mut self, outer: &[Var], gs: &[Goal]) -> Vec<Step> {
+    /// A goal that never becomes eligible is an error, never a dropped step:
+    /// for a safe query it does not happen (`safe_has_plan`).
+    fn level(&mut self, outer: &[Var], gs: &[Goal]) -> Result<Vec<Step>, EngineError> {
         let mut b = outer.to_vec();
         let mut pending: Vec<usize> = (0..gs.len()).collect();
         let mut steps = Vec::new();
@@ -209,7 +211,9 @@ impl<'s> Planner<'s> {
                     best.map(|(_, i)| i)
                 }
             };
-            let Some(i) = pick else { break };
+            let Some(i) = pick else {
+                return Err(EngineError::UnsupportedGoal("a goal that no order of its conjunction can run".into()));
+            };
             pending.retain(|&j| j != i);
             match &gs[i] {
                 Goal::Match(m) => {
@@ -226,13 +230,13 @@ impl<'s> Planner<'s> {
                     b.extend(run_binds(&gs[i]));
                 }
                 Goal::Not { locals, body } => {
-                    let sub = self.level(&b, body);
+                    let sub = self.level(&b, body)?;
                     steps.push(Step::Not { goal: i, locals: locals.clone(), steps: sub });
                 }
                 // a checked, flattened query has neither
                 Goal::Scoped(..) | Goal::Call(..) => {}
             }
         }
-        steps
+        Ok(steps)
     }
 }

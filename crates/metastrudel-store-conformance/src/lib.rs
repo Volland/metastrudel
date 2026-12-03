@@ -2,6 +2,7 @@
 //! constructor and checks every store requirement against it, including a
 //! replay of every vector of `testvectors/v1`.
 
+pub mod compaction;
 pub mod query_store;
 pub mod scenarios;
 pub mod suite;

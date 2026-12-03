@@ -152,7 +152,7 @@ pub fn store_fault_ends_the_run_failed<S: Store>(make: Make<S>) {
     let (all, _, _) = run_on(&last_view(&h), &person_q(), RunOptions::default());
     let v = FaultyView::new(last_view(&h), 20);
     let (some, o, _) = run_on(&v, &person_q(), RunOptions::default());
-    assert!(matches!(o, Outcome::Failed(StoreError::Fault(_))), "{o:?}");
+    assert!(matches!(o, Outcome::Failed(StoreError::Storage { applied: Applied::No, .. })), "{o:?}");
     assert!(some.len() <= 20 && some.iter().all(|a| all.contains(a)));
 }
 
@@ -370,6 +370,50 @@ pub fn equality_binds_in_any_order<S: Store>(make: Make<S>) {
     assert!(metastrudel_query::bound_set(&[], &gs).contains(&2));
     let h = mgr_graph(make);
     assert_eq!(ans(&h, &q(&[2], gs)), vec![vec![(2, r(BOB))]]);
+}
+
+/* ---------- scope and time ---------- */
+
+// @tg: verifies:: [[openspec:query#Negation is scoped absence#Open and closed contexts answer alike]] {level: integration}
+pub fn open_and_closed_contexts_answer_alike<S: Store>(make: Make<S>) {
+    let (sig, closed, open) = (Id(70_300), Id(70_301), Id(70_302));
+    let mut d = vec![
+        at(sig, p::ROOT, p::SIGNATURE),
+        at(closed, p::ROOT, p::CONTEXT),
+        at(open, p::ROOT, p::CONTEXT),
+        ln(70_310, p::ROOT, p::CONFORMS_TO, closed, r(sig)),
+        at(ALICE, p::ROOT, PERSON),
+        at(BOB, p::ROOT, PERSON),
+        ln(70_311, p::ROOT, MANAGER, ALICE, r(BOB)),
+    ];
+    // the same members in both: alice, bob and the manager Link
+    let mut k = 70_320;
+    for m in [closed, open] {
+        for x in [ALICE, BOB, Id(70_311)] {
+            d.push(ln(k, p::ROOT, p::MEMBERSHIP, m, r(x)));
+            k += 1;
+        }
+    }
+    let h = graph(make, d);
+    let in_scope = |m: Id| q(&[0], vec![Goal::Scoped(t(m), vec![person(X), not(vec![lk(MANAGER, X, Y)])])]);
+    let a = ans(&h, &in_scope(closed));
+    assert_eq!(a, vec![vec![(0, r(BOB))]]);
+    assert_eq!(a, ans(&h, &in_scope(open)));
+}
+
+// @tg: verifies:: [[openspec:query#Answers as of the past are stable#Later retract leaves a past run unchanged]] {level: integration}
+pub fn later_retract_leaves_a_past_run_unchanged<S: Store>(make: Make<S>) {
+    let h = graph(make, vec![at(ALICE, p::ROOT, PERSON), at(BOB, p::ROOT, PERSON), ln(70_053, p::ROOT, MANAGER, ALICE, r(BOB))]);
+    let query = q(&[0, 1], vec![lk(MANAGER, X, Y)]);
+    let at_t = |h: &Harness<S>| {
+        let v = h.store.view(AsOf::Tx(2)).unwrap();
+        metastrudel_query::answers(&v, Scope::All, &vec![], &query, RunOptions::default()).unwrap().0
+    };
+    let before = at_t(&h);
+    assert_eq!(before, vec![vec![(0, r(ALICE)), (1, r(BOB))]]);
+    h.commit(&[Op::Retract(Id(70_053))], 3).unwrap();
+    assert_eq!(at_t(&h), before);
+    assert!(ans(&h, &query).is_empty(), "the retract is seen as of now");
 }
 
 /* ---------- query vectors (task 11.1) ---------- */

@@ -381,14 +381,17 @@ def boundSet (outer : List Var) (gs : List Goal) : List Var :=
 
 mutual
 /-- The safety of one goal of a conjunction: `B` is the conjunction's bound
-set, `others` the bound set of the conjunction without this goal. -/
+set, `others` the bound set of the conjunction without this goal. A scoped
+body is judged with `others` around it: a variable bound only inside the
+scoped goal is not bound before it. -/
 def Goal.safeB (B others : List Var) : Goal → Bool
   | .match_ m =>
     (m.scope.vars.all others.contains) && (!m.withSubtypes || (m.type != .any && m.type.vars.all others.contains))
   | .cmp _ a b => a.vars.all B.contains && b.vars.all B.contains && a != .any && b != .any
   | .not ls body => (Goal.varsL body).all (fun v => ls.contains v || B.contains v) && Goal.safeConj B body
-  | .scoped sl body => sl.vars.all others.contains && sl != .any && Goal.safeConj B body
-  | .call _ _ => true
+  | .scoped sl body => sl.vars.all others.contains && sl != .any && Goal.safeConj others body
+  -- M3 runs no Call: a run refuses one (`call-needs-reasoner`) before safety
+  | .call _ _ => false
 /-- Every goal of a conjunction is safe, given the variables `outer` bound around it. -/
 def Goal.safeConj (outer : List Var) (gs : List Goal) : Bool :=
   Goal.safeEach outer (boundSet outer gs) [] gs
@@ -397,10 +400,98 @@ def Goal.safeEach (outer B : List Var) (before : List Goal) : List Goal → Bool
   | g :: gs => Goal.safeB B (boundSet outer (before ++ gs)) g && Goal.safeEach outer B (before ++ [g]) gs
 end
 
-/-- The Bool check of `Safe`: every answer variable is bound by the body, and
-every goal is safe. -/
+/-! ## Scopes are pushed onto Matches (D2) -/
+
+mutual
+/-- Remove every `scoped` goal, setting the scope of each Match inside to the
+innermost scope; negations keep their place, their bodies flattened. -/
+def Goal.flatten (r : ScopeRef) : Goal → List Goal
+  | .match_ m => [.match_ { m with scope := r }]
+  | .not ls b => [.not ls (Goal.flattenL r b)]
+  | .scoped s b => Goal.flattenL (.slot s) b
+  | g => [g]
+def Goal.flattenL (r : ScopeRef) : List Goal → List Goal
+  | [] => []
+  | g :: gs => Goal.flatten r g ++ Goal.flattenL r gs
+end
+
+def Query.flatten (q : Query) : Query := ⟨q.answer, Goal.flattenL .all q.body⟩
+
+/-! ## Some order runs every goal
+
+The eligibility closure of the planner, over the flattened body: a safe query
+has no goal that waits forever (ADR 0076). -/
+
+/-- A goal can run once `B` is bound: a Match once its scope variable and its
+closure type slot are; a comparison once both sides are (an `=` once one
+side is); a negation once the variables it shares are. -/
+def eligible (B : List Var) : Goal → Bool
+  | .match_ m => m.scope.vars.all B.contains && (!m.withSubtypes || m.type.known B)
+  | .cmp .eq a b => a.known B || b.known B
+  | .cmp _ a b => a.known B && b.known B
+  | .not ls body => (Goal.varsL body).all fun v => ls.contains v || B.contains v
+  | _ => false
+
+/-- What a goal binds when it runs. -/
+def Goal.runBinds : Goal → List Var
+  | .match_ m => m.id.vars ++ m.home.vars ++ m.type.vars ++ m.subject.vars ++ m.object.vars
+  | .cmp _ a b => a.vars ++ b.vars
+  | _ => []
+
+
+/-- Index the goals of a level. -/
+def indexed (gs : List Goal) : List (Nat × Goal) := (List.range gs.length).zip gs
+
+mutual
+/-- The number of goals, nested bodies included. -/
+def Goal.count : Goal → Nat
+  | .not _ b => Goal.countL b + 1
+  | .scoped _ b => Goal.countL b + 1
+  | _ => 1
+def Goal.countL : List Goal → Nat
+  | [] => 0
+  | g :: gs => Goal.count g + Goal.countL gs
+end
+
+/-- Fuel for `greedy`: every chain of calls takes at most one step per goal
+and one level per negation, so twice the goal count and one more suffice. -/
+def fuel (gs : List Goal) : Nat := 2 * Goal.countL gs + 2
+
+/-- The variables a goal waits for under `B`: what `eligible` needs and `B` lacks. -/
+def Goal.waitsFor (B : List Var) : Goal → List Var
+  | .match_ m => (m.scope.vars ++ (if m.withSubtypes then m.type.vars else [])).filter (!B.contains ·)
+  | .cmp _ a b => (a.vars ++ b.vars).filter (!B.contains ·)
+  | .not ls body => (Goal.varsL body).filter (fun v => !ls.contains v && !B.contains v)
+  | _ => []
+
+mutual
+/-- Run the eligibility closure of `greedy` over a level; the first variable
+the first goal that never becomes eligible waits for, if any. -/
+def stuckGoals : Nat → List Var → List (Nat × Goal) → Option Var
+  | 0, _, _ => none
+  | f + 1, B, pending =>
+    match pending.find? (fun (_, g) => eligible B g) with
+    | none => pending.head?.bind fun (_, g) => (g.waitsFor B).head?
+    | some (i, g) =>
+      let rest := pending.filter (fun (j, _) => j != i)
+      match g with
+      | .not _ body => (stuckLevel f B body).orElse fun _ => stuckGoals f B rest
+      | _ => stuckGoals f (B ++ g.runBinds) rest
+def stuckLevel : Nat → List Var → List Goal → Option Var
+  | 0, _, _ => none
+  | f + 1, B, gs => stuckGoals f B (indexed gs)
+end
+
+/-- The first variable that no order of the flattened body binds in time:
+a cycle of scopes, such as `M |- (el _ _ T N _), N |- (el M _ _ _ _)`. -/
+def Query.stuck (q : Query) : Option Var :=
+  let body := (Query.flatten q).body
+  stuckLevel (fuel body) [] body
+
+/-- The Bool check of `Safe`: every answer variable is bound by the body,
+every goal is safe, and some order runs every goal. -/
 def Query.safe (q : Query) : Bool :=
-  q.answer.all (boundSet [] q.body).contains && Goal.safeConj [] q.body
+  q.answer.all (boundSet [] q.body).contains && Goal.safeConj [] q.body && q.stuck.isNone
 
 mutual
 /-- `Safe` for one goal of a conjunction, as a Prop over `Bound`. -/
@@ -409,8 +500,8 @@ def SafeGoal (outer : List Var) (gs : List Goal) (rest : List Goal) : Goal → P
     (∀ v ∈ m.scope.vars, Bound outer rest v) ∧ (m.withSubtypes → m.type ≠ .any ∧ ∀ v ∈ m.type.vars, Bound outer rest v)
   | .cmp _ a b => (∀ v ∈ a.vars ++ b.vars, Bound outer gs v) ∧ a ≠ .any ∧ b ≠ .any
   | .not ls body => (∀ v ∈ Goal.varsL body, v ∉ ls → Bound outer gs v) ∧ SafeConj (boundSet outer gs) body
-  | .scoped sl body => (∀ v ∈ sl.vars, Bound outer rest v) ∧ sl ≠ .any ∧ SafeConj (boundSet outer gs) body
-  | .call _ _ => True
+  | .scoped sl body => (∀ v ∈ sl.vars, Bound outer rest v) ∧ sl ≠ .any ∧ SafeConj (boundSet outer rest) body
+  | .call _ _ => False
 def SafeConj (outer : List Var) (gs : List Goal) : Prop :=
   SafeEach outer gs [] gs
 def SafeEach (outer : List Var) (gs before : List Goal) : List Goal → Prop
@@ -420,9 +511,9 @@ end
 
 /-- A safe query: every answer variable is bound by the body, every comparison
 is bound, every variable a negation shares with the rest is bound outside it,
-and every scope variable and closure type slot is bound by other goals
-([[openspec:query#Safe queries]]). -/
-def Safe (q : Query) : Prop := (∀ v ∈ q.answer, Bound [] q.body v) ∧ SafeConj [] q.body
+every scope variable and closure type slot is bound by other goals, and some
+order of the flattened body runs every goal ([[openspec:query#Safe queries]]). -/
+def Safe (q : Query) : Prop := (∀ v ∈ q.answer, Bound [] q.body v) ∧ SafeConj [] q.body ∧ q.stuck = none
 
 /-! ## Arguments -/
 
@@ -458,22 +549,6 @@ def Query.instantiate (ρ : Answer) (q : Query) : Except EvalError Query :=
   | some (v, _) => .error (.unknownArgument v)
   | none => .ok ⟨q.answer.filter (fun v => (ρ.lookup v).isNone), Goal.instL ρ q.body⟩
 
-/-! ## Scopes are pushed onto Matches (D2) -/
-
-mutual
-/-- Remove every `scoped` goal, setting the scope of each Match inside to the
-innermost scope; negations keep their place, their bodies flattened. -/
-def Goal.flatten (r : ScopeRef) : Goal → List Goal
-  | .match_ m => [.match_ { m with scope := r }]
-  | .not ls b => [.not ls (Goal.flattenL r b)]
-  | .scoped s b => Goal.flattenL (.slot s) b
-  | g => [g]
-def Goal.flattenL (r : ScopeRef) : List Goal → List Goal
-  | [] => []
-  | g :: gs => Goal.flatten r g ++ Goal.flattenL r gs
-end
-
-def Query.flatten (q : Query) : Query := ⟨q.answer, Goal.flattenL .all q.body⟩
 
 /-! ## Conversion from the decoded form
 
@@ -716,8 +791,8 @@ theorem memberB_nonctx {m x : Id} (hv : ViewOk V) (hm : PS.isContext V m = false
     have h1 := hv.member l hl hc.1.1 m (.ref x) hc.1.2
     rw [hm] at h1; cases h1
 
--- @tg: verifies:: [[openspec:query#Scope terms]] {level: proof}
-theorem view_wf {H : Bytes → Bytes} {g : Graph} : WF H g → ViewOk g.liveSet := sorry
+-- `view_wf` (every reachable graph's live set is a `ViewOk` view) lives in
+-- `ViewWf.lean`, which can see the commit rules of `FastCheck.lean`.
 
 -- @tg: verifies:: [[openspec:query#Comparisons]] {level: proof}
 theorem cmp_iff {op : CmpOp} {a b : Term} : cmp op a b = true ↔ match op with
@@ -727,11 +802,227 @@ theorem cmp_iff {op : CmpOp} {a b : Term} : cmp op a b = true ↔ match op with
     | .le => ∃ x y, a = .val x ∧ b = .val y ∧ x.prim = y.prim ∧ (Value.cmp x y).isLE = true := by
   cases op <;> cases a <;> cases b <;> simp [cmp]
 
+/-! `boundSet` against `Bound`: one round of `=` binding, pair by pair. -/
+
+def eqStep (B : List Var) : Slot × Slot → List Var := fun (a, b) =>
+    match a, b with
+    | .var v, b => if b.known B && !B.contains v then B ++ [v] else
+        match b with | .var w => if Slot.known B (.var v) && !B.contains w then B ++ [w] else B | _ => B
+    | a, .var w => if a.known B && !B.contains w then B ++ [w] else B
+    | _, _ => B
+
+theorem eqRound_eq (B : List Var) (es : List (Slot × Slot)) : eqRound B es = es.foldl eqStep B := rfl
+
+def Fires (B : List Var) (p : Slot × Slot) (x : Var) : Prop :=
+  (p.1 = .var x ∧ p.2.known B = true) ∨ (p.2 = .var x ∧ p.1.known B = true)
+
+theorem eqStep_cases (B : List Var) (p : Slot × Slot) :
+    eqStep B p = B ∨ ∃ x, x ∉ B ∧ eqStep B p = B ++ [x] ∧ Fires B p x := by
+  rcases p with ⟨a, b⟩
+  cases a <;> cases b <;> simp [eqStep, Slot.known, Fires] <;> grind
+
+theorem known_mono {B B' : List Var} (h : ∀ x ∈ B, x ∈ B') {s : Slot} : s.known B = true → s.known B' = true := by
+  cases s <;> simp [Slot.known] <;> grind
+
+def fullyB (B : List Var) (p : Slot × Slot) : Bool := p.1.vars.all B.contains && p.2.vars.all B.contains
+
+theorem fullyB_mono {B B' : List Var} (h : ∀ x ∈ B, x ∈ B') {p : Slot × Slot} : fullyB B p = true → fullyB B' p = true := by
+  simp only [fullyB, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem]
+  grind
+
+theorem eqStep_sup {B : List Var} {p : Slot × Slot} {x : Var} (hx : x ∈ B) : x ∈ eqStep B p := by
+  rcases eqStep_cases B p with h | ⟨y, -, h, -⟩ <;> rw [h] <;> simp [hx]
+
+theorem foldl_sup : ∀ (l : List (Slot × Slot)) {B : List Var} {x : Var}, x ∈ B → x ∈ l.foldl eqStep B
+  | [], _, _, hx => hx
+  | _ :: l, _, _, hx => foldl_sup l (eqStep_sup hx)
+
+theorem foldl_length : ∀ (l : List (Slot × Slot)) (B : List Var), B.length ≤ (l.foldl eqStep B).length
+  | [], _ => Nat.le_refl _
+  | p :: l, B => by
+    refine Nat.le_trans ?_ (foldl_length l (eqStep B p))
+    rcases eqStep_cases B p with h | ⟨y, -, h, -⟩ <;> rw [h] <;> simp
+
+/-- At a fixpoint of a round, no pair fires. -/
+theorem step_of_fix : ∀ (l : List (Slot × Slot)) {B : List Var}, l.foldl eqStep B = B → ∀ p ∈ l, eqStep B p = B
+  | [], _, _, _, hp => by simp at hp
+  | q :: l, B, h, p, hp => by
+    have hq : eqStep B q = B := by
+      rcases eqStep_cases B q with hq | ⟨y, -, hq, -⟩
+      · exact hq
+      · have := foldl_length l (eqStep B q)
+        simp only [List.foldl_cons] at h
+        rw [h, hq] at this; simp at this; omega
+    simp only [List.foldl_cons, hq] at h
+    rcases List.mem_cons.1 hp with rfl | hp
+    · exact hq
+    · exact step_of_fix l h p hp
+
+/-- A changing round settles some pair. -/
+theorem settles : ∀ (l : List (Slot × Slot)) {B : List Var}, l.foldl eqStep B ≠ B →
+    ∃ p ∈ l, fullyB B p = false ∧ fullyB (l.foldl eqStep B) p = true
+  | [], _, h => absurd rfl h
+  | q :: l, B, h => by
+    simp only [List.foldl_cons] at h ⊢
+    rcases eqStep_cases B q with hq | ⟨y, hy, hq, hf⟩
+    · rw [hq] at h ⊢
+      obtain ⟨p, hp, h1, h2⟩ := settles l h
+      exact ⟨p, List.mem_cons_of_mem _ hp, h1, h2⟩
+    · refine ⟨q, List.mem_cons_self .., ?_, ?_⟩
+      · rcases q with ⟨a, b⟩
+        simp only [fullyB, Bool.and_eq_false_iff, List.all_eq_false, List.contains_iff_mem]
+        rcases hf with ⟨ha, -⟩ | ⟨hb, -⟩
+        · left; subst ha; simp [Slot.vars, hy]
+        · right; subst hb; simp [Slot.vars, hy]
+      · apply fullyB_mono (fun x hx => foldl_sup l hx)
+        rw [hq]
+        rcases q with ⟨a, b⟩
+        simp only [fullyB, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem]
+        rcases hf with ⟨ha, hb⟩ | ⟨hb, ha⟩ <;> simp only at ha hb <;> subst_vars
+        · cases b <;> simp_all [Slot.vars, Slot.known]
+        · cases a <;> simp_all [Slot.vars, Slot.known]
+
+theorem countP_lt {B B' : List Var} (hm : ∀ x ∈ B, x ∈ B') : ∀ (l : List (Slot × Slot)),
+    (∃ p ∈ l, fullyB B p = false ∧ fullyB B' p = true) →
+    l.countP (fun p => !fullyB B' p) < l.countP (fun p => !fullyB B p)
+  | [], ⟨_, hp, _⟩ => by simp at hp
+  | q :: l, ⟨p, hp, h1, h2⟩ => by
+    have hle : ∀ l : List (Slot × Slot), l.countP (fun p => !fullyB B' p) ≤ l.countP (fun p => !fullyB B p) := by
+      intro l
+      apply List.countP_mono_left
+      intro x _ hx
+      cases h : fullyB B x
+      · rfl
+      · simp [fullyB_mono hm h] at hx
+    simp only [List.countP_cons]
+    rcases List.mem_cons.1 hp with rfl | hp
+    · simp [h1, h2]; have := hle l; omega
+    · have := countP_lt hm l ⟨p, hp, h1, h2⟩
+      split <;> split <;> grind [fullyB_mono]
+
+theorem boundF_fix {es : List (Slot × Slot)} {B : List Var} (h : eqRound B es = B) : ∀ n, boundF n B es = B
+  | 0 => rfl
+  | n + 1 => by simp only [boundF, h]; exact boundF_fix h n
+
+theorem boundF_settles (es : List (Slot × Slot)) : ∀ (n : Nat) (B : List Var),
+    es.countP (fun p => !fullyB B p) < n → eqRound (boundF n B es) es = boundF n B es
+  | 0, _, h => absurd h (Nat.not_lt_zero _)
+  | n + 1, B, h => by
+    simp only [boundF]
+    by_cases hf : eqRound B es = B
+    · rw [hf, boundF_fix hf]; exact hf
+    · apply boundF_settles es n
+      rw [eqRound_eq] at hf ⊢
+      have := countP_lt (fun x hx => foldl_sup es hx) es (settles es hf)
+      omega
+
+theorem boundF_sup : ∀ (n : Nat) {B : List Var} {es : List (Slot × Slot)} {x : Var}, x ∈ B → x ∈ boundF n B es
+  | 0, _, _, _, hx => hx
+  | n + 1, _, es, _, hx => boundF_sup n (by rw [eqRound_eq]; exact foldl_sup es hx)
+
+theorem known_bound {outer : List Var} {gs : List Goal} {B : List Var} (hB : ∀ x ∈ B, Bound outer gs x)
+    {s : Slot} (h : s.known B = true) : (∀ w, s = .var w → Bound outer gs w) ∧ s ≠ .any := by
+  cases s <;> simp_all [Slot.known]
+
+theorem eqStep_sound {outer : List Var} {gs : List Goal} {B : List Var} (hB : ∀ x ∈ B, Bound outer gs x)
+    {p : Slot × Slot} (hp : p ∈ Goal.eqsL gs) : ∀ x ∈ eqStep B p, Bound outer gs x := by
+  intro x hx
+  rcases eqStep_cases B p with h | ⟨y, -, h, hf⟩
+  · rw [h] at hx; exact hB x hx
+  · rw [h] at hx
+    rcases List.mem_append.1 hx with hx | hx
+    · exact hB x hx
+    · simp at hx; subst hx
+      rcases p with ⟨a, b⟩
+      rcases hf with ⟨ha, hb⟩ | ⟨hb, ha⟩ <;> simp only at ha hb <;> subst_vars
+      · obtain ⟨h1, h2⟩ := known_bound hB hb; exact Bound.eqR hp h1 h2
+      · obtain ⟨h1, h2⟩ := known_bound hB ha; exact Bound.eqL hp h1 h2
+
+theorem foldl_sound {outer : List Var} {gs : List Goal} : ∀ (l : List (Slot × Slot)), (∀ p ∈ l, p ∈ Goal.eqsL gs) →
+    ∀ {B : List Var}, (∀ x ∈ B, Bound outer gs x) → ∀ x ∈ l.foldl eqStep B, Bound outer gs x
+  | [], _, _, hB => hB
+  | p :: l, hl, _, hB => foldl_sound l (fun q hq => hl q (List.mem_cons_of_mem _ hq))
+      (eqStep_sound hB (hl p (List.mem_cons_self ..)))
+
+theorem boundF_sound {outer : List Var} {gs : List Goal} : ∀ (n : Nat) {B : List Var}, (∀ x ∈ B, Bound outer gs x) →
+    ∀ x ∈ boundF n B (Goal.eqsL gs), Bound outer gs x
+  | 0, _, hB => hB
+  | n + 1, _, hB => boundF_sound n (by rw [eqRound_eq]; exact foldl_sound _ (fun _ h => h) hB)
+
+theorem eqStep_closedL {F : List Var} {a : Slot} {v : Var} (h : eqStep F (a, .var v) = F) (ha : a.known F = true) :
+    v ∈ F := by
+  cases a <;> simp_all [eqStep, Slot.known] <;> grind
+
+theorem eqStep_closedR {F : List Var} {b : Slot} {v : Var} (h : eqStep F (.var v, b) = F) (hb : b.known F = true) :
+    v ∈ F := by
+  cases b <;> simp_all [eqStep, Slot.known] <;> grind
+
 -- @tg: verifies:: [[openspec:query#Bound variables]] {level: proof}
-theorem bound_check_iff {outer : List Var} {gs : List Goal} {v : Var} : v ∈ boundSet outer gs ↔ Bound outer gs v := sorry
+theorem bound_check_iff {outer : List Var} {gs : List Goal} {v : Var} : v ∈ boundSet outer gs ↔ Bound outer gs v := by
+  unfold boundSet
+  simp only
+  constructor
+  · intro hv
+    refine boundF_sound _ ?_ v hv
+    intro x hx
+    rcases List.mem_append.1 hx with h | h
+    · exact Bound.outer h
+    · exact Bound.match_ h
+  · intro hb
+    have hfix := boundF_settles (Goal.eqsL gs) ((Goal.eqsL gs).length + 1) (outer ++ Goal.bindsL gs)
+      (Nat.lt_succ_of_le (List.countP_le_length))
+    rw [eqRound_eq] at hfix
+    have hstep := step_of_fix _ hfix
+    induction hb with
+    | outer h => exact boundF_sup _ (List.mem_append_left _ h)
+    | match_ h => exact boundF_sup _ (List.mem_append_right _ h)
+    | @eqL a w hp _ ha ih =>
+      apply eqStep_closedL (hstep _ hp)
+      cases a with
+      | var u => simpa [Slot.known] using ih u rfl
+      | term => rfl
+      | any => exact absurd rfl ha
+    | @eqR b w hp _ hb ih =>
+      apply eqStep_closedR (hstep _ hp)
+      cases b with
+      | var u => simpa [Slot.known] using ih u rfl
+      | term => rfl
+      | any => exact absurd rfl hb
+
+mutual
+theorem safeB_iff : ∀ (g : Goal) (outer : List Var) (gs rest : List Goal),
+    Goal.safeB (boundSet outer gs) (boundSet outer rest) g = true ↔ SafeGoal outer gs rest g
+  | .match_ m, outer, gs, rest => by
+    simp only [Goal.safeB, SafeGoal, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem,
+      bound_check_iff, Bool.or_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq]
+    cases m.withSubtypes <;> simp
+  | .cmp _ a b, outer, gs, rest => by
+    simp only [Goal.safeB, SafeGoal, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem,
+      bound_check_iff, bne_iff_ne, ne_eq, List.mem_append]
+    grind
+  | .not ls body, outer, gs, rest => by
+    simp only [Goal.safeB, SafeGoal, Goal.safeConj, SafeConj, Bool.and_eq_true, List.all_eq_true,
+      List.contains_iff_mem, Bool.or_eq_true, bound_check_iff, safeEach_iff body (boundSet outer gs) body []]
+    apply and_congr_left'
+    apply forall_congr'; intro v; apply forall_congr'; intro _
+    by_cases h : v ∈ ls <;> simp [h]
+  | .scoped sl body, outer, gs, rest => by
+    simp only [Goal.safeB, SafeGoal, Goal.safeConj, SafeConj, Bool.and_eq_true, List.all_eq_true,
+      List.contains_iff_mem, bound_check_iff, bne_iff_ne, ne_eq,
+      safeEach_iff body (boundSet outer rest) body [], and_assoc]
+  | .call _ _, outer, gs, rest => by simp [Goal.safeB, SafeGoal]
+theorem safeEach_iff : ∀ (l : List Goal) (outer : List Var) (gs before : List Goal),
+    Goal.safeEach outer (boundSet outer gs) before l = true ↔ SafeEach outer gs before l
+  | [], _, _, _ => by simp [Goal.safeEach, SafeEach]
+  | g :: l, outer, gs, before => by
+    simp only [Goal.safeEach, SafeEach, Bool.and_eq_true, safeB_iff g outer gs (before ++ l),
+      safeEach_iff l outer gs (before ++ [g])]
+end
 
 -- @tg: verifies:: [[openspec:query#Safe queries]] {level: proof}
-theorem safe_check_iff {q : Query} : q.safe = true ↔ Safe q := sorry
+theorem safe_check_iff {q : Query} : q.safe = true ↔ Safe q := by
+  simp only [Query.safe, Safe, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, bound_check_iff,
+    Goal.safeConj, SafeConj, safeEach_iff, Option.isNone_iff_eq_none, and_assoc]
 
 theorem isAnswer_indep_interp {g : Graph} {a : AsOf} {sc : Scope} {q : Query} {τ : Answer} :
     Goal.hasCallL q.body = false → (IsAnswerI I g a sc q τ ↔ IsAnswer g a sc q τ) := by

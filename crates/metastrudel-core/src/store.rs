@@ -7,6 +7,10 @@ use crate::kernel::{self, Cand, CheckedDelta, Delta, Present, Violation};
 use crate::types::*;
 use std::sync::Arc;
 
+pub mod compaction;
+pub mod durable;
+pub use durable::*;
+
 /// A source of time for transaction timestamps. Supplied to a store when it is opened.
 // @tg: implements:: [[openspec:store#Transaction time]]
 pub trait Clock: Send + Sync {
@@ -69,18 +73,45 @@ pub struct CommitNotice {
     pub result: CommitResult,
 }
 
+/// Whether a failed storage call may have applied anything (design D4,
+/// [[tg.md/adr/0058-store-reads-are-fallible]]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Applied {
+    /// The fault came before the call's first sync: the storage library rolled
+    /// back, nothing was applied, and the store is not poisoned.
+    No,
+    /// The fault came at or after the first sync: the call may or may not have
+    /// applied, and the store is poisoned until reopen.
+    Unknown,
+}
+
+/// A store error (design D4).
+// @tg: implements:: [[openspec:store#Reads report storage faults]]
+// @tg: implements:: [[openspec:store#Storage faults stop writes]]
+// @tg: implements:: [[openspec:store#Views are bounded by the compaction horizon]]
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum StoreError {
     /// A view was asked for a transaction time after the last commit.
     FutureView { asked: Timestamp, last: Timestamp },
-    /// Another write transaction is open.
+    /// Another write transaction (or a compaction) holds the writer.
     WriteBusy,
     /// A view or history range starts below the compaction horizon.
     CompactedView { asked: Timestamp, horizon: Timestamp },
+    /// Compaction was asked for a horizon after the last commit.
+    FutureHorizon { asked: Timestamp, last: Timestamp },
     /// A pattern the operation cannot take (a history scan with member-of or a closure).
     UnsupportedPattern(String),
-    /// A read failed in the storage layer (I/O, corruption, or an injected fault).
-    Fault(String),
+    /// The storage layer failed during `op`; `applied` says whether the call
+    /// may have applied anything.
+    Storage { op: &'static str, cause: String, applied: Applied },
+    /// Stored bytes of the version `(id, tx_start)` fail their checksum, do not
+    /// decode, or do not re-hash to their content id. Never poisons.
+    Corrupt { id: Id, tx_start: Timestamp },
+    /// An earlier fault with `Applied::Unknown` poisoned the store: writes and
+    /// compactions fail until reopen.
+    Poisoned,
+    /// Every reader slot is in use; the view fails at once instead of blocking.
+    ReadersExhausted { max: u32 },
 }
 
 impl std::fmt::Display for StoreError {
@@ -93,17 +124,74 @@ impl std::fmt::Display for StoreError {
             StoreError::CompactedView { asked, horizon } => {
                 write!(f, "compacted view: asked {asked}, horizon {horizon}")
             }
+            StoreError::FutureHorizon { asked, last } => {
+                write!(f, "future horizon: asked {asked}, last commit {last}")
+            }
             StoreError::UnsupportedPattern(w) => write!(f, "unsupported pattern: {w}"),
-            StoreError::Fault(w) => write!(f, "store fault: {w}"),
+            StoreError::Storage { op, cause, applied } => {
+                write!(f, "storage fault in {op} (applied: {applied:?}): {cause}")
+            }
+            StoreError::Corrupt { id, tx_start } => {
+                write!(f, "corrupt version {id:?} at tx start {tx_start}")
+            }
+            StoreError::Poisoned => write!(f, "the store is poisoned by an earlier storage fault"),
+            StoreError::ReadersExhausted { max } => write!(f, "all {max} reader slots are in use"),
         }
     }
 }
 impl std::error::Error for StoreError {}
 
+/// A Checker's failure to judge a delta: no violation set
+/// ([[tg.md/adr/0084-check-errors-deterministic-vs-infrastructure]]).
+#[non_exhaustive]
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum CheckError {
+    /// A read the Checker made failed.
+    Store(StoreError),
+    /// The Checker failed for a reason of its own.
+    Internal(String),
+}
+
+impl std::fmt::Display for CheckError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CheckError::Store(e) => write!(f, "checker read failed: {e}"),
+            CheckError::Internal(w) => write!(f, "checker failed: {w}"),
+        }
+    }
+}
+impl std::error::Error for CheckError {}
+
+/// Why a commit did not apply. In every case nothing was written, except a
+/// `Storage` error with `Applied::Unknown`.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum CommitError {
     /// The kernel or the checker rejected the delta; nothing was written.
     Violations(Vec<Violation>),
+    /// A read or write of the store failed.
+    Storage(StoreError),
+    /// The checker failed with an error and no violation set; nothing was written.
+    Check(CheckError),
+}
+
+impl std::fmt::Display for CommitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CommitError::Violations(vs) => write!(f, "{} violation(s)", vs.len()),
+            CommitError::Storage(e) => write!(f, "{e}"),
+            CommitError::Check(e) => write!(f, "{e}"),
+        }
+    }
+}
+impl std::error::Error for CommitError {}
+
+/// The result of a compaction: the horizon reached (clamped by open views,
+/// never below the previous horizon) and the number of versions removed.
+// @tg: implements:: [[openspec:store#Compaction removes closed history]]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Compaction {
+    pub horizon: Timestamp,
+    pub removed: u64,
 }
 
 /// Store counters (M0's `Stats`, renamed by add-query-engine D6).
@@ -371,9 +459,11 @@ pub trait WriteTx {
     /// The pending operations, in the order given.
     fn delta(&self) -> &Delta;
     /// Lookup as of the last commit (pending writes are not visible).
-    fn get(&self, id: Id) -> Option<Element>;
-    /// Every version as of the last commit, in insertion order (the kernel's input).
-    fn snapshot(&self) -> Vec<Element>;
+    fn get(&self, id: Id) -> Result<Option<Element>, StoreError>;
+    /// Every retained version as of the last commit, in insertion order (the
+    /// kernel's input): versions that `kernel::retained(horizon, _)` rejects
+    /// are hidden even if they are still stored (design D3).
+    fn snapshot(&self) -> Result<Vec<Element>, StoreError>;
     fn clock_now(&self) -> Timestamp;
     fn hash(&self) -> HashFn;
     /// The identity of the store this transaction writes to.
@@ -407,6 +497,18 @@ pub trait Store: Send + Sync {
     // @tg: implements:: [[openspec:store#History scans]]
     fn history(&self, lo: Timestamp, hi: Timestamp, p: &HistoryPattern, opts: HistoryOptions)
         -> Result<History<'_>, StoreError>;
+    /// Remove every version whose transaction interval ended before the
+    /// horizon reached: `max(horizon, min(h, least open view time))`. Fails
+    /// with `FutureHorizon` when `h` is after the last commit, and with
+    /// `WriteBusy` while a write transaction is open (design D1, D2).
+    // @tg: implements:: [[openspec:store#Compaction horizon]]
+    // @tg: implements:: [[openspec:store#Compaction removes closed history]]
+    fn compact(&self, h: Timestamp) -> Result<Compaction, StoreError>;
+    /// The compaction horizon: `MIN_TIMESTAMP` until the first compaction,
+    /// never decreasing. Views below it are refused with `CompactedView`.
+    // @tg: implements:: [[openspec:store#Compaction horizon]]
+    // @tg: implements:: [[openspec:store#Views are bounded by the compaction horizon]]
+    fn horizon(&self) -> Timestamp;
 }
 
 /// Construct a store with a clock and a content hash.
@@ -419,6 +521,13 @@ pub trait Checker {
     fn name(&self) -> &str;
     /// The violations of `delta` (normalised, cascade included); empty accepts.
     fn check_delta(&self, view: &PostDeltaView<'_>, delta: &Delta) -> Vec<Violation>;
+    /// The fallible form `kernel::commit` calls: the violations of `delta`, or
+    /// an error that aborts the commit with nothing applied. Defaults to
+    /// [`Checker::check_delta`].
+    // @tg: implements:: [[openspec:store#Checker errors abort the commit]]
+    fn check(&self, view: &PostDeltaView<'_>, delta: &Delta) -> Result<Vec<Violation>, CheckError> {
+        Ok(self.check_delta(view, delta))
+    }
     /// Called by `kernel::commit` after it applied a commit that changed a
     /// version; never for a rejected or unchanged commit (ADR 0080).
     // @tg: implements:: [[openspec:store#Checker sees the commits it builds on]]

@@ -228,7 +228,7 @@ Required logical indexes (the store decides how to implement them):
 | `by_home` | home, ty | named-graph and provenance scans |
 | `by_type` | ty, id | type extent (subtype closure is done by the planner) |
 | `members` | ctx, member | derived: the `by_home` rows ∪ live `Membership` links |
-| `time` | tx.start | time-range scans (deferred to M3; not in the M0 contract) |
+| `time` | event time, kind, id | the assert and retract events of every version (assert at `tx.start`, retract at `tx.end`), for history scans (M3, ADR 0049) |
 
 ### 5.5 Values and identity
 
@@ -352,7 +352,7 @@ query linked_teams M1 M2 :-
   conforms M1 team, conforms M2 team.
 ```
 
-`M |- G` is sugar for "assume the facts of M, then prove G" (`facts_of M => G`). The engine may implement it without materialising anything (§8.3).
+`M |- G` judges G in the scope M: it replaces the scope around it, so scopes do not accumulate (ADR 0046). The query engine pushes the innermost scope onto each Match of G; nothing is materialised (§8.2).
 
 ### 7.3 Encoding a query as a metagraph
 
@@ -418,13 +418,21 @@ pub trait Store: Send + Sync {
     fn write(&self) -> Result<Self::Tx<'_>, StoreError>;              // WriteBusy while another writer is open
     fn durable(&self) -> bool;
     fn last_commit(&self) -> Timestamp;
-    fn stats(&self) -> Stats;                                          // versions, versions touched
+    fn counters(&self) -> Counters;                                    // versions touched (M3; was `stats`)
+    fn history(&self, lo: Timestamp, hi: Timestamp, p: &HistoryPattern, opts: HistoryOptions)
+        -> Result<History<'_>, StoreError>;                            // events of [lo, hi), limited, resumable (M3)
 }
 
-pub trait ReadView {
+pub trait Stats {                                    // advisory planner statistics; they read no version (M3, ADR 0048)
+    fn versions(&self) -> u64;
+    fn estimate(&self, p: &ScanPattern) -> u64;
+    fn distinct(&self, k: IndexKey) -> u64;
+}
+
+pub trait ReadView: Stats {
     fn as_of(&self) -> AsOf;                         // resolved; never Now
-    fn get(&self, id: Id) -> Option<Element>;
-    fn scan(&self, p: &ScanPattern) -> Vec<Element>;
+    fn get(&self, id: Id) -> Result<Option<Element>, StoreError>;   // fallible from M3 (ADR 0075)
+    fn scan<'a>(&'a self, p: &ScanPattern) -> Scan<'a>;              // a stream of Result<Element, StoreError>
 }
 
 pub trait WriteTx {
@@ -454,10 +462,11 @@ Implementations: `metastrudel-store-mem` (BTreeMaps, used for tests and as the r
 
 History: `add-query-engine` governs. `RunOptions` has no `args`, adds `deadline`, and a run may end `Failed` (ADR 0075); `M |- G` follows ADRs 0046 and 0079.
 
-- `Planner::plan(&QueryGraph, &dyn Stats) -> Plan`: join ordering over `q:Match` / `q:Call` atoms, with index choice from `ScanPattern`.
-- `Executor::run(&Plan, &dyn ReadView, Option<&dyn Reasoner>) -> Stream<Bindings>`.
-- A `q:Call` atom (an IDB predicate) is delegated to the `Reasoner`. A `q:Match` atom (EDB) becomes one scan.
-- `M |- G` compiles to `within = M` on every scan in `G`, plus delegating the hypothetical clauses of `M`, if any, to the reasoner.
+- `prepare(&Answer, &Query) -> Result<Query, EngineError>`: annotate, instantiate the arguments, refuse a Call (`call-needs-reasoner`, until M4) and an unsafe query (`unsafe-variable`), opening no view (design D3, D4).
+- `Planner::new(&dyn Stats).plan(&Query) -> Result<Plan, EngineError>`: per flattened conjunction, filters as soon as they are eligible, otherwise the eligible Match of least estimated cost; each Match gets a lookup or a scan with its bound slots pushed (design D5, D6).
+- `Executor::run(&Plan, &dyn ReadView, Scope, RunOptions) -> Run`: `Run` is an iterator of `Answer`s over one view, with answer and version limits, a deadline and a cancellation flag; `run.outcome()` is `Complete`, `Truncated`, `Exhausted`, `Cancelled` or `Failed` (design D7, ADR 0075).
+- A `q:Match` atom becomes one lookup or scan. From M4 a `q:Call` atom is delegated to a `Reasoner` (§8.3).
+- `M |- G` sets the scope of every Match in `G` to `M`, the innermost scope (ADR 0046); from M4, the hypothetical clauses of `M`, if any, go to the reasoner.
 
 ### 8.3 Reasoning (`metastrudel-reason`)
 

@@ -9,7 +9,7 @@ The M0 design deferred three things to M3: time-range scans with the transaction
 ## What Changes
 
 - **ADRs 0045–0049** (`tg.md/adr/`, accepted): [[tg.md/adr/0045-query-answers-are-sets]], [[tg.md/adr/0046-scopes-do-not-accumulate]], [[tg.md/adr/0047-query-time-is-a-run-parameter]], [[tg.md/adr/0048-statistics-are-advisory]] (amended: the closure bound), [[tg.md/adr/0049-history-scans-on-a-transaction-time-index]] (amended: streamed history with a resume cursor).
-- **ADRs 0075 and 0076** (status `proposed`): [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]] (the `failed` outcome, outcome precedence, default limits, fallible reads from M3 on) and [[tg.md/adr/0076-safety-is-order-free-and-equality-binds]] (`=` binds; scope variables bound outside their scope).
+- **ADRs 0075 and 0076** (status `accepted`): [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]] (the `failed` outcome, outcome precedence, default limits, fallible reads from M3 on) and [[tg.md/adr/0076-safety-is-order-free-and-equality-binds]] (`=` binds; scope variables bound outside their scope).
 - **Lean** (`lean/Metastrudel/`):
   - `Eval.lean`: the engine's query form (`Eval.Query`, `Eval.Goal`, `Eval.Match`, `Slot`, `Answer`), the conversion from the decoded form of `query-codec`, the Props `IsAnswer`, `Bound` and `Safe` with their Bool checks, the executable `eval`, and the semantic laws.
   - `Plan.lean`: `Plan`, `Access`, `planOk`, `run` and `plan_preserves_answers`.
@@ -40,7 +40,7 @@ The M0 design deferred three things to M3: time-range scans with the transaction
 | `scope_flatten`, `scope_innermost` | a scoped conjunction equals its Matches with the scope pushed down; the inner scope replaces the outer one |
 | `not_iff_absent`, `not_local` | a negation holds exactly when no assignment re-choosing only its local variables satisfies its body in its scope; its truth does not depend on its local variables |
 | `annotate_annotated` | `annotate` fills each negation's local variables correctly |
-| `memberB_nonctx`, `view_wf` | an id that is not a Context has no members in a well-formed graph; every view of a well-formed graph is well-formed |
+| `memberB_nonctx`, `view_wf` | an id that is not a Context has no members in a well-formed graph; the live set of every graph a store reaches through commits is well-formed as a view (`WF` alone is not enough) |
 | `cmp_iff` | each comparison operator, by its table |
 | `bound_check_iff`, `safe_check_iff` | the Bool checks agree with `Bound` and `Safe` |
 | `eval_commit_past` | answers as of a past time are unchanged by later commits |
