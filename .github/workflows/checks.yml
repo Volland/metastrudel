@@ -26,5 +26,5 @@ jobs:
         run: scripts/check-rule-ids.sh
       - name: Open changes do not MODIFY one requirement without a merge note (ADR 0073)
         run: python3 scripts/check-modified-requirements.py
-      - name: Shipped q: vocabulary ids are append-only
+      - name: "Shipped q: vocabulary ids are append-only"
         run: python3 scripts/check-vocab-append-only.py
