@@ -749,6 +749,9 @@ pub fn last_tx(g: &[Element]) -> Timestamp {
 /// `Compaction.lean`). The one predicate every store uses to decide what to
 /// remove and what to hide (design D1, D3).
 // @tg: implements:: [[openspec:store#Compaction removes closed history]]
+// @tg: implements:: [[openspec:store#Compaction preserves views at or above the horizon]]
+// @tg: implements:: [[openspec:store#Compaction is idempotent]]
+// @tg: implements:: [[openspec:store#Compaction keeps the graph well-formed]]
 pub fn retained(h: Timestamp, e: &Element) -> bool {
     match e.tx.end {
         None => true,

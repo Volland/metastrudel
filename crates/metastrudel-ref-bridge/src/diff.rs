@@ -50,6 +50,7 @@ fn compact_model(w: &mut World, horizon: &mut Timestamp, h: Timestamp) -> Result
 }
 
 /// Generate a case from the choices `ch`.
+// @tg: implements:: [[openspec:persistence#Differential testing with reopen and compaction]]
 pub fn generate(ch: &[u32], steps: Steps) -> Result<Case, String> {
     let mut c = Choices { ch, i: 0 };
     let hash_name = if c.chance(20) { "weak8" } else { "blake3" };

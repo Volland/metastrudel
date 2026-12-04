@@ -798,6 +798,7 @@ impl StoreInner {
     /// Classify a failed storage write (design D4) and replace the writer
     /// connection, which SQLite may have left in its error state; a failure
     /// that may have applied poisons the store.
+    // @tg: implements:: [[openspec:store#Faults before the sync do not poison]]
     fn fail(&self, g: &mut Connection, op: &'static str, cause: String, applied: Applied) -> StoreError {
         if applied == Applied::Unknown {
             self.poisoned.store(true, Ordering::SeqCst);
@@ -1111,6 +1112,7 @@ pub struct SqliteTx<'a> {
     delta: Delta,
 }
 
+// @tg: implements:: [[openspec:persistence#Durable stores follow the store contract]]
 impl Store for SqliteStore {
     type View<'a> = SqliteView<'a>;
     type Tx<'a> = SqliteTx<'a>;

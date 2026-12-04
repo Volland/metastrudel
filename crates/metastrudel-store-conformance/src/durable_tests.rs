@@ -28,6 +28,7 @@ pub fn tests<F: DurableFixture>() -> Vec<(&'static str, DurableTest<F>)> {
         ("open_after_a_kill_reports_recovery", open_after_a_kill_reports_recovery::<F>),
         ("dropped_transaction_after_reopen", dropped_transaction_after_reopen::<F>),
         ("rejected_commit_after_reopen", rejected_commit_after_reopen::<F>),
+        ("reopen_shows_the_same_history", reopen_shows_the_same_history::<F>),
         ("header_is_written_on_create", header_is_written_on_create::<F>),
         ("newer_format_is_refused", newer_format_is_refused::<F>),
         ("other_store_kind_is_refused", other_store_kind_is_refused::<F>),
@@ -350,6 +351,27 @@ pub fn dropped_transaction_after_reopen<F: DurableFixture>(f: &F, scratch: &Scra
     let (s, _) = open(f, &dir, &clock);
     assert_eq!(s.last_commit(), t);
     assert!(s.view(AsOf::Now).unwrap().get(ALICE).unwrap().is_none());
+    s.close().unwrap();
+}
+
+// @tg: verifies:: [[openspec:persistence#Close and reopen preserve the store#Reopen shows the same history]] {level: integration}
+pub fn reopen_shows_the_same_history<F: DurableFixture>(f: &F, scratch: &Scratch) {
+    let dir = scratch.dir();
+    let clock = ScriptedClock::new(0);
+    let (s, _) = open(f, &dir, &clock);
+    let t0 = ok(&s, &clock, &schema(), 10);
+    let t1 = ok(&s, &clock, &[atom(ALICE, p::ROOT, PERSON)], t0 + 10);
+    let t2 = ok(&s, &clock, &[atom(BOB, p::ROOT, PERSON)], t1 + 10);
+    let t3 = ok(&s, &clock, &[Op::Retract(ALICE)], t2 + 10);
+    s.compact(t2).unwrap();
+    let before = (scan_all(&s, AsOf::Tx(t2)), scan_all(&s, AsOf::Now));
+    assert!(before.0.iter().any(|e| e.id == ALICE), "alice is live as of t2");
+    assert!(!before.1.iter().any(|e| e.id == ALICE), "alice is retracted now");
+    s.close().unwrap();
+    let (s, _) = open(f, &dir, &clock);
+    assert_eq!((scan_all(&s, AsOf::Tx(t2)), scan_all(&s, AsOf::Now)), before);
+    assert_eq!(s.horizon(), t2);
+    assert_eq!(s.last_commit(), t3);
     s.close().unwrap();
 }
 

@@ -656,6 +656,7 @@ impl StoreInner {
 
     /// Classify a failed storage write (design D4): nothing synced since
     /// `syncs0` means nothing was applied; otherwise the store is poisoned.
+    // @tg: implements:: [[openspec:store#Faults before the sync do not poison]]
     fn fail(&self, op: &'static str, cause: String, syncs0: u64) -> StoreError {
         let applied = if self.stats.syncs.load(Ordering::SeqCst) == syncs0 { Applied::No } else { Applied::Unknown };
         if applied == Applied::Unknown {
@@ -984,6 +985,7 @@ pub struct RedbTx<'a> {
     delta: Delta,
 }
 
+// @tg: implements:: [[openspec:persistence#Durable stores follow the store contract]]
 impl Store for RedbStore {
     type View<'a> = RedbView<'a>;
     type Tx<'a> = RedbTx<'a>;
