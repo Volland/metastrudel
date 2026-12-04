@@ -358,6 +358,23 @@ From this change External predicates are stored, so M4's argument "no stored Ele
 
 - *Alternative:* let `of` accept a current `holds` or `certified` Verdict. Rejected in the ADR: a query would then depend on the offline checker's progress, and currency needs two times in one solve.
 
+## Interface check (task 0.2, 2026-12-04)
+
+Each interface from proposal "Interfaces assumed from other milestones", checked against the current code and specs:
+
+- **M1, confirmed with one change.** `Obligation` (pred, mode, ctx, carrier, subject, refined), `ExtJudge := Obligation → Bool`, `ExtMode := commit budget | offline budget`, `holdsAll`, `holdsNone`, `Typed ext S M k` and `Conforms ext S M` are in `Typing.lean`, and `deferred (c : Cand) : List Obligation` is in `FastCheck.lean`. Changed: `Judged S m` takes no `ext`. It is defined through `judged`, which calls `contextViolations holdsAll`, so "`fastcheck_sound` for `Judged holdsAll`" reads as `fastcheck_sound` itself. Task 1.5 adds the `ext` parameter where it needs one. `tg.md/typing-rules.md` has the categories `fast` and `tx`, and `tx` is filled here.
+- **M2, confirmed.** The highest shipped `q:` id is 33170, so no id lies in `[40960, 41024)`. `clausesOf` is in `Codec.lean`. "Unsupported constructs are rejected" refuses `kind` and `type` declarations with `unsupported-construct`, as assumed, so this change adds the LF `q:` forms. That gates tasks 4.3, 8.3 and the re-export step.
+- **M4, confirmed in the specs; the lean-elpi half does not exist yet.**
+  - In `add-reasoning`:
+    - Rust `Budget { steps, deadline, max_answers, max_versions }`, with `CancelToken` separate.
+    - The outcomes complete, truncated, exhausted, cancelled and `failed(StoreError)`.
+    - The closed reasoning-error list.
+    - `of` with `holdsNone` and `external-under-negation` (ADR 0071).
+    - The requirements "Steps used are reported", "LF solve session" and "Commit path has a reserved worker".
+  - Pending in `add-reasoning` section 6, which is gated on the lean-elpi release: the lean-elpi `Reasoner`, `Elpi/Builtins.lean` (host functions for `metastrudel.call` and `of`), `Elpi/Solve.lean` with `solveLF`, and the reserved commit-path worker.
+- **M5, confirmed.** In the archived `store` spec: "Compaction horizon", "Views are bounded by the compaction horizon", "Reads are fallible" and "Checker errors abort the commit". In the archived `persistence` spec: "Base version is checked on open" and `upgrade_base`.
+- **lean-elpi LF export, changed.** In the pinned lean-elpi (b8f861a), `Elpi/LF/Export.lean` emits every judgment family as its own inductive. It cannot take the fact judgments as a caller's inductive (`Edb`), and certificates cannot take leaf proofs from the caller. The upstream change `add-given-judgment-families` is drafted in `docs/upstream/lean-elpi/add-given-judgment-families/`, in the form of ADR 0052; it adds `#given <family> = <LeanFn>.`, leaf proofs through `leaf : Atom → Option Lean.Expr`, and listed leaves. Tasks 4.3, 4.4, 7.4 and 8.3 are gated until it is released.
+
 ## Risks / Trade-offs
 
 - **[lean-elpi's LF export does not support an EDB parameter, or lacks a step count or proof leaves in `Elpi.Host`]** → Propose the addition to lean-elpi, as M4 did for `runSliceIO` ([[tg.md/adr/0052-host-predicates-in-sliced-runs]]); gate the Certificate tasks (4.3, 4.4, 7.4 and 8.3) on the release. Commit mode and offline Verdicts do not depend on it.
