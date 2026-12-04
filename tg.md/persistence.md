@@ -82,7 +82,7 @@ Format 3 vectors put `compact`, `reopen` and `retain` steps between commits; the
 
 Every read of a replay goes through the horizon: below it a view answers `compacted-view`. The generator of `metastrudel-ref-bridge` (`diff.rs`) adds compactions at commit times seen so far or past the last commit, reopens, and policy runs; the durable stores reopen for real and run `apply_retention` under the step's policy. A divergence prints its shrunk case as a format 3 vector, which `cargo xtask save-vector` writes under `testvectors/v3/regressions/`. The retain differential found that the redb store skipped the clock check for the keep-all policy; every policy now checks the clock first, as `Db.retain` does. A test with a store that forgets its horizon on reopen shows that the divergence is captured; its vector, cut down to lookups, is kept as `testvectors/v3/regressions/horizon-forgotten-on-reopen.json`, which every store replays.
 
-The `Store conformance` CI job runs `scripts/store-conformance.sh` for each store on Linux and macOS: `run_all` and the query conformance suite on the in-memory store, and `run_all_durable` with and without the fault layer on redb and SQLite.
+The `Store conformance` CI job runs `scripts/store-conformance.sh` for each store on Linux and macOS: `run_all` and the query conformance suite on the in-memory store, and `run_all_durable` with and without the fault layer on redb and SQLite, which also run the query conformance suite through `run_all_with(make)`, a fresh database per test (task 11.4).
 
 ## Commit cost
 

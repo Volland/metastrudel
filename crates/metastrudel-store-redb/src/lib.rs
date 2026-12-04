@@ -300,6 +300,9 @@ struct Tabs<'t> {
     members: redb::Table<'t, &'static [u8], &'static [u8]>,
     by_tx: redb::Table<'t, &'static [u8], &'static [u8]>,
     commits: redb::Table<'t, &'static [u8], &'static [u8]>,
+    /// The changes to the planner statistics this transaction made, added
+    /// to `meta` before it commits.
+    counts: Counts,
 }
 
 fn tabs(w: &WriteTransaction) -> Result<Tabs<'_>, redb::TableError> {
@@ -313,6 +316,7 @@ fn tabs(w: &WriteTransaction) -> Result<Tabs<'_>, redb::TableError> {
         members: w.open_table(MEMBERS)?,
         by_tx: w.open_table(BY_TX)?,
         commits: w.open_table(COMMITS)?,
+        counts: Counts::default(),
     })
 }
 
@@ -388,17 +392,19 @@ fn is_membership_type_live(spo: &impl ReadableTable<&'static [u8], &'static [u8]
 fn insert(t: &mut Tabs<'_>, e: &Element) -> Result<(), StoreError> {
     let w = |e: redb::StorageError| read_err("commit", e);
     let (i, s) = (e.id, e.tx.start);
-    t.versions.insert(keys::version(i, s).as_slice(), keys::record(e).as_slice()).map_err(w)?;
-    t.by_home.insert(keys::by_home(e.home, e.ty, i, s).as_slice(), EMPTY).map_err(w)?;
-    t.by_type.insert(keys::by_type(e.ty, i, s).as_slice(), EMPTY).map_err(w)?;
-    t.members.insert(keys::members(e.home, i, i, s).as_slice(), EMPTY).map_err(w)?;
+    let c = &mut t.counts.0;
+    c[0] += 1;
+    put_counted(&mut t.versions, &keys::version(i, s), &keys::record(e), Some(keys::ID), &mut c[1])?;
+    put_counted(&mut t.by_home, &keys::by_home(e.home, e.ty, i, s), EMPTY, Some(keys::ID), &mut c[4])?;
+    put_counted(&mut t.by_type, &keys::by_type(e.ty, i, s), EMPTY, Some(keys::ID), &mut c[5])?;
+    put_counted(&mut t.members, &keys::members(e.home, i, i, s), EMPTY, Some(keys::ID), &mut c[6])?;
     t.by_tx.insert(keys::by_tx(s, EventKind::Assert, i, s).as_slice(), EMPTY).map_err(w)?;
     if let Some((sub, o)) = &e.link {
-        t.spo.insert(keys::spo(*sub, e.ty, i, s).as_slice(), EMPTY).map_err(w)?;
-        t.ops.insert(keys::ops(o, e.ty, *sub, i, s).as_slice(), EMPTY).map_err(w)?;
+        put_counted(&mut t.spo, &keys::spo(*sub, e.ty, i, s), EMPTY, Some(keys::ID), &mut c[2])?;
+        put_counted(&mut t.ops, &keys::ops(o, e.ty, *sub, i, s), EMPTY, None, &mut c[3])?;
         if let Term::Ref(x) = o {
             if is_membership_type_live(&t.spo, &t.versions, e.ty)? {
-                t.members.insert(keys::members(*sub, *x, i, s).as_slice(), EMPTY).map_err(w)?;
+                put_counted(&mut t.members, &keys::members(*sub, *x, i, s), EMPTY, Some(keys::ID), &mut c[6])?;
             }
         }
     }
@@ -409,19 +415,22 @@ fn insert(t: &mut Tabs<'_>, e: &Element) -> Result<(), StoreError> {
 fn remove(t: &mut Tabs<'_>, e: &Element) -> Result<(), StoreError> {
     let w = |e: redb::StorageError| read_err("compact", e);
     let (i, s) = (e.id, e.tx.start);
-    t.versions.remove(keys::version(i, s).as_slice()).map_err(w)?;
-    t.by_home.remove(keys::by_home(e.home, e.ty, i, s).as_slice()).map_err(w)?;
-    t.by_type.remove(keys::by_type(e.ty, i, s).as_slice()).map_err(w)?;
-    t.members.remove(keys::members(e.home, i, i, s).as_slice()).map_err(w)?;
+    let c = &mut t.counts.0;
+    if del_counted(&mut t.versions, &keys::version(i, s), Some(keys::ID), &mut c[1])? {
+        c[0] -= 1;
+    }
+    del_counted(&mut t.by_home, &keys::by_home(e.home, e.ty, i, s), Some(keys::ID), &mut c[4])?;
+    del_counted(&mut t.by_type, &keys::by_type(e.ty, i, s), Some(keys::ID), &mut c[5])?;
+    del_counted(&mut t.members, &keys::members(e.home, i, i, s), Some(keys::ID), &mut c[6])?;
     t.by_tx.remove(keys::by_tx(s, EventKind::Assert, i, s).as_slice()).map_err(w)?;
     if let Some(end) = e.tx.end {
         t.by_tx.remove(keys::by_tx(end, EventKind::Retract, i, s).as_slice()).map_err(w)?;
     }
     if let Some((sub, o)) = &e.link {
-        t.spo.remove(keys::spo(*sub, e.ty, i, s).as_slice()).map_err(w)?;
-        t.ops.remove(keys::ops(o, e.ty, *sub, i, s).as_slice()).map_err(w)?;
+        del_counted(&mut t.spo, &keys::spo(*sub, e.ty, i, s), Some(keys::ID), &mut c[2])?;
+        del_counted(&mut t.ops, &keys::ops(o, e.ty, *sub, i, s), None, &mut c[3])?;
         if let Term::Ref(x) = o {
-            t.members.remove(keys::members(*sub, *x, i, s).as_slice()).map_err(w)?;
+            del_counted(&mut t.members, &keys::members(*sub, *x, i, s), Some(keys::ID), &mut c[6])?;
         }
     }
     Ok(())
@@ -429,6 +438,110 @@ fn remove(t: &mut Tabs<'_>, e: &Element) -> Result<(), StoreError> {
 
 fn put_meta(t: &mut Tabs<'_>, k: &str, v: &str) -> Result<(), StoreError> {
     t.meta.insert(k.as_bytes(), v.as_bytes()).map_err(|e| read_err("commit", e))?;
+    Ok(())
+}
+
+/* ---------- planner statistics ---------- */
+
+/// The `meta` fields holding the planner statistics: the number of stored
+/// versions, then the number of distinct values of each index key, in
+/// `IndexKey` order (id, subject, object, home, type, member).
+const COUNT_KEYS: [&str; 7] = ["count.versions", "count.id", "count.subject", "count.object", "count.home", "count.type", "count.member"];
+
+/// The slot of `COUNT_KEYS` that holds the distinct values of `k`.
+fn count_slot(k: IndexKey) -> usize {
+    match k {
+        IndexKey::Id => 1,
+        IndexKey::Subject => 2,
+        IndexKey::Object => 3,
+        IndexKey::Home => 4,
+        IndexKey::Type => 5,
+        IndexKey::Member => 6,
+    }
+}
+
+/// The changes one write transaction makes to the statistics, by `COUNT_KEYS` slot.
+#[derive(Default)]
+struct Counts([i64; 7]);
+
+/// The prefix of an index key that is its key value: an id of `width`
+/// bytes, or (`None`, in `ops`) a term with a u32 length prefix.
+fn key_value(k: &[u8], width: Option<usize>) -> &[u8] {
+    let w = width.unwrap_or_else(|| 4 + u32::from_be_bytes(k[..4].try_into().unwrap()) as usize);
+    &k[..w]
+}
+
+/// Insert an entry, counting a key value that had no entry before.
+fn put_counted(t: &mut redb::Table<'_, &'static [u8], &'static [u8]>, k: &[u8], v: &[u8], width: Option<usize>, n: &mut i64)
+    -> Result<(), StoreError> {
+    if prefix_range(t, key_value(k, width), None, 1)?.is_empty() {
+        *n += 1;
+    }
+    t.insert(k, v).map_err(|e| read_err("commit", e))?;
+    Ok(())
+}
+
+/// Remove an entry, uncounting a key value that has no entry left; whether it was there.
+fn del_counted(t: &mut redb::Table<'_, &'static [u8], &'static [u8]>, k: &[u8], width: Option<usize>, n: &mut i64) -> Result<bool, StoreError> {
+    let had = t.remove(k).map_err(|e| read_err("compact", e))?.is_some();
+    if had && prefix_range(t, key_value(k, width), None, 1)?.is_empty() {
+        *n -= 1;
+    }
+    Ok(had)
+}
+
+/// A statistic as `meta` holds it.
+fn read_count<T: ReadableTable<&'static [u8], &'static [u8]>>(meta: &T, slot: usize) -> Option<u64> {
+    let g = meta.get(COUNT_KEYS[slot].as_bytes()).ok()??;
+    std::str::from_utf8(g.value()).ok()?.parse().ok()
+}
+
+/// Add the transaction's changes to the statistics in `meta`.
+fn flush_counts(t: &mut Tabs<'_>) -> Result<(), StoreError> {
+    let deltas = std::mem::take(&mut t.counts).0;
+    for (slot, (key, d)) in COUNT_KEYS.iter().zip(deltas).enumerate() {
+        if d != 0 {
+            let n = read_count(&t.meta, slot).unwrap_or(0) as i64 + d;
+            put_meta(t, key, &n.max(0).to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// The number of distinct key values of `t`: one seek per value.
+fn distinct_values<T: ReadableTable<&'static [u8], &'static [u8]>>(t: &T, width: Option<usize>) -> Result<u64, StoreError> {
+    let e = |e| read_err("rebuild", e);
+    let mut n = 0;
+    let mut lo: Vec<u8> = Vec::new();
+    loop {
+        let first = match t.range::<&[u8]>(lo.as_slice()..).map_err(e)?.next() {
+            None => break,
+            Some(r) => r.map_err(e)?.0.value().to_vec(),
+        };
+        n += 1;
+        match keys::prefix_end(key_value(&first, width)) {
+            Some(end) => lo = end,
+            None => break,
+        }
+    }
+    Ok(n)
+}
+
+/// Count the statistics from the tables and write them to `meta`: on a rebuild.
+fn recount(t: &mut Tabs<'_>) -> Result<(), StoreError> {
+    let n = [
+        t.versions.len().map_err(|e| read_err("rebuild", e))?,
+        distinct_values(&t.versions, Some(keys::ID))?,
+        distinct_values(&t.spo, Some(keys::ID))?,
+        distinct_values(&t.ops, None)?,
+        distinct_values(&t.by_home, Some(keys::ID))?,
+        distinct_values(&t.by_type, Some(keys::ID))?,
+        distinct_values(&t.members, Some(keys::ID))?,
+    ];
+    t.counts = Counts::default();
+    for (k, v) in COUNT_KEYS.iter().zip(n) {
+        put_meta(t, k, &v.to_string())?;
+    }
     Ok(())
 }
 
@@ -584,7 +697,7 @@ impl StoreInner {
         w.set_durability(Durability::Immediate);
         let r = {
             let mut t = tabs(&w).map_err(|e| self.fail(op, e.to_string(), syncs0))?;
-            f(&mut t)
+            f(&mut t).and_then(|v| flush_counts(&mut t).map(|()| v))
         };
         match r {
             Ok(v) => {
@@ -621,6 +734,7 @@ impl StoreInner {
             for (d, k) in derived_entries(&all, self.registry.horizon()) {
                 table_of(&mut t, d).insert(k.as_slice(), EMPTY).map_err(w2)?;
             }
+            recount(&mut t)?;
             put_meta(&mut t, "index_set", &INDEX_SET.to_string())?;
         }
         w.commit().map_err(|e| read_err("rebuild", e))?;
@@ -673,6 +787,7 @@ impl StoreInner {
                 for (k, v) in fields {
                     put_meta(&mut t, k, &v).map_err(io_err)?;
                 }
+                flush_counts(&mut t).map_err(io_err)?;
             }
             w.commit().map_err(io_err)?;
         }
@@ -786,7 +901,8 @@ impl StoreInner {
             header.get("last_checker").map(str::to_string),
         );
         let set: u32 = header.get("index_set").and_then(|v| v.parse().ok()).unwrap_or(0);
-        let rebuilt = set < INDEX_SET;
+        // a database without (readable) planner statistics gets them from a rebuild
+        let rebuilt = set < INDEX_SET || COUNT_KEYS.iter().any(|k| header.get(k).and_then(|v| v.parse::<u64>().ok()).is_none());
         if rebuilt {
             store.rebuild_indexes_now().map_err(|e| OpenError::Io(e.to_string()))?;
         }
@@ -896,18 +1012,14 @@ impl Store for RedbStore {
     }
 
     fn counters(&self) -> Counters {
-        let versions = self
-            .read()
-            .ok()
-            .and_then(|t| t.open_table(VERSIONS).ok())
-            .and_then(|t| t.len().ok())
-            .unwrap_or(0);
+        let versions = self.read().ok().and_then(|t| t.open_table(META).ok()).and_then(|m| read_count(&m, 0)).unwrap_or(0);
         Counters { versions, versions_touched: self.touched.load(Ordering::SeqCst) }
     }
 
     // @tg: implements:: [[openspec:store#History scans]]
     // @tg: implements:: [[openspec:store#History scans below the horizon]]
     // @tg: implements:: [[openspec:store#Transaction-time index]]
+    // @tg: implements:: [[openspec:store#History scan limits]]
     fn history(&self, lo: Timestamp, hi: Timestamp, pat: &HistoryPattern, opts: HistoryOptions) -> Result<History<'_>, StoreError> {
         check_history_range(hi, self.last_commit())?;
         self.registry.register(lo)?;
@@ -1203,6 +1315,11 @@ impl RedbView<'_> {
         Ok(false)
     }
 
+    /// A planner statistic as of this view's snapshot (0 if it cannot be read).
+    fn count_of(&self, slot: usize) -> u64 {
+        self.table(META).ok().and_then(|m| read_count(&m, slot)).unwrap_or(0)
+    }
+
     fn count(&self, d: Def, prefix: &[u8]) -> Result<u64, StoreError> {
         Ok(prefix_range(&self.table(d)?, prefix, None, usize::MAX)?.len() as u64)
     }
@@ -1217,7 +1334,7 @@ impl RedbView<'_> {
             Some(t) => k.id(t).done(),
             None => k.done(),
         };
-        let total = self.table(VERSIONS)?.len().map_err(|e| read_err("view", e))?;
+        let total = self.count_of(0);
         let mut best = (Source { def: VERSIONS, prefixes: vec![vec![]], members: false, primary: true }, total);
         let mut offer = |src: Source, n: u64| {
             if n < best.1 {
@@ -1351,6 +1468,8 @@ impl ScanIter<'_> {
     }
 }
 
+// @tg: implements:: [[openspec:store#Streaming scans]]
+// @tg: implements:: [[openspec:store#Scans end at the first fault]]
 impl Iterator for ScanIter<'_> {
     type Item = Result<Element, StoreError>;
     fn next(&mut self) -> Option<Self::Item> {
@@ -1368,9 +1487,11 @@ impl Iterator for ScanIter<'_> {
 }
 
 // @tg: implements:: [[openspec:store#Planner statistics]]
+// @tg: implements:: [[openspec:store#Estimates bound scans]]
 impl Stats for RedbView<'_> {
+    /// From `meta` in the view's read transaction: its own snapshot's count.
     fn versions(&self) -> u64 {
-        self.table(VERSIONS).ok().and_then(|t| t.len().ok()).unwrap_or(0)
+        self.count_of(0)
     }
     fn estimate(&self, p: &ScanPattern) -> u64 {
         let subs = match p.ty {
@@ -1380,22 +1501,7 @@ impl Stats for RedbView<'_> {
         self.source(p, &subs).map(|s| s.1).unwrap_or(u64::MAX)
     }
     fn distinct(&self, key: IndexKey) -> u64 {
-        let (d, width): (Def, Option<usize>) = match key {
-            IndexKey::Id => (VERSIONS, Some(keys::ID)),
-            IndexKey::Subject => (SPO, Some(keys::ID)),
-            IndexKey::Object => (OPS, None),
-            IndexKey::Home => (BY_HOME, Some(keys::ID)),
-            IndexKey::Type => (BY_TYPE, Some(keys::ID)),
-            IndexKey::Member => (MEMBERS, Some(keys::ID)),
-        };
-        let Ok(t) = self.table(d) else { return 1 };
-        let Ok(rows) = prefix_range(&t, &[], None, usize::MAX) else { return 1 };
-        let mut keys_: HashSet<Vec<u8>> = HashSet::new();
-        for (k, _) in rows {
-            let w = width.unwrap_or_else(|| 4 + u32::from_be_bytes(k[..4].try_into().unwrap()) as usize);
-            keys_.insert(k[..w].to_vec());
-        }
-        (keys_.len() as u64).max(1)
+        self.count_of(count_slot(key)).max(1)
     }
 }
 

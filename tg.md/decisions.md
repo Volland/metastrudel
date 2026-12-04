@@ -1028,6 +1028,8 @@ The durable stores implement M3's streaming and history scans, planner statistic
 
 History scans read `by_tx` and register their range start in the view registry, so compaction cannot pass them.
 
+The statistics are per-index counts in `meta` (stored versions and distinct values of each index key), changed in the same storage transaction as the commit, compaction or rebuild that changes the index, so a view reads its own snapshot's counts in constant time. A database whose `meta` lacks a count, or holds one that does not parse, has its indexes and counts rebuilt at open (`OpenReport.rebuilt_indexes`); the durable test `statistics_match_the_stored_versions` compares the counts with a full count of the stored versions after commits, retracts, reopen, compaction and rebuild.
+
 <option id="contract-through-indexes" outcome="chosen">
 
 Meet every M3 store requirement through the shared layout.

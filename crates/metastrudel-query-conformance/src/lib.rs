@@ -7,12 +7,12 @@ pub mod fixture;
 pub mod replay;
 pub mod tests;
 
-use metastrudel_core::{Clock, OpenStore};
-use metastrudel_store_conformance::suite::{default_hash, Test};
+use metastrudel_core::{Clock, OpenStore, Store};
+use metastrudel_store_conformance::suite::{default_hash, Make, Test};
 use std::sync::Arc;
 
 /// The query requirement tests, by name.
-pub fn all<S: OpenStore>() -> Vec<(&'static str, Test<S>)> {
+pub fn all<S: Store>() -> Vec<(&'static str, Test<S>)> {
     use tests::*;
     vec![
         ("query_vector_replay", query_vector_replay::<S>),
@@ -43,9 +43,15 @@ pub fn all<S: OpenStore>() -> Vec<(&'static str, Test<S>)> {
 // @tg: implements:: [[openspec:query#Query conformance across stores]]
 pub fn run_all<S: OpenStore>() {
     let hash = default_hash();
-    let make = move |clock: Arc<dyn Clock>| S::open(clock, hash);
+    run_all_with::<S>(&move |clock: Arc<dyn Clock>| S::open(clock, hash));
+}
+
+/// [`run_all`] for a store opened by `make`, which must return a fresh,
+/// empty store with the default hash on each call: a durable store creates
+/// a new database (add-persistent-stores 11.4).
+pub fn run_all_with<S: Store>(make: Make<S>) {
     for (name, test) in all::<S>() {
         eprintln!("query conformance: {name}");
-        test(&make);
+        test(make);
     }
 }

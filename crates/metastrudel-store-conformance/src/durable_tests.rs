@@ -54,6 +54,7 @@ pub fn tests<F: DurableFixture>() -> Vec<(&'static str, DurableTest<F>)> {
         ("new_database_has_no_last_checker", new_database_has_no_last_checker::<F>),
         ("clock_steps_back_after_reopen", clock_steps_back_after_reopen::<F>),
         ("durable_stores_declare_durability", durable_stores_declare_durability::<F>),
+        ("statistics_match_the_stored_versions", statistics_match_the_stored_versions::<F>),
     ]
 }
 
@@ -894,5 +895,114 @@ pub fn clock_steps_back_after_reopen<F: DurableFixture>(f: &F, scratch: &Scratch
 pub fn durable_stores_declare_durability<F: DurableFixture>(f: &F, scratch: &Scratch) {
     let (s, _) = open(f, &scratch.dir(), &ScriptedClock::new(0));
     assert!(s.durable());
+    s.close().unwrap();
+}
+
+/* ---------- Planner statistics ---------- */
+
+/// `versions()` and `distinct(k)` for every index key, counted by brute force
+/// from every stored version (the write transaction's snapshot).
+fn brute_stats<S: Store>(s: &S) -> Vec<u64> {
+    let all = s.write().unwrap().snapshot().unwrap();
+    // types in the Membership family, along live sub_of links
+    let mut up: std::collections::HashMap<Id, Vec<Id>> = Default::default();
+    for e in all.iter().filter(|e| e.live() && e.ty == p::SUB_OF) {
+        if let (Some(x), Some(o)) = (e.subject(), e.object_ref()) {
+            up.entry(x).or_default().push(o);
+        }
+    }
+    let membership = |t: Id| {
+        let mut seen: BTreeSet<Id> = [t].into();
+        let mut stack = vec![t];
+        while let Some(x) = stack.pop() {
+            if x == p::MEMBERSHIP {
+                return true;
+            }
+            for o in up.get(&x).into_iter().flatten() {
+                if seen.insert(*o) {
+                    stack.push(*o);
+                }
+            }
+        }
+        false
+    };
+    let ids = |f: &dyn Fn(&Element) -> Vec<Id>| all.iter().flat_map(f).collect::<BTreeSet<Id>>().len() as u64;
+    let objects: BTreeSet<String> = all.iter().filter_map(|e| e.object().map(|o| format!("{o:?}"))).collect();
+    let mut out = vec![all.len() as u64];
+    out.push(ids(&|e| vec![e.id]));
+    out.push(ids(&|e| e.subject().into_iter().collect()));
+    out.push(objects.len() as u64);
+    out.push(ids(&|e| vec![e.home]));
+    out.push(ids(&|e| vec![e.ty]));
+    out.push(ids(&|e| {
+        let mut v = vec![e.home];
+        if let (Some(x), Some(_)) = (e.subject(), e.object_ref()) {
+            if membership(e.ty) {
+                v.push(x);
+            }
+        }
+        v
+    }));
+    out.iter().enumerate().map(|(i, n)| if i == 0 { *n } else { (*n).max(1) }).collect()
+}
+
+/// The statistics a view of `s` reports, in the order of `brute_stats`.
+fn view_stats<S: Store>(s: &S) -> Vec<u64> {
+    let v = s.view(AsOf::Now).unwrap();
+    let mut out = vec![v.versions()];
+    for k in [IndexKey::Id, IndexKey::Subject, IndexKey::Object, IndexKey::Home, IndexKey::Type, IndexKey::Member] {
+        out.push(v.distinct(k));
+    }
+    out
+}
+
+fn stats_agree<S: Store>(s: &S, when: &str) {
+    let want = brute_stats(s);
+    assert_eq!(view_stats(s), want, "{when}: versions, then distinct id, subject, object, home, type, member");
+    assert_eq!(s.counters().versions, want[0], "{when}: the versions counter");
+}
+
+// @tg: verifies:: [[openspec:store#Planner statistics]] {level: integration}
+pub fn statistics_match_the_stored_versions<F: DurableFixture>(f: &F, scratch: &Scratch) {
+    if !needs_files(f, "statistics_match_the_stored_versions") {
+        return;
+    }
+    let dir = scratch.dir();
+    let clock = ScriptedClock::new(0);
+    let (s, _) = open(f, &dir, &clock);
+    stats_agree(&s, "a new database");
+    let club = Id(70_040);
+    let joins = Id(70_041);
+    let name = |i: Id, v: &str| link(i, NAME, ALICE, Term::Val(Value::str(v)), None);
+    ok(&s, &clock, &[schema(), vec![atom(club, p::ROOT, p::CONTEXT), atom(ALICE, p::ROOT, PERSON), atom(BOB, p::ROOT, PERSON)]].concat(), 10);
+    ok(&s, &clock, &[name(ALICE_NAME, "Alice"), link(joins, p::MEMBERSHIP, club, Term::Ref(BOB), None), atom(CAROL, club, PERSON)], 20);
+    stats_agree(&s, "after commits");
+    // the only version with object "Alice", the club's only member link and the club's only home go
+    ok(&s, &clock, &[Op::Retract(ALICE_NAME), Op::Retract(joins), Op::Retract(CAROL)], 30);
+    ok(&s, &clock, &[name(Id(70_043), "Alicia")], 40);
+    stats_agree(&s, "after retracts");
+    s.close().unwrap();
+    let (s, report) = open(f, &dir, &clock);
+    assert!(!report.rebuilt_indexes, "a reopen keeps the statistics");
+    stats_agree(&s, "after a reopen");
+    let before = brute_stats(&s);
+    let removed = s.compact(s.last_commit()).unwrap().removed;
+    assert!(removed >= 3, "compaction removed {removed} versions");
+    let after = brute_stats(&s);
+    assert!(after[0] < before[0] && after[3] < before[3] && after[6] < before[6], "{before:?} -> {after:?}");
+    stats_agree(&s, "after a compaction");
+    ok(&s, &clock, &[atom(Id(70_042), club, PERSON)], 50);
+    stats_agree(&s, "after a commit on the compacted database");
+    s.close().unwrap();
+    f.clear_indexes(&dir);
+    f.set_header(&dir, "index_set", "0");
+    let (s, report) = open(f, &dir, &clock);
+    assert!(report.rebuilt_indexes, "opening reports a rebuild");
+    stats_agree(&s, "after an index rebuild");
+    s.close().unwrap();
+    // a database written before the statistics: they are counted on open
+    f.set_header(&dir, "count.member", "");
+    let (s, _) = open(f, &dir, &clock);
+    stats_agree(&s, "after an open that counts them");
     s.close().unwrap();
 }

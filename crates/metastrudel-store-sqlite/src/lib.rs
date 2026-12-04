@@ -469,10 +469,10 @@ fn put(c: &Connection, table: &str, k: &[u8], v: &[u8], op: &'static str) -> Res
     Ok(())
 }
 
-fn del(c: &Connection, table: &str, k: &[u8], op: &'static str) -> Result<(), StoreError> {
+/// Delete a key; whether it was there.
+fn del(c: &Connection, table: &str, k: &[u8], op: &'static str) -> Result<bool, StoreError> {
     let mut st = c.prepare_cached(&format!("DELETE FROM {table} WHERE k = ?1")).map_err(|e| read_err(op, e))?;
-    st.execute([k]).map_err(|e| read_err(op, e))?;
-    Ok(())
+    Ok(st.execute([k]).map_err(|e| read_err(op, e))? > 0)
 }
 
 fn put_meta(c: &Connection, k: &str, v: &str) -> Result<(), StoreError> {
@@ -505,43 +505,146 @@ fn is_membership_type_live(c: &Connection, t: Id) -> Result<bool, StoreError> {
     Ok(false)
 }
 
-/// Insert a new version and its index entries.
-fn insert(c: &Connection, e: &Element) -> Result<(), StoreError> {
+/// Insert a new version and its index entries, counting them in `n`.
+fn insert(c: &Connection, e: &Element, n: &mut Counts) -> Result<(), StoreError> {
     let (i, s) = (e.id, e.tx.start);
-    put(c, VERSIONS, &keys::version(i, s), &keys::record(e), "commit")?;
-    put(c, BY_HOME, &keys::by_home(e.home, e.ty, i, s), EMPTY, "commit")?;
-    put(c, BY_TYPE, &keys::by_type(e.ty, i, s), EMPTY, "commit")?;
-    put(c, MEMBERS, &keys::members(e.home, i, i, s), EMPTY, "commit")?;
+    let n = &mut n.0;
+    n[0] += 1;
+    put_counted(c, VERSIONS, &keys::version(i, s), &keys::record(e), Some(keys::ID), &mut n[1])?;
+    put_counted(c, BY_HOME, &keys::by_home(e.home, e.ty, i, s), EMPTY, Some(keys::ID), &mut n[4])?;
+    put_counted(c, BY_TYPE, &keys::by_type(e.ty, i, s), EMPTY, Some(keys::ID), &mut n[5])?;
+    put_counted(c, MEMBERS, &keys::members(e.home, i, i, s), EMPTY, Some(keys::ID), &mut n[6])?;
     put(c, BY_TX, &keys::by_tx(s, EventKind::Assert, i, s), EMPTY, "commit")?;
     if let Some((sub, o)) = &e.link {
-        put(c, SPO, &keys::spo(*sub, e.ty, i, s), EMPTY, "commit")?;
-        put(c, OPS, &keys::ops(o, e.ty, *sub, i, s), EMPTY, "commit")?;
+        put_counted(c, SPO, &keys::spo(*sub, e.ty, i, s), EMPTY, Some(keys::ID), &mut n[2])?;
+        put_counted(c, OPS, &keys::ops(o, e.ty, *sub, i, s), EMPTY, None, &mut n[3])?;
         if let Term::Ref(x) = o {
             if is_membership_type_live(c, e.ty)? {
-                put(c, MEMBERS, &keys::members(*sub, *x, i, s), EMPTY, "commit")?;
+                put_counted(c, MEMBERS, &keys::members(*sub, *x, i, s), EMPTY, Some(keys::ID), &mut n[6])?;
             }
         }
     }
     Ok(())
 }
 
-/// Remove a version and every index entry it may have.
-fn remove(c: &Connection, e: &Element) -> Result<(), StoreError> {
+/// Remove a version and every index entry it may have, counting them in `n`.
+fn remove(c: &Connection, e: &Element, n: &mut Counts) -> Result<(), StoreError> {
     let (i, s) = (e.id, e.tx.start);
-    del(c, VERSIONS, &keys::version(i, s), "compact")?;
-    del(c, BY_HOME, &keys::by_home(e.home, e.ty, i, s), "compact")?;
-    del(c, BY_TYPE, &keys::by_type(e.ty, i, s), "compact")?;
-    del(c, MEMBERS, &keys::members(e.home, i, i, s), "compact")?;
+    let n = &mut n.0;
+    if del_counted(c, VERSIONS, &keys::version(i, s), Some(keys::ID), &mut n[1])? {
+        n[0] -= 1;
+    }
+    del_counted(c, BY_HOME, &keys::by_home(e.home, e.ty, i, s), Some(keys::ID), &mut n[4])?;
+    del_counted(c, BY_TYPE, &keys::by_type(e.ty, i, s), Some(keys::ID), &mut n[5])?;
+    del_counted(c, MEMBERS, &keys::members(e.home, i, i, s), Some(keys::ID), &mut n[6])?;
     del(c, BY_TX, &keys::by_tx(s, EventKind::Assert, i, s), "compact")?;
     if let Some(end) = e.tx.end {
         del(c, BY_TX, &keys::by_tx(end, EventKind::Retract, i, s), "compact")?;
     }
     if let Some((sub, o)) = &e.link {
-        del(c, SPO, &keys::spo(*sub, e.ty, i, s), "compact")?;
-        del(c, OPS, &keys::ops(o, e.ty, *sub, i, s), "compact")?;
+        del_counted(c, SPO, &keys::spo(*sub, e.ty, i, s), Some(keys::ID), &mut n[2])?;
+        del_counted(c, OPS, &keys::ops(o, e.ty, *sub, i, s), None, &mut n[3])?;
         if let Term::Ref(x) = o {
-            del(c, MEMBERS, &keys::members(*sub, *x, i, s), "compact")?;
+            del_counted(c, MEMBERS, &keys::members(*sub, *x, i, s), Some(keys::ID), &mut n[6])?;
         }
+    }
+    Ok(())
+}
+
+/* ---------- planner statistics ---------- */
+
+/// The `meta` fields holding the planner statistics: the number of stored
+/// versions, then the number of distinct values of each index key, in
+/// `IndexKey` order (id, subject, object, home, type, member).
+const COUNT_KEYS: [&str; 7] = ["count.versions", "count.id", "count.subject", "count.object", "count.home", "count.type", "count.member"];
+
+/// The slot of `COUNT_KEYS` that holds the distinct values of `k`.
+fn count_slot(k: IndexKey) -> usize {
+    match k {
+        IndexKey::Id => 1,
+        IndexKey::Subject => 2,
+        IndexKey::Object => 3,
+        IndexKey::Home => 4,
+        IndexKey::Type => 5,
+        IndexKey::Member => 6,
+    }
+}
+
+/// The changes one write transaction makes to the statistics, by `COUNT_KEYS` slot.
+#[derive(Default)]
+struct Counts([i64; 7]);
+
+/// The prefix of an index key that is its key value: an id of `width`
+/// bytes, or (`None`, in `ops`) a term with a u32 length prefix.
+fn key_value(k: &[u8], width: Option<usize>) -> &[u8] {
+    let w = width.unwrap_or_else(|| 4 + u32::from_be_bytes(k[..4].try_into().unwrap()) as usize);
+    &k[..w]
+}
+
+/// Insert an entry, counting a key value that had no entry before.
+fn put_counted(c: &Connection, table: &str, k: &[u8], v: &[u8], width: Option<usize>, n: &mut i64) -> Result<(), StoreError> {
+    if rows(c, table, key_value(k, width), None, 1)?.is_empty() {
+        *n += 1;
+    }
+    put(c, table, k, v, "commit")
+}
+
+/// Remove an entry, uncounting a key value that has no entry left; whether it was there.
+fn del_counted(c: &Connection, table: &str, k: &[u8], width: Option<usize>, n: &mut i64) -> Result<bool, StoreError> {
+    let had = del(c, table, k, "compact")?;
+    if had && rows(c, table, key_value(k, width), None, 1)?.is_empty() {
+        *n -= 1;
+    }
+    Ok(had)
+}
+
+/// A statistic as `meta` holds it, read on `c` (in its transaction, if any).
+fn read_count(c: &Connection, slot: usize) -> Option<u64> {
+    let mut st = c.prepare_cached("SELECT v FROM meta WHERE k = ?1").ok()?;
+    let v: String = st.query_row([COUNT_KEYS[slot]], |r| r.get(0)).optional().ok()??;
+    v.parse().ok()
+}
+
+/// Add a transaction's changes to the statistics in `meta`.
+fn flush_counts(c: &Connection, n: Counts) -> Result<(), StoreError> {
+    for (slot, d) in n.0.into_iter().enumerate() {
+        if d != 0 {
+            let v = read_count(c, slot).unwrap_or(0) as i64 + d;
+            put_meta(c, COUNT_KEYS[slot], &v.max(0).to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// The number of distinct key values of `table`: one seek per value.
+fn distinct_values(c: &Connection, table: &str, width: Option<usize>) -> Result<u64, StoreError> {
+    let e = |e| read_err("rebuild", e);
+    let mut st = c.prepare_cached(&format!("SELECT k FROM {table} WHERE k >= ?1 ORDER BY k LIMIT 1")).map_err(e)?;
+    let mut n = 0;
+    let mut lo: Vec<u8> = Vec::new();
+    while let Some(first) = st.query_row([&lo], |r| r.get::<_, Vec<u8>>(0)).optional().map_err(e)? {
+        n += 1;
+        match keys::prefix_end(key_value(&first, width)) {
+            Some(end) => lo = end,
+            None => break,
+        }
+    }
+    Ok(n)
+}
+
+/// Count the statistics from the tables and write them to `meta`: on a rebuild.
+fn recount(c: &Connection) -> Result<(), StoreError> {
+    let n = [
+        count(c, VERSIONS, &[])?,
+        distinct_values(c, VERSIONS, Some(keys::ID))?,
+        distinct_values(c, SPO, Some(keys::ID))?,
+        distinct_values(c, OPS, None)?,
+        distinct_values(c, BY_HOME, Some(keys::ID))?,
+        distinct_values(c, BY_TYPE, Some(keys::ID))?,
+        distinct_values(c, MEMBERS, Some(keys::ID))?,
+    ];
+    for (k, v) in COUNT_KEYS.iter().zip(n) {
+        put_meta(c, k, &v.to_string())?;
     }
     Ok(())
 }
@@ -774,6 +877,7 @@ impl StoreInner {
             for (d, k) in derived_entries(&all, h) {
                 put(c, d, &k, EMPTY, "rebuild")?;
             }
+            recount(c)?;
             put_meta(c, "index_set", &INDEX_SET.to_string())
         })
     }
@@ -804,10 +908,12 @@ impl StoreInner {
             c.execute_batch("BEGIN IMMEDIATE").map_err(io_err)?;
             // sub_of links first, so membership rows see the type family
             let (subs, rest): (Vec<&Element>, Vec<&Element>) = base.iter().partition(|e| e.ty == p::SUB_OF);
+            let mut n = Counts::default();
             for e in subs.into_iter().chain(rest) {
-                insert(&c, e).map_err(io_err)?;
+                insert(&c, e, &mut n).map_err(io_err)?;
                 put(&c, COMMITS, &keys::ts(e.tx.start), EMPTY, "create").map_err(io_err)?;
             }
+            flush_counts(&c, n).map_err(io_err)?;
             let fields = [
                 ("magic", MAGIC.to_string()),
                 ("kind", KIND.to_string()),
@@ -908,7 +1014,8 @@ impl StoreInner {
             _lock: lock,
         };
         let set: u32 = header.get("index_set").and_then(|v| v.parse().ok()).unwrap_or(0);
-        let rebuilt = set < INDEX_SET;
+        // a database without (readable) planner statistics gets them from a rebuild
+        let rebuilt = set < INDEX_SET || COUNT_KEYS.iter().any(|k| header.get(k).and_then(|v| v.parse::<u64>().ok()).is_none());
         if rebuilt {
             store.rebuild_indexes_now().map_err(|e| OpenError::Io(e.to_string()))?;
         }
@@ -1036,8 +1143,8 @@ impl Store for SqliteStore {
             .reader()
             .ok()
             .and_then(|c| {
-                let n = count(&c, VERSIONS, &[]).ok();
-                self.release(c, n.is_none());
+                let n = read_count(&c, 0);
+                self.release(c, false);
                 n
             })
             .unwrap_or(0);
@@ -1047,6 +1154,7 @@ impl Store for SqliteStore {
     // @tg: implements:: [[openspec:store#History scans]]
     // @tg: implements:: [[openspec:store#History scans below the horizon]]
     // @tg: implements:: [[openspec:store#Transaction-time index]]
+    // @tg: implements:: [[openspec:store#History scan limits]]
     fn history(&self, lo: Timestamp, hi: Timestamp, pat: &HistoryPattern, opts: HistoryOptions) -> Result<History<'_>, StoreError> {
         check_history_range(hi, self.last_commit())?;
         self.registry.register(lo)?;
@@ -1106,9 +1214,11 @@ impl StoreInner {
         let reached = self.registry.clamp(h);
         let r = self.write_txn("compact", |c| {
             let dead: Vec<Element> = all_versions(c)?.into_iter().filter(|e| !kernel::retained(reached, e)).collect();
+            let mut n = Counts::default();
             for e in &dead {
-                remove(c, e)?;
+                remove(c, e, &mut n)?;
             }
+            flush_counts(c, n)?;
             c.execute("DELETE FROM commits WHERE k < ?1", [keys::ts(reached)]).map_err(|e| read_err("compact", e))?;
             put_meta(c, "horizon", &reached.to_string())?;
             if !dead.is_empty() && self.registry.idle() {
@@ -1261,9 +1371,11 @@ impl WriteTx for SqliteTx<'_> {
                     put(c, BY_TX, &keys::by_tx(tx, EventKind::Retract, e.id, e.tx.start), EMPTY, "commit")?;
                 }
             }
+            let mut n = Counts::default();
             for e in d.versions() {
-                insert(c, e)?;
+                insert(c, e, &mut n)?;
             }
+            flush_counts(c, n)?;
             put(c, COMMITS, &keys::ts(tx), EMPTY, "commit")?;
             put_meta(c, "last", &tx.to_string())?;
             put_meta(c, "last_checker", &checker)?;
@@ -1333,6 +1445,11 @@ impl SqliteView<'_> {
         Ok(false)
     }
 
+    /// A planner statistic as of this view's snapshot (0 if it cannot be read).
+    fn count_of(&self, slot: usize) -> u64 {
+        read_count(self.c(), slot).unwrap_or(0)
+    }
+
     fn count(&self, table: &'static str, prefix: &[u8]) -> Result<u64, StoreError> {
         self.mark(count(self.c(), table, prefix))
     }
@@ -1385,7 +1502,7 @@ impl SqliteView<'_> {
         }
         match best {
             Some(b) => Ok(b),
-            None => Ok((Source { table: VERSIONS, prefixes: vec![vec![]], members: false, primary: true }, self.count(VERSIONS, &[])?)),
+            None => Ok((Source { table: VERSIONS, prefixes: vec![vec![]], members: false, primary: true }, self.count_of(0))),
         }
     }
 
@@ -1485,6 +1602,8 @@ impl ScanIter<'_> {
     }
 }
 
+// @tg: implements:: [[openspec:store#Streaming scans]]
+// @tg: implements:: [[openspec:store#Scans end at the first fault]]
 impl Iterator for ScanIter<'_> {
     type Item = Result<Element, StoreError>;
     fn next(&mut self) -> Option<Self::Item> {
@@ -1502,9 +1621,11 @@ impl Iterator for ScanIter<'_> {
 }
 
 // @tg: implements:: [[openspec:store#Planner statistics]]
+// @tg: implements:: [[openspec:store#Estimates bound scans]]
 impl Stats for SqliteView<'_> {
+    /// From `meta` on the view's connection: its own snapshot's count.
     fn versions(&self) -> u64 {
-        self.count(VERSIONS, &[]).unwrap_or(0)
+        self.count_of(0)
     }
     fn estimate(&self, p: &ScanPattern) -> u64 {
         let subs = match p.ty {
@@ -1514,21 +1635,7 @@ impl Stats for SqliteView<'_> {
         self.source(p, &subs).map(|s| s.1).unwrap_or(u64::MAX)
     }
     fn distinct(&self, key: IndexKey) -> u64 {
-        let (table, width): (&str, Option<usize>) = match key {
-            IndexKey::Id => (VERSIONS, Some(keys::ID)),
-            IndexKey::Subject => (SPO, Some(keys::ID)),
-            IndexKey::Object => (OPS, None),
-            IndexKey::Home => (BY_HOME, Some(keys::ID)),
-            IndexKey::Type => (BY_TYPE, Some(keys::ID)),
-            IndexKey::Member => (MEMBERS, Some(keys::ID)),
-        };
-        let Ok(rows) = self.mark(all_keys(self.c(), table)) else { return 1 };
-        let mut keys_: HashSet<Vec<u8>> = HashSet::new();
-        for k in rows {
-            let w = width.unwrap_or_else(|| 4 + u32::from_be_bytes(k[..4].try_into().unwrap()) as usize);
-            keys_.insert(k[..w].to_vec());
-        }
-        (keys_.len() as u64).max(1)
+        self.count_of(count_slot(key)).max(1)
     }
 }
 
@@ -1934,9 +2041,11 @@ impl OpenDurable for SqliteStore {
         missing.sort_by_key(|e| e.ty != p::SUB_OF);
         let base = hex(&metastrudel_core::vocab::base_version(hash));
         s.write_txn("upgrade", |c| {
+            let mut n = Counts::default();
             for e in &missing {
-                insert(c, e)?;
+                insert(c, e, &mut n)?;
             }
+            flush_counts(c, n)?;
             put(c, COMMITS, &keys::ts(tx), EMPTY, "upgrade")?;
             put_meta(c, "last", &tx.to_string())?;
             put_meta(c, "base", &base)
