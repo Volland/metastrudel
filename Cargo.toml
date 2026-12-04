@@ -17,6 +17,7 @@ members = [
   "crates/metastrudel-store-sqlite",
   "crates/metastrudel-reason-datalog",
   "crates/metastrudel-engine",
+  "crates/metastrudel-frontends",
   "crates/xtask",
 ]
 
@@ -40,6 +41,7 @@ metastrudel-query = { path = "crates/metastrudel-query" }
 metastrudel-query-conformance = { path = "crates/metastrudel-query-conformance" }
 metastrudel-reason-datalog = { path = "crates/metastrudel-reason-datalog" }
 metastrudel-engine = { path = "crates/metastrudel-engine" }
+metastrudel-frontends = { path = "crates/metastrudel-frontends" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 blake3 = "1"

@@ -55,6 +55,11 @@ Source: `Elpi/Host/Ast.lean`, `Elpi/Core/Term.lean` (lean-elpi 0.4.2)
 
 It binds the reasoning requirements "Value comparisons agree across engines" and "Values reach lean-elpi in normal form" (must); `tg` resolves `openspec:` links only in code annotations, so they are named here rather than as typed edges.
 
+- constrains:: [[tg.md/adr/0068-front-end-values-follow-closed-primitives]] {strength: must, note: "front-end literals map to the eight Primitives; Dec is never a float"}
+- constrains:: [[decisions#Optional parts compile to bound flags and Kleene filters]] {strength: must, note: "comparisons in T(φ) and F(φ) use M3's cmp"}
+
+It binds the front-end requirements "Literals map to Primitives", "Unsupported literals are rejected" and "Comparisons follow closed primitives" (must, add-query-frontends); they are named here because `tg` resolves `openspec:` links only in code annotations.
+
 ## lean-elpi trust boundary
 
 lean-elpi's interpreter and parser are not formally verified, so Metastrudel trusts its solver for answers. Where a typing rule is written in LF, its exported proof terms are checked by the Lean kernel.
@@ -71,6 +76,11 @@ Claims about verified behaviour must stop at the codec.
 - constrains:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {strength: must, note: "what counts as proved"}
 
 It binds the reasoning requirement "Engines agree where lean-elpi terminates" (must): proofs stop at `Datalog.lean`, lean-elpi is tested differentially. `tg` resolves `openspec:` links only in code annotations, so it is named here rather than as a typed edge.
+
+- constrains:: [[decisions#Front-ends translate into DSL programs]] {strength: must, note: "the front-end reaches the codec, it does not bypass it"}
+- constrains:: [[decisions#Lean holds the whole front-end]] {strength: must, note: "the soundness theorems are about eval and the codec, not lean-elpi's solver"}
+
+It binds the front-end requirements "Front-ends translate into the DSL", "SPARQL semantic preservation" and "Cypher semantic preservation" (must, add-query-frontends); they are named here because `tg` resolves `openspec:` links only in code annotations.
 
 ## Decidable write-time checking
 

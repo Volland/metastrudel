@@ -7,6 +7,8 @@
 # store as a dev-dependency.
 # metastrudel-reason-elpi is gated (add-reasoning section 6): while it does
 # not exist the script says so and checks the Datalog reasoner alone.
+# The front-end crate (add-query-frontends task 1.1, design D2) depends only on
+# metastrudel-core, metastrudel-codec and metastrudel-lean-sys.
 # Usage: scripts/check-reasoner-deps.sh
 # @tg: verifies:: [[openspec:reasoning#Reasoning crates depend only on the core#Reasoning crates stay apart]] {level: integration}
 set -euo pipefail
@@ -49,4 +51,5 @@ check() {
 
 check metastrudel-reason-datalog required metastrudel-core
 check metastrudel-reason-elpi gated metastrudel-core metastrudel-lean-sys
+check metastrudel-frontends required metastrudel-core metastrudel-codec metastrudel-lean-sys
 exit $status

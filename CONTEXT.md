@@ -280,6 +280,34 @@ _Avoid_: changelog, change data capture, time-range query, audit log
 Rules that are function-free and first-order, with no `pi`, `=>`, cut or CHR, and with stratified negation. Such rules run bottom-up in the Datalog engine. All other rules run on lean-elpi. Safety is judged in stored goal order, and `X = t` with one side unbound is a binder.
 _Avoid_: simple rules, first-order rules, EDB rules
 
+### Front-ends
+
+**Front-end**:
+A translator from a foreign query notation (SPARQL or Cypher) into a Metastrudel DSL program. It is read-only and never a stored form.
+_Avoid_: query language (generic), dialect
+
+**Compiled query**:
+What a front-end returns: a DSL program, its result shape and its request modifiers.
+
+**Request modifier**:
+Ordering, offset or limit applied by a front-end to the answer set of one run. It is part of the request, never of the stored query.
+_Avoid_: solution modifier (that is SPARQL's term for the source syntax)
+
+**Presence mask**:
+Which projected variables a result row binds, carried as one bound flag per variable.
+_Avoid_: binding shape (a **Binding** fills a **Parameter**), null value, null marker
+
+**Result row**:
+One row of a front-end result: per projected column, a **Term** or unbound. It is assembled from one **Answer** of the entry predicate.
+_Avoid_: tuple, solution (SPARQL's word, for source syntax only)
+
+**Projection** (RDF projection, property-graph projection):
+The view of one scope at one time as an RDF dataset or a property graph, used only to define and test a front-end's meaning.
+_Avoid_: export, mapping
+
+**Well-designed**:
+A pattern in which, for every optional part, each variable of that part that also occurs outside it, in a triple pattern, path or `GRAPH` term, occurs in the part it is optional to (Pérez, Arenas and Gutierrez). Occurrences in filters do not count.
+
 ### Change over time
 
 **Assert**:
@@ -333,6 +361,7 @@ _Avoid_: same_as, becomes, migrates to
 - **"Reference"**: resolved. The reference is the Lean executable `metastrudel-ref`. The Rust store used in tests is the in-memory store.
 - **"Layer" vs "level"**: resolved. The word is Layer everywhere, in Lean too.
 - **EDB / IDB**: allowed only when describing engines (stored facts and rule-defined predicates). The query atoms are **Match** and **Call**.
+- **Foreign construct names**: resolved. Named graph, triple pattern, label, relationship, property and null name front-end source syntax only. In Metastrudel terms they are a **Context** scope, a **Match**, derived typing, a **Link**, an **Attribute** link and an unbound variable.
 - **"Edge"** in the predesign also meant the row that links a player. That row is now a **Link** (of a **Role** type). An **Edge** is only ever the atom being linked.
 
 ## Proposed terms (milestones M3–M7)
@@ -455,19 +484,6 @@ Terms for `CONTEXT.md` (task 0.3):
 - **Pending**: a live offline External obligation with no current Verdict; its pending age runs from its latest Verdict's `chk:judgedAt`, or from its carrier's transaction start. _Avoid_: queued, dirty.
 - **Fact judgment**: a judgment of the shipped LF prelude (`el`, `link`, `member`, Value comparisons) through which an LF checking predicate reads the graph, and which a Certificate lists. _Avoid_: EDB judgment.
 - **Certificate** (refined): add "It states that the checking predicate's judgment is derivable from the facts it lists, and those facts are checked against the judging view."
-
-### M7 Front-ends (`add-query-frontends`)
-
-M7 is parked: terms stay until the change is dropped or resumed.
-
-- **Front-end**: a translator from a foreign query notation (SPARQL or Cypher) into a Metastrudel DSL program. It is read-only and never a stored form. _Avoid_: query language (generic), dialect.
-- **Compiled query**: what a front-end returns: a DSL program, its result shape and its request modifiers.
-- **Request modifier**: ordering, offset or limit applied by a front-end to the answer set of one run. It is part of the request, never of the stored query. _Avoid_: solution modifier (that is SPARQL's term for the source syntax).
-- **Presence mask**: which projected variables a result row binds, carried as one bound flag per variable. _Avoid_: binding shape (a **Binding** fills a Parameter), null value, null marker.
-- **Result row**: one row of a front-end result: per projected column, a Term or unbound. It is assembled from one **Answer** of the entry predicate. _Avoid_: tuple, solution (SPARQL's word, for source syntax only).
-- **Projection** (RDF projection, property-graph projection): the view of one scope at one time as an RDF dataset or a property graph, used only to define and test a front-end's meaning. _Avoid_: export, mapping.
-- **Well-designed**: a pattern in which, for every optional part, each variable of that part that also occurs outside it, in a triple pattern, path or GRAPH term, occurs in the part it is optional to (Pérez, Arenas and Gutierrez). Occurrences in filters do not count.
-- Note under _Flagged ambiguities_: the words named graph, triple pattern, label, relationship, property and null name front-end source syntax only. In Metastrudel terms they are a Context scope, a Match, derived typing, a Link, an Attribute link and an unbound variable.
 
 ## Example dialogue
 

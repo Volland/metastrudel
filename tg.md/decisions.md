@@ -6,7 +6,7 @@ openspec: [kernel, store, typing, query-codec, persistence]
 ---
 # Decisions
 
-Local design decisions of the M0 kernel, M1 typing, M2 codec, M3 query engine, M5 durable stores and M4 reasoning; each section names its change and design item. The other design decisions are ADRs and are not copied here.
+Local design decisions of the M0 kernel, M1 typing, M2 codec, M3 query engine, M5 durable stores, M4 reasoning and M7 front-ends; each section names its change and design item. The other design decisions are ADRs and are not copied here.
 
 ## One list-based Lean model for spec and reference
 
@@ -1409,3 +1409,141 @@ A solve and a run may take supplied clauses, decoded clauses in no view, which r
 - motivated_by:: [[decisions#A Call in a query runs as one solve per Call and scope]] {weight: secondary}
 
 `rule_base_with` (Rust) and `ruleBaseVWith` (Lean) treat a predicate that is no stored `q:Pred` but heads a supplied clause as homed with its first supplied clause. A predicate's clauses are its stored ones, then its supplied ones homed with it. A supplied clause homed elsewhere, or headed by `of`, is skipped with the router's note and named by the id `0`, since it has no stored id. `RunOptions::reasoning.supplied` passes the clauses to every Call's solve. The differential `supplied_equals_stored` checks that a solve over the data alone with the stored rule base's clauses supplied equals the solve over the store that holds them. lean-elpi receives a rule base's stored Elements, not its supplied clauses, so a supplied clause routed to lean-elpi waits for section 6.
+
+## Front-ends translate into DSL programs
+
+A SPARQL or Cypher query compiles by a pure Lean `translate` into a Compiled query: a DSL program, its result shape and its request modifiers (add-query-frontends D1).
+
+- motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0016-one-language-one-stored-form]] {weight: primary, note: "one stored form, one semantics"}
+- motivated_by:: [[constraints#Constraints#lean-elpi trust boundary]] {weight: secondary, note: "verified claims stop at the codec, so a front-end reaches the codec rather than bypassing it"}
+- motivated_by:: [[concept-model#Concept model#Stored queries]] {weight: secondary}
+
+`compile src home` applies the M2 encoder to the program and keeps the shape and modifiers; `compile_eq_encode` pins that there is no second encoder. The DSL text of a Compiled query is the M2 printer applied to its program. Every predicate name in the program is `auxName` of its own clauses. The requirement "Front-ends translate into the DSL" states it.
+
+<option id="translate-to-dsl" outcome="chosen">
+
+Translate into a `Query.Program` and store it, on request, through the M2 encoder.
+
+</option>
+
+<option id="emit-q-elements" outcome="rejected">
+
+Emit `q:` Elements directly: a second encoder with its own id obligations.
+
+</option>
+
+<option id="translate-in-rust" outcome="rejected">
+
+Translate in Rust: the translation would be implemented in Rust and specified in Lean, linked only by a differential test.
+
+</option>
+
+## Lean holds the whole front-end
+
+Lexers, parsers, printers, `translate`, `lift`, the projections and the reference evaluators are total Lean functions in `Metastrudel/Frontend/`; Rust only marshals byte buffers (add-query-frontends D2).
+
+- motivated_by:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {weight: primary, note: "the translation that runs is the one the theorems are about"}
+- motivated_by:: [[tg.md/adr/0041-surface-names-resolve-through-q-name-atoms]] {weight: secondary, note: "Rust builds the name table from q:Name atoms, Lean stays pure"}
+- motivated_by:: [[decisions#Front-ends translate into DSL programs]] {weight: secondary}
+
+`Export.lean` exposes `metastrudel_frontend_compile`, `metastrudel_frontend_render` and `metastrudel_frontend_assemble`. A Lean pass collects the names a query uses, Rust looks up their `q:Name` atoms in the view, and Lean translates with the resulting table. `metastrudel-frontends` depends only on `metastrudel-core`, `metastrudel-codec` and `metastrudel-lean-sys`, checked by `scripts/check-reasoner-deps.sh`.
+
+<option id="lean-front-end" outcome="chosen">
+
+One grammar and one translation, in Lean, reached through the codec's ABI.
+
+</option>
+
+<option id="rust-parser" outcome="deferred">
+
+A pure-Rust parser beside the Lean one, behind the same trait and tested differentially; deferred until a benchmark shows the need.
+
+</option>
+
+## Optional parts compile to bound flags and Kleene filters
+
+The entry predicate carries a Bool flag and a Term per projected variable; each optional part becomes `left_i`, `opt_i` and `ex_i` clauses, and filters become negation-free goals T(φ) and F(φ) (add-query-frontends D5).
+
+- motivated_by:: [[tg.md/adr/0069-optional-patterns-compile-to-binding-shapes]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0010-negation-is-scoped-absence]] {weight: secondary, note: "an optional part with no match is not of its shared variables"}
+- motivated_by:: [[tg.md/adr/0009-closed-primitives]] {weight: secondary, note: "no null Value; the filler under a false flag is never compared"}
+- motivated_by:: [[tg.md/adr/0054-datalog-safety-is-judged-left-to-right]] {weight: secondary, note: "positive goals first, then comparisons, then negations"}
+
+A filter inside an optional part belongs to its condition, and the shared variables S include the outer variables it uses. A variable that may be unbound is guarded by `B = true` before any Match or Call. Well-designedness is required, and a possibly unbound variable may not reach `EXISTS`, `NOT EXISTS`, `MINUS` or a path predicate. `kleene_sound` and `translate_guarded` carry the requirements "Filters use three-valued logic" and "Optional patterns compile to presence masks".
+
+<option id="flags-per-variable" outcome="chosen">
+
+One entry predicate with a flag per projected variable: linear in the number of optional parts.
+
+</option>
+
+<option id="predicate-per-mask" outcome="rejected">
+
+One entry predicate per presence mask: exponential in the number of optional parts.
+
+</option>
+
+## Front-end answers are sets with request modifiers
+
+The rows of a front-end query are the Answers of its entry predicate as a set; ordering, offset and limit are request modifiers applied after the run and never stored (add-query-frontends D6).
+
+- motivated_by:: [[tg.md/adr/0067-front-end-answers-are-sets]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0045-query-answers-are-sets]] {weight: secondary}
+
+`resultOrder` compares the sort keys, then every column in order, with `none < ref < value` for SPARQL and `ref < value < none` for Cypher, ids as unsigned integers and Values by the kernel order; `resultOrder_total` makes sorting and slicing deterministic. Without `ORDER BY`, `OFFSET` o with `LIMIT` k sets the run's answer limit to o + k. Only a complete run, or one truncated at a limit the front-end set, returns rows; any other outcome is a run error.
+
+<option id="modifiers-in-request" outcome="chosen">
+
+Modifiers belong to the request, so two queries that differ only in `LIMIT` share a stored id.
+
+</option>
+
+<option id="bag-semantics" outcome="rejected">
+
+Bag semantics with stored modifiers: needs a second query semantics beside M3's sets.
+
+</option>
+
+## Printing back recognises the translation's image
+
+`lift` reads a Compiled query back into a normalised source query exactly when it is in the image of `translate`, and fails with `not-expressible` and the first construct it cannot read otherwise (add-query-frontends D9).
+
+- motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {weight: primary, note: "the stored form stays the DSL; printing back is a view of it"}
+- motivated_by:: [[tg.md/adr/0041-surface-names-resolve-through-q-name-atoms]] {weight: secondary, note: "render prints names from q:Name atoms"}
+
+`sparql_lift_translate` and its Cypher twin state that program, shape and modifiers all come back. A program outside the image names `recursion`, `pi`, `hypothetical`, `cut` or `non-flag-entry`. The requirement "Printing back" states it.
+
+<option id="lift-image" outcome="chosen">
+
+Recognise exactly the shapes D5 produces and rebuild a normalised source AST.
+
+</option>
+
+<option id="general-decompiler" outcome="rejected">
+
+Decompile any DSL program into SPARQL or Cypher: most programs (recursion, `pi`, hypothetical clauses) have no source form.
+
+</option>
+
+## Front-end queries run as a supplied rule base
+
+A run passes the Compiled program as supplied clauses to the engines and runs one query clause that Calls the entry predicate; nothing is committed, and storing is a separate request (add-query-frontends D12).
+
+- motivated_by:: [[tg.md/adr/0089-front-end-queries-run-unstored]] {weight: primary}
+- motivated_by:: [[decisions#Supplied clauses join the rule base as if stored]] {weight: primary, note: "interfaces A9 and A10"}
+- motivated_by:: [[tg.md/adr/0047-query-time-is-a-run-parameter]] {weight: secondary, note: "a run as of an earlier time still sees the program"}
+
+The query clause `q(B1, V1, …, Bn, Vn) :- entry(B1, V1, …, Bn, Vn)` has only variables in its head, so M3's accepted query form holds; union branches put constants in the heads of supplied clauses. `store_compiled(compiled, home)` commits the `q:` metagraph through the M2 encoder, with the auxiliary predicates homed with the entry. Hashed predicate names keep them private, the requirement "Auxiliary predicates are private to their query".
+
+<option id="run-unstored" outcome="chosen">
+
+Run the program as a supplied rule base: reads stay reads, and time travel sees the program.
+
+</option>
+
+<option id="commit-then-run" outcome="rejected">
+
+Commit, then run: every read becomes a write, and a run as of an earlier time cannot see the program.
+
+</option>

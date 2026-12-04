@@ -28,6 +28,10 @@ import Metastrudel.Elpi.Compile
 import Metastrudel.Elpi.Scan
 import Metastrudel.History
 import Metastrudel.Scenarios
+import Metastrudel.Frontend.Common
+import Metastrudel.Frontend.Proj
+import Metastrudel.Frontend.Sparql.Ast
+import Metastrudel.Frontend.Cypher.Ast
 
 
 import Metastrudel.ScenarioTests

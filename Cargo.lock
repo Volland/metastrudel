@@ -690,6 +690,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "metastrudel-frontends"
+version = "0.2.0"
+dependencies = [
+ "metastrudel-codec",
+ "metastrudel-core",
+ "metastrudel-lean-sys",
+]
+
+[[package]]
 name = "metastrudel-id"
 version = "0.2.0"
 dependencies = [
