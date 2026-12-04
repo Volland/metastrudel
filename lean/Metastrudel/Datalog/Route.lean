@@ -1,0 +1,350 @@
+import Metastrudel.Datalog.Semantics
+import Metastrudel.Codec
+
+/-!
+# Rule bases, routing and the External-under-negation check
+
+Design D3 and D4 of `add-reasoning`. `ruleBase` collects the clauses of every
+`q:Pred` a goal reaches through Calls, each from its predicate's home and only
+through the codec's `clausesOf` ([[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]],
+[[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]); the first `CodecError`
+ends it. `route` gives every SCC of the rule base's dependency graph one of
+two engines, and `notes` the router's findings. `extUnderNeg` finds a `not`
+that reaches an `of` whose type has an External refinement in the view
+([[tg.md/adr/0071-of-is-fail-closed-after-m6]]).
+-/
+namespace Metastrudel.Datalog
+
+/-! ## Rule bases (design D3) -/
+
+/-- A decoded clause with the home `clausesOf` read it from. -/
+structure RClause where
+  home : Id
+  clause : Query.Clause
+  deriving DecidableEq, Inhabited
+
+/-- The root goal (a decoded clause), the clauses of every predicate it
+reaches, and what the router reports about clauses it did not collect. -/
+structure RuleBase where
+  goal : Query.Clause
+  clauses : List RClause
+  /-- Clauses whose head Calls a collected predicate but that are homed elsewhere. -/
+  foreign : List RClause := []
+  /-- Clauses whose head Calls `of`, in a home the rule base reads. -/
+  typing : List RClause := []
+  deriving Inhabited
+
+/-- `p` is a rule-defined predicate in `V`: a `q:Pred` atom. -/
+def isRulePred (V : List Element) (p : Id) : Bool := PS.typeOf V p == some Q.Pred
+
+mutual
+/-- The predicates a goal Calls, assumed clauses' bodies included. -/
+def goalCalls : Query.Goal → List Id
+  | .match_ _ => []
+  | .call p _ => [p]
+  | .or l r => goalsCalls l ++ goalsCalls r
+  | .not b | .pi _ b | .sigma _ b | .within _ b => goalsCalls b
+  | .hyp as b => clausesCalls as ++ goalsCalls b
+def goalsCalls : List Query.Goal → List Id
+  | [] => []
+  | g :: gs => goalCalls g ++ goalsCalls gs
+def clausesCalls : List Query.Clause → List Id
+  | [] => []
+  | .mk _ _ b :: cs => goalsCalls b ++ clausesCalls cs
+end
+
+def clauseCalls (c : Query.Clause) : List Id := goalsCalls c.body
+
+/-- The clauses of `todo`, each read by `clausesOf` from its predicate's home. -/
+def collectRound (V : List Element) (todo : List Id) : Except Query.CodecError (List RClause) :=
+  todo.foldlM (fun acc p => match PS.find V p with
+    | some e => do
+      let cs ← Query.clausesOf blake3 e.home p V
+      pure (acc ++ cs.map (⟨e.home, ·⟩))
+    | none => pure acc) []
+
+/-- Rounds of `collectRound` over the predicates not yet read. -/
+def collect (V : List Element) : Nat → List Id → List Id → List RClause →
+    Except Query.CodecError (List RClause × List Id)
+  | 0, _, done, acc => .ok (acc, done)
+  | n + 1, todo, done, acc =>
+    let todo := (todo.filter fun p => isRulePred V p && !done.contains p).eraseDups
+    if todo.isEmpty then .ok (acc, done) else do
+      let cs ← collectRound V todo
+      collect V n (cs.flatMap (clauseCalls ·.clause)) (done ++ todo) (acc ++ cs)
+
+/-- The homes holding a `q:Clause` in `V`. -/
+def clauseHomes (V : List Element) : List Id :=
+  ((V.filter (·.type == Q.Clause)).map (·.home)).eraseDups
+
+/-- The rule base of `goal` over the present set `V`. -/
+def ruleBaseV (V : List Element) (goal : Query.Clause) : Except Query.CodecError RuleBase := do
+  let fuel := (V.filter fun e => e.type == Q.Pred).length + 1
+  let (cs, preds) ← collect V fuel (clauseCalls goal) [] []
+  let homeOf (p : Id) : Option Id := (PS.find V p).map (·.home)
+  let foreign := preds.flatMap fun p => (clauseHomes V).flatMap fun h' =>
+    if homeOf p == some h' then [] else
+      ((Query.clausesOf blake3 h' p V).toOption.getD []).map (⟨h', ·⟩)
+  let typing := (preds.filterMap homeOf).eraseDups.flatMap fun h =>
+    ((Query.clausesOf blake3 h Eval.Builtin.of V).toOption.getD []).map (⟨h, ·⟩)
+  pure { goal, clauses := cs, foreign, typing }
+
+/-- The rule base of `goal` in the view `a` of `g`: rules and facts are read
+from one view. The codec reads the view as a query does (`Eval.View`, every
+visible version live), so a view as of the past reads the clauses visible
+then. -/
+-- @tg: implements:: [[openspec:reasoning#Predicate definitions are homed with their predicate]]
+-- @tg: implements:: [[openspec:reasoning#Hypothetical clauses are not rules]]
+-- @tg: implements:: [[openspec:reasoning#Undecodable clauses fail the solve]]
+-- @tg: implements:: [[openspec:reasoning#Typing clauses do not extend the typing predicate]]
+def ruleBase (g : Graph) (a : AsOf) (goal : Query.Clause) : Except Query.CodecError RuleBase :=
+  ruleBaseV (Eval.View g a) goal
+
+/-- The clauses of the rule base that lower, for the Datalog semantics. -/
+def RuleBase.program (rb : RuleBase) : List DClause :=
+  rb.clauses.filterMap fun rc => (lower rc.home rc.clause).toOption
+
+/-- Every clause in a rule base has its predicate's home. -/
+theorem ruleBase_home (g : Graph) (a : AsOf) (goal : Query.Clause) (R : RuleBase) (c : RClause) :
+    ruleBase g a goal = .ok R → c ∈ R.clauses →
+      (PS.find (Eval.View g a) c.clause.pred).map (·.home) = some c.home := sorry
+
+/-- No clause in a rule base is a `q:HypClause`: each is a live `q:Clause`
+of its home that decodes to it (from the codec's `clausesOf_sound`). -/
+theorem ruleBase_noHyp (g : Graph) (a : AsOf) (goal : Query.Clause) (R : RuleBase) (c : RClause) :
+    ruleBase g a goal = .ok R → c ∈ R.clauses →
+      ∃ e ∈ Eval.View g a, e.live = true ∧ e.home = c.home ∧ e.type = Q.Clause ∧
+        Query.decodeClause blake3 c.home e.id (Eval.View g a) = .ok c.clause := sorry
+
+/-! ## The dependency graph of a rule base -/
+
+/-- Builtins that are not predicates of the graph (`of` is: a leaf). -/
+def nonPredBuiltin (p : Id) : Bool :=
+  [Eval.Builtin.cut, Eval.Builtin.fail, Eval.Builtin.eq, Eval.Builtin.ne, Eval.Builtin.lt,
+   Eval.Builtin.le, Eval.Builtin.gt, Eval.Builtin.ge].contains p || Eval.Builtin.arithmetic.contains p
+
+mutual
+/-- The predicates a goal Calls, with whether under a `not`, through every
+goal form (the fragment's and the others'). -/
+def goalDeps (neg : Bool) : Query.Goal → List (Id × Bool)
+  | .match_ _ => []
+  | .call p _ => if nonPredBuiltin p then [] else [(p, neg)]
+  | .or l r => goalsDeps neg l ++ goalsDeps neg r
+  | .not b => goalsDeps true b
+  | .pi _ b | .sigma _ b | .within _ b => goalsDeps neg b
+  | .hyp as b => clausesDeps neg as ++ goalsDeps neg b
+def goalsDeps (neg : Bool) : List Query.Goal → List (Id × Bool)
+  | [] => []
+  | g :: gs => goalDeps neg g ++ goalsDeps neg gs
+def clausesDeps (neg : Bool) : List Query.Clause → List (Id × Bool)
+  | [] => []
+  | .mk _ _ b :: cs => goalsDeps neg b ++ clausesDeps neg cs
+end
+
+/-- The dependency edges `(p, q, negative)` of the rule base's clauses. -/
+def rbEdges (rb : RuleBase) : List (Id × Id × Bool) :=
+  rb.clauses.flatMap fun rc => (goalsDeps false rc.clause.body).map fun (q, n) => (rc.clause.pred, q, n)
+
+def rbNodes (rb : RuleBase) : List Id :=
+  sortIds (rb.clauses.map (·.clause.pred) ++ (rbEdges rb).map (·.2.1))
+
+/-- The SCCs of the rule base in dependency order (an SCC after every SCC it
+depends on). -/
+def rbSCCs (rb : RuleBase) : List (List Id) :=
+  let E := rbEdges rb
+  let N := rbNodes rb
+  let tbl := N.map fun p => (p, reachable E (N.length + 1) p)
+  let R := fun p => (tbl.lookup p).getD []
+  (strataOf (sccs N R) E).flatten
+
+/-! ## Routing (design D4) -/
+
+/-- The two engines. -/
+inductive Route
+  | datalog
+  | leanElpi
+  deriving DecidableEq, Repr, Inhabited
+
+def Route.name : Route → String
+  | .datalog => "datalog"
+  | .leanElpi => "lean-elpi"
+
+/-- An SCC on its own may run on Datalog: every clause of it is in the
+fragment and no negated edge stays inside it. -/
+def sccLocalOk (rb : RuleBase) (E : List (Id × Id × Bool)) (comp : List Id) : Bool :=
+  (rb.clauses.filter fun rc => comp.contains rc.clause.pred).all (fun rc => inFragment.check rc.home rc.clause) &&
+  !E.any fun (a, b, n) => n && comp.contains a && comp.contains b
+
+/-- Each SCC with its route, in dependency order: `datalog` exactly when the
+SCC and every SCC it depends on are in the fragment and stratified. The route
+reads the rule base alone. -/
+-- @tg: implements:: [[openspec:reasoning#Static routing per SCC]]
+-- @tg: implements:: [[openspec:reasoning#Exactly two engines]]
+def route (rb : RuleBase) : List (List Id × Route) :=
+  let E := rbEdges rb
+  (rbSCCs rb).foldl (fun acc comp =>
+    let below := E.filter fun (a, b, _) => comp.contains a && !comp.contains b
+    let ok := sccLocalOk rb E comp &&
+      below.all fun (_, b, _) => acc.any fun (c, r) => c.contains b && r == .datalog
+    acc ++ [(comp, if ok then .datalog else .leanElpi)]) []
+
+/-- A `datalog` SCC depends only on `datalog` SCCs. -/
+theorem route_downward_closed (rb : RuleBase) (S S' : List Id) (p q : Id) (n : Bool) (r : Route) :
+    (S, Route.datalog) ∈ route rb → p ∈ S → (p, q, n) ∈ rbEdges rb → q ∈ S' → (S', r) ∈ route rb →
+      r = .datalog := sorry
+
+/-! ## Router notes -/
+
+/-- The closed list of router findings: never errors. -/
+inductive Note
+  /-- A clause outside the fragment, with the first reason in precedence. -/
+  | fragment (home pred : Id) (reason : FragmentReason)
+  /-- A variable used by a `not`, a comparison or a scope before it is bound. -/
+  | flounderingRisk (home pred : Id) (vars : List Nat)
+  /-- A negative cycle, in cycle order. -/
+  | notStratified (cycle : List Id)
+  /-- A clause of a collected predicate homed outside its predicate's home. -/
+  | foreignClause (home pred : Id)
+  /-- A clause whose head Calls `of`, not collected. -/
+  | typingClauseIgnored (home : Id) (clause : Query.Clause)
+  deriving DecidableEq
+
+def Note.name : Note → String
+  | .fragment _ _ r => r.name
+  | .flounderingRisk .. => "floundering-risk"
+  | .notStratified _ => "not-stratified"
+  | .foreignClause .. => "foreign-clause"
+  | .typingClauseIgnored .. => "typing-clause-ignored"
+
+/-- The router's notes on a rule base. -/
+-- @tg: implements:: [[openspec:reasoning#Router notes]]
+def notes (rb : RuleBase) : List Note :=
+  let E := rbEdges rb
+  let N := rbNodes rb
+  let fuel := N.length + 1
+  let tbl := N.map fun p => (p, reachable E fuel p)
+  let R := fun p => (tbl.lookup p).getD []
+  (rb.clauses.flatMap fun rc => match reason rc.home rc.clause with
+    | some r =>
+      .fragment rc.home rc.clause.pred r ::
+        match r, lower rc.home rc.clause with
+        | .unsafeVariable, .ok d => [.flounderingRisk rc.home rc.clause.pred (unsafeVariables d)]
+        | _, _ => []
+    | none => []) ++
+  (match E.find? (fun (a, b, n) => n && (a == b || (R b).contains a)) with
+    | some (a, b, _) => [.notStratified (negCycle E fuel a b)]
+    | none => []) ++
+  rb.foreign.map (fun rc => .foreignClause rc.home rc.clause.pred) ++
+  rb.typing.map (fun rc => .typingClauseIgnored rc.home rc.clause)
+
+/-! ## External refinements under negation (design D4, D13) -/
+
+/-- `T` has, in `V`, an External refinement on itself or on a type it refines. -/
+def hasExternalB (V : List Element) (T : Id) : Bool :=
+  (Typing.reachRefines V T).any fun r => (Typing.preds V r).any fun
+    | .external _ _ => true
+    | _ => false
+
+def HasExternal (V : List Element) (T : Id) : Prop :=
+  ∃ r ∈ Typing.reachRefines V T, ∃ q m, Typing.Pred.external q m ∈ Typing.preds V r
+
+/-- The type of a Call of `of`: a constant, or `none` (any type) for a variable. -/
+def ofType : List Query.Term → Option (Option Id)
+  | [_, _, .const t] => some (some t)
+  | [_, _, .var _] => some none
+  | _ => none
+
+mutual
+/-- The types of the Calls of `of` in a goal, and the other predicates it
+Calls, each with whether under a `not`. -/
+def goalOfs (neg : Bool) : Query.Goal → List (Option Id × Bool) × List (Id × Bool)
+  | .match_ _ => ([], [])
+  | .call p args =>
+    if p = Eval.Builtin.of then ((ofType args).toList.map (·, neg), [])
+    else if nonPredBuiltin p then ([], []) else ([], [(p, neg)])
+  | .or l r => let x := goalsOfs neg l; let y := goalsOfs neg r; (x.1 ++ y.1, x.2 ++ y.2)
+  | .not b => goalsOfs true b
+  | .pi _ b | .sigma _ b | .within _ b => goalsOfs neg b
+  | .hyp _ b => goalsOfs neg b
+def goalsOfs (neg : Bool) : List Query.Goal → List (Option Id × Bool) × List (Id × Bool)
+  | [] => ([], [])
+  | g :: gs => let x := goalOfs neg g; let y := goalsOfs neg gs; (x.1 ++ y.1, x.2 ++ y.2)
+end
+
+/-- The predicates reached from `ps` through Calls, `ps` included. -/
+def reachPreds (rb : RuleBase) (ps : List Id) : List Id :=
+  let E := rbEdges rb
+  let fuel := (rbNodes rb).length + 1
+  (ps ++ ps.flatMap (reachable E fuel)).eraseDups
+
+/-- The types of the Calls of `of` that a `not` reaches, directly or through
+Calls, each with the predicate whose clause (or the goal) holds the `not`. -/
+def negOfTypes (rb : RuleBase) : List (Id × Option Id) :=
+  (RClause.mk 0 rb.goal :: rb.clauses).flatMap fun rc =>
+    let (ofs, calls) := goalsOfs false rc.clause.body
+    let direct := (ofs.filter (·.2)).map (·.1)
+    let reached := reachPreds rb ((calls.filter (·.2)).map (·.1))
+    let viaCalls := (rb.clauses.filter fun c => reached.contains c.clause.pred).flatMap fun c =>
+      (goalsOfs false c.clause.body).1.map (·.1)
+    (direct ++ viaCalls).map (rc.clause.pred, ·)
+
+/-- The type an `of` type hits: a constant with an External refinement, or
+for a variable the first such type of the view. -/
+def typeHit (V : List Element) : Option Id → Option Id
+  | some T => if hasExternalB V T then some T else none
+  | none => (V.map (·.id)).find? (hasExternalB V)
+
+/-- The first `not` reaching an `of` whose type has an External refinement:
+the predicate holding the `not` and the type. A variable type stands for any
+type of the view. -/
+def extUnderNegHit (rb : RuleBase) (V : List Element) : Option (Id × Id) :=
+  (negOfTypes rb).findSome? fun (p, t) => (typeHit V t).map (p, ·)
+
+/-- `solve` refuses the rule base with `external-under-negation`. -/
+-- @tg: implements:: [[openspec:reasoning#External refinements under negation are refused]]
+def extUnderNeg (rb : RuleBase) (V : List Element) : Bool :=
+  (negOfTypes rb).any fun (_, t) => (typeHit V t).isSome
+
+/-- A `not` reaches an `of` whose type (any type of the view, for a variable)
+has an External refinement. -/
+def ExtUnderNeg (rb : RuleBase) (V : List Element) : Prop :=
+  ∃ p t, (p, t) ∈ negOfTypes rb ∧ ∃ T, (t = some T ∨ (t = none ∧ ∃ e ∈ V, e.id = T)) ∧ HasExternal V T
+
+theorem hasExternalB_iff (V : List Element) (T : Id) : hasExternalB V T = true ↔ HasExternal V T := by
+  simp only [hasExternalB, HasExternal, List.any_eq_true]
+  constructor
+  · rintro ⟨r, hr, x, hx, h⟩
+    cases x <;> simp at h
+    exact ⟨r, hr, _, _, hx⟩
+  · rintro ⟨r, hr, q, m, hx⟩
+    exact ⟨r, hr, _, hx, rfl⟩
+
+theorem typeHit_isSome (V : List Element) (t : Option Id) :
+    (typeHit V t).isSome = true ↔ ∃ T, (t = some T ∨ (t = none ∧ ∃ e ∈ V, e.id = T)) ∧ HasExternal V T := by
+  cases t with
+  | some T =>
+    simp only [typeHit]
+    split
+    · rename_i h; exact ⟨fun _ => ⟨T, .inl rfl, (hasExternalB_iff V T).1 h⟩, fun _ => rfl⟩
+    · rename_i h
+      simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
+      rintro ⟨T', h1 | ⟨h1, _⟩, h2⟩
+      · cases h1; exact h ((hasExternalB_iff V T).2 h2)
+      · cases h1
+  | none =>
+    simp only [typeHit, List.find?_isSome, List.mem_map]
+    constructor
+    · rintro ⟨x, ⟨e, he, rfl⟩, h⟩
+      exact ⟨e.id, .inr ⟨trivial, e, he, rfl⟩, (hasExternalB_iff V _).1 h⟩
+    · rintro ⟨T, h1 | ⟨_, e, he, rfl⟩, h2⟩
+      · cases h1
+      · exact ⟨e.id, ⟨e, he, rfl⟩, (hasExternalB_iff V _).2 h2⟩
+
+theorem extUnderNeg_check_iff (rb : RuleBase) (V : List Element) :
+    extUnderNeg rb V = true ↔ ExtUnderNeg rb V := by
+  simp only [extUnderNeg, ExtUnderNeg, List.any_eq_true, typeHit_isSome]
+  constructor
+  · rintro ⟨⟨p, t⟩, hm, h⟩; exact ⟨p, t, hm, h⟩
+  · rintro ⟨p, t, hm, h⟩; exact ⟨(p, t), hm, h⟩
+
+end Metastrudel.Datalog

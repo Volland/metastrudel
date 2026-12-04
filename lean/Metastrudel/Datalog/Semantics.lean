@@ -1,0 +1,523 @@
+import Metastrudel.Datalog
+import Metastrudel.Plan
+import Metastrudel.Typing
+import Metastrudel.Codec
+
+/-!
+# Datalog semantics: `of`, the scope-indexed perfect model and `answers`
+
+Design D2 and D13 of `add-reasoning`. A fact set maps (scope, predicate) to
+tuples; `tp` is the scope-indexed immediate-consequence operator, `IsPerfect`
+the perfect model (stratum by stratum, the least set closed under `tp` with
+lower strata fixed), `naive` the demand-driven reference evaluator with the
+fuel bound of D2, and `answers` the answer set of a goal in a scope.
+
+The builtin `of` is M1's `Typed` under `holdsNone` in the scope's Context
+(Root for All, [[tg.md/adr/0091-typing-in-scope-all-is-typing-in-root]]); no
+typing case is restated here.
+
+Every function is total: structural recursion on the IR, or fuel.
+-/
+namespace Metastrudel.Datalog
+
+open Metastrudel.Eval (Subst CmpOp)
+
+/-! ## `of` (design D13) -/
+
+/-- The Context a scope judges typing in: Root for All (Root has no
+`conforms_to` Link, ADR 0091). -/
+-- @tg: implements:: [[openspec:reasoning#Typing in scope All is typing in Root]]
+def scopeCtx : Scope → Id
+  | .ctx m => m
+  | .all => P.Root
+
+/-- A scope that has members: All, or the id of a Context in `V`. -/
+def isContextB (V : List Element) : Scope → Bool
+  | .all => true
+  | .ctx m => PS.isContext V m
+
+def IsContext (V : List Element) (s : Scope) : Prop := isContextB V s = true
+
+/-- `of` over a present set: M1's `typedB` under `holdsNone`, with the
+scope's Context as the carrier. -/
+def ofBV (V : List Element) (s : Scope) (x : Term) (t : Id) : Bool :=
+  isContextB V s && Typing.typedB Typing.holdsNone V (scopeCtx s) (scopeCtx s) x t
+
+/-- `of s x t` holds in the view `a` of `g` (design D13). -/
+def OfHolds (g : Graph) (a : AsOf) (s : Scope) (x : Term) (t : Id) : Prop :=
+  IsContext (view g a) s ∧ Typing.Typed Typing.holdsNone (view g a) (scopeCtx s) (scopeCtx s) x t
+
+-- @tg: implements:: [[openspec:reasoning#Derived typing predicate]]
+-- @tg: implements:: [[openspec:reasoning#External refinements in the typing predicate fail closed]]
+def ofB (g : Graph) (a : AsOf) (s : Scope) (x : Term) (t : Id) : Bool := ofBV (view g a) s x t
+
+theorem of_iff {g : Graph} {a : AsOf} {s : Scope} {x : Term} {t : Id} :
+    ofB g a s x t = true ↔ OfHolds g a s x t := by
+  simp [ofB, ofBV, OfHolds, IsContext, Typing.typed_check_iff]
+
+/-- A positive `of` holds under every External judgment: `holdsNone` is the
+least one (M1's `typed_ext_mono`). -/
+theorem of_ext_sound {g : Graph} {a : AsOf} {s : Scope} {x : Term} {t : Id} (h : OfHolds g a s x t)
+    (ext : Typing.ExtJudge) : Typing.Typed ext (view g a) (scopeCtx s) (scopeCtx s) x t :=
+  Typing.typed_ext_mono (fun _ ho => by simp [Typing.holdsNone] at ho) h.2
+
+/-! ## Fact sets -/
+
+/-- Derived facts: (scope, predicate, tuple), duplicate-free and sorted by
+`factKey` once normalised. -/
+abbrev FactSet := List (Scope × Id × List Term)
+
+def scopeK : Scope → List Int
+  | .all => [0]
+  | .ctx m => [1, m.raw]
+
+/-- A prefix-free key: `termK` is self-delimiting and the tuple carries its length. -/
+def tupleK (ts : List Term) : List Int := (ts.length : Int) :: ts.flatMap termK
+
+def factKey (f : Scope × Id × List Term) : List Int := scopeK f.1 ++ (f.2.1.raw : Int) :: tupleK f.2.2
+
+/-- Sorted by key, each fact once: equal sets are equal lists. -/
+def normFacts (F : FactSet) : FactSet :=
+  (F.mergeSort fun a b => decide (factKey a ≤ factKey b)).eraseDups
+
+def normTuples (L : List (List Term)) : List (List Term) :=
+  (L.mergeSort fun a b => decide (tupleK a ≤ tupleK b)).eraseDups
+
+/-- A scope-indexed interpretation of Calls, the form the `query` delta gives
+M3's `Interp` (design D14). -/
+abbrev ScopedInterp := Scope → Id → List Term → Prop
+
+def toInterp (F : FactSet) : ScopedInterp := fun s p ts => (s, p, ts) ∈ F
+
+/-! ## The active domain -/
+
+def DTerm.consts : DTerm → List Term
+  | .ref x => [.ref x]
+  | .val v => [.val v]
+  | _ => []
+
+def optConsts : Option DTerm → List Term
+  | some t => t.consts
+  | none => []
+
+def DMatch.consts (m : DMatch) : List Term :=
+  optConsts m.id ++ optConsts m.home ++ optConsts m.ty ++ optConsts m.subject ++ optConsts m.object
+
+mutual
+def Lit.consts : Lit → List Term
+  | .match_ m => m.consts
+  | .call _ as => as.flatMap DTerm.consts
+  | .neg b => Lit.constsL b
+  | .or l r => Lit.constsL l ++ Lit.constsL r
+  | .cmp _ a b => a.consts ++ b.consts
+  | .scoped m b => m.consts ++ Lit.constsL b
+def Lit.constsL : List Lit → List Term
+  | [] => []
+  | l :: ls => Lit.consts l ++ Lit.constsL ls
+end
+
+def DClause.consts (c : DClause) : List Term := c.args.flatMap DTerm.consts ++ Lit.constsL c.body
+
+/-- The Terms of an Element: its id, home, type, and its subject and object. -/
+def elTerms (e : Element) : List Term :=
+  [.ref e.id, .ref e.home, .ref e.type] ++
+    match e.link with
+    | some (s, o) => [.ref s, o]
+    | none => []
+
+/-- The active domain: the Terms of the visible Elements (ids and stored
+Values) and the constants of the rule base, each once. -/
+def adom (P : List DClause) (V : List Element) : List Term :=
+  (V.flatMap elTerms ++ P.flatMap DClause.consts).eraseDups
+
+/-- The scopes facts are indexed by: All and every Context of `V`. -/
+def scopeUniverse (V : List Element) : List Scope :=
+  .all :: (((V.filter fun e => PS.isContext V e.id).map (·.id)).eraseDups.map .ctx)
+
+/-- Every (scope, predicate) pair of the rule base in `V`. -/
+def allPairs (P : List DClause) (V : List Element) : List (Scope × Id) :=
+  (scopeUniverse V).flatMap fun s => (nodes P).map (s, ·)
+
+/-! ## Evaluating a body -/
+
+/-- The Term an argument stands for in scope `s` under `σ`: `here` is the
+scope's id, and has none in All. -/
+def DTerm.get (s : Scope) (σ : Subst) : DTerm → Option Term
+  | .var i => σ i
+  | .ref x => some (.ref x)
+  | .val v => some (.val v)
+  | .here => match s with
+    | .ctx m => some (.ref m)
+    | .all => none
+
+/-- Bind an argument to a Term: a free variable takes it, anything else must
+equal it; `here` in All equals nothing. -/
+def DTerm.bindTo (s : Scope) (σ : Subst) (x : DTerm) (t : Term) : Option Subst :=
+  match x with
+  | .var i => match σ i with
+    | none => some (σ.set i t)
+    | some u => if u = t then some σ else none
+  | x => if x.get s σ = some t then some σ else none
+
+def optBind (s : Scope) (σ : Subst) : Option DTerm → Term → Option Subst
+  | none, _ => some σ
+  | some x, t => x.bindTo s σ t
+
+def bindArgs (s : Scope) : List DTerm → List Term → Subst → Option Subst
+  | [], [], σ => some σ
+  | x :: xs, t :: ts, σ => (x.bindTo s σ t).bind (bindArgs s xs ts)
+  | _, _, _ => none
+
+/-- The Elements of the view in scope `s` with the Match's shape (M0's
+`inScope`: the members of a Context, every visible Element in All). -/
+def factsV (V : List Element) (s : Scope) (m : DMatch) : List Element :=
+  V.filter fun e => inScope V s e.id &&
+    match m.shape with
+    | none => true
+    | some .atom => e.isAtom
+    | some .link => e.isLink
+
+/-- The same, for the view `a` of `g`. -/
+def facts (g : Graph) (a : AsOf) (s : Scope) (m : DMatch) : List Element := factsV (view g a) s m
+
+/-- The extensions of `σ` under which `e` satisfies the Match. A closure type
+slot holds any type in the `sub_of` closure of `e`'s declared type, as M3's
+`typeAgrees`. -/
+def matchEl (V : List Element) (s : Scope) (σ : Subst) (m : DMatch) (e : Element) : List Subst :=
+  let base : Option Subst := do
+    let σ ← optBind s σ m.id (.ref e.id)
+    let σ ← optBind s σ m.home (.ref e.home)
+    match e.link with
+    | none => if m.subject.isNone && m.object.isNone then some σ else none
+    | some (sub, ob) => do
+      let σ ← optBind s σ m.subject (.ref sub)
+      optBind s σ m.object ob
+  match base with
+  | none => []
+  | some σ =>
+    if m.withSubtypes then
+      match m.ty with
+      | none => [σ]
+      | some x => (PS.supers V e.type).filterMap fun t => x.bindTo s σ (.ref t)
+    else (optBind s σ m.ty (.ref e.type)).toList
+
+/-- A comparison: a test with both sides known; `X = t` binds a free X. -/
+def cmpLit (s : Scope) (σ : Subst) (op : CmpOp) (a b : DTerm) : List Subst :=
+  match a.get s σ, b.get s σ with
+  | some x, some y => if Eval.cmp op x y then [σ] else []
+  | some x, none => match op, b with
+    | .eq, .var w => [σ.set w x]
+    | _, _ => []
+  | none, some y => match op, a with
+    | .eq, .var w => [σ.set w y]
+    | _, _ => []
+  | none, none => []
+
+/-- The scope `M` names in `M |- G`: `here` is the current scope. -/
+def scopeOf (s : Scope) (σ : Subst) : DTerm → Option Scope
+  | .here => some s
+  | .ref m => some (.ctx m)
+  | .var i => match σ i with
+    | some (.ref m) => some (.ctx m)
+    | _ => none
+  | .val _ => none
+
+/-- What a body is evaluated against: the view, the active domain, the facts
+positive Calls read and the facts Calls under `not` read (the lower strata). -/
+structure Env where
+  V : List Element
+  dom : List Term
+  pos : FactSet
+  neg : FactSet
+
+/-- Candidates for an argument: its Term when known, else every Term of the
+active domain (binding the variable). -/
+def termCands (E : Env) (s : Scope) (σ : Subst) (x : DTerm) : List (Term × Subst) :=
+  match x.get s σ, x with
+  | some t, _ => [(t, σ)]
+  | none, .var i => E.dom.map fun t => (t, σ.set i t)
+  | none, _ => []
+
+/-- A Call of the builtin `of S X T`: no rule is read; it holds when `ofBV`
+does, with unbound arguments ranging over the active domain. `here` as S is
+the current scope (All judges in Root). -/
+def evalOf (E : Env) (s : Scope) (σ : Subst) : List DTerm → List Subst
+  | [sc, x, t] =>
+    let scopes : List (Scope × Subst) := match sc with
+      | .here => [(s, σ)]
+      | sc => (termCands E s σ sc).filterMap fun (u, σ') => match u with
+        | .ref m => some (.ctx m, σ')
+        | .val _ => none
+    scopes.flatMap fun (s', σ1) =>
+      (termCands E s σ1 x).flatMap fun (xt, σ2) =>
+        (termCands E s σ2 t).filterMap fun (tt, σ3) => match tt with
+          | .ref ty => if ofBV E.V s' xt ty then some σ3 else none
+          | .val _ => none
+  | _ => []
+
+mutual
+/-- The extensions of `σ` that satisfy one literal in scope `s`. -/
+def evalLit (E : Env) (inNeg : Bool) (s : Scope) (σ : Subst) : Lit → List Subst
+  | .match_ m => (factsV E.V s m).flatMap (matchEl E.V s σ m)
+  | .call p args =>
+    if p = Eval.Builtin.of then evalOf E s σ args
+    else ((if inNeg then E.neg else E.pos).filter fun f => f.1 = s ∧ f.2.1 = p).filterMap
+      fun f => bindArgs s args f.2.2 σ
+  | .cmp op a b => cmpLit s σ op a b
+  | .neg body => if (evalLits E true s σ body).isEmpty then [σ] else []
+  | .or l r => evalLits E inNeg s σ l ++ evalLits E inNeg s σ r
+  | .scoped m body => match scopeOf s σ m with
+    | some s' => if isContextB E.V s' then evalLits E inNeg s' σ body else []
+    | none => []
+/-- A conjunction, left to right. -/
+def evalLits (E : Env) (inNeg : Bool) (s : Scope) (σ : Subst) : List Lit → List Subst
+  | [] => [σ]
+  | l :: ls => (evalLit E inNeg s σ l).flatMap fun σ' => evalLits E inNeg s σ' ls
+end
+
+/-- The head tuples a clause derives in scope `s`. -/
+def evalClause (E : Env) (s : Scope) (c : DClause) : List (List Term) :=
+  (evalLits E false s (fun _ => none) c.body).filterMap fun σ => c.args.mapM (·.get s σ)
+
+/-! ## The immediate-consequence operator -/
+
+/-- `tp` over the pairs `D`: the facts the clauses of `P` derive in one step,
+Calls reading `I` and Calls under `not` reading `lower`. -/
+def tpOn (P : List DClause) (V : List Element) (dom : List Term) (D : List (Scope × Id))
+    (lower I : FactSet) : FactSet :=
+  let E : Env := ⟨V, dom, I, lower⟩
+  D.flatMap fun (s, p) => (P.filter (·.head = p)).flatMap fun c => (evalClause E s c).map (s, p, ·)
+
+/-- The scope-indexed immediate-consequence operator over every pair of the
+universe (design D2). -/
+-- @tg: implements:: [[openspec:reasoning#Least-fixpoint semantics]] {confidence: partial}
+-- @tg: implements:: [[openspec:reasoning#Rule sets read the caller's scope]]
+-- @tg: implements:: [[openspec:reasoning#q.here in a clause is the scope of the Call]]
+-- @tg: implements:: [[openspec:reasoning#Scoped goals in clauses]]
+-- @tg: implements:: [[openspec:reasoning#Negation is scoped absence in rule sets]]
+def tp (P : List DClause) (g : Graph) (a : AsOf) (lower I : FactSet) : FactSet :=
+  tpOn P (view g a) (adom P (view g a)) (allPairs P (view g a)) lower I
+
+/-! ## The perfect model -/
+
+def FSub (I J : FactSet) : Prop := ∀ f ∈ I, f ∈ J
+
+def onPreds (ps : List Id) (F : FactSet) : FactSet := F.filter fun f => ps.contains f.2.1
+
+def clausesOn (ps : List Id) (P : List DClause) : List DClause := P.filter fun c => ps.contains c.head
+
+def pairsOn (ps : List Id) (D : List (Scope × Id)) : List (Scope × Id) := D.filter fun d => ps.contains d.2
+
+/-- The perfect model: stratum by stratum, the least fact set closed under
+`tp` with the lower strata fixed (and negation read against them). A rule
+base that is not stratified has none. -/
+def IsPerfect (P : List DClause) (g : Graph) (a : AsOf) (I : FactSet) : Prop :=
+  ∃ S, stratify P = .ok S ∧
+    (∀ f ∈ I, (f.1, f.2.1) ∈ allPairs P (view g a)) ∧
+    ∀ k, k < S.length →
+      let below := (S.take k).flatten.flatten
+      let here := (S.getD k []).flatten
+      let lower := onPreds below I
+      let step := fun K => tpOn (clausesOn here P) (view g a) (adom P (view g a)) (pairsOn here (allPairs P (view g a))) lower (lower ++ K)
+      FSub (step (onPreds here I)) (onPreds here I) ∧
+        ∀ K, FSub (step K) K → FSub (onPreds here I) K
+
+/-! ## The naive evaluator -/
+
+/-- Add `f J` to `J` until nothing new appears, at most `fuel` times. -/
+def iter (f : FactSet → FactSet) : Nat → FactSet → FactSet
+  | 0, J => J
+  | n + 1, J =>
+    let J' := normFacts (J ++ f J)
+    if J'.length = J.length then J else iter f n J'
+
+/-- The arity of a predicate: the argument count of its first clause. -/
+def arity (P : List DClause) (p : Id) : Nat := ((P.find? (·.head = p)).map (·.args.length)).getD 0
+
+/-- The number of tuples `D` can hold: Σ over the pairs of |adom|^arity. -/
+def naiveFuel (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) : Nat :=
+  D.foldl (fun n d => n + (adom P (view g a)).length ^ arity P d.2) 0
+
+/-- The naive evaluator with explicit fuel: stratum by stratum, iterate `tp`
+over the pairs of `D` in that stratum, negation reading the lower strata. -/
+def naiveWith (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (fuel : Nat) : FactSet :=
+  match stratify P with
+  | .error _ => []
+  | .ok S => S.foldl (fun lower st =>
+      let ps := st.flatten
+      normFacts (lower ++ iter (fun J => tpOn (clausesOn ps P) (view g a) (adom P (view g a)) (pairsOn ps D) lower (lower ++ J))
+        fuel [])) []
+
+/-- The reference evaluator over the demanded pairs `D`, with the fuel bound
+of design D2. -/
+-- @tg: implements:: [[openspec:reasoning#Naive evaluator in the reference]] {confidence: partial}
+def naive (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) : FactSet :=
+  naiveWith P g a D (naiveFuel P g a D)
+
+/-- The perfect model as the naive evaluator computes it on every pair. -/
+def perfectModel (P : List DClause) (g : Graph) (a : AsOf) : FactSet := naive P g a (allPairs P (view g a))
+
+/-! ## Demand -/
+
+mutual
+/-- The (scope, predicate) pairs a literal demands in scope `s`: its Calls,
+and the Calls of `M |- G` in M's scope. A scope variable contributes every
+scope of `vars`; a scope `keep` rejects contributes nothing. -/
+def Lit.demands (keep : Scope → Bool) (vars : List Scope) (s : Scope) : Lit → List (Scope × Id)
+  | .match_ _ => []
+  | .cmp _ _ _ => []
+  | .call p _ => if p = Eval.Builtin.of then [] else [(s, p)]
+  | .neg b => Lit.demandsL keep vars s b
+  | .or l r => Lit.demandsL keep vars s l ++ Lit.demandsL keep vars s r
+  | .scoped m b =>
+    let targets : List Scope := match m with
+      | .here => [s]
+      | .ref x => [.ctx x]
+      | .var _ => vars
+      | .val _ => []
+    (targets.filter keep).flatMap fun s' => Lit.demandsL keep vars s' b
+def Lit.demandsL (keep : Scope → Bool) (vars : List Scope) (s : Scope) : List Lit → List (Scope × Id)
+  | [] => []
+  | l :: ls => Lit.demands keep vars s l ++ Lit.demandsL keep vars s ls
+end
+
+/-- Close a set of pairs under the demands of the clauses of their predicates. -/
+def demandClose (P : List DClause) (keep : Scope → Bool) (vars : List Scope) :
+    Nat → List (Scope × Id) → List (Scope × Id)
+  | 0, D => D
+  | n + 1, D =>
+    let D' := (D ++ D.flatMap fun (s, p) =>
+      (P.filter (·.head = p)).flatMap fun c => Lit.demandsL keep vars s c.body).eraseDups
+    if D'.length = D.length then D else demandClose P keep vars n D'
+
+/-- The pairs reached from the goal's scope through Calls and the scopes of
+`M |- G` (design D2). -/
+-- @tg: implements:: [[openspec:reasoning#Demand-driven evaluation]]
+def demanded (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) : List (Scope × Id) :=
+  let V := view g a
+  let U := scopeUniverse V
+  demandClose P (isContextB V) U.tail ((U.length + 1) * ((nodes P).length + 1) + 1)
+    (Lit.demandsL (isContextB V) U.tail s goal.body).eraseDups
+
+/-- The scopes evaluation in `ctx m` can reach: `ctx m` and the scopes of
+every `M |- G` reachable from it; a scope variable reaches every Context of
+`ctxs`. -/
+def scopesReached (P : List DClause) (ctxs : List Id) (m : Id) : List Scope :=
+  let vars := ctxs.map Scope.ctx
+  (Scope.ctx m :: (demandClose P (fun _ => true) vars ((vars.length + 2) * ((nodes P).length + 1) + 1)
+    ((nodes P).map (Scope.ctx m, ·))).map (·.1)).eraseDups
+
+/-! ## Answers -/
+
+/-- The answer set of a goal clause in scope `s`: its head tuples over the
+demanded part of the perfect model, sorted and each once. A scope that is
+not a Context has no answers. -/
+-- @tg: implements:: [[openspec:reasoning#Answers are sets]] {confidence: partial}
+-- @tg: implements:: [[openspec:reasoning#Answers stay in the active domain]] {confidence: partial}
+def answers (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) : List (List Term) :=
+  if isContextB (view g a) s then
+    let M := naive P g a (demanded P g a s goal)
+    normTuples (evalClause ⟨view g a, adom P (view g a), M, M⟩ s goal)
+  else []
+
+/-! ## SCC-wise evaluation (design D4) -/
+
+/-- Evaluate SCC by SCC in dependency order, each by its own least fixpoint
+with the relations below it fixed. -/
+def evalSCCs (P : List DClause) (g : Graph) (a : AsOf) : FactSet :=
+  match stratify P with
+  | .error _ => []
+  | .ok S => S.flatten.foldl (fun acc comp =>
+      let D := pairsOn comp (allPairs P (view g a))
+      normFacts (acc ++ iter (fun J => tpOn (clausesOn comp P) (view g a) (adom P (view g a)) D acc (acc ++ J))
+        (naiveFuel P g a D) [])) []
+
+/-! ## Laws (proofs in section 2 of `add-reasoning`) -/
+
+/-- Within a stratum, with the lower strata fixed, `tp` is monotone. -/
+theorem tp_monotone (P : List DClause) (g : Graph) (a : AsOf) (lower I J : FactSet) :
+    FSub I J → FSub (tp P g a lower I) (tp P g a lower J) := sorry
+
+/-- A stratified rule base has one perfect model. -/
+theorem perfect_unique (P : List DClause) (g : Graph) (a : AsOf) (I J : FactSet) :
+    IsPerfect P g a I → IsPerfect P g a J → ∀ f, f ∈ I ↔ f ∈ J := sorry
+
+/-- The naive evaluator computes the perfect model. -/
+theorem naive_isPerfect (P : List DClause) (g : Graph) (a : AsOf) :
+    Stratified P → IsPerfect P g a (perfectModel P g a) := sorry
+
+/-- The fuel bound is never reached before the fixpoint: more fuel changes
+nothing (when every predicate has one arity). -/
+theorem naive_fuel_enough (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (k : Nat) :
+    (∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length) →
+    naiveWith P g a D (naiveFuel P g a D + k) = naive P g a D := sorry
+
+/-- Answers are duplicate-free. -/
+theorem answers_nodup (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) :
+    (answers P g a s goal).Nodup := by
+  unfold answers normTuples
+  split
+  · exact Query.nodup_eraseDups _
+  · exact List.nodup_nil
+
+/-- Answers do not depend on clause order. -/
+theorem answers_perm (P P' : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) :
+    P.Perm P' → answers P g a s goal = answers P' g a s goal := sorry
+
+/-- Every Term of an answer is in the active domain of the view and the rule
+base (the goal's constants included). -/
+theorem answers_adom (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) (ts : List Term) :
+    ts ∈ answers P g a s goal → ∀ t ∈ ts, t ∈ adom (goal :: P) (view g a) := sorry
+
+/-- Answers depend only on the elements visible in the view. -/
+theorem answers_view_congr (P : List DClause) (g g' : Graph) (a : AsOf) :
+    view g a = view g' a → answers P g a = answers P g' a := by
+  intro h
+  funext s goal
+  simp only [answers, naive, naiveWith, naiveFuel, demanded, tpOn, h]
+
+/-- Demand changes cost, not answers: on every demanded pair the naive
+evaluator over the demanded pairs agrees with the perfect model. -/
+theorem answers_demand (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) (I : FactSet) :
+    IsContext (view g a) s → IsPerfect P g a I →
+    ∀ s' p, (s', p) ∈ demanded P g a s goal →
+      ∀ ts, (s', p, ts) ∈ naive P g a (demanded P g a s goal) ↔ (s', p, ts) ∈ I := sorry
+
+/-- Answers in scope `ctx m` depend only on, for each scope reached from it,
+whether it is a Context, its members (as Elements) and `of` in it; plus the
+`sub_of` closure (read by closure Matches over the whole view, as in M3) and
+the active domain (which `of` enumerates for an unbound argument). -/
+theorem answers_scope_local (P : List DClause) (g g' : Graph) (a a' : AsOf) (m : Id) (goal : DClause)
+    (ctxs : List Id) :
+    (∀ c, PS.isContext (view g a) c = true ∨ PS.isContext (view g' a') c = true → c ∈ ctxs) →
+    adom P (view g a) = adom P (view g' a') →
+    (∀ x y, y ∈ PS.supers (view g a) x ↔ y ∈ PS.supers (view g' a') x) →
+    (∀ s ∈ scopesReached (goal :: P) ctxs m,
+      isContextB (view g a) s = isContextB (view g' a') s ∧
+      (∀ e, (e ∈ view g a ∧ inScope (view g a) s e.id = true) ↔
+        (e ∈ view g' a' ∧ inScope (view g' a') s e.id = true)) ∧
+      ∀ x t, ofB g a s x t = ofB g' a' s x t) →
+    answers P g a (.ctx m) goal = answers P g' a' (.ctx m) goal := sorry
+
+/-- `M |- G` in a clause: the answers of `scoped (ref m') body` in a scope
+equal those of `body` in `ctx m'` when m' is a Context, and are empty
+otherwise (ADR 0046). -/
+theorem answers_scoped (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (m' : Id) (goal : DClause) :
+    IsContext (view g a) s →
+    answers P g a s { goal with body := [.scoped (.ref m') goal.body] } =
+      if PS.isContext (view g a) m' then answers P g a (.ctx m') goal else [] := sorry
+
+/-- On goals without Calls, `answers` is M3's `eval` on the query `ofDecoded`
+gives, read as tuples of the (distinct) head variables. -/
+theorem answers_noCall_eq_eval (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (h : Id)
+    (c : Query.Clause) (d : DClause) (q : Eval.Query) (vs : List Nat) :
+    lower h c = .ok d → Eval.ofDecoded s c = .ok q → Eval.Goal.hasCallL q.body = false →
+    Eval.Safe q → IsContext (view g a) s → d.args = vs.map DTerm.var → vs.Nodup →
+    ∀ τ, τ ∈ Eval.eval g a s q ↔
+      ∃ ts ∈ answers P g a s d, τ = (vs.zip ts).mergeSort fun u v => u.1 ≤ v.1 := sorry
+
+/-- SCC-by-SCC evaluation equals the whole perfect model. -/
+theorem sccwise_eq_perfect (P : List DClause) (g : Graph) (a : AsOf) :
+    Stratified P → evalSCCs P g a = perfectModel P g a := sorry
+
+end Metastrudel.Datalog

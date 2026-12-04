@@ -18,6 +18,11 @@ import Metastrudel.Graph
 import Metastrudel.Eval
 import Metastrudel.Plan
 import Metastrudel.Datalog
+import Metastrudel.Datalog.Semantics
+import Metastrudel.Datalog.Route
+import Metastrudel.Datalog.Tests
+import Metastrudel.Elpi.Compile
+import Metastrudel.Elpi.Scan
 import Metastrudel.History
 import Metastrudel.Scenarios
 
