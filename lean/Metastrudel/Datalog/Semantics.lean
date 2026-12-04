@@ -49,6 +49,7 @@ def OfHolds (g : Graph) (a : AsOf) (s : Scope) (x : Term) (t : Id) : Prop :=
 
 -- @tg: implements:: [[openspec:reasoning#Derived typing predicate]]
 -- @tg: implements:: [[openspec:reasoning#External refinements in the typing predicate fail closed]]
+-- @tg: implements:: [[openspec:reasoning#Typing predicate scope and domain]]
 def ofB (g : Graph) (a : AsOf) (s : Scope) (x : Term) (t : Id) : Bool := ofBV (view g a) s x t
 
 theorem of_iff {g : Graph} {a : AsOf} {s : Scope} {x : Term} {t : Id} :
@@ -414,6 +415,7 @@ demanded part of the perfect model, sorted and each once. A scope that is
 not a Context has no answers. -/
 -- @tg: implements:: [[openspec:reasoning#Answers are sets]] {confidence: partial}
 -- @tg: implements:: [[openspec:reasoning#Answers stay in the active domain]] {confidence: partial}
+-- @tg: implements:: [[openspec:reasoning#Reasoning extends query semantics]] {confidence: partial}
 def answers (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) : List (List Term) :=
   if isContextB (view g a) s then
     let M := naive P g a (demanded P g a s goal)

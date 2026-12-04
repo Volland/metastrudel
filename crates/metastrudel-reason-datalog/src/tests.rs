@@ -812,3 +812,47 @@ fn typing_clause_is_not_collected_and_foreign_clauses_are_noted() {
     assert_eq!(names, HashSet::from(["typing-clause-ignored", "foreign-clause"]));
     assert_eq!(sol.routes, vec![(vec![builtin::OF], Route::Datalog), (vec![STAFF], Route::Datalog)]);
 }
+
+/* ---------- 8.2: answers stay in the active domain ---------- */
+
+// The rule base's only Value constant is Int 1; the view stores Str "x" and
+// Int 2. Equality, Matches, recursion and `of` (which enumerates the active
+// domain for an unbound element) bring in no other Value.
+// @tg: verifies:: [[openspec:reasoning#Answers stay in the active domain#No new values]] {level: unit}
+#[test]
+fn no_new_values() {
+    let view = TestView::new(vec![
+        ctx(TEAM42),
+        ty(PERSON),
+        atom(ALICE, TEAM42, PERSON),
+        link(Id(70400), TEAM42, DEPENDS_ON, ALICE, Term::Val(Value::Str("x".into()))),
+        link(Id(70401), TEAM42, DEPENDS_ON, ALICE, Term::Val(Value::Int(2))),
+    ]);
+    let g = goal(P, vec![gv(0)]);
+    let one = QTerm::Val(Value::Int(1));
+    let rules = rb(
+        &g,
+        vec![
+            cl(P, vec![v(0)], vec![eq(v(0), one)]),
+            cl(P, vec![v(0)], vec![mlink(DEPENDS_ON, v(1), v(0))]),
+            cl(P, vec![v(0)], vec![call(P, vec![v(1)]), eq(v(0), v(1))]),
+            cl(P, vec![v(0)], vec![of(v(0), PERSON)]),
+        ],
+    );
+    let allowed: HashSet<Value> = [Value::Int(1), Value::Str("x".into()), Value::Int(2)].into_iter().collect();
+    for s in [Scope::All, Scope::Ctx(TEAM42)] {
+        let (sol, _) = run(&rules, &g, s, &view);
+        assert_eq!(sol.outcome, Outcome::Complete);
+        let vals: HashSet<Value> = sol
+            .answers
+            .iter()
+            .flatten()
+            .filter_map(|t| match t {
+                Term::Val(x) => Some(x.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(vals.is_subset(&allowed), "{vals:?}");
+        assert_eq!(vals, allowed, "every stored Value and the constant are reached in {s:?}");
+    }
+}

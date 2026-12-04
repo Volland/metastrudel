@@ -1,3 +1,4 @@
+# @tg: implements:: [[openspec:reasoning#Reasoning crates depend only on the core]]
 [package]
 name = "metastrudel-reason-datalog"
 description = "The semi-naive, stratified Datalog reasoner of add-reasoning (design D6). Depends on metastrudel-core only."

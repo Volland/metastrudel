@@ -540,3 +540,70 @@ fn solve_goal_needs_a_codec() {
         .unwrap_err();
     assert_eq!(e.kind(), "runtime");
 }
+
+/// The view of `inner` plus a million `filler` Links between two nodes,
+/// generated on a scan of their type and never stored.
+struct MillionLinks<'v> {
+    inner: &'v (dyn ReadView + Sync),
+}
+
+const FILLER: Id = Id(76900);
+const MILLION: u64 = 1_000_000;
+
+impl metastrudel_core::store::Stats for MillionLinks<'_> {
+    fn versions(&self) -> u64 {
+        self.inner.versions() + MILLION
+    }
+    fn estimate(&self, p: &metastrudel_core::ScanPattern) -> u64 {
+        self.inner.estimate(p) + MILLION
+    }
+    fn distinct(&self, k: metastrudel_core::store::IndexKey) -> u64 {
+        self.inner.distinct(k)
+    }
+}
+
+impl ReadView for MillionLinks<'_> {
+    fn as_of(&self) -> AsOf {
+        self.inner.as_of()
+    }
+    fn get(&self, id: Id) -> Result<Option<metastrudel_core::Element>, metastrudel_core::StoreError> {
+        self.inner.get(id)
+    }
+    fn scan<'a>(&'a self, pat: &metastrudel_core::ScanPattern) -> metastrudel_core::store::Scan<'a> {
+        if pat.ty == Some(metastrudel_core::TyFilter::Exact(FILLER)) {
+            let open = metastrudel_core::Interval { start: 0, end: None };
+            Box::new((0..MILLION as u128).map(move |i| {
+                Ok(metastrudel_core::Element {
+                    id: Id(1 << 100 | i),
+                    home: TEAM42,
+                    ty: FILLER,
+                    link: Some((node(0), Term::Ref(node(1)))),
+                    valid: open,
+                    tx: open,
+                })
+            }))
+        } else {
+            self.inner.scan(pat)
+        }
+    }
+}
+
+// One rule base, solved over an almost empty view and over the same view
+// with a million more Links: the routes are identical (and are `route` of
+// the rule base alone).
+// @tg: verifies:: [[openspec:reasoning#Static routing per SCC#Routing ignores data]] {level: unit}
+#[test]
+fn routing_ignores_data() {
+    let h = store(1);
+    let view = h.store.view(AsOf::Tx(200)).unwrap();
+    let big_view = MillionLinks { inner: &view };
+    assert_eq!(big_view.scan_all(&metastrudel_core::ScanPattern { ty: Some(metastrudel_core::TyFilter::Exact(FILLER)), ..Default::default() }).unwrap().len(), MILLION as usize);
+    let g = goal(REACH, vec![Slot::Term(r(node(0))), Slot::Var(0)]);
+    let rules = rb(&g, mixed());
+    let solve = |v: &(dyn ReadView + Sync)| {
+        RoutedReasoner::new().solve(&rules, &g, Scope::Ctx(TEAM42), v, &big(), &CancelToken::new()).unwrap().routes
+    };
+    let (small, large) = (solve(&view), solve(&big_view));
+    assert_eq!(small, large);
+    assert_eq!(small, route(&rules));
+}

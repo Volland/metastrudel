@@ -770,6 +770,7 @@ impl<'a> Session<'a> {
     /// current scope.
     // @tg: implements:: [[openspec:reasoning#Derived typing predicate]]
     // @tg: implements:: [[openspec:reasoning#Typing predicate evaluation]]
+    // @tg: implements:: [[openspec:reasoning#Typing predicate scope and domain]]
     fn eval_of(&mut self, s: Scope, args: &[DTerm], sg: Subst, k: &mut K<'_>) -> Res {
         let [sc, x, t] = args else { return Ok(true) };
         let scopes: Vec<(Scope, Subst)> = match sc {

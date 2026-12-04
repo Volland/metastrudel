@@ -576,3 +576,109 @@ fn entry_predicate_in_supplied_clauses() {
     assert_eq!(out, Outcome::Complete);
     assert_eq!(stored, a);
 }
+
+/* ---------- Rules and facts are read from one view (task 8.2) ---------- */
+
+/// `reach a Y` solved on Datalog over the view as of `tx`, the rule base
+/// collected from that view: the sorted Y.
+fn reach_from_a(h: &Harness<MemStore>, codec: &dyn Codec, reach: Id, tx: Timestamp) -> Vec<Term> {
+    let v = h.store.view(AsOf::Tx(tx)).unwrap();
+    let goal = RGoal { pred: reach, args: vec![t(NA), Slot::Var(0)] };
+    let rb = rule_base(&v, codec, goal.clause()).unwrap();
+    let sol = datalog()
+        .solve(&rb, &goal, Scope::All, &v, &BudgetMeter::new(RunOptions::default().budget()), &CancelToken::new())
+        .unwrap();
+    assert_eq!(sol.outcome, Outcome::Complete);
+    let mut ys: Vec<Term> = sol.answers.iter().map(|a| a[1].clone()).collect();
+    ys.sort();
+    ys
+}
+
+/// depends_on a b and b c at 2, the base clause of `reach` at 3, its
+/// recursive clause at 4 (its own program), retracted at 5.
+fn retracted_rule_graph(codec: &dyn Codec) -> (Harness<MemStore>, Timestamp, Timestamp) {
+    let d = vec![
+        at(NA, p::ROOT, p::NODE),
+        at(NB, p::ROOT, p::NODE),
+        at(NC, p::ROOT, p::NODE),
+        ln(71140, p::ROOT, DEP, NA, r(NB)),
+        ln(71141, p::ROOT, DEP, NB, r(NC)),
+    ];
+    let h = graph_with(codec, d, "reach X Y :- depends_on X Y.");
+    let rec = rules(codec, "reach X Z :- depends_on X Y, reach Y Z.");
+    let root = rec
+        .iter()
+        .find_map(|op| match op {
+            Op::Assert(e) if e.ty == metastrudel_core::vocab::Q_PROGRAM => Some(e.id),
+            _ => None,
+        })
+        .expect("a q:Program root");
+    let t1 = h.commit(&rec, 4).unwrap().tx;
+    let v = h.store.view(AsOf::Tx(t1)).unwrap();
+    let delta = codec.retract_program(LIB, root, &metastrudel_codec::load_home(&v, LIB).unwrap()).unwrap();
+    let t2 = h.commit(&delta, 5).unwrap().tx;
+    (h, t1, t2)
+}
+
+// @tg: verifies:: [[openspec:reasoning#Rules and facts are read from one view#Past view uses past rules]] {level: integration}
+#[test]
+fn past_view_uses_past_rules() {
+    let codec = codec();
+    let reach = pred(codec.as_ref(), "reach", 2);
+    let (h, t1, t2) = retracted_rule_graph(codec.as_ref());
+    assert!(t1 < t2);
+    // as of t1 the recursive clause is part of the rule base: a reaches c
+    assert_eq!(reach_from_a(&h, codec.as_ref(), reach, t1), vec![r(NB), r(NC)]);
+    // as of t2 it is retracted
+    assert_eq!(reach_from_a(&h, codec.as_ref(), reach, t2), vec![r(NB)]);
+}
+
+// @tg: verifies:: [[openspec:reasoning#Rules and facts are read from one view#Later commit does not change answers]] {level: integration}
+#[test]
+fn later_commit_does_not_change_answers() {
+    let codec = codec();
+    let reach = pred(codec.as_ref(), "reach", 2);
+    let (h, t1, _) = retracted_rule_graph(codec.as_ref());
+    let before = reach_from_a(&h, codec.as_ref(), reach, t1);
+    h.commit(&[at(Id(71150), p::ROOT, p::NODE), ln(71151, p::ROOT, DEP, NC, r(Id(71150)))], 6).unwrap();
+    assert_eq!(reach_from_a(&h, codec.as_ref(), reach, t1), before);
+}
+
+/* ---------- Reasoning extends query semantics (task 8.2) ---------- */
+
+// The two Matches `el X _ person_t, depends_on X Y` as the body of a clause
+// solved on Datalog, and as the body of a query run by M3's executor.
+// @tg: verifies:: [[openspec:reasoning#Reasoning extends query semantics#Match-only goal]] {level: integration}
+#[test]
+fn match_only_goal() {
+    let codec = codec();
+    let mut ns = names();
+    ns.push(NameEntry { symbol: SmolStr::new("person_t"), target: PERSON, declared_type: p::TYPE });
+    let d = vec![
+        at(ALICE, p::ROOT, PERSON),
+        at(BOB, p::ROOT, PERSON),
+        at(NA, p::ROOT, p::NODE),
+        ln(71160, p::ROOT, DEP, ALICE, r(NA)),
+        ln(71161, p::ROOT, DEP, ALICE, r(BOB)),
+        ln(71162, TEAM42, DEP, BOB, r(NA)),
+        ln(71163, p::ROOT, DEP, NA, r(ALICE)),
+    ];
+    let h = graph_with(codec.as_ref(), d, "");
+    let v = view(&h);
+    let cs = supplied(codec.as_ref(), "p X Y :- el X _ person_t, depends_on X Y.", &ns);
+    let goal = RGoal { pred: cs[0].clause.pred, args: vec![Slot::Var(0), Slot::Var(1)] };
+    let rb = rule_base_with(&v, codec.as_ref(), goal.clause(), &cs).unwrap();
+    let q = Query { answer: vec![0, 1], body: vec![person(X), lk(DEP, X, Y)] };
+    for scope in [Scope::All, Scope::Ctx(TEAM42)] {
+        let sol = datalog()
+            .solve(&rb, &goal, scope, &v, &BudgetMeter::new(RunOptions::default().budget()), &CancelToken::new())
+            .unwrap();
+        let mut by_datalog: Vec<Answer> =
+            sol.answers.iter().map(|a| vec![(0, a[0].clone()), (1, a[1].clone())]).collect();
+        by_datalog.sort();
+        let (by_query, o) = answers_with_calls(&v, scope, &vec![], &q, RunOptions::default()).unwrap();
+        assert_eq!(o, Outcome::Complete);
+        assert_eq!(by_datalog, sorted(by_query), "{scope:?}");
+        assert!(!by_datalog.is_empty() || scope != Scope::All);
+    }
+}
