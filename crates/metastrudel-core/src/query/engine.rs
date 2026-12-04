@@ -12,6 +12,7 @@
 // @tg: implements:: [[openspec:query#Unsupported goals are refused]]
 
 use super::{Clause, MatchPat, Shape as DecodedShape, Slot as DecodedSlot, Term as DecodedTerm};
+use crate::store::StoreError;
 use crate::types::{Id, Scope, Shape, Term};
 
 /// A variable: its number in the clause.
@@ -136,6 +137,58 @@ impl std::fmt::Display for EngineError {
     }
 }
 impl std::error::Error for EngineError {}
+
+/// How a run or a solve ended (M3's run outcomes, moved here by
+/// add-reasoning design D5 so that reasoners name them while depending on the
+/// core only; `metastrudel-query` re-exports it).
+// @tg: implements:: [[openspec:reasoning#Solve outcomes]]
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Outcome {
+    Complete,
+    Truncated,
+    Exhausted,
+    Cancelled,
+    Failed(StoreError),
+}
+
+impl Outcome {
+    /// The rank in the precedence of
+    /// [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]]: failed,
+    /// cancelled, exhausted, truncated, complete (lower wins).
+    pub fn precedence(&self) -> u8 {
+        match self {
+            Outcome::Failed(_) => 0,
+            Outcome::Cancelled => 1,
+            Outcome::Exhausted => 2,
+            Outcome::Truncated => 3,
+            Outcome::Complete => 4,
+        }
+    }
+
+    /// The outcome of two that both apply: the first in precedence order
+    /// (on a tie, `self`).
+    pub fn compose(self, other: Outcome) -> Outcome {
+        if other.precedence() < self.precedence() {
+            other
+        } else {
+            self
+        }
+    }
+}
+
+/// Comparisons (`cmp` of `Eval.lean`): `<` and `=<` only between Values of
+/// one Primitive, in its order; false across Primitives and on ids.
+// @tg: implements:: [[openspec:query#Comparisons]]
+pub fn cmp(op: CmpOp, x: &Term, y: &Term) -> bool {
+    use std::cmp::Ordering::*;
+    match (op, x, y) {
+        (CmpOp::Eq, a, b) => a == b,
+        (CmpOp::Ne, a, b) => a != b,
+        (CmpOp::Lt, Term::Val(a), Term::Val(b)) => a.prim() == b.prim() && a.cmp_spec(b) == Less,
+        (CmpOp::Le, Term::Val(a), Term::Val(b)) => a.prim() == b.prim() && a.cmp_spec(b) != Greater,
+        _ => false,
+    }
+}
 
 /// The shipped builtins the conversion reads (`Vocab.lean`).
 pub mod builtin {

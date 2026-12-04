@@ -7,7 +7,7 @@
 use crate::plan::{slot_of, Access, Plan, SlotName, Step};
 use metastrudel_core::prelude as p;
 use metastrudel_core::query::engine::{Answer, CmpOp, Match, ScopeRef, Slot, Var};
-use metastrudel_core::{Element, Id, ReadView, Scan, ScanPattern, Scope, Shape, StoreError, Term, TyFilter};
+use metastrudel_core::{Element, Id, ReadView, Scan, ScanPattern, Scope, Shape, Term, TyFilter};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -41,15 +41,10 @@ impl Default for RunOptions {
     }
 }
 
-/// How a run ended.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Outcome {
-    Complete,
-    Truncated,
-    Exhausted,
-    Cancelled,
-    Failed(StoreError),
-}
+/// How a run ended, and the comparisons of `Eval.lean`: both live in
+/// `metastrudel_core::query::engine` since add-reasoning design D5 and D9, so
+/// that the reasoners share them while depending on the core only.
+pub use metastrudel_core::query::engine::{cmp, Outcome};
 
 /* ---------- substitutions ---------- */
 
@@ -100,19 +95,6 @@ fn bind_match(s: &Subst, m: &Match, e: &Element) -> Option<Subst> {
             Some((sub, ob)) => bind_slot(&mut s, &m.subject, &Term::Ref(*sub)) && bind_slot(&mut s, &m.object, ob),
         };
     ok.then_some(s)
-}
-
-/// Comparisons (`cmp`): `<` and `=<` only between Values of one Primitive.
-// @tg: implements:: [[openspec:query#Comparisons]]
-pub fn cmp(op: CmpOp, x: &Term, y: &Term) -> bool {
-    use std::cmp::Ordering::*;
-    match (op, x, y) {
-        (CmpOp::Eq, a, b) => a == b,
-        (CmpOp::Ne, a, b) => a != b,
-        (CmpOp::Lt, Term::Val(a), Term::Val(b)) => a.prim() == b.prim() && a.cmp_spec(b) == Less,
-        (CmpOp::Le, Term::Val(a), Term::Val(b)) => a.prim() == b.prim() && a.cmp_spec(b) != Greater,
-        _ => false,
-    }
 }
 
 /// A comparison step (`cmpStep`): check it, or bind the free side of an `=`.

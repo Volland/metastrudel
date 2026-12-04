@@ -715,6 +715,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "metastrudel-reason-datalog"
+version = "0.2.0"
+dependencies = [
+ "metastrudel-core",
+]
+
+[[package]]
 name = "metastrudel-ref-bridge"
 version = "0.2.0"
 dependencies = [

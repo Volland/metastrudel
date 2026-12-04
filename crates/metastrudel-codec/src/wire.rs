@@ -496,25 +496,7 @@ pub fn code_of(n: u8) -> Option<CodecErrorCode> {
 
 /// The spec name of a code (`bad-slot`, …).
 pub fn code_name(c: CodecErrorCode) -> &'static str {
-    use CodecErrorCode::*;
-    match c {
-        ParseError => "parse-error",
-        UnsupportedConstruct => "unsupported-construct",
-        UnsupportedBuiltin => "unsupported-builtin",
-        FloatNumber => "float-number",
-        BadValue => "bad-value",
-        UnknownName => "unknown-name",
-        AmbiguousName => "ambiguous-name",
-        BadArity => "bad-arity",
-        BadSlot => "bad-slot",
-        HeadNotPredicate => "head-not-predicate",
-        NotAProgram => "not-a-program",
-        MissingNode => "missing-node",
-        MalformedNode => "malformed-node",
-        NonCanonical => "non-canonical",
-        TooLarge => "too-large",
-        NotAClause => "not-a-clause",
-    }
+    c.name()
 }
 
 /// A sequence of payloads filling the whole buffer, within the request bound.

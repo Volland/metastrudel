@@ -1,0 +1,10 @@
+[package]
+name = "metastrudel-reason-datalog"
+description = "The semi-naive, stratified Datalog reasoner of add-reasoning (design D6). Depends on metastrudel-core only."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+metastrudel-core.workspace = true

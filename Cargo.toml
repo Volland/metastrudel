@@ -15,6 +15,7 @@ members = [
   "crates/metastrudel-query-conformance",
   "crates/metastrudel-store-redb",
   "crates/metastrudel-store-sqlite",
+  "crates/metastrudel-reason-datalog",
   "crates/xtask",
 ]
 
@@ -36,6 +37,7 @@ metastrudel-codec = { path = "crates/metastrudel-codec" }
 metastrudel-dsl-elpi = { path = "crates/metastrudel-dsl-elpi" }
 metastrudel-query = { path = "crates/metastrudel-query" }
 metastrudel-query-conformance = { path = "crates/metastrudel-query-conformance" }
+metastrudel-reason-datalog = { path = "crates/metastrudel-reason-datalog" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 blake3 = "1"

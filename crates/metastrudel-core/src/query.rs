@@ -70,7 +70,7 @@ pub enum Goal {
 }
 
 /// A clause `pred args :- body` (a program clause or an assumed clause).
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default)]
 pub struct Clause {
     pub pred: Id,
     pub args: Vec<Term>,
@@ -112,6 +112,31 @@ pub enum CodecErrorCode {
     NonCanonical = 14,
     TooLarge = 15,
     NotAClause = 16,
+}
+
+impl CodecErrorCode {
+    /// The spec name of a code (`bad-slot`, `malformed-node`, …).
+    pub fn name(self) -> &'static str {
+        use CodecErrorCode::*;
+        match self {
+            ParseError => "parse-error",
+            UnsupportedConstruct => "unsupported-construct",
+            UnsupportedBuiltin => "unsupported-builtin",
+            FloatNumber => "float-number",
+            BadValue => "bad-value",
+            UnknownName => "unknown-name",
+            AmbiguousName => "ambiguous-name",
+            BadArity => "bad-arity",
+            BadSlot => "bad-slot",
+            HeadNotPredicate => "head-not-predicate",
+            NotAProgram => "not-a-program",
+            MissingNode => "missing-node",
+            MalformedNode => "malformed-node",
+            NonCanonical => "non-canonical",
+            TooLarge => "too-large",
+            NotAClause => "not-a-clause",
+        }
+    }
 }
 
 /// Where an error is: an offending id, or a source position.

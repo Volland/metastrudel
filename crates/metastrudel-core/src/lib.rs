@@ -9,6 +9,7 @@ pub mod kernel;
 pub mod pattern;
 pub mod prelude;
 pub mod query;
+pub mod reason;
 pub mod store;
 pub mod types;
 pub mod vocab;

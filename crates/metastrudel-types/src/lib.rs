@@ -16,6 +16,7 @@ pub mod fixture;
 pub mod rules;
 pub mod sig;
 pub mod typed;
+pub mod typer;
 
 pub use affected::{affected, ref_touched, touched, Cv};
 pub use cache::{CacheInfo, RuleCache};
@@ -25,3 +26,4 @@ pub use fast::{
 };
 pub use sig::Ps;
 pub use typed::{holds_all, holds_none, typed, ExtJudge, ExtMode, Obligation};
+pub use typer::{external_under_negation, has_external, ViewTyper};

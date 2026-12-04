@@ -1,0 +1,427 @@
+//! Rule bases (design D3): the clauses of every `q:Pred` a goal reaches
+//! through Calls, each read from its predicate's home through the codec's
+//! `clauses_of` ([[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]],
+//! [[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]), in rounds, as
+//! `ruleBaseV` of `lean/Metastrudel/Datalog/Route.lean`. Rust never reads the
+//! `q:` metagraph itself (ADR 0043): it scans the Elements homed in a home and
+//! hands them to [`Codec::clauses_of`].
+
+use super::fragment::{lower, DClause};
+use super::ReasonError;
+use crate::query::engine::builtin;
+use crate::query::{Clause, Codec, CodecFailure, ErrorAt, Goal};
+use crate::store::{ReadView, StoreError};
+use crate::types::{Element, Id, ScanPattern, TyFilter};
+use crate::vocab::{Q_CLAUSE, Q_PRED};
+use std::collections::BTreeMap;
+
+/// A decoded clause with the home `clauses_of` read it from.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct RClause {
+    pub home: Id,
+    pub clause: Clause,
+}
+
+/// The root goal (a decoded clause), the clauses of every predicate it
+/// reaches, what the router reports about clauses it did not collect, and the
+/// stored Elements the clauses were decoded from (lean-elpi decodes them in Lean).
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct RuleBase {
+    pub goal: Clause,
+    pub clauses: Vec<RClause>,
+    /// Clauses whose head Calls a collected predicate but that are homed elsewhere.
+    pub foreign: Vec<RClause>,
+    /// Clauses whose head Calls `of`, in a home the rule base reads.
+    pub typing: Vec<RClause>,
+    /// The live Elements of the homes the clauses were read from, by id.
+    pub elements: Vec<Element>,
+}
+
+impl RuleBase {
+    /// A rule base a caller supplies itself (a checker's typing clauses, not
+    /// reached from a stored goal; design D12): no foreign or typing clauses
+    /// and no stored Elements.
+    pub fn from_clauses(goal: Clause, clauses: Vec<RClause>) -> RuleBase {
+        RuleBase { goal, clauses, ..RuleBase::default() }
+    }
+
+    /// The clauses that lower, for the Datalog semantics (`RuleBase.program`).
+    pub fn program(&self) -> Vec<DClause> {
+        self.clauses.iter().filter_map(|rc| lower(rc.home, &rc.clause).ok()).collect()
+    }
+}
+
+/// Why a rule base was not collected: a store fault (the solve ends
+/// `failed`), or an error (`engine` for a clause that does not decode).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum CollectFailure {
+    Failed(StoreError),
+    Error(ReasonError),
+}
+
+impl From<StoreError> for CollectFailure {
+    fn from(e: StoreError) -> Self {
+        CollectFailure::Failed(e)
+    }
+}
+
+/* ---------- the predicates a clause Calls ---------- */
+
+fn goal_calls(g: &Goal, out: &mut Vec<Id>) {
+    match g {
+        Goal::Match(_) => {}
+        Goal::Call(p, _) => out.push(*p),
+        Goal::Or(l, r) => {
+            goals_calls(l, out);
+            goals_calls(r, out);
+        }
+        Goal::Not(b) | Goal::Pi(_, b) | Goal::Sigma(_, b) | Goal::Within(_, b) => goals_calls(b, out),
+        Goal::Hyp(a, b) => {
+            a.iter().for_each(|c| goals_calls(&c.body, out));
+            goals_calls(b, out);
+        }
+    }
+}
+
+fn goals_calls(gs: &[Goal], out: &mut Vec<Id>) {
+    gs.iter().for_each(|g| goal_calls(g, out));
+}
+
+/// The predicates a clause's body Calls, assumed clauses' bodies included (`clauseCalls`).
+pub fn clause_calls(c: &Clause) -> Vec<Id> {
+    let mut out = Vec::new();
+    goals_calls(&c.body, &mut out);
+    out
+}
+
+/* ---------- collection ---------- */
+
+/// A codec failure as a reasoning error: a stored clause that does not decode
+/// is `engine`, with the codec error code and the offending id.
+fn codec_error(pred: Id, f: CodecFailure) -> ReasonError {
+    match f {
+        CodecFailure::Codec(e) => {
+            let at = match e.at {
+                ErrorAt::Id(x) => format!(" at {x:?}"),
+                ErrorAt::Pos { line, col } => format!(" at {line}:{col}"),
+                ErrorAt::None => String::new(),
+            };
+            ReasonError::Engine(format!("{}{at} in the clauses of {pred:?}: {}", e.code.name(), e.detail))
+        }
+        CodecFailure::MalformedRequest => {
+            ReasonError::Engine(format!("malformed codec request for the clauses of {pred:?}"))
+        }
+        CodecFailure::NotReady => ReasonError::Runtime("the Lean runtime is not ready".into()),
+        CodecFailure::Internal => ReasonError::Runtime("internal codec failure".into()),
+    }
+}
+
+/// Reads homes once each.
+struct Homes<'v> {
+    view: &'v dyn ReadView,
+    read: BTreeMap<Id, Vec<Element>>,
+}
+
+impl Homes<'_> {
+    fn elements(&mut self, h: Id) -> Result<&[Element], StoreError> {
+        if !self.read.contains_key(&h) {
+            let mut es = self.view.scan_all(&ScanPattern { home: Some(h), ..ScanPattern::default() })?;
+            es.sort_by_key(|e| e.id);
+            self.read.insert(h, es);
+        }
+        Ok(&self.read[&h])
+    }
+}
+
+/// The rule base of `goal` in `view` (`ruleBaseV`): rounds of `clauses_of`
+/// over the `q:Pred` predicates not yet read, each from its home; the first
+/// codec error ends it. Then the clauses of the collected predicates homed
+/// elsewhere (`foreign`) and the clauses whose head Calls `of` in their homes
+/// (`typing`), for the router's notes.
+///
+/// Homes holding a `q:Clause` are visited in id order, where Lean visits them
+/// in view order.
+// @tg: implements:: [[openspec:reasoning#Predicate definitions are homed with their predicate]]
+// @tg: implements:: [[openspec:reasoning#Hypothetical clauses are not rules]] {confidence: partial}
+// @tg: implements:: [[openspec:reasoning#Undecodable clauses fail the solve]]
+// @tg: implements:: [[openspec:reasoning#Typing clauses do not extend the typing predicate]] {confidence: partial}
+pub fn rule_base(view: &dyn ReadView, codec: &dyn Codec, goal: Clause) -> Result<RuleBase, CollectFailure> {
+    let mut homes = Homes { view, read: BTreeMap::new() };
+    let mut home_of: BTreeMap<Id, Id> = BTreeMap::new();
+    let mut done: Vec<Id> = Vec::new();
+    let mut clauses: Vec<RClause> = Vec::new();
+    let mut todo = clause_calls(&goal);
+    loop {
+        let mut round: Vec<Id> = Vec::new();
+        for p in todo {
+            if done.contains(&p) || round.contains(&p) {
+                continue;
+            }
+            match view.get(p)? {
+                Some(e) if e.ty == Q_PRED => {
+                    home_of.insert(p, e.home);
+                    round.push(p);
+                }
+                _ => {}
+            }
+        }
+        if round.is_empty() {
+            break;
+        }
+        let mut cs: Vec<RClause> = Vec::new();
+        for &p in &round {
+            let h = home_of[&p];
+            let got = codec
+                .clauses_of(h, p, homes.elements(h)?)
+                .map_err(|f| CollectFailure::Error(codec_error(p, f)))?;
+            cs.extend(got.into_iter().map(|clause| RClause { home: h, clause }));
+        }
+        todo = cs.iter().flat_map(|rc| clause_calls(&rc.clause)).collect();
+        done.extend(round);
+        clauses.extend(cs);
+    }
+    let mut clause_homes: Vec<Id> = view
+        .scan_all(&ScanPattern { ty: Some(TyFilter::Exact(Q_CLAUSE)), ..ScanPattern::default() })?
+        .into_iter()
+        .map(|e| e.home)
+        .collect();
+    clause_homes.sort();
+    clause_homes.dedup();
+    let mut foreign = Vec::new();
+    for &p in &done {
+        for &h in &clause_homes {
+            if home_of.get(&p) == Some(&h) {
+                continue;
+            }
+            let cs = codec.clauses_of(h, p, homes.elements(h)?).unwrap_or_default();
+            foreign.extend(cs.into_iter().map(|clause| RClause { home: h, clause }));
+        }
+    }
+    let mut pred_homes: Vec<Id> = Vec::new();
+    for p in &done {
+        let h = home_of[p];
+        if !pred_homes.contains(&h) {
+            pred_homes.push(h);
+        }
+    }
+    let mut typing = Vec::new();
+    for &h in &pred_homes {
+        let cs = codec.clauses_of(h, builtin::OF, homes.elements(h)?).unwrap_or_default();
+        typing.extend(cs.into_iter().map(|clause| RClause { home: h, clause }));
+    }
+    let mut elements: Vec<Element> = pred_homes
+        .iter()
+        .flat_map(|h| homes.read.get(h).cloned().unwrap_or_default())
+        .collect();
+    elements.sort_by_key(|e| e.id);
+    Ok(RuleBase { goal, clauses, foreign, typing, elements })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::fragment::tests::*;
+    use super::*;
+    use crate::query::{CodecError, CodecErrorCode, Hints, Local, NameEntry, Program, QueryGraph};
+    use crate::store::{IndexKey, Scan, Stats};
+    use crate::query::Term;
+    use crate::types::{AsOf, Interval, NewElement};
+
+    /// A view over a list of Elements (all visible).
+    pub struct ListView(pub Vec<Element>);
+
+    impl Stats for ListView {
+        fn versions(&self) -> u64 {
+            self.0.len() as u64
+        }
+        fn estimate(&self, _: &ScanPattern) -> u64 {
+            self.0.len() as u64
+        }
+        fn distinct(&self, _: IndexKey) -> u64 {
+            1
+        }
+    }
+
+    impl ReadView for ListView {
+        fn as_of(&self) -> AsOf {
+            AsOf::Tx(0)
+        }
+        fn get(&self, id: Id) -> Result<Option<Element>, StoreError> {
+            Ok(self.0.iter().find(|e| e.id == id).cloned())
+        }
+        fn scan<'a>(&'a self, p: &ScanPattern) -> Scan<'a> {
+            let p = p.clone();
+            Box::new(
+                self.0
+                    .iter()
+                    .filter(move |e| {
+                        p.home.is_none_or(|h| e.home == h)
+                            && match p.ty {
+                                Some(TyFilter::Exact(t)) => e.ty == t,
+                                _ => true,
+                            }
+                    })
+                    .cloned()
+                    .map(Ok),
+            )
+        }
+    }
+
+    pub fn el(id: Id, home: Id, ty: Id) -> Element {
+        Element { id, home, ty, link: None, valid: Interval::ALWAYS, tx: Interval::ALWAYS }
+    }
+
+    /// A codec over a fixed table: the clauses of `(home, pred)` are those
+    /// listed for it whose stored Element (`q:Clause` id) is among the
+    /// Elements passed in; an entry with an error fails.
+    struct TableCodec(Vec<(Id, Id, Id, Result<Clause, CodecError>)>);
+
+    impl Codec for TableCodec {
+        fn parse(&self, _: &str, _: &[NameEntry], _: Id) -> Result<(Program, Vec<Local>, Hints), CodecFailure> {
+            unimplemented!()
+        }
+        fn print(&self, _: &Program, _: &[NameEntry], _: Id, _: &[Local], _: &[Option<String>]) -> Result<String, CodecFailure> {
+            unimplemented!()
+        }
+        fn encode(&self, _: Id, _: &Program, _: &[Local]) -> Result<Vec<NewElement>, CodecFailure> {
+            unimplemented!()
+        }
+        fn decode(&self, _: &QueryGraph) -> Result<(Program, Vec<Local>), CodecFailure> {
+            unimplemented!()
+        }
+        fn clauses_of(&self, home: Id, pred: Id, elements: &[Element]) -> Result<Vec<Clause>, CodecFailure> {
+            let mut out = Vec::new();
+            for (h, p, id, c) in &self.0 {
+                if *h == home && elements.iter().any(|e| e.id == *id && e.ty == Q_CLAUSE) {
+                    match c {
+                        Err(e) => return Err(CodecFailure::Codec(e.clone())),
+                        Ok(c) if *p == pred => out.push(c.clone()),
+                        Ok(_) => {}
+                    }
+                }
+            }
+            Ok(out)
+        }
+        fn retract_program(&self, _: Id, _: Id, _: &[Element]) -> Result<crate::kernel::Delta, CodecFailure> {
+            unimplemented!()
+        }
+    }
+
+    const L2: Id = Id(70400);
+    const STEP: Id = Id(70401);
+    const OTHER: Id = Id(70402);
+
+    /// reach, step and other homed in LIB; reach's two clauses and other's in
+    /// LIB, a third reach clause in L2, a typing clause in LIB.
+    fn fixture() -> (ListView, TableCodec) {
+        let preds = [REACH, STEP, OTHER].map(|p| el(p, LIB, Q_PRED));
+        let mut es: Vec<Element> = preds.to_vec();
+        for (i, h) in [(80001, LIB), (80002, LIB), (80003, L2), (80004, LIB), (80005, LIB), (80006, LIB)] {
+            es.push(el(Id(i), h, Q_CLAUSE));
+        }
+        let step_c = cl(STEP, vec![v(0), v(1)], vec![link(DEPENDS_ON, Slot::Var(0), Slot::Var(1))]);
+        let reach_a = cl(REACH, vec![v(0), v(1)], vec![call(STEP, vec![v(0), v(1)])]);
+        let of_c = cl(builtin::OF, vec![v(0), v(1), v(2)], vec![]);
+        let codec = TableCodec(vec![
+            (LIB, REACH, Id(80001), Ok(reach_a)),
+            (LIB, REACH, Id(80002), Ok(reach2())),
+            (L2, REACH, Id(80003), Ok(reach1())),
+            (LIB, STEP, Id(80004), Ok(step_c)),
+            (LIB, OTHER, Id(80005), Ok(cl(OTHER, vec![], vec![]))),
+            (LIB, builtin::OF, Id(80006), Ok(of_c)),
+        ]);
+        (ListView(es), codec)
+    }
+
+    fn goal_reach() -> Clause {
+        cl(Id(0), vec![v(0)], vec![call(REACH, vec![Term::Const(ALICE), v(0)])])
+    }
+
+    use crate::query::Slot;
+
+    // @tg: verifies:: [[openspec:reasoning#Predicate definitions are homed with their predicate#A clause in another library is ignored]] {level: unit}
+    #[test]
+    fn a_clause_in_another_library_is_ignored() {
+        let (view, codec) = fixture();
+        let rb = rule_base(&view, &codec, goal_reach()).unwrap();
+        let reach: Vec<&RClause> = rb.clauses.iter().filter(|c| c.clause.pred == REACH).collect();
+        assert_eq!(reach.len(), 2);
+        assert!(reach.iter().all(|c| c.home == LIB));
+        assert_eq!(rb.foreign, vec![RClause { home: L2, clause: reach1() }]);
+        let notes = super::super::route::notes(&rb);
+        assert!(notes.contains(&super::super::Note::ForeignClause { home: L2, pred: REACH }));
+        assert!(notes.iter().any(|n| n.name() == "typing-clause-ignored"));
+    }
+
+    // @tg: verifies:: [[openspec:reasoning#Predicate definitions are homed with their predicate#Reachable predicates only]] {level: unit}
+    #[test]
+    fn reachable_predicates_only() {
+        let (view, codec) = fixture();
+        let rb = rule_base(&view, &codec, goal_reach()).unwrap();
+        let mut preds: Vec<Id> = rb.clauses.iter().map(|c| c.clause.pred).collect();
+        preds.dedup();
+        assert_eq!(preds, vec![REACH, STEP]);
+        assert!(rb.clauses.iter().all(|c| c.clause.pred != OTHER));
+        // `of` clauses are never collected, only reported
+        assert_eq!(rb.typing.len(), 1);
+        assert!(rb.elements.iter().all(|e| e.home == LIB));
+    }
+
+    // @tg: verifies:: [[openspec:reasoning#Undecodable clauses fail the solve#Corrupt stored clause]] {level: unit}
+    #[test]
+    fn corrupt_stored_clause() {
+        let (mut view, mut codec) = fixture();
+        view.0.push(el(Id(80009), LIB, Q_CLAUSE));
+        codec.0.push((
+            LIB,
+            STEP,
+            Id(80009),
+            Err(CodecError { code: CodecErrorCode::MalformedNode, at: ErrorAt::Id(Id(80009)), detail: "pos".into() }),
+        ));
+        match rule_base(&view, &codec, goal_reach()) {
+            Err(CollectFailure::Error(ReasonError::Engine(m))) => {
+                assert!(m.starts_with("malformed-node at "), "{m}");
+                assert!(m.contains(&format!("{:?}", Id(80009))), "{m}");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_store_fault_is_not_an_error() {
+        struct Faulty;
+        impl Stats for Faulty {
+            fn versions(&self) -> u64 {
+                0
+            }
+            fn estimate(&self, _: &ScanPattern) -> u64 {
+                0
+            }
+            fn distinct(&self, _: IndexKey) -> u64 {
+                1
+            }
+        }
+        impl ReadView for Faulty {
+            fn as_of(&self) -> AsOf {
+                AsOf::Tx(0)
+            }
+            fn get(&self, _: Id) -> Result<Option<Element>, StoreError> {
+                Err(StoreError::Poisoned)
+            }
+            fn scan<'a>(&'a self, _: &ScanPattern) -> Scan<'a> {
+                Box::new(std::iter::once(Err(StoreError::Poisoned)))
+            }
+        }
+        let (_, codec) = fixture();
+        assert_eq!(rule_base(&Faulty, &codec, goal_reach()), Err(CollectFailure::Failed(StoreError::Poisoned)));
+    }
+
+    #[test]
+    fn non_predicates_are_not_collected() {
+        let (view, codec) = fixture();
+        // a Call of an element that is not a `q:Pred` (here: no element at all) reads nothing
+        let rb = rule_base(&view, &codec, cl(Id(0), vec![], vec![call(Id(99999), vec![])])).unwrap();
+        assert!(rb.clauses.is_empty() && rb.foreign.is_empty() && rb.typing.is_empty());
+        let rb = RuleBase::from_clauses(goal_reach(), vec![RClause { home: LIB, clause: reach1() }]);
+        assert_eq!(rb.program().len(), 1);
+    }
+}

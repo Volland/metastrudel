@@ -1,6 +1,7 @@
 name: Repository checks
 
-# The script checks that need no Lean or Rust toolchain.
+# The script checks that need no Lean toolchain (the reasoner dependency
+# check reads `cargo tree`, which the runner image's Rust provides; it builds nothing).
 on:
   push:
     branches: [main]
@@ -28,3 +29,5 @@ jobs:
         run: python3 scripts/check-modified-requirements.py
       - name: "Shipped q: vocabulary ids are append-only"
         run: python3 scripts/check-vocab-append-only.py
+      - name: Reasoning crates depend only on the core (add-reasoning 4.4)
+        run: scripts/check-reasoner-deps.sh

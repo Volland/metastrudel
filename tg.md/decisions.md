@@ -1207,6 +1207,8 @@ A lazy stream of answers. Datalog produces relations, and a stream across the Le
 
 </option>
 
+Shipped in `metastrudel_core::reason` (add-reasoning 4.1): `Outcome` and `cmp` live in `metastrudel_core::query::engine` so the reasoning crates need only the core, and `metastrudel-query` re-exports them. The core reads no clock: `BudgetMeter::expired(now)` takes the time from the caller. `metastrudel_types::ViewTyper` is the view-based `Typer`, one per solve.
+
 ## Semi-naive Datalog engine returns no partial relation
 
 `metastrudel-reason-datalog` evaluates each stratum semi-naively over the demanded (predicate, scope) pairs, and returns no answers when a solve is exhausted, cancelled or failed (add-reasoning D6).

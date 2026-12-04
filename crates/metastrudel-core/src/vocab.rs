@@ -24,6 +24,7 @@ pub const Q_PROGRAM: Id = Id(32769);
 pub const Q_CLAUSE: Id = Id(32770);
 pub const Q_MATCH: Id = Id(32771);
 pub const Q_CALL: Id = Id(32772);
+pub const Q_PRED: Id = Id(32784);
 pub const Q_BUILTIN: Id = Id(32786);
 pub const Q_NAME: Id = Id(32787);
 pub const Q_HYP_CLAUSE: Id = Id(32788);
