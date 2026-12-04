@@ -4,6 +4,8 @@ import Metastrudel.CheckSmallTyping
 import Metastrudel.CodecVectors
 import Metastrudel.QueryVectors
 import Metastrudel.CompactionVectors
+import Metastrudel.ReasonVectors
+import Metastrudel.CheckSmallReasoning
 
 /-!
 # `metastrudel-ref`: the executable Lean reference
@@ -12,9 +14,11 @@ import Metastrudel.CompactionVectors
   (formats 1, 2 and 3).
 * `serve`: line-delimited JSON requests on stdin, replies on stdout (with the
   replies of codec calls: `parse`, `print`, `encode`, `decode`, `clauses`,
-  `retract`, `echo`).
+  `retract`, `echo`, and of `solves`, add-reasoning task 3.1).
 * `check-small [--disable RULE] [--depth D] [--no-compact]`: the small-scope model check,
   with one compaction at every reachable horizon after each new state.
+* `check-small --reasoning [--neg-reads-current]`: the small-scope check of the
+  Datalog semantics (add-reasoning task 3.3).
 
 This is an executable shell (IO, partial loops are allowed here only).
 -/
@@ -26,7 +30,7 @@ def writeJson (path : System.FilePath) (j : Json) : IO Unit := do
 
 def vectorJ (cap req scen : String) (r : Request) : Json :=
   Json.mkObj [("format", (r.format : Nat)), ("capability", Json.str cap), ("requirement", Json.str req),
-    ("scenario", Json.str scen), ("request", requestJ r), ("expected", CodecVectors.runFull r)]
+    ("scenario", Json.str scen), ("request", requestJ r), ("expected", Datalog.Solve.runAll r)]
 
 def argOf (args : List String) (flag : String) : Option String :=
   match args.dropWhile (· != flag) with
@@ -65,9 +69,20 @@ def gen (args : List String) : IO UInt32 := do
     writeJson (out / "random" / s!"seed-{seed}" / s!"{k}.json")
       (vectorJ "random" s!"seed-{seed}" (toString k) (RandomVectors.sequence (seed * 1000 + k) 6))
   IO.println s!"wrote {Vectors.all.length} named vectors, {CodecVectors.all.length} codec vectors, prelude, golden ids and {count} random vectors to {out}"
+  -- format 1: the reasoning vectors (add-reasoning task 3.2)
+  let mut rejected : List String := []
+  for x in ReasonVectors.all do
+    let j := vectorJ "reasoning" x.requirement x.scenario x.request
+    let outs := ((j.getObjValD "expected").getObjValD "commits").getArr?.toOption.getD #[]
+    if outs.toList.any (fun c => ((c.getObjValD "result").getObjVal? "ok").toOption.isNone) then
+      rejected := rejected ++ [x.scenario]
+    writeJson (out / "reasoning" / Vectors.slug x.requirement / (Vectors.slug x.scenario ++ ".json")) j
+  IO.println s!"wrote {ReasonVectors.all.length} reasoning vectors to {out}"
+  -- the `serve` path on the hand-written `reach a Y` request
+  unless ReasonVectors.serveAnswersReach do rejected := rejected ++ ["serve: reach a Y"]
   -- format 2: the typing vectors (design D10)
   let out2 : System.FilePath := (argOf args "--out2").getD ((out.parent.getD ".") / "v2").toString
-  let mut bad : List String := []
+  let mut bad : List String := rejected
   for v in Typing.Fx.typingVectors ++ Typing.Fx.typingCoverage do
     let dir := if Typing.Fx.typingCoverage.any (·.scenario == v.scenario) then out2 / "typing" / "coverage"
       else out2 / "typing" / Vectors.slug v.requirement
@@ -103,7 +118,7 @@ partial def serveLoop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit :
   let line := String.ofList (line.toList.filter fun c => c != '\n' && c != '\r')
   if !line.isEmpty then
     let reply := match Json.parse line >>= parseRequest with
-      | .ok r => CodecVectors.runFull r
+      | .ok r => Datalog.Solve.runAll r
       | .error e => Json.mkObj [("format", (formatVersion : Nat)), ("error", Json.str e)]
     stdout.putStrLn reply.compress
     stdout.flush
@@ -153,6 +168,7 @@ def checkSmallTyping (args : List String) : IO UInt32 := do
 
 def checkSmall (args : List String) : IO UInt32 := do
   if args.contains "--typing" then return ← checkSmallTyping args
+  if args.contains "--reasoning" then return ← CheckSmallReasoning.main (args.contains "--neg-reads-current")
   let disabled := match argOf args "--disable" with
     | some r => RuleId.all.filter (·.name == r)
     | none => []
@@ -169,4 +185,4 @@ def main (args : List String) : IO UInt32 := do
   | "gen" :: rest => gen rest
   | "serve" :: _ => serveLoop (← IO.getStdin) (← IO.getStdout); return 0
   | "check-small" :: rest => checkSmall rest
-  | _ => IO.eprintln "usage: metastrudel-ref (gen --seed N --count K --out DIR | serve | check-small [--disable RULE] [--depth D] [--no-compact] | check-small --typing [--disable-affected N] [--source NAME])"; return 2
+  | _ => IO.eprintln "usage: metastrudel-ref (gen --seed N --count K --out DIR | serve | check-small [--disable RULE] [--depth D] [--no-compact] | check-small --typing [--disable-affected N] [--source NAME] | check-small --reasoning [--neg-reads-current])"; return 2

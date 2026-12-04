@@ -21,6 +21,9 @@ import Metastrudel.Datalog
 import Metastrudel.Datalog.Semantics
 import Metastrudel.Datalog.Route
 import Metastrudel.Datalog.Tests
+import Metastrudel.Datalog.Solve
+import Metastrudel.ReasonVectors
+import Metastrudel.CheckSmallReasoning
 import Metastrudel.Elpi.Compile
 import Metastrudel.Elpi.Scan
 import Metastrudel.History

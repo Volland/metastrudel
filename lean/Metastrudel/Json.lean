@@ -46,6 +46,11 @@ it. Its reply holds `compact`, with `{"ok": {"horizon", "removed"}}` or
 below it answers `"compacted-view"`, and so does a history range that starts
 below it. Before any compaction the horizon is `Timestamp.min`, so formats 1
 and 2 answer as before.
+
+A format 1 request may carry `solves` (task 3.1 of `add-reasoning`): each a
+name, an as-of, an optional scope Context, a goal (`pred` and `args`, each
+`{"var": n}` or `{"term": …}`) and an optional `stepLimit`, answered after the
+commits by `Datalog.Solve.runAll` under `solves.<name>` of the reply.
 -/
 namespace Metastrudel.Js
 open Lean
@@ -202,6 +207,9 @@ def hashNamed : String → Option (Bytes → Bytes)
   | "weak8" => some weak8
   | _ => none
 
+/-- The default step limit of a solve ([[openspec:reasoning#Budgets]]). -/
+def defaultStepLimit : Nat := 1000000
+
 /-- A format 2 `typed` query: is `term` of type `type` in Context `context`
 (`typedB holdsAll`, with the term's Element, or the Context for a Value, as carrier). -/
 structure TypedQ where
@@ -246,6 +254,19 @@ structure HistoryQ where
   pattern : ScanPattern := {}
   limit : Nat := 10000
   after : Option History.Cursor := none
+
+/-- A format 1 `solves` entry (design D2 of `add-reasoning`, task 3.1): the
+Call `pred args` solved in the Context `scope` (All when absent) as of `asOf`,
+after every commit, within `stepLimit` steps. An argument is a variable or a
+Term (`{"var": n}` or `{"term": …}`). The rule set is the `q:` elements the
+commits stored. -/
+structure SolveQ where
+  name : String
+  asOf : AsOfSpec
+  scope : Option Id := none
+  pred : Id
+  args : List Query.Term
+  stepLimit : Nat := defaultStepLimit
 
 /-- The format 2 entries of one commit. -/
 structure CommitQ where
@@ -309,6 +330,8 @@ structure Request where
   /-- Format 3: the whole sequence, commits and maintenance steps; empty when
   the sequence is `commits` alone. -/
   steps : List ReqStep := []
+  /-- Format 1: solves, answered after the commits (add-reasoning task 3.1). -/
+  solves : List SolveQ := []
 
 /-- The sequence a request runs: `steps` when given, else its commits. -/
 def Request.seq (r : Request) : List ReqStep :=
@@ -432,6 +455,19 @@ def typedQJ (q : TypedQ) : Json :=
 def matchQJ (q : MatchQ) : Json :=
   Json.mkObj [("name", Json.str q.name), ("pattern", Json.str q.pattern), ("input", Json.str q.input)]
 
+/-- A solve argument: `{"var": n}` or `{"term": …}`; other Terms are not sent. -/
+def solveArgJ : Query.Term → Json
+  | .var i => Json.mkObj [("var", toJson i)]
+  | .const x => Json.mkObj [("term", termJ (.ref x))]
+  | .val v => Json.mkObj [("term", termJ (.val v))]
+  | _ => Json.null
+
+def solveQJ (q : SolveQ) : Json :=
+  Json.mkObj ([("name", Json.str q.name), ("asOf", asOfSpecJ q.asOf)] ++
+    (match q.scope with | some m => [("scope", Json.str (idHex m))] | none => []) ++
+    [("goal", Json.mkObj [("pred", Json.str (idHex q.pred)), ("args", Json.arr (q.args.map solveArgJ).toArray)])] ++
+    (if q.stepLimit == defaultStepLimit then [] else [("stepLimit", intStr q.stepLimit)]))
+
 /-- The format 2 entries of a commit, only those that are not defaults. -/
 def commitQJ (q : CommitQ) : List (String × Json) :=
   (match q.checker with | some c => [("checker", Json.str c)] | none => []) ++
@@ -460,7 +496,8 @@ def requestJ (r : Request) : Json :=
       Json.mkObj [("name", Json.str n), ("bytes", Json.str (b64enc b))]).toArray)] ++
     (if r.codec.isEmpty then [] else [("codec", Json.arr (r.codec.map fun c =>
       Json.mkObj ([("name", Json.str c.name), ("call", Json.str c.call), ("request", Json.str (b64enc c.request))] ++
-        (match c.source with | some t => [("source", Json.str t)] | none => []))).toArray)]))
+        (match c.source with | some t => [("source", Json.str t)] | none => []))).toArray)]) ++
+    (if r.solves.isEmpty then [] else [("solves", Json.arr (r.solves.map solveQJ).toArray)]))
 
 /-! ## Running a request -/
 
@@ -875,6 +912,27 @@ def parseStep3 (c : Json) : Except String ReqStep := do
   let d ← (arrOr c "delta").toList.mapM parseOp
   pure (.commit d (← parseInt (← c.getObjVal? "tx")))
 
+/-- A solve argument: a variable or a Term (an id or a Value). -/
+def parseSolveArg (j : Json) : Except String Query.Term := do
+  if let some v := getOpt j "var" then return .var (← v.getNat?)
+  if let some t := getOpt j "term" then
+    return match ← parseTerm t with
+      | .ref x => .const x
+      | .val v => .val v
+  throw s!"bad solve argument: {j.compress}"
+
+def parseSolveQ (j : Json) : Except String SolveQ := do
+  let goal ← j.getObjVal? "goal"
+  pure { name := ← (← j.getObjVal? "name").getStr?, asOf := ← parseAsOf (← j.getObjVal? "asOf"),
+         scope := ← parseScopeId j, pred := ← parseIdJ (← goal.getObjVal? "pred"),
+         args := ← (arrOr goal "args").toList.mapM parseSolveArg,
+         stepLimit := ← match getOpt j "stepLimit" with
+           | none => pure defaultStepLimit
+           | some v => do
+             let i ← parseInt v
+             if i < 0 then throw "stepLimit must not be negative"
+             pure i.toNat }
+
 def parseRequest (j : Json) : Except String Request := do
   let fmt ← (← j.getObjVal? "format").getNat?
   unless formatVersions.contains fmt do throw s!"unknown format {fmt}"
@@ -910,8 +968,10 @@ def parseRequest (j : Json) : Except String Request := do
            request := ← b64dec (← (← c.getObjVal? "request").getStr?),
            source := (getOpt c "source").bind (·.getStr?.toOption) : CodecCall }
   if fmt != 1 && !codec.isEmpty then throw "codec calls are format 1"
+  let solves ← (arrOr j "solves").toList.mapM parseSolveQ
+  if fmt != 1 && !solves.isEmpty then throw "solves are format 1"
   pure { format := fmt, hash, checker, commits, queries := if fmt == 1 then [] else queries, scans, lookups, decodes,
-         codec, steps := if hasMaint then seq else [] }
+         codec, steps := if hasMaint then seq else [], solves }
 
 /-- Round trip check of the codec helpers. -/
 example : True := trivial

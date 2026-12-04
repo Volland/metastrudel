@@ -1184,11 +1184,13 @@ pub fn run_request<T: Target>(t: &mut T, r: &Request) -> J {
 
 /// Normalise a reply for comparison: violation lists as sets, and no codec
 /// replies (the kernel replay does not run the
-/// codec; the codec replay compares them through the ABI), and no `queries`
-/// or `planChecks` replies (the query conformance suite compares them).
+/// codec; the codec replay compares them through the ABI), no `solves`
+/// replies (the reasoners replay them, `openspec:reasoning#Reasoning test vectors`),
+/// and no `queries` or `planChecks` replies (the query conformance suite compares them).
 pub fn normalise(mut j: J) -> J {
     if let Some(m) = j.as_object_mut() {
         m.remove("codec");
+        m.remove("solves");
     }
     if let Some(cs) = j.get_mut("commits").and_then(|c| c.as_array_mut()) {
         for c in cs {
