@@ -1788,7 +1788,7 @@ pub fn commit<T: crate::store::WriteTx>(
         t: c.t,
         checker: name,
     };
-    tx.apply(checked);
+    tx.apply(checked).map_err(CommitError::Storage)?;
     checker.committed(&CommitNotice {
         store,
         base,

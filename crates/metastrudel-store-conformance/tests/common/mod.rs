@@ -205,7 +205,7 @@ impl WriteTx for ListTx<'_> {
     fn last_checker(&self) -> Option<String> {
         self.0.last_checker.read().unwrap().clone()
     }
-    fn apply(self, d: CheckedDelta) {
+    fn apply(self, d: CheckedDelta) -> Result<(), StoreError> {
         *self.0.last_checker.write().unwrap() = Some(d.checker().to_string());
         let mut v = self.0.versions.write().unwrap();
         for e in v.iter_mut() {
@@ -214,6 +214,7 @@ impl WriteTx for ListTx<'_> {
             }
         }
         v.extend(d.versions().iter().cloned());
+        Ok(())
     }
 }
 

@@ -472,8 +472,10 @@ pub trait WriteTx {
     /// when the store does not know it (a fresh store).
     fn last_checker(&self) -> Option<String>;
     /// Apply a delta the kernel has checked, and record `d.checker()` as the
-    /// last checker. Only `kernel::commit` calls this.
-    fn apply(self, d: CheckedDelta);
+    /// last checker. Only `kernel::commit` calls this. A durable store's
+    /// storage commit can fail: the error says whether it may have applied
+    /// (design D4); nothing is visible to views until it returns `Ok`.
+    fn apply(self, d: CheckedDelta) -> Result<(), StoreError>;
 }
 
 /// A storage engine (`openspec:store#Store conformance suite`).

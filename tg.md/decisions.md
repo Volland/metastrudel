@@ -966,6 +966,8 @@ The fault layer is a redb `StorageBackend` wrapper and a SQLite VFS shim, each b
 
 `run_all` refuses a store that declares durability, naming `run_all_durable`. That entry point takes a `DurableFixture` (open a database in a directory, the store's `FaultPlan`, header doctoring, primary records), runs the shared store-contract list `run_store_tests` on fresh databases, then the durable tests, so a store crate supplies only its fixture (tasks 6.1, 6.2). The suite's list store doubles as a stub durable store (`tests/durable_stub.rs`) whose databases live in a per-path registry, so reopening keeps them.
 
+The redb store (`metastrudel-store-redb`, task 7.1) is the first real fixture: one file, locked with `fs4` and handed to redb through the store's own `StorageBackend`, its header read through an in-memory overlay so a refusal writes nothing. Commits and compactions are each one `Durability::Immediate` write transaction, and a storage failure counts as applied only if a sync happened. The suite's cost is the kernel checker, so the workspace optimises `metastrudel-core` and `redb` in dev builds: the in-memory suite went from 470 s to 77 s, the redb suite runs in about 210 s.
+
 <option id="fault-layer" outcome="chosen">
 
 Inject faults below the storage library, including dropped and torn unsynced writes.

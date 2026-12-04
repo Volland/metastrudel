@@ -49,4 +49,13 @@ trybuild = "1"
 redb = "2"
 rusqlite = { version = "0.40", features = ["bundled"] }
 fs4 = { version = "0.13", features = ["sync"] }
+nix = { version = "0.30", features = ["fs"] }
 tempfile = "3"
+
+# The kernel checker and the storage engine dominate the conformance suites:
+# optimise them in test builds too (debug assertions stay on).
+[profile.dev.package.metastrudel-core]
+opt-level = 2
+
+[profile.dev.package.redb]
+opt-level = 2

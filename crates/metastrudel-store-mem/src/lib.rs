@@ -525,7 +525,7 @@ impl WriteTx for MemTx<'_> {
     }
     // @tg: implements:: [[openspec:store#Retraction never deletes]]
     // @tg: implements:: [[openspec:store#Commits record their checker]]
-    fn apply(self, d: CheckedDelta) {
+    fn apply(self, d: CheckedDelta) -> Result<(), StoreError> {
         let mut st = self.store.state.write().unwrap();
         let t = d.tx();
         for id in d.closes() {
@@ -545,6 +545,7 @@ impl WriteTx for MemTx<'_> {
         }
         st.last = t;
         st.last_checker = Some(d.checker().to_string());
+        Ok(())
     }
 }
 

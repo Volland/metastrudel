@@ -11,6 +11,9 @@ metastrudel-core.workspace = true
 redb.workspace = true
 fs4.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+
 [dev-dependencies]
 metastrudel-store-conformance.workspace = true
 tempfile.workspace = true
