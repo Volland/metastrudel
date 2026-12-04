@@ -1,6 +1,6 @@
 ---
 type: Concept
-openspec: [kernel, store, persistence, typing, query-codec, query]
+openspec: [kernel, store, persistence, typing, query-codec, query, reasoning]
 ---
 # Concept model
 
@@ -147,10 +147,14 @@ Scopes do not accumulate: a goal is judged in its innermost `M |- …`, and the 
 
 The planner may attach an informational note to a negation over an open context, but it never rejects the query.
 
+With Calls (M4), a rule-defined predicate means the stratified perfect model of its rule base, indexed by (scope, predicate): a Call in scope M reads M's members, and `q.here` inside a clause is the scope of the Call. A Derived fact is never stored and has no id, home or time. Negation over a Call needs a stratified rule base; a solve that did not complete is never read as absence.
+
 - decided_by:: [[tg.md/adr/0010-negation-is-scoped-absence]]
 - decided_by:: [[tg.md/adr/0028-global-view-is-a-scope]] {aspect: "the scope All"}
 - decided_by:: [[tg.md/adr/0045-query-answers-are-sets]] {aspect: "Answers are sets"}
 - decided_by:: [[tg.md/adr/0046-scopes-do-not-accumulate]] {aspect: "innermost scope"}
+- decided_by:: [[tg.md/adr/0050-derived-facts-are-not-stored]] {aspect: "derived facts are never stored"}
+- decided_by:: [[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]] {aspect: "a rule set reads the caller's scope"}
 
 ## Stored queries
 
@@ -171,7 +175,11 @@ A unary surface atom `p X` means derived typing in the current scope, not the de
 - decided_by:: [[tg.md/adr/0043-one-lean-decoder-and-a-canonical-query-ast]] {aspect: "one Lean decoder, canonical AST"}
 - decided_by:: [[tg.md/adr/0044-match-type-slot-exact-or-with-subtypes]] {aspect: "q:type and q:isa slots, shape"}
 - decided_by:: [[tg.md/adr/0047-query-time-is-a-run-parameter]] {aspect: "query time is a run parameter"}
+- decided_by:: [[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]] {aspect: "a predicate's clauses share its home"}
+- decided_by:: [[tg.md/adr/0054-datalog-safety-is-judged-left-to-right]] {aspect: "Datalog safety is judged left to right"}
 
 The `query` spec states how a query runs (M3): the `metastrudel-query` engine checks safety, plans the body from the store's advisory statistics and streams its Answers over one read view, as of a time given to the run, not stored with the query.
 
 The `query-codec` spec states the stored form: a program is a `q:Program` atom whose clauses, goals and terms are content-addressed nodes homed in the program's library, and only the codec reads or writes those nodes: the Lean exports (parse, normalise, encode, decode, present) and `metastrudel-codec`, which loads them from a view and stores the `q:hints` Links.
+
+The `reasoning` spec states how Calls are answered (M4): the rule base of a goal is the clauses homed with each predicate it reaches, read from the run's view; each SCC routes to the Datalog engine when it and everything below it is in the safe, stratified fragment, and to lean-elpi otherwise. Routing reads the rule base only, never data or budgets, and the two engines give the same answer set wherever lean-elpi completes. The builtin `of` is M1's typing judgment in the scope, never extended by stored clauses.

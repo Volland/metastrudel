@@ -85,7 +85,7 @@ Each task follows the order Lean statement → Lean definition → Lean proof �
 
 ## 9. Docs and graph
 
-- [ ] 9.1 Add `openspec: [reasoning]` to the frontmatter of `tg.md/concept-model.md`, and update `[[concept-model#Concept model#Scope and absence]]` and `[[concept-model#Concept model#Stored queries]]` to describe rule-defined predicates, derived facts and routing, with `decided_by::` edges to ADRs 0050, 0051 and 0054. Verify that `tg check` and `tg ontology check` pass.
+- [x] 9.1 Add `openspec: [reasoning]` to the frontmatter of `tg.md/concept-model.md`, and update `[[concept-model#Concept model#Scope and absence]]` and `[[concept-model#Concept model#Stored queries]]` to describe rule-defined predicates, derived facts and routing, with `decided_by::` edges to ADRs 0050, 0051 and 0054. Verify that `tg check` and `tg ontology check` pass. Done: `openspec: [..., reasoning]` in the frontmatter; Scope and absence describes Calls as the scope-indexed perfect model, derived facts and negation over Calls (decided_by ADRs 0050 and 0051); Stored queries describes rule bases, routing per SCC and `of` (decided_by ADRs 0051 and 0054).
 - [ ] 9.2 When the lean-elpi release from 0.4 lands, update `[[constraints#Constraints#lean-elpi platform]]` (version, commit, the new Host API rows in the coverage table). Mark `docs/predesign.md` §8.3 as history and open question 3 as resolved by ADRs 0053 and 0088. Verify with `grep` that §8.3 names `runSliceIO` and that open question 3 starts with `[Resolved`.
 
 ## 10. Integration check
