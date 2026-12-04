@@ -964,6 +964,8 @@ Durable stores run `run_all_durable`: the store-agnostic suite plus durability t
 
 The fault layer is a redb `StorageBackend` wrapper and a SQLite VFS shim, each behind its crate's `fault-injection` feature and never in a release build.
 
+`run_all` refuses a store that declares durability, naming `run_all_durable`. That entry point takes a `DurableFixture` (open a database in a directory, the store's `FaultPlan`, header doctoring, primary records), runs the shared store-contract list `run_store_tests` on fresh databases, then the durable tests, so a store crate supplies only its fixture (tasks 6.1, 6.2). The suite's list store doubles as a stub durable store (`tests/durable_stub.rs`) whose databases live in a per-path registry, so reopening keeps them.
+
 <option id="fault-layer" outcome="chosen">
 
 Inject faults below the storage library, including dropped and torn unsynced writes.
@@ -1089,4 +1091,3 @@ The first `normalize` matched reserved forms before binders, which made `encode_
 - motivated_by:: [[decisions#Decode checks each node, then the whole program]] {weight: primary, note: "decode rejects a node whose key links do not hash to its id"}
 
 With the old form, a hash that sent two different `q:Var` nodes to one id merged them under `eraseDups`, kept their key links apart, and made `decode` and `keyHashOk` fail; `CodecTests.lean` keeps that hash (`Hw`) as a regression. `encode_commits` also assumes `CollisionFreeIn g` (an encoded id already in the graph has the same key content: the `Hc` regression), and `retractProgram_commits` assumes `RootUnreferenced` (no live Link of the home outside the program names the root: the `pr1`/`pr2` regression, refused by `key-stable`). `retractProgram` itself is unchanged.
-

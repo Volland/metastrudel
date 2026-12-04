@@ -1045,9 +1045,24 @@ pub fn default_hash() -> HashFn {
 
 /// Run every conformance test against the store `make` builds.
 // @tg: implements:: [[openspec:store#Store conformance suite]]
+/// Fails, naming `run_all_durable`, when the store declares durability: a
+/// durable store is tested through the fixture entry point, which also
+/// reopens databases and injects faults (design D8).
+// @tg: implements:: [[openspec:store#Store conformance suite]]
 pub fn run_all<S: Store>(make: impl Fn(Arc<dyn Clock>) -> S) {
-    let make: Make<S> = &make;
-    let tests: Vec<(&str, Test<S>)> = vec![
+    let probe = make(ScriptedClock::new(0));
+    assert!(
+        !probe.durable(),
+        "run_all: this store declares durability; test it with run_all_durable(fixture), \
+         which also reopens databases and injects faults"
+    );
+    drop(probe);
+    run_store_tests(&make);
+}
+
+/// Every test of the store contract, on stores `make` builds; returns their names.
+pub fn run_store_tests<S: Store>(make: Make<S>) -> Vec<&'static str> {
+    let tests: Vec<(&'static str, Test<S>)> = vec![
         (
             "transaction_time_clock_steps_back",
             transaction_time_clock_steps_back::<S>,
@@ -1130,11 +1145,15 @@ pub fn run_all<S: Store>(make: impl Fn(Arc<dyn Clock>) -> S) {
         .into_iter()
         .chain(crate::query_store::tests::<S>())
         .chain(crate::compaction::tests::<S>());
+    let mut names = Vec::new();
     for (name, t) in tests {
         eprintln!("conformance: {name}");
         t(make);
+        names.push(name);
     }
     crate::scenarios::run_scenarios(make);
+    names.push("scenarios");
+    names
 }
 
 /// Replay one named vector (path relative to the corpus) on a fresh store.

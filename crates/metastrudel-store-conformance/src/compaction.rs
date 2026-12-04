@@ -3,7 +3,7 @@
 //! views bounded by the horizon, views preserved above it, idempotence, the
 //! clamp by open views and history scans, and commits after compaction.
 use crate::query_store::{patterns, small_history};
-use crate::suite::{atom, link, Harness, Make, ALICE, BOB, PERSON};
+use crate::suite::{atom, link, Harness, Make, ALICE, ALICE_NAME, BOB, NAME, PERSON};
 use metastrudel_core::identity::{content_id, key_link_id, KeyEntry};
 use metastrudel_core::prelude as p;
 use metastrudel_core::*;
@@ -260,6 +260,121 @@ pub fn compaction_waits_for_no_writer<S: Store>(make: Make<S>) {
     assert_eq!(h.store.horizon(), MIN_TIMESTAMP);
 }
 
+// @tg: verifies:: [[openspec:store#Compaction is atomic#Readers during compaction]] {level: integration}
+pub fn readers_during_compaction<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    let [_, t2, t3, t4, _] = five(&h);
+    let before = (reads(&h, AsOf::Now), reads(&h, AsOf::Tx(t4)));
+    let done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            for t in [t2, t3, t4] {
+                h.store.compact(t).unwrap();
+            }
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        let mut rounds = 0;
+        while !done.load(std::sync::atomic::Ordering::SeqCst) || rounds < 3 {
+            assert_eq!((reads(&h, AsOf::Now), reads(&h, AsOf::Tx(t4))), before, "a view saw a mix");
+            rounds += 1;
+        }
+    });
+    assert_eq!(h.store.horizon(), t4);
+}
+
+// @tg: verifies:: [[openspec:store#Compaction is atomic#Writer during an explicit compaction]] {level: integration}
+pub fn writer_during_an_explicit_compaction<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    let [.., t4, _] = five(&h);
+    let done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            for _ in 0..200 {
+                match h.store.compact(t4) {
+                    Ok(c) => assert_eq!(c.horizon, t4),
+                    Err(e) => assert_eq!(e, StoreError::WriteBusy, "only the writer can refuse compaction"),
+                }
+            }
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        while !done.load(std::sync::atomic::Ordering::SeqCst) {
+            match h.store.write() {
+                Ok(tx) => drop(tx),
+                Err(e) => assert_eq!(e, StoreError::WriteBusy, "a writer during compaction is refused, not blocked"),
+            }
+        }
+    });
+    assert!(h.store.write().is_ok(), "once compaction returns a write transaction opens");
+}
+
+/* ---------- Opening a view does not race with compaction ---------- */
+
+// @tg: verifies:: [[openspec:store#Opening a view does not race with compaction#View above the pending horizon does not wait]] {level: integration}
+pub fn view_above_the_pending_horizon_does_not_wait<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    let [_, _, t3, t4, _] = five(&h);
+    let bob = h.get(AsOf::Tx(t4), BOB);
+    assert!(bob.is_some());
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let mut slowest = std::time::Duration::ZERO;
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            for _ in 0..200 {
+                let _ = h.store.compact(t3);
+            }
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        while !done.load(std::sync::atomic::Ordering::SeqCst) {
+            let start = std::time::Instant::now();
+            let v = h.store.view(AsOf::Tx(t4)).expect("a view above the pending horizon opens");
+            slowest = slowest.max(start.elapsed());
+            assert_eq!(v.get(BOB).unwrap(), bob);
+        }
+    });
+    assert!(slowest < std::time::Duration::from_secs(1), "a view above the pending horizon waited {slowest:?}");
+}
+
+/* ---------- Compaction keeps the graph well-formed ---------- */
+
+/// t1: Person, name and alice; t2: alice's name Link; t4: alice retracted (the
+/// cascade retracts the Link); t5, when `later`: bob.
+fn named_alice<S: Store>(h: &Harness<S>, later: bool) -> Vec<Timestamp> {
+    let mut ts = vec![
+        h.commit(&[atom(PERSON, p::ROOT, p::TYPE), atom(NAME, p::ROOT, p::ATTRIBUTE), atom(ALICE, p::ROOT, PERSON)], 10),
+        h.commit(&[link(ALICE_NAME, NAME, ALICE, Term::Val(Value::str("Alice")), None)], 20),
+        h.commit(&[Op::Retract(ALICE)], 40),
+    ];
+    if later {
+        ts.push(h.commit(&[atom(BOB, p::ROOT, PERSON)], 50));
+    }
+    ts.into_iter().map(|r| r.unwrap().tx).collect()
+}
+
+// @tg: verifies:: [[openspec:store#Compaction keeps the graph well-formed#Retained links keep their endpoints]] {level: integration}
+pub fn retained_links_keep_their_endpoints<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    let ts = named_alice(&h, false);
+    let t3 = ts[1] + 1;
+    assert!(t3 < ts[2]);
+    assert_eq!(h.store.compact(t3), Ok(Compaction { horizon: t3, removed: 0 }));
+    let name = h.get(AsOf::Tx(t3), ALICE_NAME).expect("the name Link is retained");
+    assert_eq!(name.link.map(|(s, _)| s), Some(ALICE));
+    assert!(h.get(AsOf::Tx(t3), ALICE).is_some(), "its subject is retained");
+}
+
+// @tg: verifies:: [[openspec:store#Compaction keeps the graph well-formed#Removal follows the cascade]] {level: integration}
+pub fn removal_follows_the_cascade<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    let ts = named_alice(&h, true);
+    let t5 = ts[3];
+    let n = versions(&h);
+    assert_eq!(h.store.compact(t5), Ok(Compaction { horizon: t5, removed: 2 }));
+    assert_eq!(versions(&h), n - 2);
+    let all = HistoryPattern::default();
+    let (events, _) = crate::vectors::drain_history(h.store.history(t5, t5 + 1, &all, HistoryOptions::default())).unwrap();
+    assert!(events.iter().all(|ev| ev.element.id != ALICE && ev.element.id != ALICE_NAME), "{events:?}");
+}
+
 /* ---------- Commits after compaction ---------- */
 
 // @tg: verifies:: [[openspec:store#Commits after compaction#Accepted delta is accepted after compaction]] {level: integration}
@@ -359,6 +474,11 @@ pub fn tests<S: Store>() -> Vec<(&'static str, crate::suite::Test<S>)> {
         ("history_range_below_the_horizon", history_range_below_the_horizon::<S>),
         ("held_history_scan_clamps_compaction", held_history_scan_clamps_compaction::<S>),
         ("compaction_waits_for_no_writer", compaction_waits_for_no_writer::<S>),
+        ("readers_during_compaction", readers_during_compaction::<S>),
+        ("writer_during_an_explicit_compaction", writer_during_an_explicit_compaction::<S>),
+        ("view_above_the_pending_horizon_does_not_wait", view_above_the_pending_horizon_does_not_wait::<S>),
+        ("retained_links_keep_their_endpoints", retained_links_keep_their_endpoints::<S>),
+        ("removal_follows_the_cascade", removal_follows_the_cascade::<S>),
         ("accepted_delta_is_accepted_after_compaction", accepted_delta_is_accepted_after_compaction::<S>),
         ("removed_id_is_forgotten", removed_id_is_forgotten::<S>),
         ("key_marks_unfreeze_when_every_instance_is_removed", key_marks_unfreeze_when_every_instance_is_removed::<S>),
