@@ -939,6 +939,8 @@ Open refuses network file systems, then takes an exclusive `fs4` lock on the mai
 
 The lock belongs to the file, so symlinks, hard links and other spellings of the path reach the same lock; a second open in one process fails too.
 
+On macOS an `flock` on the main file conflicts with SQLite's own POSIX locks, in the same process and in others (task 8.1, `tests/locks.rs` of `metastrudel-store-sqlite`). There the SQLite store locks `.metastrudel-<dev>-<inode>.lock` in the database's real directory instead: named by the main file's device and inode, so every spelling of the path that resolves to that directory reaches the same lock. Linux keeps the lock on the main file. The store reads the file signature before it locks, so a file of another kind gets no lock file.
+
 <option id="lock-the-file" outcome="chosen">
 
 `try_lock_exclusive` on the database file itself.
@@ -973,6 +975,8 @@ The redb store (`metastrudel-store-redb`, task 7.1) is the first real fixture: o
 The durable tests are written against the fixture alone: it opens databases, names the main file, reads and doctors the header and primary records, and empties the indexes. Kill tests re-run the test binary as a child (`METASTRUDEL_DURABLE_CHILD`) that acknowledges each step on stdout. The parent kills it at a seeded moment, and `crash.rs` requires the reopened state to come after a prefix of the script that includes every acknowledgement. The reference prefixes come from a run without kills on the same store, which itself replays the Lean vectors. A test that needs files, children or the fault layer skips with a message, so the stub runs the whole list. `METASTRUDEL_DURABLE_ONLY` picks tests by name.
 
 The redb fault layer (`fault-injection`) keeps every write after the last sync in memory, so it can drop them, keep a seeded subset, or tear the last one. redb refuses every call after an I/O error, so the store reopens it on the same locked file after any failure: a fault with `applied: No` leaves a working store, and views already open keep their snapshot. Freed pages in the middle of the file are only given back by `Database::compact`, which the store runs after a compaction when no view is open.
+
+The SQLite store (`metastrudel-store-sqlite`, tasks 8.1–8.4) keeps the redb store's structure and the same keys in `WITHOUT ROWID` tables. It reads the header without touching the database files: through a read-only `immutable` connection when the `-wal` holds no frames, and from a temporary copy of the main file and the `-wal` when it does, so SQLite's log replay never writes the originals. One writer connection runs each commit and compaction as `BEGIN IMMEDIATE … COMMIT`; views take reader connections from a pool up to `max_readers`. After each write it checkpoints with `TRUNCATE` when no view is open, else with `PASSIVE` once the log passes 64 MiB. A clean close removes the `-wal`, so a `-wal` found at open is reported as `recovered`. A failed fsync is `applied: Unknown`; any other failure is `applied: No`, because SQLite rolls back before the log sync. The database uses `auto_vacuum = INCREMENTAL`, and a compaction with no view open runs `incremental_vacuum` in its own transaction, as the redb store runs `Database::compact`. Its fault layer is a VFS registered under its own name per fixture, wrapping the default VFS. It buffers the writes to the main file and the `-wal` per file until that file's sync, passes the `-shm` through, and after a simulated power loss ignores truncations and deletions too.
 
 <option id="fault-layer" outcome="chosen">
 

@@ -126,6 +126,32 @@ impl<S: Store> Target for Harness<S> {
         -> Option<Result<crate::vectors::HistoryPage, StoreError>> {
         Some(vectors::drain_history(self.store.history(lo, hi, p, opts)))
     }
+    fn horizon(&self) -> Timestamp {
+        self.store.horizon()
+    }
+    fn compact(&mut self, h: Timestamp) -> Option<Result<Compaction, StoreError>> {
+        Some(self.store.compact(h))
+    }
+    /// A policy run through the store's own compaction, its commit times read
+    /// from the history scan of everything at or after the horizon.
+    fn retain(&mut self, p: &vectors::RetainSpec) -> Option<Result<Option<Compaction>, StoreError>> {
+        let times = match store_commit_times(&self.store) {
+            Ok(t) => t,
+            Err(e) => return Some(Err(e)),
+        };
+        vectors::retain_by_compaction(self, p, &times)
+    }
+}
+
+/// The distinct event times at or after the horizon, newest first: the commit
+/// times a store still knows (`commitTimes` in Lean).
+pub fn store_commit_times<S: Store>(s: &S) -> Result<Vec<Timestamp>, StoreError> {
+    let all = HistoryPattern::of_scan(&ScanPattern::default()).expect("the empty pattern");
+    let (evs, _) = vectors::drain_history(s.history(s.horizon(), s.last_commit().saturating_add(1), &all, HistoryOptions { limit: u32::MAX, after: None }))?;
+    let mut ts: Vec<Timestamp> = evs.iter().map(|e| e.at).collect();
+    ts.sort_unstable_by(|a, b| b.cmp(a));
+    ts.dedup();
+    Ok(ts)
 }
 
 /* ---------- vocabulary ---------- */
@@ -794,8 +820,8 @@ pub fn replay_vector<S: Store>(make: Make<S>, v: &vectors::VectorFile) -> Replay
     }
 }
 
-/// Replay every vector of both corpora with its transaction times: every
-/// format 1 vector, and the format 2 vectors whose checkers are all `none`.
+/// Replay every vector of the three corpora with its transaction times: every
+/// format 1 vector, and the format 2 and 3 vectors whose checkers are all `none`.
 // @tg: verifies:: [[openspec:store#Lean reference and test vectors#Vector replay]] {level: differential}
 // @tg: verifies:: [[openspec:store#Lean reference and test vectors]] {level: differential}
 // @tg: verifies:: [[openspec:store#Lean reference and test vectors#Format 1 vectors still replay]] {level: differential}
@@ -806,6 +832,7 @@ pub fn vector_replay<S: Store>(make: Make<S>) {
     for p in v1
         .iter()
         .chain(&vectors::vector_paths(&vectors::corpus_v2_dir()))
+        .chain(&vectors::vector_paths(&vectors::corpus_v3_dir()))
     {
         let v = vectors::read_vector(p).unwrap_or_else(|e| panic!("{e}"));
         if v.request.hash != "blake3" {

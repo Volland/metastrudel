@@ -1588,10 +1588,11 @@ impl StoreInner {
         let last = self.last_commit();
         let horizon = self.horizon();
         let skip = |outcome| RetentionRun { clock: now, target: horizon, horizon, removed: 0, outcome };
-        let run = if policy.keeps_all() {
-            skip(RetentionOutcome::Compacted)
-        } else if clock_ahead(&policy, now, last) {
+        // the clock check comes first, for every policy (`Db.retain`)
+        let run = if clock_ahead(&policy, now, last) {
             skip(RetentionOutcome::ClockAhead)
+        } else if policy.keeps_all() {
+            skip(RetentionOutcome::Compacted)
         } else if let Some(mut slot) = self.slot.try_policy() {
             let n = policy.keep_commits.map(|n| n as usize).unwrap_or(0);
             match self.commit_times(n).map(|ts| retention_target(&policy, now, last, &ts)) {

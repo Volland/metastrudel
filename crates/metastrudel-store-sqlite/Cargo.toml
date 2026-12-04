@@ -11,10 +11,23 @@ metastrudel-core.workspace = true
 rusqlite.workspace = true
 fs4.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+
 [dev-dependencies]
-metastrudel-store-conformance.workspace = true
+metastrudel-store-conformance = { workspace = true, features = ["bench"] }
 tempfile.workspace = true
+criterion.workspace = true
+metastrudel-ref-bridge.workspace = true
+proptest.workspace = true
+serde_json.workspace = true
 
 [features]
+# The differential against metastrudel-ref (needs `lake build` in lean/).
+differential = []
 # Storage-fault injection for the crash and fault tests (design D8); never in a release build.
 fault-injection = []
+
+[[bench]]
+name = "store"
+harness = false

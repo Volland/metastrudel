@@ -1,0 +1,37 @@
+name: Store conformance
+
+# The store contract on every store (add-persistent-stores 9.3, 11.4): `run_all`
+# on the in-memory store, `run_all_durable` on both durable stores, and the M3
+# query conformance suite on all three. None of these crates needs Lean.
+# The commands, and their tg annotation, are in scripts/store-conformance.sh.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # fewer kills than a local run; METASTRUDEL_CRASH_SEED replays a failure
+  METASTRUDEL_KILLS: "50"
+
+jobs:
+  store:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        store: [mem, redb, sqlite]
+    name: ${{ matrix.store }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.store }}
+      - name: Conformance
+        run: scripts/store-conformance.sh ${{ matrix.store }}

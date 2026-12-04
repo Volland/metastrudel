@@ -34,6 +34,7 @@ pub fn tests<F: DurableFixture>() -> Vec<(&'static str, DurableTest<F>)> {
         ("newer_index_set_is_refused", newer_index_set_is_refused::<F>),
         ("different_hash_is_refused", different_hash_is_refused::<F>),
         ("different_base_is_refused", different_base_is_refused::<F>),
+        ("refused_sqlite_database_keeps_its_write_ahead_log", refused_sqlite_database_keeps_its_write_ahead_log::<F>),
         ("stale_indexes_are_rebuilt_on_open", stale_indexes_are_rebuilt_on_open::<F>),
         ("upgrade_seeds_the_missing_reserved_elements", upgrade_seeds_the_missing_reserved_elements::<F>),
         ("unknown_base_cannot_be_upgraded", unknown_base_cannot_be_upgraded::<F>),
@@ -468,6 +469,30 @@ pub fn different_base_is_refused<F: DurableFixture>(f: &F, scratch: &Scratch) {
         }
         e => panic!("expected an incompatible-base error, got {e}"),
     }
+}
+
+/* ---------- Refusal leaves the files unchanged ---------- */
+
+/// A SQLite database whose doctored header is in its `-wal`, not yet
+/// checkpointed: the SQLite fixture's `set_header` leaves its change there,
+/// as a crash right after it would. The refusal leaves the main file, the
+/// `-wal` and the `-shm` byte for byte as they were.
+// @tg: verifies:: [[openspec:persistence#Refusal leaves the files unchanged#Refused SQLite database keeps its write-ahead log]] {level: integration}
+pub fn refused_sqlite_database_keeps_its_write_ahead_log<F: DurableFixture>(f: &F, scratch: &Scratch) {
+    let test = "refused_sqlite_database_keeps_its_write_ahead_log";
+    if !needs_files(f, test) {
+        return;
+    }
+    if f.kind() != "sqlite" {
+        return skip(test, "the store keeps no write-ahead log beside its database file");
+    }
+    let dir = closed_db(f, scratch);
+    f.set_header(&dir, "format", "2");
+    let wal = std::path::PathBuf::from(format!("{}-wal", f.file(&dir).display()));
+    let logged = std::fs::metadata(&wal).map(|m| m.len()).unwrap_or(0);
+    assert!(logged > 0, "the -wal holds the doctoring commit, not yet checkpointed");
+    assert_eq!(incompatible(refused(f, &dir, blake3)), ("format".into(), "2".into(), "1".into()));
+    assert_eq!(std::fs::metadata(&wal).map(|m| m.len()).unwrap_or(0), logged, "the -wal is still there");
 }
 
 // @tg: verifies:: [[openspec:persistence#Derived indexes are rebuilt#Stale indexes are rebuilt on open]] {level: integration}

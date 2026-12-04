@@ -3,10 +3,13 @@
 //! replay of every vector of `testvectors/v1`. A store that declares
 //! durability is tested with `run_all_durable` and a [`durable::DurableFixture`].
 
+#[cfg(feature = "bench")]
+pub mod bench;
 pub mod compaction;
 pub mod child;
 pub mod crash;
 pub mod durable;
+pub mod durable_diff;
 pub mod durable_faults;
 pub mod durable_retention;
 pub mod durable_tests;

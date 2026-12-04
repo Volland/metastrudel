@@ -127,7 +127,9 @@ pub trait DurableFixture: Sync {
     fn leftover_create(&self, dir: &Path) -> PathBuf;
     /// The header fields of the closed database in `dir`.
     fn header(&self, dir: &Path) -> BTreeMap<String, String>;
-    /// Doctor a header field of the closed database in `dir`.
+    /// Doctor a header field of the closed database in `dir`. A SQLite
+    /// fixture leaves the change in the `-wal`, not yet checkpointed (Refused
+    /// SQLite database keeps its write-ahead log relies on it).
     fn set_header(&self, dir: &Path, field: &str, value: &str);
     /// Empty every derived index of the closed database in `dir`.
     fn clear_indexes(&self, dir: &Path);

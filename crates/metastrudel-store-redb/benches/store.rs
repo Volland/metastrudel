@@ -1,0 +1,19 @@
+//! Commit latency and open time on the redb store (add-persistent-stores 9.4).
+use criterion::{criterion_group, criterion_main, Criterion};
+use metastrudel_core::identity::blake3;
+use metastrudel_core::store::durable::OpenDurable;
+use metastrudel_store_conformance::bench;
+use metastrudel_store_redb::RedbStore;
+
+fn benches(c: &mut Criterion) {
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let mut k = 0;
+    bench::commit_latency(c, "redb", |clock| {
+        k += 1;
+        RedbStore::open(&dir.path().join(format!("commit-{k}.redb")), clock, blake3).expect("open").0
+    });
+    bench::open_time::<RedbStore>(c, "redb", |n| dir.path().join(format!("open-{n}.redb")));
+}
+
+criterion_group!(store, benches);
+criterion_main!(store);

@@ -284,3 +284,53 @@ fn replay_choices() {
         }
     }
 }
+
+/* ---------- compaction, reopen and retain steps (add-persistent-stores 9.1, 9.5) ---------- */
+
+/// Run `cases` generated format 3 cases (deterministic unless `DIFF_RANDOM`)
+/// on the in-memory store, where `reopen` is the identity.
+fn maintenance_differential(cases: u32, steps: metastrudel_ref_bridge::diff::Steps) -> metastrudel_ref_bridge::diff::Tally {
+    use metastrudel_ref_bridge::diff;
+    let config = Config { cases, failure_persistence: None, ..Config::default() };
+    let mut runner = if std::env::var_os("DIFF_RANDOM").is_some() {
+        TestRunner::new(config)
+    } else {
+        TestRunner::new_with_rng(
+            config,
+            proptest::test_runner::TestRng::deterministic_rng(proptest::test_runner::RngAlgorithm::ChaCha),
+        )
+    };
+    let tally = Mutex::new(diff::Tally::default());
+    let result = runner.run(&prop::collection::vec(any::<u32>(), 64..512), |ch| {
+        let case = diff::generate(&ch, steps).map_err(TestCaseError::fail)?;
+        let hash = vectors::hash_named(&case.request.hash).unwrap();
+        let mut h = Harness::new(&|clock| <MemStore as OpenStore>::open(clock, hash));
+        diff::check(&case, &mut h, &mut tally.lock().unwrap()).map_err(TestCaseError::fail)
+    });
+    if let Err(e) = result {
+        panic!("{e}");
+    }
+    let t = tally.into_inner().unwrap();
+    eprintln!("differential (maintenance): {t:?}");
+    t
+}
+
+// @tg: verifies:: [[openspec:persistence#Differential testing with reopen and compaction#Durable store agrees with the reference]] {level: differential}
+// @tg: verifies:: [[openspec:store#Compaction preserves views at or above the horizon#Views after the horizon are unchanged]] {level: differential}
+// @tg: verifies:: [[openspec:store#Commits after compaction#Accepted delta is accepted after compaction]] {level: differential}
+// @tg: verifies:: [[openspec:store#Compaction keeps the graph well-formed#Retained links keep their endpoints]] {level: differential}
+#[test]
+fn store_with_compaction_and_reopen_agrees_with_metastrudel_ref() {
+    let cases = std::env::var("DIFF_CASES").ok().and_then(|v| v.parse().ok()).unwrap_or(1000);
+    let t = maintenance_differential(cases, metastrudel_ref_bridge::diff::Steps { retain: false });
+    assert!(t.removing > 0, "no compaction removed a version");
+    assert!(t.reopens >= t.cases, "fewer than one reopen per case: {t:?}");
+}
+
+// @tg: verifies:: [[openspec:persistence#Retention target]] {level: differential}
+#[test]
+fn retain_steps_agree_with_metastrudel_ref() {
+    let cases = std::env::var("DIFF_CASES").ok().and_then(|v| v.parse().ok()).unwrap_or(1000);
+    let t = maintenance_differential(cases, metastrudel_ref_bridge::diff::Steps { retain: true });
+    assert!(t.retains > 0 && t.removing > 0, "no retain step removed a version: {t:?}");
+}

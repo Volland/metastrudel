@@ -1,6 +1,9 @@
 //! Dev-only bridge to the Lean reference: one `metastrudel-ref serve` process
 //! per test binary, line-delimited JSON (format 1, design D9).
 
+pub mod diff;
+pub mod gen;
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};

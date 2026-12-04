@@ -45,6 +45,7 @@ rust_decimal = "1"
 proptest = "1"
 loom = "0.7"
 stateright = "0.31"
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 base64 = "0.22"
 trybuild = "1"
 redb = "2"
@@ -59,4 +60,10 @@ tempfile = "3"
 opt-level = 2
 
 [profile.dev.package.redb]
+opt-level = 2
+
+[profile.dev.package.libsqlite3-sys]
+opt-level = 2
+
+[profile.dev.package.metastrudel-store-sqlite]
 opt-level = 2

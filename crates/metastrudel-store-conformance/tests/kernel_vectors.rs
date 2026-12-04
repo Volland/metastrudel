@@ -1,5 +1,5 @@
 //! Replay every vector of `testvectors/v1`, and every checker-`none` vector of
-//! `testvectors/v2`, against the pure Rust kernel and compare with the Lean
+//! `testvectors/v2` and `testvectors/v3` (compaction and retain steps), against the pure Rust kernel and compare with the Lean
 //! reference's expected outcome.
 use metastrudel_store_conformance::vectors::*;
 
@@ -10,6 +10,7 @@ fn pure_kernel_reproduces_every_vector() {
     let mut paths = vector_paths(&corpus_dir());
     assert!(paths.len() > 100, "corpus not found");
     paths.extend(vector_paths(&corpus_v2_dir()));
+    paths.extend(vector_paths(&corpus_v3_dir()));
     let mut failures = Vec::new();
     for p in &paths {
         let v = read_vector(p).unwrap();

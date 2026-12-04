@@ -22,7 +22,7 @@ One database is one file (plus SQLite's `-wal` and `-shm`) holding a header, a p
 - decided_by:: [[tg.md/adr/0059-on-disk-format-versioning]] {aspect: "header fields and index set"}
 - decided_by:: [[tg.md/adr/0057-one-process-per-database]] {aspect: "exclusive open"}
 
-Open reads the file signature, then only the header, and refuses a database of another kind, format, hash, base or a newer index set before writing anything. An older index set rebuilds the derived tables. One process holds a database at a time through a `flock` on the main file, so symlinks and other spellings of the path reach the same lock; network file systems are refused. Creating a database is atomic: it is built under a temporary name and renamed into place.
+Open reads the file signature, then only the header, and refuses a database of another kind, format, hash, base or a newer index set before writing anything. An older index set rebuilds the derived tables. One process holds a database at a time through a `flock` on the main file, so symlinks and other spellings of the path reach the same lock; network file systems are refused. On macOS, where that `flock` would block SQLite's own locks, the SQLite store locks a `.metastrudel-<dev>-<inode>.lock` file beside the database instead, named by the main file's device and inode ([[decisions#Decisions#Exclusive open locks the database file]]). Creating a database is atomic: it is built under a temporary name and renamed into place.
 
 ## Compaction and the horizon
 
@@ -72,3 +72,20 @@ A durable store may be opened with a retention policy that compacts in the backg
 - decided_by:: [[tg.md/adr/0087-retention-policy]] {aspect: retention}
 
 The duration rule measures back from the earlier of the clock reading and the last commit, so a clock jump forward does not move the target; the commit-count rule takes the N-th newest commit time; the target never passes the last commit. A clock far ahead of the last commit skips the run. A policy thread runs after each commit and on an interval of the store's `Timer`. It takes the writer slot only when free, removes versions in batches, and hands the slot to a waiting writer between batches, so a writer waits for one batch at most. An open view holds the run back to its time. Runs are idempotent and survive crashes. `retention_status()` reports the policy, the horizon, the last run with its outcome (compacted, skipped while a writer was open, skipped for a clock ahead, held back by a view, failed) and the number of finished runs; the default policy keeps everything and never runs.
+
+## Differential testing with maintenance steps
+
+Format 3 vectors put `compact`, `reopen` and `retain` steps between commits; the Rust replayer runs them on every store, and generated cases compare each store with `metastrudel-ref` after every step.
+
+- decided_by:: [[tg.md/adr/0055-compaction-horizon]] {aspect: "reads through the horizon"}
+- decided_by:: [[tg.md/adr/0087-retention-policy]] {aspect: "retain steps"}
+
+Every read of a replay goes through the horizon: below it a view answers `compacted-view`. The generator of `metastrudel-ref-bridge` (`diff.rs`) adds compactions at commit times seen so far or past the last commit, reopens, and policy runs; the durable stores reopen for real and run `apply_retention` under the step's policy. A divergence prints its shrunk case as a format 3 vector, which `cargo xtask save-vector` writes under `testvectors/v3/regressions/`. The retain differential found that the redb store skipped the clock check for the keep-all policy; every policy now checks the clock first, as `Db.retain` does. A test with a store that forgets its horizon on reopen shows that the divergence is captured; its vector, cut down to lookups, is kept as `testvectors/v3/regressions/horizon-forgotten-on-reopen.json`, which every store replays.
+
+The `Store conformance` CI job runs `scripts/store-conformance.sh` for each store on Linux and macOS: `run_all` and the query conformance suite on the in-memory store, and `run_all_durable` with and without the fault layer on redb and SQLite.
+
+## Commit cost
+
+Commit latency grows with the store: the kernel reads every retained version for each commit. The benchmark of task 9.4 (`cargo bench`, numbers in `target/criterion`) measures it.
+
+On one laptop, a one-Atom commit takes about 5 ms on the in-memory store, 12 ms on redb and 23 ms on SQLite at 10,000 Elements, and 51, 86 and 101 ms at 100,000. Opening takes 15 to 19 ms on redb and under 1 ms on SQLite at both sizes, because open does not scan.

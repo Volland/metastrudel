@@ -21,7 +21,7 @@ use smol_str::SmolStr;
 /// The format of the M0 corpus (`testvectors/v1`).
 pub const FORMAT: u64 = 1;
 /// The formats this harness reads.
-pub const FORMATS: [u64; 2] = [1, 2];
+pub const FORMATS: [u64; 3] = [1, 2, 3];
 /// The checker names a format 2 request may give.
 pub const CHECKER_NAMES: [&str; 2] = ["none", "fast"];
 
@@ -407,6 +407,44 @@ pub struct CodecCall {
 /// The ABI functions a codec call may name.
 pub const CODEC_CALLS: [&str; 7] = ["parse", "print", "encode", "decode", "clauses", "retract", "echo"];
 
+/// A format 3 `retain` step: one retention policy run at clock reading `now`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RetainSpec {
+    pub now: Timestamp,
+    /// µs.
+    pub keep_for: Option<i64>,
+    pub keep_commits: Option<u32>,
+    /// µs.
+    pub max_skew: i64,
+}
+
+/// The default `maxSkew` of a `retain` step: one hour (`Retention.keepAll`).
+pub const DEFAULT_MAX_SKEW: i64 = 3_600_000_000;
+
+impl RetainSpec {
+    /// The policy of this step (`check_every` is not used by one run).
+    pub fn policy(&self) -> metastrudel_core::store::durable::RetentionPolicy {
+        let us = |v: i64| std::time::Duration::from_micros(v.max(0) as u64);
+        metastrudel_core::store::durable::RetentionPolicy {
+            keep_for: self.keep_for.map(us),
+            keep_commits: self.keep_commits,
+            max_clock_skew: us(self.max_skew),
+            ..Default::default()
+        }
+    }
+}
+
+/// One entry of a request's `commits` array (format 3 adds maintenance steps).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    /// The commit `commits[i]`.
+    Commit(usize),
+    Compact(Timestamp),
+    /// Close and reopen a durable store; the identity elsewhere.
+    Reopen,
+    Retain(RetainSpec),
+}
+
 /// A request: commits replayed from a fresh store, and named reads after each commit.
 #[derive(Clone, Debug)]
 pub struct Request {
@@ -415,7 +453,10 @@ pub struct Request {
     /// Format 2: the checker of every commit without its own.
     pub checker: String,
     pub commits: Vec<(Delta, Timestamp)>,
-    /// Format 2: per commit, by position (a missing entry is the default).
+    /// Format 3: the steps, commits and maintenance, in order; empty means
+    /// every commit in order.
+    pub steps: Vec<Step>,
+    /// Format 2: per step, by position (a missing entry is the default).
     pub queries: Vec<CommitQ>,
     pub scans: Vec<ScanSpec>,
     pub lookups: Vec<LookupSpec>,
@@ -431,6 +472,7 @@ impl Default for Request {
             hash: "blake3".into(),
             checker: "none".into(),
             commits: vec![],
+            steps: vec![],
             queries: vec![],
             scans: vec![],
             lookups: vec![],
@@ -441,6 +483,14 @@ impl Default for Request {
 }
 
 impl Request {
+    /// The steps in order: `steps`, or every commit when it is empty.
+    pub fn steps(&self) -> Vec<Step> {
+        if self.steps.is_empty() {
+            (0..self.commits.len()).map(Step::Commit).collect()
+        } else {
+            self.steps.clone()
+        }
+    }
     /// The format 2 entries of commit `i`.
     pub fn query_at(&self, i: usize) -> CommitQ {
         self.queries.get(i).cloned().unwrap_or_default()
@@ -599,18 +649,34 @@ pub fn parse_request(j: &J) -> R<Request> {
     if fmt == 1 && (get(j, "checker").is_some() || queries.iter().any(|q| !q.is_default())) {
         return Err("format 1 request with format 2 entries".into());
     }
-    let commits = arr(j, "commits")
-        .iter()
-        .map(|c| {
-            Ok((
-                arr(c, "delta")
-                    .iter()
-                    .map(parse_op)
-                    .collect::<R<Vec<_>>>()?,
-                parse_i64(req(c, "tx")?)?,
-            ))
-        })
-        .collect::<R<Vec<_>>>()?;
+    let mut commits = Vec::new();
+    let mut steps = Vec::new();
+    for c in arr(j, "commits") {
+        if let Some(h) = get(c, "compact") {
+            steps.push(Step::Compact(parse_i64(h)?));
+        } else if let Some(r) = get(c, "retain") {
+            let opt = |k: &str| get(r, k).map(parse_i64).transpose();
+            steps.push(Step::Retain(RetainSpec {
+                now: parse_i64(req(r, "now")?)?,
+                keep_for: opt("keepFor")?,
+                keep_commits: get(r, "keepCommits")
+                    .map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("keepCommits must be a count"))
+                    .transpose()?,
+                max_skew: opt("maxSkew")?.unwrap_or(DEFAULT_MAX_SKEW),
+            }));
+        } else if let Some(b) = get(c, "reopen") {
+            if b.as_bool() != Some(true) {
+                return Err("reopen must be true".into());
+            }
+            steps.push(Step::Reopen);
+        } else {
+            steps.push(Step::Commit(commits.len()));
+            commits.push((arr(c, "delta").iter().map(parse_op).collect::<R<Vec<_>>>()?, parse_i64(req(c, "tx")?)?));
+        }
+    }
+    if fmt < 3 && steps.iter().any(|s| !matches!(s, Step::Commit(_))) {
+        return Err("compact, reopen and retain steps are format 3".into());
+    }
     let scans = arr(j, "scans")
         .iter()
         .map(|s| {
@@ -663,12 +729,28 @@ pub fn parse_request(j: &J) -> R<Request> {
         hash,
         checker,
         commits,
+        steps,
         queries: if fmt == 1 { vec![] } else { queries },
         scans,
         lookups,
         decodes,
         codec,
     })
+}
+
+fn retain_j(p: &RetainSpec) -> J {
+    let mut m = Map::new();
+    m.insert("now".into(), int_j(p.now as i128));
+    if let Some(d) = p.keep_for {
+        m.insert("keepFor".into(), int_j(d as i128));
+    }
+    if let Some(n) = p.keep_commits {
+        m.insert("keepCommits".into(), json!(n));
+    }
+    if p.max_skew != DEFAULT_MAX_SKEW {
+        m.insert("maxSkew".into(), int_j(p.max_skew as i128));
+    }
+    J::Object(m)
 }
 
 fn typed_q_j(q: &TypedQ) -> J {
@@ -708,10 +790,24 @@ pub fn request_j(r: &Request) -> J {
     let v2 = r.format >= 2;
     let mut j = json!({
         "format": r.format, "hash": r.hash,
-        "commits": r.commits.iter().enumerate().map(|(i, (d, t))| {
+        "commits": r.steps().iter().enumerate().map(|(i, st)| {
             let mut m = Map::new();
-            m.insert("tx".into(), int_j(*t as i128));
-            m.insert("delta".into(), d.iter().map(op_j).collect());
+            match st {
+                Step::Commit(k) => {
+                    let (d, t) = &r.commits[*k];
+                    m.insert("tx".into(), int_j(*t as i128));
+                    m.insert("delta".into(), d.iter().map(op_j).collect());
+                }
+                Step::Compact(h) => {
+                    m.insert("compact".into(), int_j(*h as i128));
+                }
+                Step::Reopen => {
+                    m.insert("reopen".into(), json!(true));
+                }
+                Step::Retain(p) => {
+                    m.insert("retain".into(), retain_j(p));
+                }
+            }
             if v2 {
                 commit_q_j(&mut m, &r.query_at(i));
             }
@@ -775,6 +871,52 @@ pub trait Target {
         -> Option<Result<HistoryPage, StoreError>> {
         None
     }
+    /// The compaction horizon (format 3).
+    fn horizon(&self) -> Timestamp {
+        MIN_TIMESTAMP
+    }
+    /// A `compact` step, or `None` if this target cannot compact.
+    fn compact(&mut self, _h: Timestamp) -> Option<Result<Compaction, StoreError>> {
+        None
+    }
+    /// A `retain` step: the compaction, or `None` inside for a clock-ahead
+    /// skip; `None` if this target cannot run a policy.
+    fn retain(&mut self, _p: &RetainSpec) -> Option<Result<Option<Compaction>, StoreError>> {
+        None
+    }
+    /// A `reopen` step: close and reopen a durable store; the identity elsewhere.
+    fn reopen(&mut self) {}
+}
+
+/// A policy run over a target's own compaction, as `Db.retain` defines it:
+/// skipped when the clock is too far ahead, else a compaction to the target.
+pub fn retain_by_compaction<T: Target + ?Sized>(t: &mut T, p: &RetainSpec, commit_times: &[Timestamp])
+    -> Option<Result<Option<Compaction>, StoreError>> {
+    use metastrudel_core::store::compaction::{clock_ahead, retention_target};
+    let policy = p.policy();
+    let last = t.last();
+    if clock_ahead(&policy, p.now, last) {
+        return Some(Ok(None));
+    }
+    let target = retention_target(&policy, p.now, last, commit_times);
+    t.compact(target).map(|r| r.map(Some))
+}
+
+fn compact_reply(r: Option<Result<Compaction, StoreError>>, outcome: Option<&str>) -> J {
+    match r {
+        None => json!(UNSUPPORTED),
+        Some(Ok(c)) => {
+            let mut ok = json!({ "horizon": int_j(c.horizon as i128), "removed": c.removed });
+            if let Some(o) = outcome {
+                ok["outcome"] = json!(o);
+            }
+            json!({ "ok": ok })
+        }
+        Some(Err(StoreError::FutureHorizon { asked, last })) => {
+            json!({ "err": { "future-horizon": { "horizon": int_j(asked as i128), "last": int_j(last as i128) } } })
+        }
+        Some(Err(e)) => json!(format!("error: {e}")),
+    }
 }
 
 /// The reply to a `history` entry (`historyReply` in Lean).
@@ -787,10 +929,14 @@ pub fn history_reply<T: Target>(t: &T, q: &HistoryQ) -> J {
         Ok(p) => p,
         Err(_) => return json!("unsupported-pattern"),
     };
+    if q.lo < t.horizon() {
+        return json!("compacted-view");
+    }
     let after = q.after.map(|(at, kind, id, start)| HistoryCursor { at, kind, id, start, pin: None });
     match t.history(q.lo, q.hi, &p, HistoryOptions { limit: q.limit, after }) {
         None => json!(UNSUPPORTED),
         Some(Err(StoreError::FutureView { .. })) => json!("future-view"),
+        Some(Err(StoreError::CompactedView { .. })) => json!("compacted-view"),
         Some(Err(StoreError::UnsupportedPattern(_))) => json!("unsupported-pattern"),
         Some(Err(e)) => json!(format!("error: {e}")),
         Some(Ok((evs, c))) => json!({
@@ -831,6 +977,8 @@ pub const UNSUPPORTED: &str = "unsupported";
 pub struct PureGraph {
     pub g: Graph,
     pub hash: HashFn,
+    /// The compaction horizon (`Db.horizon`).
+    pub horizon: Timestamp,
 }
 
 impl PureGraph {
@@ -838,6 +986,7 @@ impl PureGraph {
         PureGraph {
             g: metastrudel_core::vocab::base(),
             hash,
+            horizon: MIN_TIMESTAMP,
         }
     }
 }
@@ -866,6 +1015,24 @@ impl Target for PureGraph {
     fn lookup(&self, at: AsOf, id: Id) -> Option<Option<Element>> {
         Some(kernel::view(&self.g, at).into_iter().find(|e| e.id == id))
     }
+    fn horizon(&self) -> Timestamp {
+        self.horizon
+    }
+    /// `Db.compact`: refused past the last commit, else to `max horizon h`.
+    fn compact(&mut self, h: Timestamp) -> Option<Result<Compaction, StoreError>> {
+        let last = kernel::last_tx(&self.g);
+        if h > last {
+            return Some(Err(StoreError::FutureHorizon { asked: h, last }));
+        }
+        self.horizon = self.horizon.max(h);
+        let before = self.g.len();
+        self.g.retain(|e| kernel::retained(self.horizon, e));
+        Some(Ok(Compaction { horizon: self.horizon, removed: (before - self.g.len()) as u64 }))
+    }
+    fn retain(&mut self, p: &RetainSpec) -> Option<Result<Option<Compaction>, StoreError>> {
+        let times = metastrudel_core::store::compaction::commit_times(self.horizon, &self.g);
+        retain_by_compaction(self, p, &times)
+    }
     fn history(&self, lo: Timestamp, hi: Timestamp, p: &HistoryPattern, opts: HistoryOptions)
         -> Option<Result<HistoryPage, StoreError>> {
         Some(check_history_range(hi, kernel::last_tx(&self.g)).map(|()| {
@@ -888,6 +1055,21 @@ pub fn resolve(last: Timestamp, a: &AsOfSpec) -> Option<AsOf> {
     })
 }
 
+/// An as-of against a store with a horizon (`resolveIn` in Lean):
+/// `future-view` after the last commit, `compacted-view` below the horizon.
+pub fn resolve_in(last: Timestamp, horizon: Timestamp, a: &AsOfSpec) -> Result<AsOf, &'static str> {
+    let at = resolve(last, a).ok_or("future-view")?;
+    let tx = match at {
+        AsOf::Tx(t) => t,
+        AsOf::Bitemporal { tx, .. } => tx,
+        AsOf::Now => last,
+    };
+    if tx < horizon {
+        return Err("compacted-view");
+    }
+    Ok(at)
+}
+
 pub fn sort_versions(mut v: Vec<Element>) -> Vec<Element> {
     v.sort_by_key(|e| (e.id, e.tx.start));
     v
@@ -898,42 +1080,66 @@ pub fn sort_versions(mut v: Vec<Element>) -> Vec<Element> {
 pub fn run_request<T: Target>(t: &mut T, r: &Request) -> J {
     let v2 = r.format >= 2;
     let mut commits = Vec::new();
-    for (i, (d, clock)) in r.commits.iter().enumerate() {
+    for (i, st) in r.steps().iter().enumerate() {
         let q = r.query_at(i);
         let chk = r.checker_at(i);
-        let affected = if q.affected {
-            match t.affected(d, *clock) {
-                None => json!(UNSUPPORTED),
-                Some(None) => J::Null,
-                Some(Some(ids)) => ids_j(&ids),
+        let mut affected = J::Null;
+        let head = match st {
+            Step::Commit(k) => {
+                let (d, clock) = &r.commits[*k];
+                if q.affected {
+                    affected = match t.affected(d, *clock) {
+                        None => json!(UNSUPPORTED),
+                        Some(None) => J::Null,
+                        Some(Some(ids)) => ids_j(&ids),
+                    };
+                }
+                let result = match t.commit(d, *clock, &chk) {
+                    Ok(cr) if v2 => json!({ "ok": result_j2(&cr) }),
+                    Ok(cr) => json!({ "ok": result_j(&cr) }),
+                    Err(vs) => json!({ "err": vs.iter().map(violation_j).collect::<Vec<_>>() }),
+                };
+                ("result", result)
             }
-        } else {
-            J::Null
+            Step::Compact(h) => ("compact", compact_reply(t.compact(*h), None)),
+            Step::Retain(p) => {
+                let horizon = t.horizon();
+                let reply = match t.retain(p) {
+                    Some(Ok(None)) => compact_reply(Some(Ok(Compaction { horizon, removed: 0 })), Some("clock-ahead")),
+                    other => compact_reply(other.map(|r| r.map(|c| c.expect("a run"))), Some("compacted")),
+                };
+                ("retain", reply)
+            }
+            Step::Reopen => {
+                t.reopen();
+                ("reopen", json!(true))
+            }
         };
-        let result = match t.commit(d, *clock, &chk) {
-            Ok(cr) if v2 => json!({ "ok": result_j2(&cr) }),
-            Ok(cr) => json!({ "ok": result_j(&cr) }),
-            Err(vs) => json!({ "err": vs.iter().map(violation_j).collect::<Vec<_>>() }),
-        };
-        let last = t.last();
+        let (last, horizon) = (t.last(), t.horizon());
         let mut scans = Map::new();
         for s in &r.scans {
-            let v = match resolve(last, &s.as_of).and_then(|a| t.scan(a, &s.pattern)) {
-                None => json!("future-view"),
-                Some(es) => J::Array(sort_versions(es).iter().map(element_j).collect()),
+            let v = match resolve_in(last, horizon, &s.as_of) {
+                Err(e) => json!(e),
+                Ok(a) => match t.scan(a, &s.pattern) {
+                    None => json!("future-view"),
+                    Some(es) => J::Array(sort_versions(es).iter().map(element_j).collect()),
+                },
             };
             scans.insert(s.name.clone(), v);
         }
         let mut lookups = Map::new();
         for l in &r.lookups {
-            let v = match resolve(last, &l.as_of).and_then(|a| t.lookup(a, l.id)) {
-                None => json!("future-view"),
-                Some(e) => e.as_ref().map(element_j).unwrap_or(J::Null),
+            let v = match resolve_in(last, horizon, &l.as_of) {
+                Err(e) => json!(e),
+                Ok(a) => match t.lookup(a, l.id) {
+                    None => json!("future-view"),
+                    Some(e) => e.as_ref().map(element_j).unwrap_or(J::Null),
+                },
             };
             lookups.insert(l.name.clone(), v);
         }
         let mut c = Map::new();
-        c.insert("result".into(), result);
+        c.insert(head.0.into(), head.1);
         c.insert("scans".into(), J::Object(scans));
         c.insert("lookups".into(), J::Object(lookups));
         if v2 {
@@ -1076,6 +1282,11 @@ pub fn corpus_dir() -> std::path::PathBuf {
 /// The format 2 corpus directory of this repository (`testvectors/v2`).
 pub fn corpus_v2_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v2")
+}
+
+/// The format 3 corpus: compaction, reopen and retain steps (add-persistent-stores D9).
+pub fn corpus_v3_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v3")
 }
 
 /// Whether a store with only the no-op Checker replays `v`: its request

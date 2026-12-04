@@ -1,0 +1,296 @@
+{
+  "capability": "regressions",
+  "expected": {
+    "commits": [
+      {
+        "lookups": {
+          "x@0": null,
+          "x@185": "future-view",
+          "x@85": "future-view",
+          "x@last": null
+        },
+        "result": {
+          "err": [
+            {
+              "context": null,
+              "elements": [
+                "000000000000000000000000000f4241"
+              ],
+              "rule": "prelude",
+              "source": "kernel"
+            }
+          ]
+        },
+        "scans": {}
+      },
+      {
+        "lookups": {
+          "x@0": null,
+          "x@185": "future-view",
+          "x@85": "future-view",
+          "x@last": null
+        },
+        "reopen": true,
+        "scans": {}
+      },
+      {
+        "lookups": {
+          "x@0": null,
+          "x@185": "future-view",
+          "x@85": "future-view",
+          "x@last": null
+        },
+        "result": {
+          "ok": {
+            "asserted": [],
+            "checker": "none",
+            "noops": [],
+            "retracted": [],
+            "tx": "0"
+          }
+        },
+        "scans": {}
+      },
+      {
+        "lookups": {
+          "x@0": null,
+          "x@185": "future-view",
+          "x@85": "future-view",
+          "x@last": null
+        },
+        "reopen": true,
+        "scans": {}
+      },
+      {
+        "lookups": {
+          "x@0": null,
+          "x@185": "future-view",
+          "x@85": "future-view",
+          "x@last": null
+        },
+        "result": {
+          "ok": {
+            "asserted": [],
+            "checker": "none",
+            "noops": [],
+            "retracted": [],
+            "tx": "0"
+          }
+        },
+        "scans": {}
+      },
+      {
+        "lookups": {
+          "x@0": null,
+          "x@185": "future-view",
+          "x@85": null,
+          "x@last": null
+        },
+        "result": {
+          "ok": {
+            "asserted": [
+              "000000000000000000000000000f4244"
+            ],
+            "checker": "none",
+            "noops": [],
+            "retracted": [],
+            "tx": "85"
+          }
+        },
+        "scans": {}
+      },
+      {
+        "compact": {
+          "ok": {
+            "horizon": "85",
+            "removed": 0
+          }
+        },
+        "lookups": {
+          "x@0": "compacted-view",
+          "x@185": "future-view",
+          "x@85": null,
+          "x@last": null
+        },
+        "scans": {}
+      },
+      {
+        "lookups": {
+          "x@0": "compacted-view",
+          "x@185": "future-view",
+          "x@85": null,
+          "x@last": null
+        },
+        "reopen": true,
+        "scans": {}
+      },
+      {
+        "lookups": {
+          "x@0": "compacted-view",
+          "x@185": null,
+          "x@85": null,
+          "x@last": null
+        },
+        "result": {
+          "ok": {
+            "asserted": [
+              "000000000000000000000000000f4245"
+            ],
+            "checker": "none",
+            "noops": [],
+            "retracted": [],
+            "tx": "185"
+          }
+        },
+        "scans": {}
+      },
+      {
+        "compact": {
+          "ok": {
+            "horizon": "185",
+            "removed": 0
+          }
+        },
+        "lookups": {
+          "x@0": "compacted-view",
+          "x@185": null,
+          "x@85": "compacted-view",
+          "x@last": null
+        },
+        "scans": {}
+      }
+    ],
+    "decodes": {},
+    "format": 3
+  },
+  "format": 3,
+  "request": {
+    "checker": "none",
+    "commits": [
+      {
+        "delta": [
+          {
+            "assert": {
+              "home": "00000000000000000000000000000001",
+              "id": "000000000000000000000000000f4241",
+              "link": {
+                "object": {
+                  "ref": "00000000000000000000000000000009"
+                },
+                "subject": "00000000000000000000000000000008"
+              },
+              "type": "0000000000000000000000000000000c",
+              "valid": null
+            }
+          },
+          {
+            "assert": {
+              "home": "00000000000000000000000000000001",
+              "id": "000000000000000000000000000f4242",
+              "link": null,
+              "type": "00000000000000000000000000000002",
+              "valid": null
+            }
+          },
+          {
+            "assert": {
+              "home": "00000000000000000000000000000001",
+              "id": "000000000000000000000000000f4243",
+              "link": null,
+              "type": "00000000000000000000000000000002",
+              "valid": null
+            }
+          }
+        ],
+        "tx": "-5"
+      },
+      {
+        "reopen": true
+      },
+      {
+        "delta": [],
+        "tx": "-10"
+      },
+      {
+        "reopen": true
+      },
+      {
+        "delta": [],
+        "tx": "-15"
+      },
+      {
+        "delta": [
+          {
+            "assert": {
+              "home": "00000000000000000000000000000001",
+              "id": "000000000000000000000000000f4244",
+              "link": null,
+              "type": "00000000000000000000000000000007",
+              "valid": null
+            }
+          }
+        ],
+        "tx": "85"
+      },
+      {
+        "compact": "85"
+      },
+      {
+        "reopen": true
+      },
+      {
+        "delta": [
+          {
+            "assert": {
+              "home": "00000000000000000000000000000001",
+              "id": "000000000000000000000000000f4245",
+              "link": null,
+              "type": "00000000000000000000000000000007",
+              "valid": null
+            }
+          }
+        ],
+        "tx": "185"
+      },
+      {
+        "compact": "185"
+      }
+    ],
+    "decodes": [],
+    "format": 3,
+    "hash": "weak8",
+    "lookups": [
+      {
+        "name": "x@0",
+        "asOf": {
+          "tx": "0"
+        },
+        "id": "000000000000000000000000000f4241"
+      },
+      {
+        "name": "x@85",
+        "asOf": {
+          "tx": "85"
+        },
+        "id": "000000000000000000000000000f4241"
+      },
+      {
+        "name": "x@185",
+        "asOf": {
+          "tx": "185"
+        },
+        "id": "000000000000000000000000000f4241"
+      },
+      {
+        "name": "x@last",
+        "asOf": {
+          "tx": "last"
+        },
+        "id": "000000000000000000000000000f4241"
+      }
+    ],
+    "scans": []
+  },
+  "requirement": "generated",
+  "scenario": "horizon forgotten on reopen"
+}
