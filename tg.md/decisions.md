@@ -1122,6 +1122,8 @@ With the old form, a hash that sent two different `q:Var` nodes to one id merged
 
 The reasons are `higher-order`, `hypothetical`, `cut`, `chr` (kept, never produced), `function-symbol`, `unsafe-variable` and `unsafe-head`, in that order, so Rust and `metastrudel-ref` compare them exactly. `q.here` lowers to `DTerm.here`; `>` and `>=` lower as swapped `<` and `=<`. `DMatch` has five `Option` slots, `withSubtypes` and `shape`, because M2's `MatchPat` takes no type parameter.
 
+In `Datalog.lean`, `OrderedSafe` is stated over one left-to-right walk (`walkBody`) that returns the bound set and the variables used before binding; a `not` must already bind the variables it shares with the rest of the clause, and `;` binds what both branches bind. `orderedSafe_check_iff` and `inFragment_check_iff` are proved. `stratify` orders SCCs by the most negations on a path below them and reports a negative cycle in cycle order; `stratify_sound` and `stratify_complete` are stated, with proofs due in task 2.2.
+
 <option id="own-ir" outcome="chosen">
 
 A first-order IR that only fragment clauses reach.

@@ -17,6 +17,7 @@ import Metastrudel.Export
 import Metastrudel.Graph
 import Metastrudel.Eval
 import Metastrudel.Plan
+import Metastrudel.Datalog
 import Metastrudel.History
 import Metastrudel.Scenarios
 
