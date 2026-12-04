@@ -15,7 +15,7 @@ Verification: proof (`refinement_check_iff`); differential.
 - **WHEN** a `pattern` Link from Code to Str "[A-Z]+" is asserted, and Code refines nothing
 - **THEN** the violation set is exactly one `refinement` violation naming Code
 
-#### Scenario: Decidable predicate on a refined atom type
+#### Scenario: Refinement of an atom type
 - **GIVEN** Adult `refines` Person, where Person refines nothing and is not a Primitive
 - **WHEN** a `min_value` Link from Adult to Int 18 is asserted
 - **THEN** the violation set is exactly one `refinement` violation naming Adult
@@ -69,6 +69,11 @@ Verification: unit (`#guard`); differential (from M6).
 #### Scenario: External predicates are stored
 - **WHEN** the prelude is read
 - **THEN** id 34 is the link type `external`, the stored form of External predicates
+
+#### Scenario: No stored form in M1
+- **GIVEN** a database created at a base version before M6, not yet upgraded with `upgrade_base`
+- **WHEN** its prelude is read
+- **THEN** it has no Link type for External predicates, and no Element has id 34
 
 #### Scenario: Element of a refined atom type is deferred
 - **GIVEN** Audited refines Report with an `external` Link to fullAudit in mode `offline 1000000`, and team42 is a closed Context
