@@ -719,6 +719,7 @@ name = "metastrudel-reason-datalog"
 version = "0.2.0"
 dependencies = [
  "metastrudel-core",
+ "metastrudel-types",
 ]
 
 [[package]]

@@ -1230,6 +1230,8 @@ Return the partial relation, as lean-elpi does. A negation above an unfinished s
 
 </option>
 
+Shipped in add-reasoning 5.1: demand is decided at run time (a pair is evaluated when a Call reads it, scope variables once bound), a subset of Lean's static `demanded`, equal in answers by `answers_demand`. Steps are rule firings, versions received (gets, membership and `sub_of` reads included) and `Typer` calls; answers hold one Term per goal argument, as Lean's `goalClause` does. The `Typer` and the External-under-negation check are injected at construction, since the crate depends on the core only. Until `RoutedReasoner` exists, a rule base with an SCC routed to lean-elpi is refused with `engine`.
+
 ## lean-elpi reached through host predicates
 
 lean-elpi runs compiled rule bases in-process; stored facts, Datalog relations and comparisons reach it through host predicates declared with `Elpi.Host.declareHost` (add-reasoning D7).
@@ -1339,3 +1341,42 @@ Judge External predicates as holding. A query has nothing to defer to, so it wou
 Evaluate `of` inside lean-elpi with `typedB`. The whole present set would be copied into Lean per solve.
 
 </option>
+
+## The reference answers solves on Datalog only
+
+`metastrudel-ref serve` answers a format 1 `solves` entry with the rule base, routes, strata and notes, and evaluates it only when every SCC routes to Datalog; otherwise the outcome is `not-run` (add-reasoning 3.1).
+
+- motivated_by:: [[decisions#Scope-indexed perfect model]] {weight: primary, note: "naive over the demanded pairs is what the reference runs"}
+- motivated_by:: [[decisions#Routing per SCC reads the rule base only]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0073-test-vector-format-registry]] {weight: secondary, note: "solve is a format 1 request kind"}
+
+`Datalog/Solve.lean` replays the request's commits from the prelude, reads the rule base with `ruleBase` from the resolved view, and replies under `solves.<name>`. The goal is one Call; its answer tuples hold one Term per argument, so a `q.here` argument in All drops every tuple, and vectors wrap such goals in a clause. `unknown-predicate` is checked on the goal's predicate only, `arity` against its clauses, and `external-under-negation` before evaluation. Steps are the derived tuples of `naive`, which is informational: Datalog step counts are not replayable across engines. `not-run` is a reference-only value, outside the run outcomes, until task 3.4 lets the reference run lean-elpi; its reply lists the SCCs under `notRun` and has no `answers`.
+
+<option id="not-run" outcome="chosen">
+
+Reply with the routes and notes, outcome `not-run` and no answers, when an SCC routes to lean-elpi.
+
+</option>
+
+<option id="force-datalog" outcome="rejected">
+
+Evaluate every lowerable clause with `naive` regardless of its route. It would give answers lean-elpi may not give (an unstratified rule base has no perfect model), and vectors would claim answers the agreement law does not promise.
+
+</option>
+
+## Reasoning vectors cover what the Datalog reference decides
+
+Format 1 vectors in `testvectors/v1/reasoning/` cover the reasoning scenarios whose THEN a solve reply decides: rule base, routes, strata, notes, error or answer set (add-reasoning 3.2).
+
+- motivated_by:: [[decisions#The reference answers solves on Datalog only]] {weight: primary}
+- motivated_by:: [[decisions#Query vectors cover what the reference decides]] {weight: secondary, note: "the same split between vectors and Rust tests"}
+
+`ReasonVectors.lean` commits a schema at 100, the data at 200 and the rule set, encoded by the codec from source text, at 300. Scenarios that need a lean-elpi answer, a Rust engine property, a hand-built view with an External refinement, or two evaluators compared have no vector. The codec refuses to decode a clause whose head is not a local predicate of its home, so no committed graph yields the `foreign-clause` or `typing-clause-ignored` notes; such a clause in a library fails every solve over that library with `engine`. The store conformance replay drops the `solves` replies before comparing.
+
+## Small-scope check of the Datalog semantics
+
+`metastrudel-ref check-small --reasoning` checks `naive` on every rule base of at most 4 clauses from 16 templates over 3 unary predicates and every graph of at most 6 client elements (add-reasoning 3.3).
+
+- motivated_by:: [[decisions#Scope-indexed perfect model]] {weight: primary, note: "closed under tp, least per stratum, equal to evalSCCs"}
+
+A stratum's part of the model is compared with every closed subset of it when it holds at most 10 facts, else with every subset missing one fact; with `tp_monotone` that makes it the least model. `--neg-reads-current` runs the checks on a mutant whose `not` reads the current stratum, and must fail. The run takes about half a minute.

@@ -1,0 +1,804 @@
+//! Unit tests of the Datalog reasoner (add-reasoning tasks 5.1, 5.3 and 5.5)
+//! over hand-built views. Ids follow `Datalog.lean`'s examples where they exist.
+
+use super::*;
+use metastrudel_core::kernel::{self, Delta, Present};
+use metastrudel_core::prelude as p;
+use metastrudel_core::query::{
+    CodecFailure, Hints, Local, MatchPat, NameEntry, Program, QueryGraph, Shape as QShape, Slot as QSlot,
+};
+use metastrudel_core::reason::{rule_base, Budget, ExtJudgment, Note, RClause};
+use metastrudel_core::store::{IndexKey, Scan, Stats as ViewStats};
+use metastrudel_core::vocab::{Q_CLAUSE, Q_PRED};
+use metastrudel_core::{AsOf, Element, Interval, NewElement, ScanPattern, TyFilter, Value};
+use metastrudel_types::{external_under_negation, ViewTyper};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+/* ---------- a hand-built view ---------- */
+
+/// Every Element visible; scans read a subject or type index, then check
+/// the pattern with the kernel's `matches`. Optionally a scan fails, or
+/// cancels a token, on its n-th call.
+struct TestView {
+    present: Present,
+    by_subject: HashMap<Id, Vec<usize>>,
+    by_type: HashMap<Id, Vec<usize>>,
+    scans: AtomicUsize,
+    fail_at: Option<usize>,
+    cancel_at: Option<(usize, CancelToken)>,
+}
+
+impl TestView {
+    fn new(extra: Vec<Element>) -> TestView {
+        let mut es = p::prelude();
+        es.extend(extra);
+        let present = Present::new(es);
+        let mut by_subject: HashMap<Id, Vec<usize>> = HashMap::new();
+        let mut by_type: HashMap<Id, Vec<usize>> = HashMap::new();
+        for (i, e) in present.elems.iter().enumerate() {
+            by_type.entry(e.ty).or_default().push(i);
+            if let Some(s) = e.subject() {
+                by_subject.entry(s).or_default().push(i);
+            }
+        }
+        TestView { present, by_subject, by_type, scans: AtomicUsize::new(0), fail_at: None, cancel_at: None }
+    }
+}
+
+impl ViewStats for TestView {
+    fn versions(&self) -> u64 {
+        self.present.elems.len() as u64
+    }
+    fn estimate(&self, _: &ScanPattern) -> u64 {
+        self.present.elems.len() as u64
+    }
+    fn distinct(&self, _: IndexKey) -> u64 {
+        1
+    }
+}
+
+impl ReadView for TestView {
+    fn as_of(&self) -> AsOf {
+        AsOf::Tx(0)
+    }
+    fn get(&self, id: Id) -> Result<Option<Element>, StoreError> {
+        Ok(self.present.find(id).cloned())
+    }
+    fn scan<'a>(&'a self, pat: &ScanPattern) -> Scan<'a> {
+        let n = self.scans.fetch_add(1, Ordering::SeqCst) + 1;
+        if self.fail_at == Some(n) {
+            return Box::new(std::iter::once(Err(StoreError::Poisoned)));
+        }
+        if let Some((k, t)) = &self.cancel_at {
+            if *k == n {
+                t.cancel();
+            }
+        }
+        let all: Vec<usize>;
+        let cands: &[usize] = match (pat.subject, pat.ty) {
+            (Some(s), _) => self.by_subject.get(&s).map_or(&[], |v| v.as_slice()),
+            (None, Some(TyFilter::Exact(t))) => self.by_type.get(&t).map_or(&[], |v| v.as_slice()),
+            _ => {
+                all = (0..self.present.elems.len()).collect();
+                &all
+            }
+        };
+        let out: Vec<Element> = cands
+            .iter()
+            .map(|&i| &self.present.elems[i])
+            .filter(|e| kernel::matches(&self.present, pat, e))
+            .cloned()
+            .collect();
+        Box::new(out.into_iter().map(Ok))
+    }
+}
+
+/* ---------- ids and builders ---------- */
+
+const LIB: Id = Id(70200);
+const DEPENDS_ON: Id = Id(70201);
+const REACH: Id = Id(70202);
+const P: Id = Id(70203);
+const Q: Id = Id(70204);
+const ALICE: Id = Id(70206);
+const MOVE: Id = Id(70211);
+const WIN: Id = Id(70212);
+const TEAM42: Id = Id(70300);
+const TEAM7: Id = Id(70301);
+const PERSON: Id = Id(70302);
+const EMPLOYEE: Id = Id(70303);
+const MANAGER: Id = Id(70304);
+const MANAGED: Id = Id(70305);
+const UNMANAGED: Id = Id(70306);
+const BOB: Id = Id(70307);
+const NODE: Id = Id(70308);
+const OTHER: Id = Id(70309);
+const G: Id = Id(70310);
+const L2: Id = Id(70311);
+const STAFF: Id = Id(70312);
+const ACTIVE_AGENT: Id = Id(70313);
+const SUSPICIOUS: Id = Id(70317);
+const EMAIL_T: Id = Id(70315);
+const VALID_EMAIL: Id = Id(70316);
+
+fn atom(id: Id, home: Id, ty: Id) -> Element {
+    Element { id, home, ty, link: None, valid: Interval::ALWAYS, tx: Interval::ALWAYS }
+}
+
+fn link(id: Id, home: Id, ty: Id, s: Id, o: Term) -> Element {
+    Element { id, home, ty, link: Some((s, o)), valid: Interval::ALWAYS, tx: Interval::ALWAYS }
+}
+
+fn ctx(id: Id) -> Element {
+    atom(id, p::ROOT, p::CONTEXT)
+}
+
+fn ty(id: Id) -> Element {
+    atom(id, p::ROOT, p::TYPE)
+}
+
+fn v(i: u32) -> QTerm {
+    QTerm::Var(i)
+}
+
+fn k(x: Id) -> QTerm {
+    QTerm::Const(x)
+}
+
+fn here() -> QTerm {
+    k(builtin::HERE)
+}
+
+fn call(p: Id, args: Vec<QTerm>) -> QGoal {
+    QGoal::Call(p, args)
+}
+
+fn cl(p: Id, args: Vec<QTerm>, body: Vec<QGoal>) -> Clause {
+    Clause { pred: p, args, body }
+}
+
+fn slot(t: QTerm) -> QSlot {
+    match t {
+        QTerm::Var(i) => QSlot::Var(i),
+        QTerm::Const(x) => QSlot::Const(x),
+        QTerm::Val(v) => QSlot::Val(v),
+        _ => unreachable!(),
+    }
+}
+
+/// A link Match `type subject object`.
+fn mlink(t: Id, s: QTerm, o: QTerm) -> QGoal {
+    QGoal::Match(MatchPat {
+        id: None,
+        home: None,
+        ty: Some(QSlot::Const(t)),
+        subject: Some(slot(s)),
+        object: Some(slot(o)),
+        with_subtypes: false,
+        shape: Some(QShape::Link),
+    })
+}
+
+/// `el X _ T`: an Element with an id and a type slot (`None`: `_`).
+fn el(x: QTerm, t: Option<QTerm>) -> QGoal {
+    QGoal::Match(MatchPat {
+        id: Some(slot(x)),
+        home: None,
+        ty: t.map(slot),
+        subject: None,
+        object: None,
+        with_subtypes: false,
+        shape: None,
+    })
+}
+
+/// `of q.here X T`, what `t X` Calls for a type t.
+fn of(x: QTerm, t: Id) -> QGoal {
+    call(builtin::OF, vec![here(), x, k(t)])
+}
+
+fn not(b: Vec<QGoal>) -> QGoal {
+    QGoal::Not(b)
+}
+
+fn eq(a: QTerm, b: QTerm) -> QGoal {
+    call(builtin::EQ, vec![a, b])
+}
+
+fn within(m: QTerm, b: Vec<QGoal>) -> QGoal {
+    QGoal::Within(slot(m), b)
+}
+
+fn goal(p: Id, args: Vec<Slot>) -> Goal {
+    Goal { pred: p, args }
+}
+
+fn gv(i: u32) -> Slot {
+    Slot::Var(i)
+}
+
+fn gr(x: Id) -> Slot {
+    Slot::Term(Term::Ref(x))
+}
+
+fn rb(g: &Goal, cs: Vec<Clause>) -> RuleBase {
+    RuleBase::from_clauses(g.clause(), cs.into_iter().map(|clause| RClause { home: LIB, clause }).collect())
+}
+
+/// `reach X Y :- depends_on X Y.` and `reach X Z :- reach X Y, depends_on Y Z.`
+fn reach_clauses() -> Vec<Clause> {
+    vec![
+        cl(REACH, vec![v(0), v(1)], vec![mlink(DEPENDS_ON, v(0), v(1))]),
+        cl(REACH, vec![v(0), v(1)], vec![call(REACH, vec![v(0), v(2)]), mlink(DEPENDS_ON, v(2), v(1))]),
+    ]
+}
+
+fn reasoner() -> DatalogReasoner {
+    DatalogReasoner::new(Arc::new(ViewTyper::new()))
+}
+
+fn big() -> Budget {
+    Budget { steps: 100_000_000, ..Budget::default() }
+}
+
+fn run_with(
+    r: &DatalogReasoner,
+    rules: &RuleBase,
+    g: &Goal,
+    s: Scope,
+    view: &TestView,
+    b: Budget,
+) -> Result<(Solutions, Stats), ReasonError> {
+    r.solve_stats(rules, g, s, view, &BudgetMeter::new(b), &CancelToken::new())
+}
+
+fn run(rules: &RuleBase, g: &Goal, s: Scope, view: &TestView) -> (Solutions, Stats) {
+    run_with(&reasoner(), rules, g, s, view, big()).expect("no reasoning error")
+}
+
+fn set(a: &[Vec<Term>]) -> HashSet<Vec<Term>> {
+    a.iter().cloned().collect()
+}
+
+fn r(x: Id) -> Term {
+    Term::Ref(x)
+}
+
+/// A chain of `n` `depends_on` Links homed in `home`, over the nodes `Id(1_000_000 + i)`.
+fn chain(n: u128, home: Id) -> Vec<Element> {
+    let node = |i: u128| Id(1_000_000 + i);
+    let mut es: Vec<Element> = (0..=n).map(|i| atom(node(i), home, NODE)).collect();
+    es.extend((0..n).map(|i| link(Id(2_000_000 + i), home, DEPENDS_ON, node(i), r(node(i + 1)))));
+    es
+}
+
+/* ---------- 5.1: the engine ---------- */
+
+// @tg: verifies:: [[openspec:reasoning#Semi-naive Datalog engine#Long chain]] {level: unit}
+#[test]
+fn long_chain() {
+    let view = TestView::new([vec![ctx(TEAM42)], chain(1_000, TEAM42)].concat());
+    let g = goal(REACH, vec![gv(0), gv(1)]);
+    let (sol, stats) = run(&rb(&g, reach_clauses()), &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!(sol.outcome, Outcome::Complete);
+    assert_eq!(sol.answers.len(), 500_500);
+    assert_eq!(set(&sol.answers).len(), 500_500);
+    // the firing counter: semi-naive joins each round only with the previous round's new facts
+    assert!(stats.firings <= 500_500 + 1_000, "{} firings", stats.firings);
+    assert_eq!(stats.evaluated, vec![(REACH, Scope::Ctx(TEAM42))]);
+}
+
+// @tg: verifies:: [[openspec:reasoning#Least-fixpoint semantics#Transitive closure]] {level: unit}
+#[test]
+fn transitive_closure() {
+    let (a, b, c) = (Id(70400), Id(70401), Id(70402));
+    let view = TestView::new(vec![
+        ctx(TEAM42),
+        link(Id(70410), TEAM42, DEPENDS_ON, a, r(b)),
+        link(Id(70411), TEAM42, DEPENDS_ON, b, r(c)),
+        link(Id(70412), TEAM42, DEPENDS_ON, c, r(a)),
+    ]);
+    let g = goal(REACH, vec![gv(0), gv(1)]);
+    let (sol, _) = run(&rb(&g, reach_clauses()), &g, Scope::Ctx(TEAM42), &view);
+    let want: HashSet<Vec<Term>> =
+        [a, b, c].iter().flat_map(|&x| [a, b, c].map(|y| vec![r(x), r(y)])).collect();
+    assert_eq!((sol.outcome, set(&sol.answers)), (Outcome::Complete, want));
+}
+
+// @tg: verifies:: [[openspec:reasoning#Least-fixpoint semantics#Clause order does not matter]] {level: unit}
+#[test]
+fn clause_order_does_not_matter() {
+    let view = TestView::new([vec![ctx(TEAM42)], chain(20, TEAM42)].concat());
+    let g = goal(REACH, vec![gv(0), gv(1)]);
+    let mut cs = reach_clauses();
+    let (one, _) = run(&rb(&g, cs.clone()), &g, Scope::Ctx(TEAM42), &view);
+    cs.reverse();
+    let (two, _) = run(&rb(&g, cs), &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!(set(&one.answers), set(&two.answers));
+    assert_eq!(one.answers.len(), 210);
+}
+
+// @tg: verifies:: [[openspec:reasoning#Rule sets read the caller's scope#Same call, two scopes]] {level: unit}
+#[test]
+fn same_call_two_scopes() {
+    let (a, b) = (Id(70400), Id(70401));
+    let view = TestView::new(vec![ctx(TEAM42), ctx(TEAM7), link(Id(70410), TEAM42, DEPENDS_ON, a, r(b))]);
+    let g = goal(REACH, vec![gr(a), gv(0)]);
+    let rules = rb(&g, reach_clauses());
+    let (in42, _) = run(&rules, &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!(in42.answers, vec![vec![r(a), r(b)]]);
+    let (in7, _) = run(&rules, &g, Scope::Ctx(TEAM7), &view);
+    assert_eq!((in7.outcome, in7.answers.len()), (Outcome::Complete, 0));
+}
+
+// @tg: verifies:: [[openspec:reasoning#Demand-driven evaluation#Undemanded scopes are not evaluated]] {level: unit}
+#[test]
+fn undemanded_scopes_are_not_evaluated() {
+    let (a, b, c) = (Id(70400), Id(70401), Id(70402));
+    let view = TestView::new(vec![
+        ctx(TEAM42),
+        ctx(TEAM7),
+        link(Id(70410), TEAM42, DEPENDS_ON, a, r(b)),
+        link(Id(70411), TEAM7, DEPENDS_ON, a, r(c)),
+    ]);
+    let g = goal(REACH, vec![gr(a), gv(0)]);
+    let (sol, stats) = run(&rb(&g, reach_clauses()), &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!(sol.answers, vec![vec![r(a), r(b)]]);
+    assert_eq!(stats.evaluated, vec![(REACH, Scope::Ctx(TEAM42))]);
+}
+
+// @tg: verifies:: [[openspec:reasoning#Rule sets read the caller's scope#Members include Membership objects]] {level: unit}
+#[test]
+fn members_include_membership_objects() {
+    let view = TestView::new(vec![
+        ctx(TEAM42),
+        ty(PERSON),
+        atom(ALICE, p::ROOT, PERSON),
+        link(Id(70410), TEAM42, p::MEMBERSHIP, TEAM42, r(ALICE)),
+    ]);
+    // `m X :- el X _ _.`
+    let g = goal(P, vec![gv(0)]);
+    let (sol, _) = run(&rb(&g, vec![cl(P, vec![v(0)], vec![el(v(0), None)])]), &g, Scope::Ctx(TEAM42), &view);
+    assert!(set(&sol.answers).contains(&vec![r(ALICE)]), "{:?}", sol.answers);
+    // the Membership Link itself is homed in team42; Root's other Elements are not members
+    assert!(!set(&sol.answers).contains(&vec![r(PERSON)]));
+}
+
+// @tg: verifies:: [[openspec:reasoning#q.here in a clause is the scope of the Call#q.here in a Match slot in scope All]] {level: unit}
+#[test]
+fn here_in_a_match_slot_in_scope_all() {
+    let view = TestView::new(vec![ctx(TEAM42), atom(ALICE, TEAM42, TEAM42)]);
+    // `self X :- el X _ q.here.`
+    let g = goal(P, vec![gv(0)]);
+    let rules = rb(&g, vec![cl(P, vec![v(0)], vec![el(v(0), Some(here()))])]);
+    let (sol, _) = run(&rules, &g, Scope::All, &view);
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Complete, 0));
+    // in team42, `here` is team42
+    let (sol, _) = run(&rules, &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!(sol.answers, vec![vec![r(ALICE)]]);
+}
+
+/// The scope of a Call: `g X :- team42 |- staff X.` with `staff X :- el X _ _, person X.`
+#[test]
+fn here_in_a_clause_is_the_calls_scope() {
+    let view = TestView::new(vec![
+        ctx(TEAM42),
+        ty(PERSON),
+        atom(ALICE, TEAM42, PERSON),
+        atom(BOB, p::ROOT, PERSON),
+    ]);
+    let g = goal(G, vec![gv(0)]);
+    let rules = rb(
+        &g,
+        vec![
+            cl(G, vec![v(0)], vec![within(k(TEAM42), vec![call(STAFF, vec![v(0)])])]),
+            cl(STAFF, vec![v(0)], vec![el(v(0), None), of(v(0), PERSON)]),
+        ],
+    );
+    let (sol, stats) = run(&rules, &g, Scope::All, &view);
+    assert_eq!(sol.answers, vec![vec![r(ALICE)]]);
+    assert!(stats.evaluated.contains(&(STAFF, Scope::Ctx(TEAM42))));
+    assert!(!stats.evaluated.contains(&(STAFF, Scope::All)));
+}
+
+// @tg: verifies:: [[openspec:reasoning#Scoped goals in clauses#Scope bound to an atom]] {level: unit}
+#[test]
+fn scope_bound_to_an_atom() {
+    let view = TestView::new(vec![ctx(TEAM42), ty(PERSON), atom(ALICE, TEAM42, PERSON)]);
+    // `p X :- M = alice, M |- (el X _ _).`
+    let g = goal(P, vec![gv(0)]);
+    let rules = rb(&g, vec![cl(P, vec![v(0)], vec![eq(v(1), k(ALICE)), within(v(1), vec![el(v(0), None)])])]);
+    let (sol, _) = run(&rules, &g, Scope::All, &view);
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Complete, 0));
+    // a scope that is not a Context has no answers
+    let (sol, _) = run(&rules, &g, Scope::Ctx(ALICE), &view);
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Complete, 0));
+}
+
+// @tg: verifies:: [[openspec:reasoning#Scoped goals in clauses#Scoped goal inside a clause]] {level: unit}
+#[test]
+fn scoped_goal_inside_a_clause() {
+    // Team binds Agent to Person in team42 and to Robot in team7 would need Bindings;
+    // here `person` holds by declared type, and `el X _ _` keeps each scope's members.
+    let view = TestView::new(vec![
+        ctx(TEAM42),
+        ctx(TEAM7),
+        ty(PERSON),
+        atom(ALICE, TEAM42, PERSON),
+        atom(BOB, TEAM42, PERSON),
+        link(Id(70410), TEAM7, p::MEMBERSHIP, TEAM7, r(ALICE)),
+    ]);
+    // `in_both X :- team42 |- (el X _ _, person X), team7 |- (el X _ _, person X).`
+    let both = |m: Id| within(k(m), vec![el(v(0), None), of(v(0), PERSON)]);
+    let g = goal(P, vec![gv(0)]);
+    let (sol, _) = run(&rb(&g, vec![cl(P, vec![v(0)], vec![both(TEAM42), both(TEAM7)])]), &g, Scope::All, &view);
+    assert_eq!(sol.answers, vec![vec![r(ALICE)]]);
+}
+
+fn manager_rules(g: &Goal) -> RuleBase {
+    rb(
+        g,
+        vec![
+            // `managed X :- manager X M.`
+            cl(MANAGED, vec![v(0)], vec![mlink(MANAGER, v(0), v(1))]),
+            // `unmanaged X :- person X, not (managed X).`
+            cl(UNMANAGED, vec![v(0)], vec![of(v(0), PERSON), el(v(0), None), not(vec![call(MANAGED, vec![v(0)])])]),
+        ],
+    )
+}
+
+// @tg: verifies:: [[openspec:reasoning#Negation is scoped absence in rule sets#Absence in an open context]] {level: unit}
+#[test]
+fn absence_in_an_open_context() {
+    let view = TestView::new(vec![ctx(TEAM7), ty(PERSON), atom(ALICE, TEAM7, PERSON), atom(BOB, TEAM7, PERSON),
+        link(Id(70410), TEAM7, MANAGER, BOB, r(ALICE))]);
+    let g = goal(UNMANAGED, vec![gv(0)]);
+    let (sol, _) = run(&manager_rules(&g), &g, Scope::Ctx(TEAM7), &view);
+    assert_eq!(sol.answers, vec![vec![r(ALICE)]]);
+}
+
+// @tg: verifies:: [[openspec:reasoning#Negation is scoped absence in rule sets#A link outside the scope does not count]] {level: unit}
+#[test]
+fn a_link_outside_the_scope_does_not_count() {
+    let view = TestView::new(vec![
+        ctx(TEAM7),
+        ctx(TEAM42),
+        ty(PERSON),
+        atom(ALICE, TEAM7, PERSON),
+        link(Id(70410), TEAM42, MANAGER, ALICE, r(BOB)),
+    ]);
+    let g = goal(UNMANAGED, vec![gv(0)]);
+    let rules = manager_rules(&g);
+    let (sol, _) = run(&rules, &g, Scope::Ctx(TEAM7), &view);
+    assert_eq!(sol.answers, vec![vec![r(ALICE)]]);
+    // in All the Link counts
+    let (sol, _) = run(&rules, &g, Scope::All, &view);
+    assert!(!set(&sol.answers).contains(&vec![r(ALICE)]));
+}
+
+// @tg: verifies:: [[openspec:reasoning#Derived typing predicate#Subtype counts]] {level: unit}
+#[test]
+fn subtype_counts() {
+    let view = TestView::new(vec![
+        ctx(TEAM42),
+        ty(PERSON),
+        ty(EMPLOYEE),
+        link(Id(70410), p::ROOT, p::SUB_OF, EMPLOYEE, r(PERSON)),
+        atom(ALICE, TEAM42, EMPLOYEE),
+    ]);
+    let g = goal(builtin::OF, vec![gr(builtin::HERE), gv(0), gr(PERSON)]);
+    let (sol, _) = run(&rb(&g, vec![]), &g, Scope::Ctx(TEAM42), &view);
+    // `q.here` in the goal is the solve's scope
+    assert_eq!(sol.answers, vec![vec![r(TEAM42), r(ALICE), r(PERSON)]]);
+}
+
+/// A Typer that counts its calls per (Context, Term, type).
+struct Counting(ViewTyper, Mutex<HashMap<(Id, Term, Id), u32>>);
+
+impl Typer for Counting {
+    fn typed(&self, view: &(dyn ReadView + Sync), c: Id, t: &Term, ty: Id, ext: ExtJudgment) -> Result<bool, StoreError> {
+        assert_eq!(ext, ExtJudgment::HoldsNone);
+        *self.1.lock().unwrap().entry((c, t.clone(), ty)).or_default() += 1;
+        self.0.typed(view, c, t, ty, ext)
+    }
+}
+
+#[test]
+fn typer_is_called_at_most_once_per_scope_element_and_type() {
+    let view = TestView::new(vec![ctx(TEAM42), ty(PERSON), atom(ALICE, TEAM42, PERSON), atom(BOB, TEAM42, PERSON)]);
+    let typer = Arc::new(Counting(ViewTyper::new(), Mutex::new(HashMap::new())));
+    let rsn = DatalogReasoner::new(typer.clone());
+    // `p X :- el X _ _, person X, person X.` and `q X :- p X, person X.`
+    let g = goal(Q, vec![gv(0)]);
+    let rules = rb(
+        &g,
+        vec![
+            cl(P, vec![v(0)], vec![el(v(0), None), of(v(0), PERSON), of(v(0), PERSON)]),
+            cl(Q, vec![v(0)], vec![call(P, vec![v(0)]), of(v(0), PERSON)]),
+        ],
+    );
+    let (sol, stats) = run_with(&rsn, &rules, &g, Scope::Ctx(TEAM42), &view, big()).unwrap();
+    assert_eq!(set(&sol.answers), set(&[vec![r(ALICE)], vec![r(BOB)]]));
+    let calls = typer.1.lock().unwrap();
+    assert!(calls.values().all(|&n| n == 1), "{calls:?}");
+    assert_eq!(stats.typer_calls, calls.len() as u64);
+}
+
+// @tg: verifies:: [[openspec:reasoning#Equality binds in clauses#Equality binds]] {level: unit}
+#[test]
+fn equality_binds_and_comparisons_use_cmp() {
+    let view = TestView::new(vec![ctx(TEAM42)]);
+    // `p X :- X = alice, not (q X).`
+    let g = goal(P, vec![gv(0)]);
+    let (sol, _) = run(&rb(&g, vec![cl(P, vec![v(0)], vec![eq(v(0), k(ALICE)), not(vec![call(Q, vec![v(0)])])])]), &g, Scope::All, &view);
+    assert_eq!(sol.answers, vec![vec![r(ALICE)]]);
+    // `<` through M3's cmp: Dec by value, false across Primitives
+    let lt = |a: Value, b: Value| {
+        let g = goal(P, vec![]);
+        let rules = rb(&g, vec![cl(P, vec![], vec![call(builtin::LT, vec![QTerm::Val(a), QTerm::Val(b)])])]);
+        run(&rules, &g, Scope::All, &view).0.answers.len() == 1
+    };
+    assert!(lt(Value::dec(15, 1), Value::dec(10, 0)));
+    assert!(!lt(Value::Int(5), Value::dec(10, 1)));
+    assert!(lt(Value::Int(1), Value::Int(2)) && !lt(Value::Int(2), Value::Int(2)));
+}
+
+/* ---------- 5.3: budgets, the answer limit and cancellation ---------- */
+
+// @tg: verifies:: [[openspec:reasoning#Budget steps#Step limit on Datalog]] {level: unit}
+#[test]
+fn step_limit_on_datalog() {
+    // 316 Links: 50,086 reach tuples
+    let view = TestView::new([vec![ctx(TEAM42)], chain(316, TEAM42)].concat());
+    let g = goal(REACH, vec![gv(0), gv(1)]);
+    let rules = rb(&g, reach_clauses());
+    let (full, _) = run(&rules, &g, Scope::Ctx(TEAM42), &view);
+    assert!(full.answers.len() >= 50_000);
+    let b = Budget { steps: 10_000, ..Budget::default() };
+    let (sol, _) = run_with(&reasoner(), &rules, &g, Scope::Ctx(TEAM42), &view, b).unwrap();
+    assert_eq!((sol.outcome, sol.steps_used, sol.answers.len()), (Outcome::Exhausted, 10_000, 0));
+}
+
+// @tg: verifies:: [[openspec:reasoning#Budget steps#Scans count as steps]] {level: unit}
+#[test]
+fn scans_count_as_steps() {
+    let mut es = vec![ty(PERSON), ty(OTHER)];
+    es.extend((0..20_000u128).map(|i| atom(Id(1_000_000 + i), p::ROOT, PERSON)));
+    let view = TestView::new(es);
+    // `p X :- el X _ Person _ _, not (q X).` with `q X :- el X _ Other.`
+    let g = goal(P, vec![gv(0)]);
+    let rules = rb(
+        &g,
+        vec![
+            cl(P, vec![v(0)], vec![el(v(0), Some(k(PERSON))), not(vec![call(Q, vec![v(0)])])]),
+            cl(Q, vec![v(0)], vec![el(v(0), Some(k(OTHER)))]),
+        ],
+    );
+    let b = Budget { steps: 10_000, ..Budget::default() };
+    let (sol, stats) = run_with(&reasoner(), &rules, &g, Scope::All, &view, b).unwrap();
+    assert_eq!((sol.outcome, sol.steps_used, sol.answers.len()), (Outcome::Exhausted, 10_000, 0));
+    assert_eq!(stats.firings, 0);
+}
+
+// @tg: verifies:: [[openspec:reasoning#Solve outcomes#Answer limit]] {level: unit}
+#[test]
+fn answer_limit() {
+    let mut es = vec![ty(PERSON)];
+    es.extend((0..100u128).map(|i| atom(Id(1_000_000 + i), p::ROOT, PERSON)));
+    let view = TestView::new(es);
+    let g = goal(P, vec![gv(0)]);
+    let rules = rb(&g, vec![cl(P, vec![v(0)], vec![el(v(0), Some(k(PERSON)))])]);
+    let (all, _) = run(&rules, &g, Scope::All, &view);
+    assert_eq!((all.outcome.clone(), all.answers.len()), (Outcome::Complete, 100));
+    let b = Budget { max_answers: Some(10), ..big() };
+    let (sol, _) = run_with(&reasoner(), &rules, &g, Scope::All, &view, b).unwrap();
+    assert_eq!((sol.outcome, sol.answers.len(), set(&sol.answers).len()), (Outcome::Truncated, 10, 10));
+    assert!(set(&sol.answers).is_subset(&set(&all.answers)));
+}
+
+#[test]
+fn steps_are_versions_firings_and_typer_calls() {
+    let view = TestView::new([vec![ctx(TEAM42), ty(PERSON), atom(ALICE, TEAM42, PERSON)], chain(30, TEAM42)].concat());
+    let g = goal(P, vec![gv(0), gv(1)]);
+    let mut cs = reach_clauses();
+    // `p X Y :- reach X Y, el X _ _, person X` (no node is a person: typing work, no answer)
+    cs.push(cl(P, vec![v(0), v(1)], vec![call(REACH, vec![v(0), v(1)]), el(v(0), None), of(v(0), PERSON)]));
+    let meter = BudgetMeter::new(big());
+    assert!(meter.try_steps(5));
+    let (sol, stats) = reasoner().solve_stats(&rb(&g, cs), &g, Scope::Ctx(TEAM42), &view, &meter, &CancelToken::new()).unwrap();
+    assert_eq!(sol.outcome, Outcome::Complete);
+    assert!(stats.typer_calls > 0 && stats.firings > 0);
+    // a solve reports its own steps, on a meter it shares
+    assert_eq!(sol.steps_used, meter.steps_used() - 5);
+    assert_eq!(sol.steps_used, meter.versions_used() + stats.firings + stats.typer_calls);
+}
+
+#[test]
+fn version_limit_and_deadline_exhaust() {
+    let view = TestView::new([vec![ctx(TEAM42)], chain(50, TEAM42)].concat());
+    let g = goal(REACH, vec![gv(0), gv(1)]);
+    let rules = rb(&g, reach_clauses());
+    let b = Budget { max_versions: 20, ..big() };
+    let (sol, _) = run_with(&reasoner(), &rules, &g, Scope::Ctx(TEAM42), &view, b).unwrap();
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Exhausted, 0));
+    let b = Budget { deadline: Some(Instant::now() - Duration::from_millis(1)), ..big() };
+    let (sol, _) = run_with(&reasoner(), &rules, &g, Scope::Ctx(TEAM42), &view, b).unwrap();
+    assert_eq!((sol.outcome, sol.answers.len(), sol.steps_used), (Outcome::Exhausted, 0, 0));
+}
+
+#[test]
+fn cancellation() {
+    let g = goal(REACH, vec![gv(0), gv(1)]);
+    let mut view = TestView::new([vec![ctx(TEAM42)], chain(200, TEAM42)].concat());
+    let rules = rb(&g, reach_clauses());
+    // a token cancelled before the solve
+    let t = CancelToken::new();
+    t.cancel();
+    let (sol, _) = reasoner().solve_stats(&rules, &g, Scope::Ctx(TEAM42), &view, &BudgetMeter::new(big()), &t).unwrap();
+    assert_eq!((sol.outcome, sol.answers.len(), sol.steps_used), (Outcome::Cancelled, 0, 0));
+    // cancelled while it runs (on its 3rd scan): seen within 1,024 versions
+    let t = CancelToken::new();
+    view.cancel_at = Some((3, t.clone()));
+    let meter = BudgetMeter::new(big());
+    let (sol, _) = reasoner().solve_stats(&rules, &g, Scope::Ctx(TEAM42), &view, &meter, &t).unwrap();
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Cancelled, 0));
+    assert!(meter.versions_used() < 300 + 1_024, "{}", meter.versions_used());
+}
+
+#[test]
+fn a_store_fault_fails_with_no_answers() {
+    let mut view = TestView::new([vec![ctx(TEAM42)], chain(20, TEAM42)].concat());
+    view.fail_at = Some(5);
+    let g = goal(REACH, vec![gv(0), gv(1)]);
+    let (sol, _) = run(&rb(&g, reach_clauses()), &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Failed(StoreError::Poisoned), 0));
+}
+
+/* ---------- 5.5: errors and router notes ---------- */
+
+// @tg: verifies:: [[openspec:reasoning#Reasoning errors#Unknown predicate]] {level: unit}
+#[test]
+fn unknown_predicate() {
+    let view = TestView::new(vec![]);
+    let g = goal(Id(79999), vec![gv(0)]);
+    assert_eq!(run_with(&reasoner(), &rb(&g, reach_clauses()), &g, Scope::All, &view, big()), Err(ReasonError::UnknownPredicate(Id(79999))));
+}
+
+// @tg: verifies:: [[openspec:reasoning#Reasoning errors]] {level: unit}
+#[test]
+fn arity() {
+    let view = TestView::new(vec![]);
+    let g = goal(REACH, vec![gv(0)]);
+    let e = run_with(&reasoner(), &rb(&g, reach_clauses()), &g, Scope::All, &view, big()).unwrap_err();
+    assert_eq!(e, ReasonError::Arity { pred: REACH, expected: 2, got: 1 });
+    assert_eq!(e.kind(), "arity");
+    let g = goal(builtin::OF, vec![gv(0), gv(1)]);
+    assert_eq!(
+        run_with(&reasoner(), &rb(&g, vec![]), &g, Scope::All, &view, big()),
+        Err(ReasonError::Arity { pred: builtin::OF, expected: 3, got: 2 })
+    );
+}
+
+/// `emailG` of `Datalog/Tests.lean`: Email refines Str with `External(validEmail)`.
+fn email_view() -> TestView {
+    TestView::new(vec![
+        ctx(TEAM42),
+        ty(EMAIL_T),
+        ty(VALID_EMAIL),
+        link(Id(70340), p::ROOT, p::REFINES, EMAIL_T, r(metastrudel_types::typed::STR)),
+        link(Id(70341), p::ROOT, metastrudel_types::typed::EXT_LINK_TYPE, EMAIL_T, r(VALID_EMAIL)),
+    ])
+}
+
+// @tg: verifies:: [[openspec:reasoning#Reasoning errors]] {level: unit}
+// @tg: verifies:: [[openspec:reasoning#External refinements under negation are refused#External refinement under negation is refused]] {level: unit}
+#[test]
+fn external_under_negation_is_refused() {
+    let view = email_view();
+    // `suspicious X :- str X, not (email X).`
+    let g = goal(SUSPICIOUS, vec![gv(0)]);
+    let rules = rb(
+        &g,
+        vec![cl(SUSPICIOUS, vec![v(0)], vec![of(v(0), metastrudel_types::typed::STR), not(vec![of(v(0), EMAIL_T)])])],
+    );
+    let rsn = reasoner().with_ext_check(Arc::new(|rb: &RuleBase, v: &dyn ReadView| external_under_negation(rb, v)));
+    let e = run_with(&rsn, &rules, &g, Scope::Ctx(TEAM42), &view, big()).unwrap_err();
+    assert_eq!(e, ReasonError::ExternalUnderNegation { pred: SUSPICIOUS, ty: EMAIL_T });
+    assert_eq!(e.kind(), "external-under-negation");
+    // `of` alone fails closed on the External refinement and holds for Str
+    let email = Term::Val(Value::str("a@b.c"));
+    let ask = |t: Id| {
+        let g = goal(builtin::OF, vec![gr(builtin::HERE), Slot::Term(email.clone()), gr(t)]);
+        run_with(&rsn, &rb(&g, vec![]), &g, Scope::Ctx(TEAM42), &view, big()).unwrap().0.answers.len()
+    };
+    assert_eq!((ask(EMAIL_T), ask(metastrudel_types::typed::STR)), (0, 1));
+}
+
+/// The Datalog reasoner runs no lean-elpi SCC: it refuses with `engine`,
+/// naming the SCC, and never answers for it.
+// @tg: verifies:: [[openspec:reasoning#Reasoning errors]] {level: unit}
+#[test]
+fn engine_for_an_scc_routed_to_lean_elpi() {
+    let view = TestView::new(vec![]);
+    // `win X :- move X Y, not (win Y).`
+    let g = goal(WIN, vec![gv(0)]);
+    let rules = rb(&g, vec![cl(WIN, vec![v(0)], vec![mlink(MOVE, v(0), v(1)), not(vec![call(WIN, vec![v(1)])])])]);
+    match run_with(&reasoner(), &rules, &g, Scope::All, &view, big()) {
+        Err(e @ ReasonError::Engine(_)) => {
+            assert_eq!(e.kind(), "engine");
+            assert!(e.to_string().contains("lean-elpi") && e.to_string().contains(&format!("{WIN:?}")), "{e}");
+        }
+        other => panic!("{other:?}"),
+    }
+    // the router's note on it is `not-stratified`
+    assert_eq!(notes(&rules), vec![Note::NotStratified(vec![WIN])]);
+}
+
+/* ---------- rule bases read through a codec: router notes ---------- */
+
+/// A codec over a fixed table of (home, pred, clause element, clause).
+struct TableCodec(Vec<(Id, Id, Id, Clause)>);
+
+impl metastrudel_core::query::Codec for TableCodec {
+    fn parse(&self, _: &str, _: &[NameEntry], _: Id) -> Result<(Program, Vec<Local>, Hints), CodecFailure> {
+        unimplemented!()
+    }
+    fn print(&self, _: &Program, _: &[NameEntry], _: Id, _: &[Local], _: &[Option<String>]) -> Result<String, CodecFailure> {
+        unimplemented!()
+    }
+    fn encode(&self, _: Id, _: &Program, _: &[Local]) -> Result<Vec<NewElement>, CodecFailure> {
+        unimplemented!()
+    }
+    fn decode(&self, _: &QueryGraph) -> Result<(Program, Vec<Local>), CodecFailure> {
+        unimplemented!()
+    }
+    fn clauses_of(&self, home: Id, pred: Id, elements: &[Element]) -> Result<Vec<Clause>, CodecFailure> {
+        Ok(self
+            .0
+            .iter()
+            .filter(|(h, p, id, _)| *h == home && *p == pred && elements.iter().any(|e| e.id == *id && e.ty == Q_CLAUSE))
+            .map(|(_, _, _, c)| c.clone())
+            .collect())
+    }
+    fn retract_program(&self, _: Id, _: Id, _: &[Element]) -> Result<Delta, CodecFailure> {
+        unimplemented!()
+    }
+}
+
+// @tg: verifies:: [[openspec:reasoning#Typing clauses do not extend the typing predicate#Typing clause is not collected]] {level: unit}
+#[test]
+fn typing_clause_is_not_collected_and_foreign_clauses_are_noted() {
+    let (c1, c2, c3) = (Id(70501), Id(70502), Id(70503));
+    let view = TestView::new(vec![
+        ctx(TEAM42),
+        ty(PERSON),
+        ty(ACTIVE_AGENT),
+        atom(ALICE, TEAM42, PERSON),
+        atom(BOB, TEAM42, ACTIVE_AGENT),
+        atom(LIB, p::ROOT, p::CONTEXT),
+        atom(L2, p::ROOT, p::CONTEXT),
+        atom(STAFF, LIB, Q_PRED),
+        atom(c1, LIB, Q_CLAUSE),
+        atom(c2, LIB, Q_CLAUSE),
+        atom(c3, L2, Q_CLAUSE),
+    ]);
+    // `staff X :- active_agent X.` in L; a typing clause `of S X active_agent :- el X _ Person.`
+    // in L; and `staff X :- el X _ Person.` in L2
+    let staff = cl(STAFF, vec![v(0)], vec![of(v(0), ACTIVE_AGENT)]);
+    let typing = cl(builtin::OF, vec![v(1), v(0), k(ACTIVE_AGENT)], vec![el(v(0), Some(k(PERSON)))]);
+    let foreign = cl(STAFF, vec![v(0)], vec![el(v(0), Some(k(PERSON)))]);
+    let codec = TableCodec(vec![(LIB, STAFF, c1, staff.clone()), (LIB, builtin::OF, c2, typing.clone()), (L2, STAFF, c3, foreign)]);
+    let g = goal(STAFF, vec![gv(0)]);
+    let rules = rule_base(&view, &codec, g.clause()).unwrap();
+    assert_eq!(rules.clauses, vec![RClause { home: LIB, clause: staff }]);
+    let (sol, _) = run(&rules, &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!((sol.outcome, sol.answers), (Outcome::Complete, vec![vec![r(BOB)]]));
+    assert!(sol.notes.contains(&Note::TypingClauseIgnored { home: LIB, clause: typing }));
+    assert!(sol.notes.contains(&Note::ForeignClause { home: L2, pred: STAFF }));
+    let names: HashSet<&str> = sol.notes.iter().map(Note::name).collect();
+    assert_eq!(names, HashSet::from(["typing-clause-ignored", "foreign-clause"]));
+    assert_eq!(sol.routes, vec![(vec![builtin::OF], Route::Datalog), (vec![STAFF], Route::Datalog)]);
+}
