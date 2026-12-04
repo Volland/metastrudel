@@ -4,7 +4,7 @@
 
 use super::{Clock, Store, StoreError};
 use crate::identity::HashFn;
-use crate::types::Timestamp;
+use crate::types::{Id, Timestamp};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -104,6 +104,8 @@ pub struct RetentionStatus {
     pub policy: RetentionPolicy,
     pub horizon: Timestamp,
     pub last_run: Option<RetentionRun>,
+    /// Policy runs finished since open (tests wait on it).
+    pub runs: u64,
 }
 
 /// Elapsed time for the policy's `check_every`; never the store clock, whose
@@ -157,6 +159,20 @@ pub struct OpenReport {
     pub rebuilt_indexes: bool,
     /// The storage library recovered from an earlier crash.
     pub recovered: bool,
+}
+
+/// What `verify` found: one line per problem; empty when the database is sound.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct VerifyReport {
+    pub problems: Vec<String>,
+}
+
+/// What `export_retained` copied and skipped.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct ExportReport {
+    pub copied: u64,
+    /// The records that did not verify: id and transaction start.
+    pub skipped: Vec<(Id, Timestamp)>,
 }
 
 /// Why a database could not be opened. A refused database's files are unchanged.
@@ -225,4 +241,15 @@ pub trait OpenDurable: Store + Sized {
     fn last_checker(&self) -> Option<String>;
     /// Stop the policy thread, release the lock and close the files.
     fn close(self) -> Result<(), StoreError>;
+    /// Upgrade a closed database from one of this binary's earlier base
+    /// versions: one commit of the missing reserved Elements, and the new
+    /// base written in the same storage transaction (design D14).
+    fn upgrade_base(path: &Path, clock: Arc<dyn Clock>, hash: HashFn) -> Result<OpenReport, OpenError>;
+    /// Check a closed database: header, every record, the indexes both ways
+    /// and the retained versions' well-formedness (design D13).
+    fn verify(path: &Path, hash: HashFn) -> Result<VerifyReport, OpenError>;
+    /// Rebuild every derived index of a closed database from its primary records.
+    fn rebuild_indexes(path: &Path, hash: HashFn) -> Result<(), OpenError>;
+    /// Copy every retained version whose record verifies into a new database at `out`.
+    fn export_retained(path: &Path, hash: HashFn, out: &Path) -> Result<ExportReport, OpenError>;
 }

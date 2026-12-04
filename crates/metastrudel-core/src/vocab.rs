@@ -84,15 +84,31 @@ pub fn base_tables() -> Vec<(&'static str, Vec<Element>)> {
 /// bytes ([`crate::codec::encode`]) of its elements, every part length-prefixed
 /// (`u32`, big endian).
 pub fn base_version(h: HashFn) -> Vec<u8> {
+    base_version_of(&base_tables(), h)
+}
+
+/// The base versions this binary knows, oldest first: each hashes a prefix
+/// of the append-only base tables, the last is [`base_version`] (ADR 0072).
+pub fn base_versions(h: HashFn) -> Vec<Vec<u8>> {
+    let t = base_tables();
+    (1..=t.len()).map(|n| base_version_of(&t[..n], h)).collect()
+}
+
+/// The Elements of the base whose version is `base_versions(h)[n - 1]`.
+pub fn base_prefix(n: usize) -> Vec<Element> {
+    base_tables().into_iter().take(n).flat_map(|(_, t)| t).collect()
+}
+
+fn base_version_of(tables: &[(&'static str, Vec<Element>)], h: HashFn) -> Vec<u8> {
     let mut out = Vec::new();
     let part = |b: &[u8], out: &mut Vec<u8>| {
         out.extend_from_slice(&(b.len() as u32).to_be_bytes());
         out.extend_from_slice(b);
     };
-    for (name, t) in base_tables() {
+    for (name, t) in tables {
         part(name.as_bytes(), &mut out);
         out.extend_from_slice(&(t.len() as u32).to_be_bytes());
-        for e in &t {
+        for e in t {
             part(&crate::codec::encode(e), &mut out);
         }
     }

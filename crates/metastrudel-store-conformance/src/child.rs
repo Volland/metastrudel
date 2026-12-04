@@ -6,6 +6,7 @@ use crate::durable::DurableFixture;
 use crate::suite::{atom, ScriptedClock, PERSON};
 use metastrudel_core::identity::blake3;
 use metastrudel_core::prelude as p;
+use metastrudel_core::store::durable::OpenDurable;
 use metastrudel_core::*;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -52,7 +53,14 @@ pub fn child_main<F: DurableFixture>(f: &F, spec: &str) -> ! {
     let (job, dir) = spec.split_once('\n').expect("child spec");
     let dir = Path::new(dir);
     let clock = ScriptedClock::new(0);
-    let (s, _) = f.open(dir, clock.clone(), blake3).unwrap_or_else(|e| panic!("child open: {e}"));
+    let opts = match job {
+        "retain" => metastrudel_core::store::durable::OpenOptions {
+            retention: crate::durable_retention::policy_crash_policy(),
+            ..Default::default()
+        },
+        _ => Default::default(),
+    };
+    let (s, _) = f.open_with(dir, clock.clone(), blake3, opts).unwrap_or_else(|e| panic!("child open: {e}"));
     say("open");
     match job {
         "hold" => {}
@@ -63,6 +71,11 @@ pub fn child_main<F: DurableFixture>(f: &F, spec: &str) -> ! {
                 commit_ops(&s, &clock, &[atom(child_atom(n), p::ROOT, PERSON)], 20 + n as Timestamp).unwrap();
                 say(&n.to_string());
             }
+        }
+        "retain" => {
+            clock.set(3);
+            let _ = s.apply_retention();
+            say("done");
         }
         "script" => crate::crash::child_script(&s, &clock, &crate::crash::script(), say),
         "compaction" => crate::crash::child_script(&s, &clock, &crate::crash::compaction_script(), say),

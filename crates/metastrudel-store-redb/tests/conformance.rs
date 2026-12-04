@@ -135,6 +135,31 @@ impl DurableFixture for RedbFixture {
         w.open_table(VERSIONS).unwrap().insert(keys::version(id, start).as_slice(), raw).unwrap();
         w.commit().unwrap();
     }
+    fn remove_records(&self, dir: &Path, ids: &[Id]) {
+        let db = redb::Database::open(file(dir)).unwrap();
+        let w = db.begin_write().unwrap();
+        {
+            let mut t = w.open_table(VERSIONS).unwrap();
+            let doomed: Vec<Vec<u8>> = t
+                .iter()
+                .unwrap()
+                .map(|row| row.unwrap().0.value().to_vec())
+                .filter(|k| ids.contains(&keys::tail(k).0))
+                .collect();
+            for k in doomed {
+                t.remove(k.as_slice()).unwrap();
+            }
+        }
+        w.commit().unwrap();
+    }
+    fn add_stale_index_entry(&self, dir: &Path) {
+        const OPS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("ops");
+        let db = redb::Database::open(file(dir)).unwrap();
+        let w = db.begin_write().unwrap();
+        let k = keys::ops(&Term::Val(Value::str("ghost")), Id(70_003), Id(70_001), Id(99_999), 20);
+        w.open_table(OPS).unwrap().insert(k.as_slice(), &[][..]).unwrap();
+        w.commit().unwrap();
+    }
 }
 
 // @tg: verifies:: [[openspec:persistence#Redb store]] {level: integration}

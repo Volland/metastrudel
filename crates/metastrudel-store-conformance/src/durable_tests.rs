@@ -35,6 +35,10 @@ pub fn tests<F: DurableFixture>() -> Vec<(&'static str, DurableTest<F>)> {
         ("different_hash_is_refused", different_hash_is_refused::<F>),
         ("different_base_is_refused", different_base_is_refused::<F>),
         ("stale_indexes_are_rebuilt_on_open", stale_indexes_are_rebuilt_on_open::<F>),
+        ("upgrade_seeds_the_missing_reserved_elements", upgrade_seeds_the_missing_reserved_elements::<F>),
+        ("unknown_base_cannot_be_upgraded", unknown_base_cannot_be_upgraded::<F>),
+        ("verify_finds_a_stale_index_entry", verify_finds_a_stale_index_entry::<F>),
+        ("export_salvages_intact_versions", export_salvages_intact_versions::<F>),
         ("second_process_is_refused", second_process_is_refused::<F>),
         ("symlinked_path_is_refused", symlinked_path_is_refused::<F>),
         ("killed_holder_leaves_no_stale_lock", killed_holder_leaves_no_stale_lock::<F>),
@@ -506,6 +510,101 @@ pub fn stale_indexes_are_rebuilt_on_open<F: DurableFixture>(f: &F, scratch: &Scr
     assert_eq!(scans(&s), before);
     s.close().unwrap();
     assert_eq!(f.header(&dir).get("index_set").map(String::as_str), Some("1"));
+}
+
+/* ---------- Base upgrade, offline verification and recovery ---------- */
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+// @tg: verifies:: [[openspec:persistence#Explicit base upgrade#Upgrade seeds the missing reserved Elements]] {level: integration}
+pub fn upgrade_seeds_the_missing_reserved_elements<F: DurableFixture>(f: &F, scratch: &Scratch) {
+    if !needs_files(f, "upgrade_seeds_the_missing_reserved_elements") {
+        return;
+    }
+    let bases = metastrudel_core::vocab::base_versions(blake3);
+    if bases.len() < 2 {
+        return skip("upgrade_seeds_the_missing_reserved_elements", "this binary knows one base only");
+    }
+    // a database of the base before the last one: the last table's Elements removed
+    let dir = closed_db(f, scratch);
+    let old: BTreeSet<Id> = metastrudel_core::vocab::base_prefix(bases.len() - 1).iter().map(|e| e.id).collect();
+    let new: Vec<Id> = metastrudel_core::vocab::base().iter().map(|e| e.id).filter(|i| !old.contains(i)).collect();
+    assert!(!new.is_empty());
+    f.remove_records(&dir, &new);
+    f.clear_indexes(&dir);
+    f.set_header(&dir, "index_set", "0");
+    f.set_header(&dir, "base", &hex(&bases[bases.len() - 2]));
+    assert!(f.open(&dir, ScriptedClock::new(0), blake3).is_err(), "a plain open refuses the earlier base");
+    F::S::upgrade_base(&f.file(&dir), ScriptedClock::new(30), blake3).unwrap_or_else(|e| panic!("upgrade: {e}"));
+    let (s, _) = open(f, &dir, &ScriptedClock::new(0));
+    let now: BTreeSet<Id> = scan_all(&s, AsOf::Now).iter().map(|e| e.id).collect();
+    for e in metastrudel_core::vocab::base() {
+        assert!(now.contains(&e.id), "{:?} is in the upgraded base", e.id);
+    }
+    let then: BTreeSet<Id> = scan_all(&s, AsOf::Tx(20)).iter().map(|e| e.id).collect();
+    assert!(new.iter().all(|i| !then.contains(i)), "a view before the upgrade does not show the new Elements");
+    assert!(s.last_commit() > 20, "the upgrade commit is after the last one");
+    s.close().unwrap();
+    assert_eq!(f.header(&dir).get("base").map(String::as_str), Some(hex(bases.last().unwrap()).as_str()));
+}
+
+// @tg: verifies:: [[openspec:persistence#Explicit base upgrade#Unknown base cannot be upgraded]] {level: integration}
+pub fn unknown_base_cannot_be_upgraded<F: DurableFixture>(f: &F, scratch: &Scratch) {
+    if !needs_files(f, "unknown_base_cannot_be_upgraded") {
+        return;
+    }
+    let dir = closed_db(f, scratch);
+    f.set_header(&dir, "base", "00");
+    let before = dir_bytes(&dir);
+    match F::S::upgrade_base(&f.file(&dir), ScriptedClock::new(30), blake3) {
+        Err(OpenError::IncompatibleBase { found, .. }) => assert_eq!(found, "00"),
+        Err(e) => panic!("expected an incompatible-base error, got {e}"),
+        Ok(_) => panic!("an unknown base must not be upgraded"),
+    }
+    assert_eq!(dir_bytes(&dir), before, "the files are unchanged");
+}
+
+// @tg: verifies:: [[openspec:persistence#Offline verification#Verify finds a stale index entry]] {level: integration}
+pub fn verify_finds_a_stale_index_entry<F: DurableFixture>(f: &F, scratch: &Scratch) {
+    if !needs_files(f, "verify_finds_a_stale_index_entry") {
+        return;
+    }
+    let dir = closed_db(f, scratch);
+    let path = f.file(&dir);
+    let clean = F::S::verify(&path, blake3).unwrap();
+    assert!(clean.problems.is_empty(), "a healthy database verifies: {:?}", clean.problems);
+    f.add_stale_index_entry(&dir);
+    let first = F::S::verify(&path, blake3).unwrap();
+    assert_eq!(first.problems.len(), 1, "{:?}", first.problems);
+    F::S::rebuild_indexes(&path, blake3).unwrap();
+    let second = F::S::verify(&path, blake3).unwrap();
+    assert!(second.problems.is_empty(), "{:?}", second.problems);
+}
+
+// @tg: verifies:: [[openspec:persistence#Offline recovery#Export salvages intact versions]] {level: integration}
+pub fn export_salvages_intact_versions<F: DurableFixture>(f: &F, scratch: &Scratch) {
+    if !needs_files(f, "export_salvages_intact_versions") {
+        return;
+    }
+    let dir = closed_db(f, scratch);
+    let (s, _) = open(f, &dir, &ScriptedClock::new(0));
+    let mut want = scan_all(&s, AsOf::Now);
+    let (horizon, last) = (s.horizon(), s.last_commit());
+    s.close().unwrap();
+    want.retain(|e| e.id != BOB);
+    let (id, start, mut raw) = f.primary_records(&dir).into_iter().find(|r| r.0 == BOB).expect("bob's record");
+    let n = raw.len();
+    raw[n - 1] ^= 0x01;
+    f.set_record(&dir, id, start, &raw);
+    let out = scratch.dir();
+    let report = F::S::export_retained(&f.file(&dir), blake3, &f.file(&out)).unwrap_or_else(|e| panic!("export: {e}"));
+    assert_eq!(report.skipped, vec![(BOB, start)]);
+    let (s, _) = open(f, &out, &ScriptedClock::new(0));
+    assert_eq!(scan_all(&s, AsOf::Now), want);
+    assert_eq!((s.horizon(), s.last_commit()), (horizon, last));
+    s.close().unwrap();
 }
 
 /* ---------- One process per database ---------- */

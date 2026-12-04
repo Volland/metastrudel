@@ -993,6 +993,8 @@ A retention policy given at open turns into a horizon in a background run that c
 
 Runs compact in batches (equal to one compaction by `compact_compose`), never make a commit wait at its start, skip when the clock is more than `max_clock_skew` ahead, and are idempotent (`compact_idem`). The default policy keeps everything and starts no thread.
 
+In the redb store (task 7.3) the state lives in an `Arc` shared with one policy thread, which wakes on a one-slot channel each commit signals after `last` advances, and on the store's `Timer` (counted from open, never from the thread's start). The writer slot is free, held (a write transaction or an explicit compaction: a second request gets `WriteBusy`) or held by a policy batch (a request waits). Each batch compacts to the greatest horizon that removes at most `batch_versions` versions, read from the retract entries of `by_tx`, and between batches the run hands the slot to waiting writers. A failed run with `applied: Unknown` ends the thread. `RetentionStatus.runs` counts finished runs, so tests wait on it rather than sleep.
+
 <option id="policy-at-open" outcome="chosen">
 
 A pure target function of clock, policy, horizon and commit times, run in the background.
@@ -1040,6 +1042,8 @@ Every decode checks a CRC32C and re-hashes content ids; corruption is `Corrupt`,
 
 A corrupt retained record stops commits, because the kernel reads every retained version, until it is repaired.
 
+In the redb store, `verify` recomputes every derived index entry from the primary records that decode and compares both ways, then runs the well-formedness check over the retained versions. `export_retained` creates the new file through the same atomic create, replaces its primary table and header with the source's, and rebuilds the indexes.
+
 <option id="detect-and-export" outcome="chosen">
 
 Checksums on every record and an offline export of what verifies.
@@ -1059,6 +1063,8 @@ The header records the base version, the hash of the prelude and shipped-vocabul
 - motivated_by:: [[tg.md/adr/0072-base-version-on-disk]] {weight: primary}
 
 The binary carries its list of base versions, oldest first, so it knows what it can upgrade.
+
+The upgrade writes its commit directly, as create seeds the base, because the kernel refuses reserved ids in a user commit; the commit is at the later of the clock and the last commit plus one, so views before it do not see the new Elements.
 
 <option id="refuse-or-upgrade" outcome="chosen">
 

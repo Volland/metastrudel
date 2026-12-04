@@ -20,7 +20,7 @@ use backend::{network_fs, FaultHook, IoStats, LockedFile, Overlay};
 use metastrudel_core::identity::{blake3, weak8, HashFn};
 use metastrudel_core::kernel::{self, CheckedDelta, Delta};
 use metastrudel_core::prelude as p;
-use metastrudel_core::store::compaction::{clock_ahead, commit_times, retention_target};
+use metastrudel_core::store::compaction::{clock_ahead, retention_target};
 use metastrudel_core::store::durable::*;
 use metastrudel_core::*;
 use redb::{Database, Durability, ReadTransaction, ReadableTable, ReadableTableMetadata, TableDefinition, WriteTransaction};
@@ -206,7 +206,7 @@ fn read_header(txn: &ReadTransaction) -> Result<Option<Header>, String> {
 // @tg: implements:: [[openspec:persistence#On-disk format header]]
 // @tg: implements:: [[openspec:persistence#Incompatible databases are refused]]
 // @tg: implements:: [[openspec:persistence#Base version is checked on open]]
-fn check_header(h: &Header, path: &Path, hash: HashFn) -> Result<(), OpenError> {
+fn check_header(h: &Header, path: &Path, hash: HashFn, upgrade: bool) -> Result<usize, OpenError> {
     if h.get("magic").is_none() || h.get("store_id").is_none() {
         return Err(OpenError::IncompleteCreate { path: path.to_path_buf() });
     }
@@ -233,12 +233,19 @@ fn check_header(h: &Header, path: &Path, hash: HashFn) -> Result<(), OpenError> 
             supported: format!("at most {INDEX_SET}"),
         });
     }
-    let base = hex(&metastrudel_core::vocab::base_version(hash));
+    let bases: Vec<String> = metastrudel_core::vocab::base_versions(hash).iter().map(|b| hex(b)).collect();
     let found = h.get("base").unwrap_or("");
-    if found != base {
-        return Err(OpenError::IncompatibleBase { path: path.to_path_buf(), found: found.to_string(), supported: vec![base] });
+    let current = bases.len();
+    match bases.iter().position(|b| b == found) {
+        Some(i) if i + 1 == current => Ok(current),
+        // an earlier base: only `upgrade_base` opens it
+        Some(i) if upgrade => Ok(i + 1),
+        _ => Err(OpenError::IncompatibleBase {
+            path: path.to_path_buf(),
+            found: found.to_string(),
+            supported: if upgrade { bases } else { vec![bases[current - 1].clone()] },
+        }),
     }
-    Ok(())
 }
 
 /* ---------- the store ---------- */
@@ -248,9 +255,9 @@ struct Shared {
     last_checker: Option<String>,
 }
 
-/// A durable store in one redb database file.
-// @tg: implements:: [[openspec:persistence#Redb store]]
-pub struct RedbStore {
+/// The state a redb store shares with its policy thread.
+#[doc(hidden)]
+pub struct StoreInner {
     /// Written only by `Database::compact` and by a reopen after a storage
     /// failure, which need it alone.
     db: RwLock<Database>,
@@ -262,7 +269,10 @@ pub struct RedbStore {
     clock: Arc<dyn Clock>,
     hash: HashFn,
     id: StoreId,
-    writer: Mutex<()>,
+    slot: Slot,
+    /// Wakes the policy thread after a commit; `None` under the default policy.
+    signal: Mutex<Option<std::sync::mpsc::SyncSender<()>>>,
+    runs: AtomicU64,
     shared: RwLock<Shared>,
     registry: Arc<Registry>,
     poisoned: AtomicBool,
@@ -273,7 +283,7 @@ pub struct RedbStore {
     last_run: Mutex<Option<RetentionRun>>,
 }
 
-impl std::fmt::Debug for RedbStore {
+impl std::fmt::Debug for StoreInner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RedbStore").field("path", &self.path).field("id", &self.id).finish_non_exhaustive()
     }
@@ -422,7 +432,93 @@ fn put_meta(t: &mut Tabs<'_>, k: &str, v: &str) -> Result<(), StoreError> {
     Ok(())
 }
 
-impl RedbStore {
+/// Every entry of the derived tables (design D5) that the primary records
+/// `all` call for, with horizon `h`: the single source of `rebuild` and `verify`.
+fn derived_entries(all: &[Element], h: Timestamp) -> Vec<(&'static str, Vec<u8>)> {
+    // types in the Membership family, along live sub_of links
+    let mut up: std::collections::HashMap<Id, Vec<Id>> = Default::default();
+    for e in all.iter().filter(|e| e.live() && e.ty == p::SUB_OF) {
+        if let (Some(s), Some(o)) = (e.subject(), e.object_ref()) {
+            up.entry(s).or_default().push(o);
+        }
+    }
+    let membership = |t: Id| {
+        let mut seen: HashSet<Id> = [t].into();
+        let mut stack = vec![t];
+        while let Some(x) = stack.pop() {
+            if x == p::MEMBERSHIP {
+                return true;
+            }
+            for o in up.get(&x).into_iter().flatten() {
+                if seen.insert(*o) {
+                    stack.push(*o);
+                }
+            }
+        }
+        false
+    };
+    let mut out = Vec::new();
+    for e in all {
+        let (i, s) = (e.id, e.tx.start);
+        out.push(("by_home", keys::by_home(e.home, e.ty, i, s)));
+        out.push(("by_type", keys::by_type(e.ty, i, s)));
+        out.push(("members", keys::members(e.home, i, i, s)));
+        out.push(("by_tx", keys::by_tx(s, EventKind::Assert, i, s)));
+        if s >= h {
+            out.push(("commits", keys::ts(s).to_vec()));
+        }
+        if let Some(end) = e.tx.end {
+            out.push(("by_tx", keys::by_tx(end, EventKind::Retract, i, s)));
+            if end >= h {
+                out.push(("commits", keys::ts(end).to_vec()));
+            }
+        }
+        if let Some((sub, o)) = &e.link {
+            out.push(("spo", keys::spo(*sub, e.ty, i, s)));
+            out.push(("ops", keys::ops(o, e.ty, *sub, i, s)));
+            if let Term::Ref(x) = o {
+                if membership(e.ty) {
+                    out.push(("members", keys::members(*sub, *x, i, s)));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn table_of<'a, 't>(t: &'a mut Tabs<'t>, name: &str) -> &'a mut redb::Table<'t, &'static [u8], &'static [u8]> {
+    match name {
+        "spo" => &mut t.spo,
+        "ops" => &mut t.ops,
+        "by_home" => &mut t.by_home,
+        "by_type" => &mut t.by_type,
+        "members" => &mut t.members,
+        "by_tx" => &mut t.by_tx,
+        "commits" => &mut t.commits,
+        other => unreachable!("no derived table {other}"),
+    }
+}
+
+/// A clock for the offline operations, which commit nothing at a chosen time.
+struct FixedClock(Timestamp);
+
+impl Clock for FixedClock {
+    fn now(&self) -> Timestamp {
+        self.0
+    }
+}
+
+impl StoreInner {
+    /// The transaction time of the last commit.
+    pub fn last_commit(&self) -> Timestamp {
+        self.shared.read().unwrap().last
+    }
+
+    /// The compaction horizon.
+    pub fn horizon(&self) -> Timestamp {
+        self.registry.horizon()
+    }
+
     /// The database file.
     pub fn path(&self) -> &Path {
         &self.path
@@ -508,8 +604,8 @@ impl RedbStore {
     /// Drop and rebuild the derived tables from the primary records, then
     /// write the current index set (design D5).
     // @tg: implements:: [[openspec:persistence#Derived indexes are rebuilt]]
-    pub fn rebuild_indexes(&self) -> Result<(), StoreError> {
-        let _w = self.writer.lock().unwrap();
+    pub fn rebuild_indexes_now(&self) -> Result<(), StoreError> {
+        let _w = self.slot.acquire()?;
         let mut w = self.db.read().unwrap().begin_write().map_err(|e| read_err("rebuild", e))?;
         w.set_durability(Durability::Immediate);
         for d in DERIVED {
@@ -521,40 +617,9 @@ impl RedbStore {
                 .into_iter()
                 .map(|(k, v)| keys::read_record(keys::tail(&k), &v))
                 .collect::<Result<_, _>>()?;
-            // sub_of links first, so membership rows see the type family
-            let (subs, rest): (Vec<&Element>, Vec<&Element>) = all.iter().partition(|e| e.ty == p::SUB_OF);
             let w2 = |e: redb::StorageError| read_err("rebuild", e);
-            for e in subs.into_iter().chain(rest) {
-                let (i, s) = (e.id, e.tx.start);
-                t.by_home.insert(keys::by_home(e.home, e.ty, i, s).as_slice(), EMPTY).map_err(w2)?;
-                t.by_type.insert(keys::by_type(e.ty, i, s).as_slice(), EMPTY).map_err(w2)?;
-                t.members.insert(keys::members(e.home, i, i, s).as_slice(), EMPTY).map_err(w2)?;
-                t.by_tx.insert(keys::by_tx(s, EventKind::Assert, i, s).as_slice(), EMPTY).map_err(w2)?;
-                t.commits.insert(keys::ts(s).as_slice(), EMPTY).map_err(w2)?;
-                if let Some(end) = e.tx.end {
-                    t.by_tx.insert(keys::by_tx(end, EventKind::Retract, i, s).as_slice(), EMPTY).map_err(w2)?;
-                    t.commits.insert(keys::ts(end).as_slice(), EMPTY).map_err(w2)?;
-                }
-                if let Some((sub, o)) = &e.link {
-                    t.spo.insert(keys::spo(*sub, e.ty, i, s).as_slice(), EMPTY).map_err(w2)?;
-                    t.ops.insert(keys::ops(o, e.ty, *sub, i, s).as_slice(), EMPTY).map_err(w2)?;
-                }
-            }
-            for e in &all {
-                if let Some((sub, Term::Ref(x))) = &e.link {
-                    if is_membership_type_live(&t.spo, &t.versions, e.ty)? {
-                        t.members.insert(keys::members(*sub, *x, e.id, e.tx.start).as_slice(), EMPTY).map_err(w2)?;
-                    }
-                }
-            }
-            let horizon = self.registry.horizon();
-            let below: Vec<Vec<u8>> = prefix_range(&t.commits, &[], None, usize::MAX)?
-                .into_iter()
-                .map(|(k, _)| k)
-                .filter(|k| keys::read_ts(k) < horizon)
-                .collect();
-            for k in below {
-                t.commits.remove(k.as_slice()).map_err(w2)?;
+            for (d, k) in derived_entries(&all, self.registry.horizon()) {
+                table_of(&mut t, d).insert(k.as_slice(), EMPTY).map_err(w2)?;
             }
             put_meta(&mut t, "index_set", &INDEX_SET.to_string())?;
         }
@@ -563,7 +628,7 @@ impl RedbStore {
     }
 
     fn create(path: &Path, clock: Arc<dyn Clock>, hash: HashFn, opts: OpenOptions, hook: Option<Arc<dyn FaultHook>>)
-        -> Result<(RedbStore, OpenReport), OpenError> {
+        -> Result<(StoreInner, OpenReport), OpenError> {
         use fs4::fs_std::FileExt;
         let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let name = path.file_name().ok_or_else(|| io_err("database path has no file name"))?.to_string_lossy().into_owned();
@@ -618,7 +683,7 @@ impl RedbStore {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                 drop(db);
                 let _ = std::fs::remove_file(&tmp);
-                return RedbStore::open_existing(path, clock, hash, opts, None);
+                return StoreInner::open_existing(path, clock, hash, opts, None);
             }
             Err(e) => return Err(io_err(e)),
         }
@@ -634,14 +699,14 @@ impl RedbStore {
                 }
             }
         }
-        let store = RedbStore::assemble(db, backing, path, clock, hash, opts, stats, id, last, MIN_TIMESTAMP, None);
+        let store = StoreInner::assemble(db, backing, path, clock, hash, opts, stats, id, last, MIN_TIMESTAMP, None);
         Ok((store, OpenReport { created: true, ..OpenReport::default() }))
     }
 
     #[allow(clippy::too_many_arguments)]
     fn assemble(db: Database, backing: (std::fs::File, Option<Arc<dyn FaultHook>>), path: &Path, clock: Arc<dyn Clock>, hash: HashFn, opts: OpenOptions, stats: Arc<IoStats>, id: StoreId,
-        last: Timestamp, horizon: Timestamp, last_checker: Option<String>) -> RedbStore {
-        RedbStore {
+        last: Timestamp, horizon: Timestamp, last_checker: Option<String>) -> StoreInner {
+        StoreInner {
             db: RwLock::new(db),
             lock: backing.0,
             hook: backing.1,
@@ -649,7 +714,9 @@ impl RedbStore {
             clock,
             hash,
             id,
-            writer: Mutex::new(()),
+            slot: Slot::default(),
+            signal: Mutex::new(None),
+            runs: AtomicU64::new(0),
             shared: RwLock::new(Shared { last, last_checker }),
             registry: Arc::new(Registry::new(horizon)),
             poisoned: AtomicBool::new(false),
@@ -662,7 +729,14 @@ impl RedbStore {
     }
 
     fn open_existing(path: &Path, clock: Arc<dyn Clock>, hash: HashFn, opts: OpenOptions, hook: Option<Arc<dyn FaultHook>>)
-        -> Result<(RedbStore, OpenReport), OpenError> {
+        -> Result<(StoreInner, OpenReport), OpenError> {
+        StoreInner::open_existing_mode(path, clock, hash, opts, hook, false).map(|(s, r, _)| (s, r))
+    }
+
+    /// Open an existing database; with `upgrade`, an earlier base of this
+    /// binary is accepted, and the number of base tables it has is returned.
+    fn open_existing_mode(path: &Path, clock: Arc<dyn Clock>, hash: HashFn, opts: OpenOptions, hook: Option<Arc<dyn FaultHook>>, upgrade: bool)
+        -> Result<(StoreInner, OpenReport, usize), OpenError> {
         use fs4::fs_std::FileExt;
         use std::io::Read;
         let file = std::fs::OpenOptions::new().read(true).write(true).open(path).map_err(io_err)?;
@@ -688,7 +762,7 @@ impl RedbStore {
             read_header(&txn).map_err(OpenError::Corrupt)?
         };
         let header = header.ok_or_else(|| OpenError::IncompleteCreate { path: path.to_path_buf() })?;
-        check_header(&header, path, hash)?;
+        let base_n = check_header(&header, path, hash, upgrade)?;
         let recovered = Arc::new(AtomicBool::new(false));
         let r2 = recovered.clone();
         let stats = Arc::new(IoStats::default());
@@ -698,7 +772,7 @@ impl RedbStore {
             .map_err(|e| OpenError::Corrupt(e.to_string()))?;
         let backing = (file, hook);
         let id = StoreId::from_raw(header.int("store_id")? as u64);
-        let store = RedbStore::assemble(
+        let store = StoreInner::assemble(
             db,
             backing,
             path,
@@ -714,14 +788,13 @@ impl RedbStore {
         let set: u32 = header.get("index_set").and_then(|v| v.parse().ok()).unwrap_or(0);
         let rebuilt = set < INDEX_SET;
         if rebuilt {
-            store.rebuild_indexes().map_err(|e| OpenError::Io(e.to_string()))?;
+            store.rebuild_indexes_now().map_err(|e| OpenError::Io(e.to_string()))?;
         }
-        Ok((store, OpenReport { created: false, rebuilt_indexes: rebuilt, recovered: recovered.load(Ordering::SeqCst) }))
+        Ok((store, OpenReport { created: false, rebuilt_indexes: rebuilt, recovered: recovered.load(Ordering::SeqCst) }, base_n))
     }
 
-    /// Open with a fault hook in the storage layer (the fault layer of task 7.2).
-    pub fn open_with_hook(path: &Path, clock: Arc<dyn Clock>, hash: HashFn, opts: OpenOptions, hook: Option<Arc<dyn FaultHook>>)
-        -> Result<(RedbStore, OpenReport), OpenError> {
+    fn open_inner(path: &Path, clock: Arc<dyn Clock>, hash: HashFn, opts: OpenOptions, hook: Option<Arc<dyn FaultHook>>)
+        -> Result<(StoreInner, OpenReport), OpenError> {
         opts.retention.validate()?;
         let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
         if !dir.is_dir() {
@@ -731,9 +804,9 @@ impl RedbStore {
             return Err(OpenError::NetworkFileSystem { path: path.to_path_buf(), fs });
         }
         if path.exists() {
-            RedbStore::open_existing(path, clock, hash, opts, hook)
+            StoreInner::open_existing(path, clock, hash, opts, hook)
         } else {
-            RedbStore::create(path, clock, hash, opts, hook)
+            StoreInner::create(path, clock, hash, opts, hook)
         }
     }
 
@@ -782,7 +855,7 @@ impl RedbStore {
 /// view defers reuse of freed space rather than seeing it overwritten.
 // @tg: implements:: [[openspec:persistence#Long-lived views defer reuse]]
 pub struct RedbView<'a> {
-    store: &'a RedbStore,
+    store: &'a StoreInner,
     at: AsOf,
     txn: ReadTransaction,
     _reg: Registration,
@@ -790,8 +863,8 @@ pub struct RedbView<'a> {
 
 /// The write transaction: the store's writer lock and the pending delta.
 pub struct RedbTx<'a> {
-    store: &'a RedbStore,
-    _guard: std::sync::MutexGuard<'a, ()>,
+    store: &'a StoreInner,
+    _guard: SlotGuard<'a>,
     delta: Delta,
 }
 
@@ -809,7 +882,7 @@ impl Store for RedbStore {
         if self.poisoned.load(Ordering::SeqCst) {
             return Err(StoreError::Poisoned);
         }
-        let guard = self.writer.try_lock().map_err(|_| StoreError::WriteBusy)?;
+        let guard = self.slot.acquire()?;
         Ok(RedbTx { store: self, _guard: guard, delta: Vec::new() })
     }
 
@@ -858,7 +931,7 @@ impl Store for RedbStore {
         if self.poisoned.load(Ordering::SeqCst) {
             return Err(StoreError::Poisoned);
         }
-        let _w = self.writer.try_lock().map_err(|_| StoreError::WriteBusy)?;
+        let _w = self.slot.acquire()?;
         self.compact_locked(h)
     }
 
@@ -867,7 +940,7 @@ impl Store for RedbStore {
     }
 }
 
-impl RedbStore {
+impl StoreInner {
     /// Move live pages down and truncate the file once no view or history
     /// scan is open: redb reuses freed pages but does not give back space
     /// freed in the middle of the file. A view that is open defers it to the
@@ -930,7 +1003,7 @@ impl RedbStore {
 /* ---------- history ---------- */
 
 struct HistoryIter<'a> {
-    store: &'a RedbStore,
+    store: &'a StoreInner,
     txn: ReadTransaction,
     lo: Timestamp,
     hi: Timestamp,
@@ -1070,6 +1143,8 @@ impl WriteTx for RedbTx<'_> {
         let mut sh = s.shared.write().unwrap();
         sh.last = tx;
         sh.last_checker = Some(checker);
+        drop(sh);
+        s.signal_commit();
         Ok(())
     }
 }
@@ -1374,6 +1449,288 @@ impl ReadView for RedbView<'_> {
 
 /* ---------- OpenDurable ---------- */
 
+/* ---------- the writer slot (ADR 0026, design D11) ---------- */
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum SlotState {
+    #[default]
+    Free,
+    /// A write transaction or an explicit compaction.
+    Held,
+    /// A policy run's batch.
+    Policy,
+}
+
+/// The one writer slot: free, held by a write transaction or explicit
+/// compaction, or held by a policy run. A request meets `WriteBusy` only
+/// while a user holds it; while a policy batch holds it, it waits.
+#[derive(Default)]
+struct Slot {
+    state: Mutex<SlotState>,
+    freed: Condvar,
+    waiting: AtomicU32,
+}
+
+/// The slot, held until dropped.
+pub struct SlotGuard<'a>(&'a Slot);
+
+impl Drop for SlotGuard<'_> {
+    fn drop(&mut self) {
+        *self.0.state.lock().unwrap() = SlotState::Free;
+        self.0.freed.notify_all();
+    }
+}
+
+impl Slot {
+    /// For a write transaction or an explicit compaction.
+    // @tg: implements:: [[openspec:persistence#Policy compaction yields to the writer]]
+    fn acquire(&self) -> Result<SlotGuard<'_>, StoreError> {
+        let mut g = self.state.lock().unwrap();
+        if *g == SlotState::Policy {
+            self.waiting.fetch_add(1, Ordering::SeqCst);
+            while *g == SlotState::Policy {
+                g = self.freed.wait(g).unwrap();
+            }
+            self.waiting.fetch_sub(1, Ordering::SeqCst);
+        }
+        if *g != SlotState::Free {
+            return Err(StoreError::WriteBusy);
+        }
+        *g = SlotState::Held;
+        Ok(SlotGuard(self))
+    }
+    /// For a policy run: only if free, so a run never makes a writer wait at its start.
+    fn try_policy(&self) -> Option<SlotGuard<'_>> {
+        let mut g = self.state.lock().unwrap();
+        if *g != SlotState::Free {
+            return None;
+        }
+        *g = SlotState::Policy;
+        Some(SlotGuard(self))
+    }
+    /// Between batches: hand the slot to waiting writers, then take it back
+    /// once they are done.
+    fn hand_over<'a>(&'a self, held: SlotGuard<'a>) -> SlotGuard<'a> {
+        if self.waiting.load(Ordering::SeqCst) == 0 {
+            return held;
+        }
+        drop(held);
+        let mut g = self.state.lock().unwrap();
+        while *g != SlotState::Free || self.waiting.load(Ordering::SeqCst) > 0 {
+            g = self.freed.wait_timeout(g, std::time::Duration::from_millis(5)).unwrap().0;
+        }
+        *g = SlotState::Policy;
+        SlotGuard(self)
+    }
+}
+
+/* ---------- retention (design D11) ---------- */
+
+impl StoreInner {
+    /// The newest `n` commit times at or after the horizon, newest first.
+    fn commit_times(&self, n: usize) -> Result<Vec<Timestamp>, StoreError> {
+        let txn = self.read()?;
+        let t = txn.open_table(COMMITS).map_err(|e| read_err("retention", e))?;
+        let h = self.horizon();
+        let mut out = Vec::new();
+        for r in t.iter().map_err(|e| read_err("retention", e))?.rev() {
+            let (k, _) = r.map_err(|e| read_err("retention", e))?;
+            let at = keys::read_ts(k.value());
+            if at < h || out.len() >= n {
+                break;
+            }
+            out.push(at);
+        }
+        Ok(out)
+    }
+
+    /// The greatest horizon at most `target` whose compaction removes at most
+    /// `batch` versions: the retract entries of `by_tx` are exactly the
+    /// transaction ends of the closed versions still stored.
+    fn batch_horizon(&self, target: Timestamp, batch: u32) -> Result<Timestamp, StoreError> {
+        let txn = self.read()?;
+        let t = txn.open_table(BY_TX).map_err(|e| read_err("retention", e))?;
+        let batch = batch.max(1) as usize;
+        let mut ends: Vec<Timestamp> = Vec::new();
+        for r in t.iter().map_err(|e| read_err("retention", e))? {
+            let (k, _) = r.map_err(|e| read_err("retention", e))?;
+            let (at, kind, _, _) = keys::read_by_tx(k.value());
+            if at >= target {
+                break;
+            }
+            if kind != EventKind::Retract {
+                continue;
+            }
+            if ends.len() <= batch {
+                ends.push(at);
+                // the (batch+1)-th end: compaction to it removes the ends before it
+                if ends.len() == batch + 1 && ends[0] < at {
+                    return Ok(at);
+                }
+            } else if at > ends[batch] {
+                // the first batch+1 ends share one time: the next later time is the least step
+                return Ok(at);
+            }
+        }
+        Ok(target)
+    }
+
+    /// One policy run (design D11): skipped when the clock is far ahead or a
+    /// writer holds the slot; else batches of compaction to rising horizons
+    /// up to the target, handing the slot to waiting writers between them.
+    // @tg: implements:: [[openspec:persistence#Retention policy]]
+    // @tg: implements:: [[openspec:persistence#Policy runs are batched]]
+    // @tg: implements:: [[openspec:persistence#Policy runs are idempotent and survive crashes]]
+    // @tg: implements:: [[openspec:persistence#Clock far ahead skips the run]]
+    fn retention_run(&self) -> RetentionRun {
+        let policy = self.opts.retention.clone();
+        let now = self.clock.now();
+        let last = self.last_commit();
+        let horizon = self.horizon();
+        let skip = |outcome| RetentionRun { clock: now, target: horizon, horizon, removed: 0, outcome };
+        let run = if policy.keeps_all() {
+            skip(RetentionOutcome::Compacted)
+        } else if clock_ahead(&policy, now, last) {
+            skip(RetentionOutcome::ClockAhead)
+        } else if let Some(mut slot) = self.slot.try_policy() {
+            let n = policy.keep_commits.map(|n| n as usize).unwrap_or(0);
+            match self.commit_times(n).map(|ts| retention_target(&policy, now, last, &ts)) {
+                Err(e) => RetentionRun { clock: now, target: horizon, horizon, removed: 0, outcome: RetentionOutcome::Failed(e) },
+                Ok(target) => {
+                    let mut run = RetentionRun { clock: now, target, horizon, removed: 0, outcome: RetentionOutcome::Compacted };
+                    loop {
+                        let step = match self.batch_horizon(target, policy.batch_versions) {
+                            Ok(h) => h.max(self.horizon()).min(target),
+                            Err(e) => {
+                                run.outcome = RetentionOutcome::Failed(e);
+                                break;
+                            }
+                        };
+                        let r = if self.poisoned.load(Ordering::SeqCst) { Err(StoreError::Poisoned) } else { self.compact_locked(step) };
+                        match r {
+                            Err(e) => {
+                                run.outcome = RetentionOutcome::Failed(e);
+                                break;
+                            }
+                            Ok(c) => {
+                                run.removed += c.removed;
+                                run.horizon = c.horizon;
+                                if c.horizon < step {
+                                    run.outcome = RetentionOutcome::HeldBackByView;
+                                    break;
+                                }
+                                if c.horizon >= target {
+                                    break;
+                                }
+                            }
+                        }
+                        slot = self.slot.hand_over(slot);
+                    }
+                    run
+                }
+            }
+        } else {
+            skip(RetentionOutcome::SkippedWriterOpen)
+        };
+        *self.last_run.lock().unwrap() = Some(run.clone());
+        self.runs.fetch_add(1, Ordering::SeqCst);
+        run
+    }
+
+    /// Wake the policy thread after a durable commit; a burst coalesces.
+    fn signal_commit(&self) {
+        if let Some(tx) = self.signal.lock().unwrap().as_ref() {
+            let _ = tx.try_send(());
+        }
+    }
+}
+
+/* ---------- the store and its policy thread ---------- */
+
+/// A durable store in one redb database file.
+// @tg: implements:: [[openspec:persistence#Redb store]]
+pub struct RedbStore {
+    inner: Arc<StoreInner>,
+    policy: Option<(Arc<AtomicBool>, std::thread::JoinHandle<()>)>,
+}
+
+impl std::fmt::Debug for RedbStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.inner.fmt(f)
+    }
+}
+
+impl std::ops::Deref for RedbStore {
+    type Target = StoreInner;
+    fn deref(&self) -> &StoreInner {
+        &self.inner
+    }
+}
+
+impl RedbStore {
+    /// Open with a fault hook in the storage layer (the fault layer of task 7.2).
+    pub fn open_with_hook(path: &Path, clock: Arc<dyn Clock>, hash: HashFn, opts: OpenOptions, hook: Option<Arc<dyn FaultHook>>)
+        -> Result<(RedbStore, OpenReport), OpenError> {
+        let (inner, report) = StoreInner::open_inner(path, clock, hash, opts, hook)?;
+        let inner = Arc::new(inner);
+        let policy = (!inner.opts.retention.keeps_all()).then(|| RedbStore::start_policy(&inner));
+        Ok((RedbStore { inner, policy }, report))
+    }
+
+    /// The policy thread: a run after each commit's signal, and one every
+    /// `check_every` of the store's `Timer`, never of its clock.
+    // @tg: implements:: [[openspec:persistence#Policy compaction runs in the background]]
+    fn start_policy(inner: &Arc<StoreInner>) -> (Arc<AtomicBool>, std::thread::JoinHandle<()>) {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<()>(1);
+        *inner.signal.lock().unwrap() = Some(tx);
+        let stop = Arc::new(AtomicBool::new(false));
+        let (s2, i2) = (stop.clone(), inner.clone());
+        // the interval counts from open, not from when the thread gets to run
+        let opened = inner.opts.timer.now();
+        let h = std::thread::Builder::new()
+            .name("metastrudel-retention".into())
+            .spawn(move || {
+                let every = i2.opts.retention.check_every;
+                let mut last_check = opened;
+                while !s2.load(Ordering::SeqCst) {
+                    let woke = rx.recv_timeout(std::time::Duration::from_millis(5)).is_ok();
+                    let due = i2.opts.timer.now().saturating_duration_since(last_check) >= every;
+                    if !(woke || due) {
+                        continue;
+                    }
+                    if due {
+                        last_check = i2.opts.timer.now();
+                    }
+                    let run = i2.retention_run();
+                    let stop_now = matches!(
+                        run.outcome,
+                        RetentionOutcome::Failed(StoreError::Poisoned)
+                            | RetentionOutcome::Failed(StoreError::Storage { applied: Applied::Unknown, .. })
+                    );
+                    if stop_now {
+                        break;
+                    }
+                }
+            })
+            .expect("the retention thread starts");
+        (stop, h)
+    }
+
+    fn stop_policy(&mut self) {
+        if let Some((stop, h)) = self.policy.take() {
+            stop.store(true, Ordering::SeqCst);
+            *self.inner.signal.lock().unwrap() = None;
+            let _ = h.join();
+        }
+    }
+}
+
+impl Drop for RedbStore {
+    fn drop(&mut self) {
+        self.stop_policy();
+    }
+}
+
 impl OpenDurable for RedbStore {
     // @tg: implements:: [[openspec:persistence#Opening a database]]
     // @tg: implements:: [[openspec:persistence#Open cost does not grow with the database]]
@@ -1385,51 +1742,167 @@ impl OpenDurable for RedbStore {
         RedbStore::open_with_hook(path, clock, hash, opts, None)
     }
 
+    // @tg: implements:: [[openspec:persistence#Retention target]]
     fn apply_retention(&self) -> Result<RetentionRun, StoreError> {
-        let policy = self.opts.retention.clone();
-        let now = self.clock.now();
-        let last = self.last_commit();
-        let horizon = self.horizon();
-        let run = if policy.keeps_all() {
-            RetentionRun { clock: now, target: horizon, horizon, removed: 0, outcome: RetentionOutcome::Compacted }
-        } else if clock_ahead(&policy, now, last) {
-            RetentionRun { clock: now, target: horizon, horizon, removed: 0, outcome: RetentionOutcome::ClockAhead }
-        } else {
-            let Ok(_w) = self.writer.try_lock() else {
-                let run = RetentionRun { clock: now, target: horizon, horizon, removed: 0, outcome: RetentionOutcome::SkippedWriterOpen };
-                *self.last_run.lock().unwrap() = Some(run.clone());
-                return Ok(run);
-            };
-            if self.poisoned.load(Ordering::SeqCst) {
-                return Err(StoreError::Poisoned);
-            }
-            let txn = self.read()?;
-            let all: Vec<Element> = prefix_range(&txn.open_table(VERSIONS).map_err(|e| read_err("retention", e))?, &[], None, usize::MAX)?
-                .into_iter()
-                .map(|(k, v)| keys::read_record(keys::tail(&k), &v))
-                .collect::<Result<_, _>>()?;
-            drop(txn);
-            let target = retention_target(&policy, now, last, &commit_times(horizon, &all));
-            let c = self.compact_locked(target)?;
-            RetentionRun { clock: now, target, horizon: c.horizon, removed: c.removed, outcome: RetentionOutcome::Compacted }
-        };
-        *self.last_run.lock().unwrap() = Some(run.clone());
-        Ok(run)
+        let run = self.inner.retention_run();
+        match run.outcome {
+            RetentionOutcome::Failed(e) => Err(e),
+            _ => Ok(run),
+        }
     }
 
+    // @tg: implements:: [[openspec:persistence#Retention is reported]]
     fn retention_status(&self) -> RetentionStatus {
-        RetentionStatus { policy: self.opts.retention.clone(), horizon: self.horizon(), last_run: self.last_run.lock().unwrap().clone() }
+        RetentionStatus {
+            policy: self.opts.retention.clone(),
+            horizon: self.horizon(),
+            last_run: self.last_run.lock().unwrap().clone(),
+            runs: self.runs.load(Ordering::SeqCst),
+        }
     }
 
     fn last_checker(&self) -> Option<String> {
         self.shared.read().unwrap().last_checker.clone()
     }
 
-    /// Release the lock and close the file: dropping the database closes the
-    /// locked file descriptor.
-    fn close(self) -> Result<(), StoreError> {
-        drop(self);
+    /// Stop the policy (a run in progress finishes first), then release the
+    /// lock and close the file.
+    fn close(mut self) -> Result<(), StoreError> {
+        self.stop_policy();
         Ok(())
+    }
+
+    // @tg: implements:: [[openspec:persistence#Explicit base upgrade]]
+    fn upgrade_base(path: &Path, clock: Arc<dyn Clock>, hash: HashFn) -> Result<OpenReport, OpenError> {
+        let (s, report, base_n) = RedbStore::open_closed(path, clock, hash, true)?;
+        let current = metastrudel_core::vocab::base_versions(hash).len();
+        if base_n == current {
+            return Ok(report);
+        }
+        let have: HashSet<Id> = s
+            .view(AsOf::Tx(s.last_commit()))
+            .and_then(|v| v.scan_all(&ScanPattern::default()))
+            .map_err(|e| OpenError::Io(e.to_string()))?
+            .into_iter()
+            .map(|e| e.id)
+            .collect();
+        // the reserved ids are the kernel's to refuse in a user commit, so the
+        // upgrade writes its one commit directly, as create seeds the base
+        let tx = s.clock.now().max(s.last_commit() + 1);
+        let mut missing: Vec<Element> = metastrudel_core::vocab::base().into_iter().filter(|e| !have.contains(&e.id)).collect();
+        for e in &mut missing {
+            e.tx.start = tx;
+            e.tx.end = None;
+        }
+        missing.sort_by_key(|e| e.ty != p::SUB_OF);
+        let base = hex(&metastrudel_core::vocab::base_version(hash));
+        s.write_txn("upgrade", |t| {
+            for e in &missing {
+                insert(t, e)?;
+            }
+            t.commits.insert(keys::ts(tx).as_slice(), EMPTY).map_err(|e| read_err("upgrade", e))?;
+            put_meta(t, "last", &tx.to_string())?;
+            put_meta(t, "base", &base)
+        })
+        .map_err(|e| OpenError::Io(format!("the upgrade commit: {e}")))?;
+        Ok(report)
+    }
+
+    // @tg: implements:: [[openspec:persistence#Offline verification]]
+    fn verify(path: &Path, hash: HashFn) -> Result<VerifyReport, OpenError> {
+        let (s, _, _) = RedbStore::open_closed(path, Arc::new(FixedClock(MIN_TIMESTAMP)), hash, false)?;
+        let io = |e: StoreError| OpenError::Io(e.to_string());
+        let txn = s.read().map_err(io)?;
+        let mut problems = Vec::new();
+        let mut all = Vec::new();
+        let versions = txn.open_table(VERSIONS).map_err(io_err)?;
+        for (k, v) in prefix_range(&versions, &[], None, usize::MAX).map_err(io)? {
+            match keys::read_record(keys::tail(&k), &v) {
+                Ok(e) => all.push(e),
+                Err(e) => problems.push(format!("record: {e}")),
+            }
+        }
+        let want: HashSet<(&str, Vec<u8>)> = derived_entries(&all, s.horizon()).into_iter().collect();
+        for (name, d) in [("spo", SPO), ("ops", OPS), ("by_home", BY_HOME), ("by_type", BY_TYPE), ("members", MEMBERS), ("by_tx", BY_TX), ("commits", COMMITS)] {
+            let t = txn.open_table(d).map_err(io_err)?;
+            let have: HashSet<Vec<u8>> = prefix_range(&t, &[], None, usize::MAX).map_err(io)?.into_iter().map(|(k, _)| k).collect();
+            for k in &have {
+                if !want.contains(&(name, k.clone())) {
+                    problems.push(format!("{name}: an index entry that names no primary record ({})", hex(k)));
+                }
+            }
+            for (n, k) in want.iter().filter(|(n, _)| *n == name) {
+                if !have.contains(k) {
+                    problems.push(format!("{n}: a primary record without its index entry ({})", hex(k)));
+                }
+            }
+        }
+        let retained: Vec<Element> = all.into_iter().filter(|e| kernel::retained(s.horizon(), e)).collect();
+        if let Err(w) = kernel::wf_check(hash, &retained) {
+            problems.push(format!("the retained versions are not well-formed: {w}"));
+        }
+        Ok(VerifyReport { problems })
+    }
+
+    // @tg: implements:: [[openspec:persistence#Offline recovery]]
+    fn rebuild_indexes(path: &Path, hash: HashFn) -> Result<(), OpenError> {
+        let (s, _, _) = RedbStore::open_closed(path, Arc::new(FixedClock(MIN_TIMESTAMP)), hash, false)?;
+        s.rebuild_indexes_now().map_err(|e| OpenError::Io(e.to_string()))
+    }
+
+    // @tg: implements:: [[openspec:persistence#Offline recovery]]
+    fn export_retained(path: &Path, hash: HashFn, out: &Path) -> Result<ExportReport, OpenError> {
+        if out.exists() {
+            return Err(OpenError::Io(format!("{}: the export target exists", out.display())));
+        }
+        let (src, _, _) = RedbStore::open_closed(path, Arc::new(FixedClock(MIN_TIMESTAMP)), hash, false)?;
+        let io = |e: StoreError| OpenError::Io(e.to_string());
+        let horizon = src.horizon();
+        let txn = src.read().map_err(io)?;
+        let mut keep = Vec::new();
+        let mut report = ExportReport::default();
+        for (k, v) in prefix_range(&txn.open_table(VERSIONS).map_err(io_err)?, &[], None, usize::MAX).map_err(io)? {
+            let key = keys::tail(&k);
+            match keys::read_record(key, &v) {
+                Ok(e) if kernel::retained(horizon, &e) => keep.push((k, v)),
+                Ok(_) => {}
+                Err(_) => report.skipped.push(key),
+            }
+        }
+        let header = read_header(&txn).map_err(OpenError::Corrupt)?.unwrap_or(Header { fields: BTreeMap::new() });
+        drop(txn);
+        // a new database, created atomically, then its contents replaced in one transaction
+        let (dst, _) = StoreInner::create(out, Arc::new(FixedClock(MIN_TIMESTAMP)), hash, OpenOptions::default(), None)?;
+        {
+            let mut w = dst.db.read().unwrap().begin_write().map_err(io_err)?;
+            w.set_durability(Durability::Immediate);
+            w.delete_table(VERSIONS).map_err(io_err)?;
+            w.delete_table(META).map_err(io_err)?;
+            {
+                let mut t = tabs(&w).map_err(io_err)?;
+                for (k, v) in &keep {
+                    t.versions.insert(k.as_slice(), v.as_slice()).map_err(io_err)?;
+                }
+                for (k, v) in &header.fields {
+                    put_meta(&mut t, k, v).map_err(io)?;
+                }
+            }
+            w.commit().map_err(io_err)?;
+        }
+        dst.rebuild_indexes_now().map_err(io)?;
+        report.copied = keep.len() as u64;
+        Ok(report)
+    }
+}
+
+impl RedbStore {
+    /// Open a database that must exist, with no policy thread, for an offline operation.
+    fn open_closed(path: &Path, clock: Arc<dyn Clock>, hash: HashFn, upgrade: bool) -> Result<(RedbStore, OpenReport, usize), OpenError> {
+        if !path.is_file() {
+            return Err(OpenError::Io(format!("{}: no database", path.display())));
+        }
+        let (inner, report, n) = StoreInner::open_existing_mode(path, clock, hash, OpenOptions::default(), None, upgrade)?;
+        Ok((RedbStore { inner: Arc::new(inner), policy: None }, report, n))
     }
 }
 

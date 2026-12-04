@@ -60,13 +60,26 @@ impl OpenDurable for ListStore {
         Ok(RetentionRun { clock: now, target, horizon: c.horizon, removed: c.removed, outcome: RetentionOutcome::Compacted })
     }
     fn retention_status(&self) -> RetentionStatus {
-        RetentionStatus { policy: RetentionPolicy::default(), horizon: self.horizon(), last_run: None }
+        RetentionStatus { policy: RetentionPolicy::default(), horizon: self.horizon(), last_run: None, runs: 0 }
     }
     fn last_checker(&self) -> Option<String> {
         self.last_checker.read().unwrap().clone()
     }
     fn close(self) -> Result<(), StoreError> {
         Ok(())
+    }
+    // the stub has no files, so the offline operations are not supported
+    fn upgrade_base(_: &Path, _: Arc<dyn Clock>, _: HashFn) -> Result<OpenReport, OpenError> {
+        Err(OpenError::Io("not supported by the stub".into()))
+    }
+    fn verify(_: &Path, _: HashFn) -> Result<VerifyReport, OpenError> {
+        Err(OpenError::Io("not supported by the stub".into()))
+    }
+    fn rebuild_indexes(_: &Path, _: HashFn) -> Result<(), OpenError> {
+        Err(OpenError::Io("not supported by the stub".into()))
+    }
+    fn export_retained(_: &Path, _: HashFn, _: &Path) -> Result<ExportReport, OpenError> {
+        Err(OpenError::Io("not supported by the stub".into()))
     }
 }
 
@@ -82,6 +95,10 @@ impl DurableFixture for StubFixture {
     }
     /// The stub's databases live in this process's memory.
     fn files(&self) -> bool {
+        false
+    }
+    /// The stub ignores the policy it is opened with.
+    fn policies() -> bool {
         false
     }
     fn faults(&self) -> &dyn FaultPlan {
@@ -109,6 +126,8 @@ impl DurableFixture for StubFixture {
         }).unwrap_or_default()
     }
     fn set_record(&self, _: &Path, _: Id, _: Timestamp, _: &[u8]) {}
+    fn remove_records(&self, _: &Path, _: &[Id]) {}
+    fn add_stale_index_entry(&self, _: &Path) {}
 }
 
 // @tg: verifies:: [[openspec:store#Store conformance suite#Durable store needs the durable entry point]] {level: integration}

@@ -111,6 +111,14 @@ pub trait DurableFixture: Sync {
     fn files(&self) -> bool {
         true
     }
+    /// Whether the store runs retention policies (a policy thread); the
+    /// policy tests are skipped, with a message, when not.
+    fn policies() -> bool
+    where
+        Self: Sized,
+    {
+        true
+    }
     /// The store's fault-injecting storage layer.
     fn faults(&self) -> &dyn FaultPlan;
     /// The main database file in `dir`.
@@ -128,6 +136,12 @@ pub trait DurableFixture: Sync {
     fn primary_records(&self, dir: &Path) -> Vec<(Id, Timestamp, Vec<u8>)>;
     /// Overwrite one primary record of the closed database in `dir`.
     fn set_record(&self, dir: &Path, id: Id, start: Timestamp, raw: &[u8]);
+    /// Delete every primary record of these ids from the closed database in
+    /// `dir`, leaving the derived indexes as they are.
+    fn remove_records(&self, dir: &Path, ids: &[Id]);
+    /// Add one by-object index entry that names no primary record to the
+    /// closed database in `dir`.
+    fn add_stale_index_entry(&self, dir: &Path);
 }
 
 /// A fresh directory for one database, removed by [`Scratch`]'s drop.
@@ -172,6 +186,11 @@ pub fn durable_tests<F: DurableFixture>() -> Vec<(&'static str, DurableTest<F>)>
     v.extend(crate::durable_tests::tests::<F>());
     v.extend(crate::durable_faults::tests::<F>());
     v.extend(crate::crash::tests::<F>());
+    if F::policies() {
+        v.extend(crate::durable_retention::tests::<F>());
+    } else {
+        eprintln!("conformance (durable): SKIPPED the retention-policy tests: the store runs no policy");
+    }
     v
 }
 
