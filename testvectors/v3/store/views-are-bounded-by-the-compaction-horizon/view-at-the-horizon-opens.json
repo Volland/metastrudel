@@ -1,0 +1,136 @@
+{"scenario": "View at the horizon opens",
+ "requirement": "Views are bounded by the compaction horizon",
+ "request":
+ {"scans": [],
+  "lookups":
+  [{"name": "bob-t3",
+    "id": "00000000000000000000000000011172",
+    "asOf": {"tx": "3"}},
+   {"name": "alice-t3",
+    "id": "00000000000000000000000000011171",
+    "asOf": {"tx": "3"}}],
+  "hash": "blake3",
+  "format": 3,
+  "decodes": [],
+  "commits":
+  [{"tx": "1",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "00000000000000000000000000011170",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000007",
+       "link": null,
+       "id": "00000000000000000000000000011173",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "00000000000000000000000000011174",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "0000000000000000000000000001119a",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011172",
+       "home": "00000000000000000000000000000001"}}]},
+   {"tx": "3", "delta": [{"retract": "00000000000000000000000000011171"}]},
+   {"tx": "5",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011198",
+       "home": "00000000000000000000000000000001"}}]},
+   {"compact": "3"}],
+  "checker": "none"},
+ "format": 3,
+ "expected":
+ {"format": 3,
+  "decodes": {},
+  "commits":
+  [{"scans": {},
+    "result":
+    {"ok":
+     {"tx": "1",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted":
+      ["00000000000000000000000000011170",
+       "00000000000000000000000000011171",
+       "00000000000000000000000000011172",
+       "00000000000000000000000000011173",
+       "00000000000000000000000000011174",
+       "0000000000000000000000000001119a"]}},
+    "lookups": {"bob-t3": "future-view", "alice-t3": "future-view"}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "3",
+      "retracted": ["00000000000000000000000000011171"],
+      "noops": [],
+      "checker": "none",
+      "asserted": []}},
+    "lookups":
+    {"bob-t3":
+     {"valid": {"start": "1", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "1", "end": null},
+      "link": null,
+      "id": "00000000000000000000000000011172",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARFyAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAAAAAQAAAAAAAAAAAQA="},
+     "alice-t3": null}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "5",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted": ["00000000000000000000000000011198"]}},
+    "lookups":
+    {"bob-t3":
+     {"valid": {"start": "1", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "1", "end": null},
+      "link": null,
+      "id": "00000000000000000000000000011172",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARFyAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAAAAAQAAAAAAAAAAAQA="},
+     "alice-t3": null}},
+   {"scans": {},
+    "lookups":
+    {"bob-t3":
+     {"valid": {"start": "1", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "1", "end": null},
+      "link": null,
+      "id": "00000000000000000000000000011172",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARFyAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAAAAAQAAAAAAAAAAAQA="},
+     "alice-t3": null},
+    "compact": {"ok": {"removed": 0, "horizon": "3"}}}]},
+ "capability": "store"}

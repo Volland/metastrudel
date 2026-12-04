@@ -1,0 +1,103 @@
+{"scenario": "Compaction keeps the last commit time",
+ "requirement": "Compaction removes closed history",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 3,
+  "decodes": [],
+  "commits":
+  [{"tx": "1",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "00000000000000000000000000011170",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000007",
+       "link": null,
+       "id": "00000000000000000000000000011173",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "00000000000000000000000000011174",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "0000000000000000000000000001119a",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000000001"}}]},
+   {"tx": "5", "delta": [{"retract": "00000000000000000000000000011171"}]},
+   {"compact": "5"},
+   {"tx": "2", "delta": []},
+   {"tx": "2",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011172",
+       "home": "00000000000000000000000000000001"}}]}],
+  "checker": "none"},
+ "format": 3,
+ "expected":
+ {"format": 3,
+  "decodes": {},
+  "commits":
+  [{"scans": {},
+    "result":
+    {"ok":
+     {"tx": "1",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted":
+      ["00000000000000000000000000011170",
+       "00000000000000000000000000011171",
+       "00000000000000000000000000011173",
+       "00000000000000000000000000011174",
+       "0000000000000000000000000001119a"]}},
+    "lookups": {}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "5",
+      "retracted": ["00000000000000000000000000011171"],
+      "noops": [],
+      "checker": "none",
+      "asserted": []}},
+    "lookups": {}},
+   {"scans": {},
+    "lookups": {},
+    "compact": {"ok": {"removed": 0, "horizon": "5"}}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "5",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted": []}},
+    "lookups": {}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "6",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted": ["00000000000000000000000000011172"]}},
+    "lookups": {}}]},
+ "capability": "store"}

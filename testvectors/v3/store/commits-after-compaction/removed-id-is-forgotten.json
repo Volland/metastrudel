@@ -1,0 +1,147 @@
+{"scenario": "Removed id is forgotten",
+ "requirement": "Commits after compaction",
+ "request":
+ {"scans": [],
+  "lookups":
+  [{"name": "x-now",
+    "id": "0000000000000000000000000001119c",
+    "asOf": {"tx": "last"}}],
+  "hash": "blake3",
+  "format": 3,
+  "decodes": [],
+  "commits":
+  [{"tx": "1",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "00000000000000000000000000011170",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000007",
+       "link": null,
+       "id": "00000000000000000000000000011173",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "00000000000000000000000000011174",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "0000000000000000000000000001119a",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "0000000000000000000000000001119c",
+       "home": "00000000000000000000000000011174"}}]},
+   {"tx": "2", "delta": [{"retract": "0000000000000000000000000001119c"}]},
+   {"tx": "3",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "0000000000000000000000000001119b",
+       "home": "00000000000000000000000000000001"}}]},
+   {"tx": "4",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "0000000000000000000000000001119c",
+       "home": "0000000000000000000000000001119a"}}]},
+   {"compact": "3"},
+   {"tx": "4",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "0000000000000000000000000001119c",
+       "home": "0000000000000000000000000001119a"}}]}],
+  "checker": "none"},
+ "format": 3,
+ "expected":
+ {"format": 3,
+  "decodes": {},
+  "commits":
+  [{"scans": {},
+    "result":
+    {"ok":
+     {"tx": "1",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted":
+      ["00000000000000000000000000011170",
+       "00000000000000000000000000011173",
+       "00000000000000000000000000011174",
+       "0000000000000000000000000001119a",
+       "0000000000000000000000000001119c"]}},
+    "lookups":
+    {"x-now":
+     {"valid": {"start": "1", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "1", "end": null},
+      "link": null,
+      "id": "0000000000000000000000000001119c",
+      "home": "00000000000000000000000000011174",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARGcAAAAAAAAAAAAAAAAAAERdAAAAAAAAAAAAAAAAAABEXAAAAAAAAAAAQAAAAAAAAAAAQA="}}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "2",
+      "retracted": ["0000000000000000000000000001119c"],
+      "noops": [],
+      "checker": "none",
+      "asserted": []}},
+    "lookups": {"x-now": null}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "3",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted": ["0000000000000000000000000001119b"]}},
+    "lookups": {"x-now": null}},
+   {"scans": {},
+    "result":
+    {"err":
+     [{"source": "kernel",
+       "rule": "no-update",
+       "elements": ["0000000000000000000000000001119c"],
+       "context": null}]},
+    "lookups": {"x-now": null}},
+   {"scans": {},
+    "lookups": {"x-now": null},
+    "compact": {"ok": {"removed": 1, "horizon": "3"}}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "4",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted": ["0000000000000000000000000001119c"]}},
+    "lookups":
+    {"x-now":
+     {"valid": {"start": "4", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "4", "end": null},
+      "link": null,
+      "id": "0000000000000000000000000001119c",
+      "home": "0000000000000000000000000001119a",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARGcAAAAAAAAAAAAAAAAAAERmgAAAAAAAAAAAAAAAAABEXAAAAAAAAAABAAAAAAAAAAABAA="}}}]},
+ "capability": "store"}

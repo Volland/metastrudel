@@ -1,0 +1,142 @@
+{"scenario": "Retained links keep their endpoints",
+ "requirement": "Compaction keeps the graph well-formed",
+ "request":
+ {"scans":
+  [{"pattern": {"subject": "00000000000000000000000000011171"},
+    "name": "alice-and-links-t3",
+    "asOf": {"tx": "3"}}],
+  "lookups":
+  [{"name": "alice-t3",
+    "id": "00000000000000000000000000011171",
+    "asOf": {"tx": "3"}}],
+  "hash": "blake3",
+  "format": 3,
+  "decodes": [],
+  "commits":
+  [{"tx": "1",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "00000000000000000000000000011170",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000007",
+       "link": null,
+       "id": "00000000000000000000000000011173",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "00000000000000000000000000011174",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "0000000000000000000000000001119a",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000000001"}}]},
+   {"tx": "2",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011173",
+       "link":
+       {"subject": "00000000000000000000000000011171",
+        "object": {"val": {"str": "QWxpY2U="}}},
+       "id": "0000000000000000000000000001117a",
+       "home": "00000000000000000000000000000001"}}]},
+   {"tx": "4", "delta": [{"retract": "00000000000000000000000000011171"}]},
+   {"compact": "3"}],
+  "checker": "none"},
+ "format": 3,
+ "expected":
+ {"format": 3,
+  "decodes": {},
+  "commits":
+  [{"scans": {"alice-and-links-t3": "future-view"},
+    "result":
+    {"ok":
+     {"tx": "1",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted":
+      ["00000000000000000000000000011170",
+       "00000000000000000000000000011171",
+       "00000000000000000000000000011173",
+       "00000000000000000000000000011174",
+       "0000000000000000000000000001119a"]}},
+    "lookups": {"alice-t3": "future-view"}},
+   {"scans": {"alice-and-links-t3": "future-view"},
+    "result":
+    {"ok":
+     {"tx": "2",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted": ["0000000000000000000000000001117a"]}},
+    "lookups": {"alice-t3": "future-view"}},
+   {"scans":
+    {"alice-and-links-t3":
+     [{"valid": {"start": "2", "end": null},
+       "type": "00000000000000000000000000011173",
+       "tx": {"start": "2", "end": "4"},
+       "link":
+       {"subject": "00000000000000000000000000011171",
+        "object": {"val": {"str": "QWxpY2U="}}},
+       "id": "0000000000000000000000000001117a",
+       "home": "00000000000000000000000000000001",
+       "bytes":
+       "AQEAAAAAAAAAAAAAAAAAARF6AAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXMAAAAAAAAAAgAAAAAAAAAAAgEAAAAAAAAABAAAAAAAAAAAAAAAAAABEXEBAwAAAAVBbGljZQ=="}]},
+    "result":
+    {"ok":
+     {"tx": "4",
+      "retracted":
+      ["00000000000000000000000000011171", "0000000000000000000000000001117a"],
+      "noops": [],
+      "checker": "none",
+      "asserted": []}},
+    "lookups":
+    {"alice-t3":
+     {"valid": {"start": "1", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "1", "end": "4"},
+      "link": null,
+      "id": "00000000000000000000000000011171",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARFxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAAAAAQAAAAAAAAAAAQEAAAAAAAAABA=="}}},
+   {"scans":
+    {"alice-and-links-t3":
+     [{"valid": {"start": "2", "end": null},
+       "type": "00000000000000000000000000011173",
+       "tx": {"start": "2", "end": "4"},
+       "link":
+       {"subject": "00000000000000000000000000011171",
+        "object": {"val": {"str": "QWxpY2U="}}},
+       "id": "0000000000000000000000000001117a",
+       "home": "00000000000000000000000000000001",
+       "bytes":
+       "AQEAAAAAAAAAAAAAAAAAARF6AAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXMAAAAAAAAAAgAAAAAAAAAAAgEAAAAAAAAABAAAAAAAAAAAAAAAAAABEXEBAwAAAAVBbGljZQ=="}]},
+    "lookups":
+    {"alice-t3":
+     {"valid": {"start": "1", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "1", "end": "4"},
+      "link": null,
+      "id": "00000000000000000000000000011171",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARFxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAAAAAQAAAAAAAAAAAQEAAAAAAAAABA=="}},
+    "compact": {"ok": {"removed": 0, "horizon": "3"}}}]},
+ "capability": "store"}

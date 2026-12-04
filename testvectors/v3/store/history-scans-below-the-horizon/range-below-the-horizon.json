@@ -1,0 +1,134 @@
+{"scenario": "Range below the horizon",
+ "requirement": "History scans below the horizon",
+ "request":
+ {"scans": [],
+  "lookups": [],
+  "hash": "blake3",
+  "format": 3,
+  "decodes": [],
+  "commits":
+  [{"tx": "1",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "00000000000000000000000000011170",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000007",
+       "link": null,
+       "id": "00000000000000000000000000011173",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "00000000000000000000000000011174",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "0000000000000000000000000001119a",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011172",
+       "home": "00000000000000000000000000000001"}}]},
+   {"tx": "3", "delta": [{"retract": "00000000000000000000000000011171"}]},
+   {"tx": "5",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011198",
+       "home": "00000000000000000000000000000001"}}]},
+   {"history":
+    [{"pattern": {}, "name": "t2-t5", "lo": "2", "hi": "5"},
+     {"pattern": {}, "name": "t3-t6", "lo": "3", "hi": "6"}],
+    "compact": "3"}],
+  "checker": "none"},
+ "format": 3,
+ "expected":
+ {"format": 3,
+  "decodes": {},
+  "commits":
+  [{"scans": {},
+    "result":
+    {"ok":
+     {"tx": "1",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted":
+      ["00000000000000000000000000011170",
+       "00000000000000000000000000011171",
+       "00000000000000000000000000011172",
+       "00000000000000000000000000011173",
+       "00000000000000000000000000011174",
+       "0000000000000000000000000001119a"]}},
+    "lookups": {}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "3",
+      "retracted": ["00000000000000000000000000011171"],
+      "noops": [],
+      "checker": "none",
+      "asserted": []}},
+    "lookups": {}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "5",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted": ["00000000000000000000000000011198"]}},
+    "lookups": {}},
+   {"scans": {},
+    "lookups": {},
+    "history":
+    {"t3-t6":
+     {"events":
+      [{"kind": "retract",
+        "element":
+        {"valid": {"start": "1", "end": null},
+         "type": "00000000000000000000000000011170",
+         "tx": {"start": "1", "end": "3"},
+         "link": null,
+         "id": "00000000000000000000000000011171",
+         "home": "00000000000000000000000000000001",
+         "bytes":
+         "AQAAAAAAAAAAAAAAAAAAARFxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAAAAAQAAAAAAAAAAAQEAAAAAAAAAAw=="},
+        "at": "3"},
+       {"kind": "assert",
+        "element":
+        {"valid": {"start": "5", "end": null},
+         "type": "00000000000000000000000000011170",
+         "tx": {"start": "5", "end": null},
+         "link": null,
+         "id": "00000000000000000000000000011198",
+         "home": "00000000000000000000000000000001",
+         "bytes":
+         "AQAAAAAAAAAAAAAAAAAAARGYAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAAAABQAAAAAAAAAABQA="},
+        "at": "5"}],
+      "cursor":
+      {"start": "5",
+       "kind": "assert",
+       "id": "00000000000000000000000000011198",
+       "at": "5"}},
+     "t2-t5": "compacted-view"},
+    "compact": {"ok": {"removed": 0, "horizon": "3"}}}]},
+ "capability": "store"}

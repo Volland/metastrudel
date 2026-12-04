@@ -3,15 +3,18 @@ import Metastrudel.TypingVectors
 import Metastrudel.CheckSmallTyping
 import Metastrudel.CodecVectors
 import Metastrudel.QueryVectors
+import Metastrudel.CompactionVectors
 
 /-!
 # `metastrudel-ref`: the executable Lean reference
 
-* `gen --seed N --count K --out DIR`: write the vector corpus.
+* `gen --seed N --count K --out DIR [--out2 DIR] [--out3 DIR]`: write the vector corpus
+  (formats 1, 2 and 3).
 * `serve`: line-delimited JSON requests on stdin, replies on stdout (with the
   replies of codec calls: `parse`, `print`, `encode`, `decode`, `clauses`,
   `retract`, `echo`).
-* `check-small [--disable RULE] [--depth D]`: the small-scope model check.
+* `check-small [--disable RULE] [--depth D] [--no-compact]`: the small-scope model check,
+  with one compaction at every reachable horizon after each new state.
 
 This is an executable shell (IO, partial loops are allowed here only).
 -/
@@ -83,6 +86,12 @@ def gen (args : List String) : IO UInt32 := do
       bad := bad ++ [n.scenario]
     writeJson (out2 / n.capability / Vectors.slug n.requirement / (Vectors.slug n.scenario ++ ".json")) j
   IO.println s!"wrote {QueryVectors.all.length} query engine vectors to {out2}"
+  -- format 3: compaction and reopen (add-persistent-stores D9, task 3.2)
+  let out3 : System.FilePath := (argOf args "--out3").getD ((out.parent.getD ".") / "v3").toString
+  for n in CompactionVectors.all do
+    writeJson (out3 / n.capability / Vectors.slug n.requirement / (Vectors.slug n.scenario ++ ".json"))
+      (vectorJ n.capability n.requirement n.scenario n.request)
+  IO.println s!"wrote {CompactionVectors.all.length} compaction vectors to {out3}"
   unless bad.isEmpty do
     IO.eprintln s!"error: a fixture or GIVEN commit was rejected in: {bad}"
     return 1
@@ -148,10 +157,11 @@ def checkSmall (args : List String) : IO UInt32 := do
     | some r => RuleId.all.filter (·.name == r)
     | none => []
   let depth := (argOf args "--depth" >>= String.toNat?).getD 3
-  let r := CheckSmall.run disabled depth
+  let r := CheckSmall.run disabled depth (!args.contains "--no-compact")
   IO.println s!"check-small: {r.states} states, {r.commits} commits, {r.accepted} accepted (depth {depth}, disabled {disabled.map (·.name)})"
+  IO.println s!"compaction: {r.compactions} compactions, {r.compared} commits compared after them"
   match r.failure with
-  | none => IO.println "every accepted commit kept WF"; return 0
+  | none => IO.println "every accepted commit kept WF; every compaction kept WF and every later commit agreed"; return 0
   | some f => IO.eprintln s!"FAILED: {f}"; return 1
 
 def main (args : List String) : IO UInt32 := do
@@ -159,4 +169,4 @@ def main (args : List String) : IO UInt32 := do
   | "gen" :: rest => gen rest
   | "serve" :: _ => serveLoop (← IO.getStdin) (← IO.getStdout); return 0
   | "check-small" :: rest => checkSmall rest
-  | _ => IO.eprintln "usage: metastrudel-ref (gen --seed N --count K --out DIR | serve | check-small [--disable RULE] [--depth D] | check-small --typing [--disable-affected N] [--source NAME])"; return 2
+  | _ => IO.eprintln "usage: metastrudel-ref (gen --seed N --count K --out DIR | serve | check-small [--disable RULE] [--depth D] [--no-compact] | check-small --typing [--disable-affected N] [--source NAME])"; return 2

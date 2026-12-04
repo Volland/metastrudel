@@ -98,7 +98,7 @@ theorem Db.clamp_keeps_views (hv : t ∈ vs) (ht : db.horizon ≤ t) :
 
 The initial horizon is `Timestamp.min` (= −2⁶³ µs) in Lean and in Rust alike, so the two agree on negative transaction times. `Db.Inv` is the invariant every store keeps; `Db.inv_preserved` and `Db.inv_commit` show that compaction and commit keep it.
 
-Rust mirrors the functions, not the proofs: `metastrudel-core::kernel::retained(h, &Element) -> bool` is the one predicate every store uses to decide what to remove and what to hide. `metastrudel-ref` gains request steps `{"compact": "<µs>"}` and `{"reopen": true}` (identity for the reference), and the replies `compactedView`, `futureHorizon` and `{ "horizon": …, "removed": … }`.
+Rust mirrors the functions, not the proofs: `metastrudel-core::kernel::retained(h, &Element) -> bool` is the one predicate every store uses to decide what to remove and what to hide. `metastrudel-ref` gains request steps `{"compact": "<µs>"}` and `{"reopen": true}` (identity for the reference), and the replies `"compacted-view"`, `{"err": {"future-horizon": {"horizon": …, "last": …}}}` and `{"ok": {"horizon": …, "removed": …}}`, spelled in kebab case like the existing `"future-view"`.
 
 - *Alternative:* remove versions that ended at or before h. Rejected: the last commit's retracts could be removed with it, which loses `lastTx` from the graph (the store would have to carry it beside the graph, and Lean's `commit` would need it as an argument), and a history scan starting at h would miss the retracts at h.
 - *Alternative:* compaction as a kernel commit that "retracts history". Rejected: it would take a transaction time and appear in views as a change, and it would need rules about which versions it may close.

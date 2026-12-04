@@ -1,0 +1,150 @@
+{"scenario": "Duration rule",
+ "requirement": "Retention target",
+ "request":
+ {"scans": [],
+  "lookups":
+  [{"name": "alice-10s",
+    "id": "00000000000000000000000000011171",
+    "asOf": {"tx": "10000000"}},
+   {"name": "bob-70s",
+    "id": "00000000000000000000000000011172",
+    "asOf": {"tx": "70000000"}}],
+  "hash": "blake3",
+  "format": 3,
+  "decodes": [],
+  "commits":
+  [{"tx": "10000000",
+    "delta":
+    [{"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000002",
+       "link": null,
+       "id": "00000000000000000000000000011170",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000000007",
+       "link": null,
+       "id": "00000000000000000000000000011173",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "00000000000000000000000000011174",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "0000000000000000000000000000000a",
+       "link": null,
+       "id": "0000000000000000000000000001119a",
+       "home": "00000000000000000000000000000001"}},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011171",
+       "home": "00000000000000000000000000000001"}}]},
+   {"tx": "50000000",
+    "delta":
+    [{"retract": "00000000000000000000000000011171"},
+     {"assert":
+      {"valid": null,
+       "type": "00000000000000000000000000011170",
+       "link": null,
+       "id": "00000000000000000000000000011172",
+       "home": "00000000000000000000000000000001"}}]},
+   {"tx": "100000000",
+    "delta": [{"retract": "00000000000000000000000000011172"}]},
+   {"retain": {"now": "105000000", "keepFor": "30000000"}}],
+  "checker": "none"},
+ "format": 3,
+ "expected":
+ {"format": 3,
+  "decodes": {},
+  "commits":
+  [{"scans": {},
+    "result":
+    {"ok":
+     {"tx": "10000000",
+      "retracted": [],
+      "noops": [],
+      "checker": "none",
+      "asserted":
+      ["00000000000000000000000000011170",
+       "00000000000000000000000000011171",
+       "00000000000000000000000000011173",
+       "00000000000000000000000000011174",
+       "0000000000000000000000000001119a"]}},
+    "lookups":
+    {"bob-70s": "future-view",
+     "alice-10s":
+     {"valid": {"start": "10000000", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "10000000", "end": null},
+      "link": null,
+      "id": "00000000000000000000000000011171",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARFxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAJiWgAAAAAAAAJiWgAA="}}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "50000000",
+      "retracted": ["00000000000000000000000000011171"],
+      "noops": [],
+      "checker": "none",
+      "asserted": ["00000000000000000000000000011172"]}},
+    "lookups":
+    {"bob-70s": "future-view",
+     "alice-10s":
+     {"valid": {"start": "10000000", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "10000000", "end": "50000000"},
+      "link": null,
+      "id": "00000000000000000000000000011171",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARFxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAJiWgAAAAAAAAJiWgAEAAAAAAvrwgA=="}}},
+   {"scans": {},
+    "result":
+    {"ok":
+     {"tx": "100000000",
+      "retracted": ["00000000000000000000000000011172"],
+      "noops": [],
+      "checker": "none",
+      "asserted": []}},
+    "lookups":
+    {"bob-70s":
+     {"valid": {"start": "50000000", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "50000000", "end": "100000000"},
+      "link": null,
+      "id": "00000000000000000000000000011172",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARFyAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAvrwgAAAAAAAAvrwgAEAAAAABfXhAA=="},
+     "alice-10s":
+     {"valid": {"start": "10000000", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "10000000", "end": "50000000"},
+      "link": null,
+      "id": "00000000000000000000000000011171",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARFxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAJiWgAAAAAAAAJiWgAEAAAAAAvrwgA=="}}},
+   {"scans": {},
+    "retain":
+    {"ok": {"removed": 1, "outcome": "compacted", "horizon": "70000000"}},
+    "lookups":
+    {"bob-70s":
+     {"valid": {"start": "50000000", "end": null},
+      "type": "00000000000000000000000000011170",
+      "tx": {"start": "50000000", "end": "100000000"},
+      "link": null,
+      "id": "00000000000000000000000000011172",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAARFyAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAABEXAAAAAAAvrwgAAAAAAAAvrwgAEAAAAABfXhAA=="},
+     "alice-10s": "compacted-view"}}]},
+ "capability": "persistence"}

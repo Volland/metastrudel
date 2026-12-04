@@ -35,11 +35,14 @@ one). Variables are numbers and an Answer is an array of `[var, term]`.
 
 Format 3 (design D9 of `add-persistent-stores`) is format 2 with maintenance
 steps in the `commits` array: `{"compact": "<µs>"}` compacts the store
-(`Db.compact`) and `{"reopen": true}` is the identity here (a durable store
-closes and reopens). A step may carry the format 2 query entries, run after it.
-Its reply holds `compact`, with `{"ok": {"horizon", "removed"}}` or
-`{"err": {"future-horizon": {"horizon", "last"}}}`, or `reopen: true`, in place
-of `result`. Every read goes through the store's horizon: a view, query or plan
+(`Db.compact`), `{"reopen": true}` is the identity here (a durable store
+closes and reopens), and `{"retain": {"now", "keepFor"?, "keepCommits"?,
+"maxSkew"?}}` runs one retention policy run (`Db.retain`, design D11; `maxSkew`
+defaults to one hour). A step may carry the format 2 query entries, run after
+it. Its reply holds `compact`, with `{"ok": {"horizon", "removed"}}` or
+`{"err": {"future-horizon": {"horizon", "last"}}}`, `retain`, with
+`{"ok": {"horizon", "removed", "outcome"}}` (`compacted` or `clock-ahead`), or
+`reopen: true`, in place of `result`. Every read goes through the store's horizon: a view, query or plan
 below it answers `"compacted-view"`, and so does a history range that starts
 below it. Before any compaction the horizon is `Timestamp.min`, so formats 1
 and 2 answer as before.
@@ -275,7 +278,15 @@ def codecCallNames : List String := ["parse", "print", "encode", "decode", "clau
 inductive Maint
   | compact (h : Timestamp)
   | reopen
+  | retain (p : Retention) (now : Timestamp)
   deriving Repr, BEq
+
+/-- A retention policy's JSON: `keepFor` and `maxSkew` in µs, `keepCommits` a count. -/
+def retentionJ (p : Retention) (now : Timestamp) : Json :=
+  Json.mkObj ([("now", intStr now)] ++
+    (match p.keepFor with | some d => [("keepFor", intStr d)] | none => []) ++
+    (match p.keepCommits with | some n => [("keepCommits", toJson n)] | none => []) ++
+    (if p.maxSkew == Retention.keepAll.maxSkew then [] else [("maxSkew", intStr p.maxSkew)]))
 
 /-- One entry of a request's sequence: a commit, or a format 3 maintenance step. -/
 inductive ReqStep
@@ -438,7 +449,8 @@ def requestJ (r : Request) : Json :=
       Json.mkObj ((match st with
         | .commit d t => [("tx", intStr t), ("delta", Json.arr (d.map opJ).toArray)]
         | .maint (.compact h) => [("compact", intStr h)]
-        | .maint .reopen => [("reopen", Json.bool true)]) ++
+        | .maint .reopen => [("reopen", Json.bool true)]
+        | .maint (.retain p now) => [("retain", retentionJ p now)]) ++
         (if r.format ≥ 2 then commitQJ (r.queryAt i) else []))).toArray),
     ("scans", Json.arr (r.scans.map fun s =>
       Json.mkObj [("name", Json.str s.name), ("asOf", asOfSpecJ s.asOf), ("pattern", patternJ s.pattern)]).toArray),
@@ -546,7 +558,14 @@ def compactReplyJ : Except CompactError (Db × Nat) → Json
   | .error (.futureHorizon h l) =>
     Json.mkObj [("err", Json.mkObj [("future-horizon", Json.mkObj [("horizon", intStr h), ("last", intStr l)])])]
 
+/-- The reply to a retain step. -/
+def retainReplyJ : Except CompactError (Db × Nat × RetainOutcome) → Json
+  | .ok (db, n, o) => Json.mkObj [("ok", Json.mkObj [("horizon", intStr db.horizon), ("removed", toJson n),
+      ("outcome", Json.str (match o with | .compacted => "compacted" | .clockAhead => "clock-ahead"))])]
+  | .error e => compactReplyJ (.error e)
+
 -- @tg: implements:: [[openspec:typing#Typing reference and differential testing]]
+-- @tg: implements:: [[openspec:persistence#Retention target]]
 -- @tg: implements:: [[openspec:store#Compaction horizon]]
 -- @tg: implements:: [[openspec:store#Views are bounded by the compaction horizon]]
 def runRequest (r : Request) : Json := Id.run do
@@ -579,6 +598,10 @@ def runRequest (r : Request) : Json := Id.run do
         if let .ok (db', _) := out then db := db'
         pure ("compact", compactReplyJ out)
       | .maint .reopen => pure ("reopen", Json.bool true)
+      | .maint (.retain p now) => do
+        let out := db.retain p now
+        if let .ok (db', _, _) := out then db := db'
+        pure ("retain", retainReplyJ out)
     let g := db.graph
     let scans := r.scans.map fun s => (s.name, match resolveIn db s.asOf with
       | .error e => e
@@ -840,6 +863,12 @@ def parseCommitQ (c : Json) : Except String CommitQ := do
 /-- One entry of `commits`: a commit, or (format 3) a `compact` or `reopen` step. -/
 def parseStep3 (c : Json) : Except String ReqStep := do
   if let some h := getOpt c "compact" then return .maint (.compact (← parseInt h))
+  if let some r := getOpt c "retain" then
+    let now ← parseInt (← r.getObjVal? "now")
+    let keepFor ← match getOpt r "keepFor" with | none => pure none | some v => some <$> parseInt v
+    let keepCommits ← match getOpt r "keepCommits" with | none => pure none | some v => some <$> v.getNat?
+    let maxSkew ← match getOpt r "maxSkew" with | none => pure Retention.keepAll.maxSkew | some v => parseInt v
+    return .maint (.retain ⟨keepFor, keepCommits, maxSkew⟩ now)
   if let some b := getOpt c "reopen" then
     unless (← b.getBool?) do throw "reopen must be true"
     return .maint .reopen
@@ -862,7 +891,7 @@ def parseRequest (j : Json) : Except String Request := do
   let seq ← cs.mapM parseStep3
   let commits := seq.filterMap fun | .commit d t => some (d, t) | .maint _ => none
   let hasMaint := seq.any fun | .maint _ => true | .commit .. => false
-  if fmt < 3 && hasMaint then throw s!"compact and reopen steps are format 3"
+  if fmt < 3 && hasMaint then throw s!"compact, reopen and retain steps are format 3"
   let queries ← cs.mapM parseCommitQ
   if fmt == 1 && ((getOpt j "checker").isSome || queries.any (!·.isDefault)) then
     throw "format 1 request with format 2 entries"
