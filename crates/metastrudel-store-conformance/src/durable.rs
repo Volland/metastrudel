@@ -4,7 +4,8 @@
 //! store contract and every durable test on the store the fixture opens.
 use crate::suite::{Make, ScriptedClock};
 use metastrudel_core::identity::{blake3, HashFn};
-use metastrudel_core::store::durable::{OpenDurable, OpenError, OpenReport};
+use metastrudel_core::store::durable::{OpenDurable, OpenError, OpenOptions, OpenReport};
+use std::collections::BTreeMap;
 use metastrudel_core::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -45,6 +46,11 @@ impl Drop for SyncGate {
 /// or a SQLite VFS shim, behind each store's `fault-injection` feature).
 /// Counts start at the store's next operation of that kind, from 1.
 pub trait FaultPlan: Send + Sync {
+    /// Whether this plan injects anything: the fault tests skip, with a
+    /// message, on a store built without its fault layer.
+    fn enabled(&self) -> bool {
+        true
+    }
     /// The `n`-th next write fails with `kind`.
     fn fail_write(&self, n: u64, kind: FaultKind);
     /// The `n`-th next read fails.
@@ -70,6 +76,9 @@ pub trait FaultPlan: Send + Sync {
 pub struct NoFaults;
 
 impl FaultPlan for NoFaults {
+    fn enabled(&self) -> bool {
+        false
+    }
     fn fail_write(&self, _: u64, _: FaultKind) {}
     fn fail_read(&self, _: u64) {}
     fn fail_sync(&self, _: u64) {}
@@ -88,15 +97,37 @@ impl FaultPlan for NoFaults {
 /// What a durable store crate supplies to the suite, and nothing else.
 pub trait DurableFixture: Sync {
     type S: OpenDurable;
+    /// Open or create the database in `dir` with these options.
+    fn open_with(&self, dir: &Path, clock: Arc<dyn Clock>, hash: HashFn, opts: OpenOptions)
+        -> Result<(Self::S, OpenReport), OpenError>;
     /// Open or create the database in `dir` with the default options.
-    fn open(&self, dir: &Path, clock: Arc<dyn Clock>, hash: HashFn) -> Result<(Self::S, OpenReport), OpenError>;
+    fn open(&self, dir: &Path, clock: Arc<dyn Clock>, hash: HashFn) -> Result<(Self::S, OpenReport), OpenError> {
+        self.open_with(dir, clock, hash, OpenOptions::default())
+    }
+    /// The store kind its header names (`redb`, `sqlite`).
+    fn kind(&self) -> &'static str;
+    /// Whether the databases are files in `dir`: the tests about files,
+    /// processes and the storage layer are skipped, with a message, when not.
+    fn files(&self) -> bool {
+        true
+    }
     /// The store's fault-injecting storage layer.
     fn faults(&self) -> &dyn FaultPlan;
+    /// The main database file in `dir`.
+    fn file(&self, dir: &Path) -> PathBuf;
+    /// A name a create in progress in `dir` writes under before its rename.
+    fn leftover_create(&self, dir: &Path) -> PathBuf;
+    /// The header fields of the closed database in `dir`.
+    fn header(&self, dir: &Path) -> BTreeMap<String, String>;
     /// Doctor a header field of the closed database in `dir`.
     fn set_header(&self, dir: &Path, field: &str, value: &str);
+    /// Empty every derived index of the closed database in `dir`.
+    fn clear_indexes(&self, dir: &Path);
     /// The primary records of the closed database in `dir`: id, transaction
-    /// start and the stored version bytes.
+    /// start and the stored record (version bytes, then their CRC32C).
     fn primary_records(&self, dir: &Path) -> Vec<(Id, Timestamp, Vec<u8>)>;
+    /// Overwrite one primary record of the closed database in `dir`.
+    fn set_record(&self, dir: &Path, id: Id, start: Timestamp, raw: &[u8]);
 }
 
 /// A fresh directory for one database, removed by [`Scratch`]'s drop.
@@ -136,14 +167,26 @@ pub type DurableTest<F> = fn(&F, &Scratch);
 /// The durable tests, in the order `run_all_durable` runs them. Every test is
 /// written against the fixture only, never against one store.
 pub fn durable_tests<F: DurableFixture>() -> Vec<(&'static str, DurableTest<F>)> {
-    vec![("fresh_database_is_created", fresh_database_is_created::<F>), ("reopen_keeps_the_store", reopen_keeps_the_store::<F>)]
+    let mut v: Vec<(&'static str, DurableTest<F>)> =
+        vec![("fresh_database_is_created", fresh_database_is_created::<F>), ("reopen_keeps_the_store", reopen_keeps_the_store::<F>)];
+    v.extend(crate::durable_tests::tests::<F>());
+    v.extend(crate::durable_faults::tests::<F>());
+    v.extend(crate::crash::tests::<F>());
+    v
 }
 
 /// Run every test of the store contract on fresh databases the fixture
 /// creates, then every durable test. Returns the names of the tests run.
+///
+/// Run from a test function: the kill tests re-execute the test binary with
+/// that test's name, and the child process enters here and runs its job.
 // @tg: implements:: [[openspec:store#Store conformance suite]]
 // @tg: implements:: [[openspec:persistence#Durable conformance suite]]
 pub fn run_all_durable<F: DurableFixture>(fixture: F) -> Vec<&'static str> {
+    if let Ok(spec) = std::env::var(crate::child::CHILD_ENV) {
+        crate::child::child_main(&fixture, &spec);
+    }
+    crate::child::remember_test_name();
     let scratch = Scratch::new("durable");
     let opened = Mutex::new(0u64);
     let make = |clock: Arc<dyn Clock>| -> F::S {
@@ -154,8 +197,13 @@ pub fn run_all_durable<F: DurableFixture>(fixture: F) -> Vec<&'static str> {
         s
     };
     let make: Make<F::S> = &make;
-    let mut names = crate::suite::run_store_tests(make);
+    // METASTRUDEL_DURABLE_ONLY=<a,b,..> runs only the durable tests whose name contains one of the parts.
+    let only = std::env::var("METASTRUDEL_DURABLE_ONLY").ok();
+    let mut names = if only.is_some() { Vec::new() } else { crate::suite::run_store_tests(make) };
     for (name, t) in durable_tests::<F>() {
+        if only.as_deref().is_some_and(|o| !o.split(',').any(|o| name.contains(o))) {
+            continue;
+        }
         eprintln!("conformance (durable): {name}");
         t(&fixture, &scratch);
         names.push(name);
@@ -165,7 +213,7 @@ pub fn run_all_durable<F: DurableFixture>(fixture: F) -> Vec<&'static str> {
 
 /* ---------- Durable tests ---------- */
 
-fn open<F: DurableFixture>(f: &F, dir: &Path, clock: &Arc<ScriptedClock>) -> (F::S, OpenReport) {
+pub(crate) fn open<F: DurableFixture>(f: &F, dir: &Path, clock: &Arc<ScriptedClock>) -> (F::S, OpenReport) {
     f.open(dir, clock.clone(), blake3).unwrap_or_else(|e| panic!("open {}: {e}", dir.display()))
 }
 

@@ -12,6 +12,8 @@
 #![forbid(unsafe_code)]
 
 pub mod backend;
+#[cfg(feature = "fault-injection")]
+pub mod fault;
 pub mod keys;
 
 use backend::{network_fs, FaultHook, IoStats, LockedFile, Overlay};
@@ -50,7 +52,7 @@ const DERIVED: [Def; 7] = [SPO, OPS, BY_HOME, BY_TYPE, MEMBERS, BY_TX, COMMITS];
 pub const MAGIC: &str = "metastrudel";
 pub const KIND: &str = "redb";
 pub const FORMAT: &str = "1";
-pub const STORAGE: &str = "1";
+pub const STORAGE: &str = "0x01";
 pub const IDENTITY: &str = "metastrudel/v1";
 pub const INDEX_SET: u32 = 1;
 
@@ -219,12 +221,13 @@ fn check_header(h: &Header, path: &Path, hash: HashFn) -> Result<(), OpenError> 
     for (k, v) in want {
         let found = h.get(k).unwrap_or("");
         if found != v {
-            return Err(OpenError::Incompatible { field: k.to_string(), found: found.to_string(), supported: v });
+            return Err(OpenError::Incompatible { path: path.to_path_buf(), field: k.to_string(), found: found.to_string(), supported: v });
         }
     }
     let set: u32 = h.get("index_set").and_then(|v| v.parse().ok()).unwrap_or(0);
     if set > INDEX_SET {
         return Err(OpenError::Incompatible {
+            path: path.to_path_buf(),
             field: "index_set".into(),
             found: set.to_string(),
             supported: format!("at most {INDEX_SET}"),
@@ -233,7 +236,7 @@ fn check_header(h: &Header, path: &Path, hash: HashFn) -> Result<(), OpenError> 
     let base = hex(&metastrudel_core::vocab::base_version(hash));
     let found = h.get("base").unwrap_or("");
     if found != base {
-        return Err(OpenError::IncompatibleBase { found: found.to_string(), supported: vec![base] });
+        return Err(OpenError::IncompatibleBase { path: path.to_path_buf(), found: found.to_string(), supported: vec![base] });
     }
     Ok(())
 }
@@ -248,7 +251,13 @@ struct Shared {
 /// A durable store in one redb database file.
 // @tg: implements:: [[openspec:persistence#Redb store]]
 pub struct RedbStore {
-    db: Database,
+    /// Written only by `Database::compact` and by a reopen after a storage
+    /// failure, which need it alone.
+    db: RwLock<Database>,
+    /// A second handle on the locked file: the lock lives while either does,
+    /// so redb can be reopened on it after a failure.
+    lock: std::fs::File,
+    hook: Option<Arc<dyn FaultHook>>,
     path: PathBuf,
     clock: Arc<dyn Clock>,
     hash: HashFn,
@@ -424,8 +433,16 @@ impl RedbStore {
         &self.stats
     }
 
+    /// Reopen redb if a storage call failed since the last (re)open.
+    fn heal(&self) {
+        if self.stats.failed.load(Ordering::SeqCst) {
+            self.reopen_db();
+        }
+    }
+
     fn read(&self) -> Result<ReadTransaction, StoreError> {
-        self.db.begin_read().map_err(|e| read_err("begin read", e))
+        self.heal();
+        self.db.read().unwrap().begin_read().map_err(|e| read_err("begin read", e))
     }
 
     /// Classify a failed storage write (design D4): nothing synced since
@@ -435,7 +452,29 @@ impl RedbStore {
         if applied == Applied::Unknown {
             self.poisoned.store(true, Ordering::SeqCst);
         }
+        self.stats.failed.store(true, Ordering::SeqCst);
+        self.reopen_db();
         StoreError::Storage { op, cause, applied }
+    }
+
+    /// After a failed write redb refuses every later transaction until it
+    /// is opened again: reopen it on the same locked file, which repairs it
+    /// to its last durable commit. Views already open keep their snapshot.
+    fn reopen_db(&self) {
+        let Ok(file) = self.lock.try_clone() else { return };
+        let mut g = self.db.write().unwrap();
+        if !self.stats.failed.swap(false, Ordering::SeqCst) {
+            return; // another thread reopened it
+        }
+        // drop the failed database before the new one opens the file
+        let Ok(placeholder) = redb::Builder::new().create_with_backend(redb::backends::InMemoryBackend::new()) else { return };
+        drop(std::mem::replace(&mut *g, placeholder));
+        let backend = LockedFile::new(file, &self.path, self.stats.clone(), self.hook.clone());
+        match redb::Builder::new().create_with_backend(backend) {
+            Ok(db) => *g = db,
+            // nothing usable: refuse every later write
+            Err(_) => self.poisoned.store(true, Ordering::SeqCst),
+        }
     }
 
     /// Run one write transaction with `Durability::Immediate`.
@@ -443,8 +482,9 @@ impl RedbStore {
         if self.poisoned.load(Ordering::SeqCst) {
             return Err(StoreError::Poisoned);
         }
+        self.heal();
         let syncs0 = self.stats.syncs.load(Ordering::SeqCst);
-        let mut w = self.db.begin_write().map_err(|e| self.fail(op, e.to_string(), syncs0))?;
+        let mut w = self.db.read().unwrap().begin_write().map_err(|e| self.fail(op, e.to_string(), syncs0))?;
         w.set_durability(Durability::Immediate);
         let r = {
             let mut t = tabs(&w).map_err(|e| self.fail(op, e.to_string(), syncs0))?;
@@ -470,7 +510,7 @@ impl RedbStore {
     // @tg: implements:: [[openspec:persistence#Derived indexes are rebuilt]]
     pub fn rebuild_indexes(&self) -> Result<(), StoreError> {
         let _w = self.writer.lock().unwrap();
-        let mut w = self.db.begin_write().map_err(|e| read_err("rebuild", e))?;
+        let mut w = self.db.read().unwrap().begin_write().map_err(|e| read_err("rebuild", e))?;
         w.set_durability(Durability::Immediate);
         for d in DERIVED {
             w.delete_table(d).map_err(|e| read_err("rebuild", e))?;
@@ -535,8 +575,9 @@ impl RedbStore {
         }
         let stats = Arc::new(IoStats::default());
         let db = redb::Builder::new()
-            .create_with_backend(LockedFile::new(file, stats.clone(), hook))
+            .create_with_backend(LockedFile::new(file.try_clone().map_err(io_err)?, &tmp, stats.clone(), hook.clone()))
             .map_err(io_err)?;
+        let backing = (file, hook);
         let id = StoreId::fresh();
         let base = metastrudel_core::vocab::base();
         let last = kernel::last_tx(&base);
@@ -593,15 +634,17 @@ impl RedbStore {
                 }
             }
         }
-        let store = RedbStore::assemble(db, path, clock, hash, opts, stats, id, last, MIN_TIMESTAMP, None);
+        let store = RedbStore::assemble(db, backing, path, clock, hash, opts, stats, id, last, MIN_TIMESTAMP, None);
         Ok((store, OpenReport { created: true, ..OpenReport::default() }))
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn assemble(db: Database, path: &Path, clock: Arc<dyn Clock>, hash: HashFn, opts: OpenOptions, stats: Arc<IoStats>, id: StoreId,
+    fn assemble(db: Database, backing: (std::fs::File, Option<Arc<dyn FaultHook>>), path: &Path, clock: Arc<dyn Clock>, hash: HashFn, opts: OpenOptions, stats: Arc<IoStats>, id: StoreId,
         last: Timestamp, horizon: Timestamp, last_checker: Option<String>) -> RedbStore {
         RedbStore {
-            db,
+            db: RwLock::new(db),
+            lock: backing.0,
+            hook: backing.1,
             path: path.to_path_buf(),
             clock,
             hash,
@@ -634,13 +677,13 @@ impl RedbStore {
         }
         if sig[..REDB_MAGIC.len()] != REDB_MAGIC {
             let found = if n == 16 && &sig == SQLITE_MAGIC { "sqlite" } else { "unknown" };
-            return Err(OpenError::Incompatible { field: "kind".into(), found: found.into(), supported: KIND.into() });
+            return Err(OpenError::Incompatible { path: path.to_path_buf(), field: "kind".into(), found: found.into(), supported: KIND.into() });
         }
         // the header, read through an overlay so that a refusal writes nothing
         let header = {
             let probe = redb::Builder::new()
                 .create_with_backend(Overlay::new(file.try_clone().map_err(io_err)?).map_err(io_err)?)
-                .map_err(|e| OpenError::Corrupt(e.to_string()))?;
+                .map_err(|_| OpenError::IncompleteCreate { path: path.to_path_buf() })?;
             let txn = probe.begin_read().map_err(|e| OpenError::Corrupt(e.to_string()))?;
             read_header(&txn).map_err(OpenError::Corrupt)?
         };
@@ -651,11 +694,13 @@ impl RedbStore {
         let stats = Arc::new(IoStats::default());
         let db = redb::Builder::new()
             .set_repair_callback(move |_| r2.store(true, Ordering::SeqCst))
-            .create_with_backend(LockedFile::new(file, stats.clone(), hook))
+            .create_with_backend(LockedFile::new(file.try_clone().map_err(io_err)?, path, stats.clone(), hook.clone()))
             .map_err(|e| OpenError::Corrupt(e.to_string()))?;
+        let backing = (file, hook);
         let id = StoreId::from_raw(header.int("store_id")? as u64);
         let store = RedbStore::assemble(
             db,
+            backing,
             path,
             clock,
             hash,
@@ -679,6 +724,9 @@ impl RedbStore {
         -> Result<(RedbStore, OpenReport), OpenError> {
         opts.retention.validate()?;
         let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        if !dir.is_dir() {
+            return Err(OpenError::Io(format!("{}: the directory does not exist", path.display())));
+        }
         if let Some(fs) = network_fs(dir) {
             return Err(OpenError::NetworkFileSystem { path: path.to_path_buf(), fs });
         }
@@ -820,6 +868,19 @@ impl Store for RedbStore {
 }
 
 impl RedbStore {
+    /// Move live pages down and truncate the file once no view or history
+    /// scan is open: redb reuses freed pages but does not give back space
+    /// freed in the middle of the file. A view that is open defers it to the
+    /// next compaction (`openspec:persistence#Long-lived views defer reuse`).
+    fn shrink(&self) {
+        if !self.registry.reg.lock().unwrap().open.is_empty() {
+            return;
+        }
+        if let Ok(mut db) = self.db.try_write() {
+            let _ = db.compact();
+        }
+    }
+
     /// Compaction with the writer held (by `compact` or a policy run).
     fn compact_locked(&self, h: Timestamp) -> Result<Compaction, StoreError> {
         let last = self.last_commit();
@@ -853,6 +914,9 @@ impl RedbStore {
         match r {
             Ok(removed) => {
                 self.registry.finish(Some(reached));
+                if removed > 0 {
+                    self.shrink();
+                }
                 Ok(Compaction { horizon: reached, removed })
             }
             Err(e) => {

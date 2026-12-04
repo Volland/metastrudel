@@ -4,7 +4,11 @@
 //! durability is tested with `run_all_durable` and a [`durable::DurableFixture`].
 
 pub mod compaction;
+pub mod child;
+pub mod crash;
 pub mod durable;
+pub mod durable_faults;
+pub mod durable_tests;
 pub mod query_store;
 pub mod scenarios;
 pub mod suite;

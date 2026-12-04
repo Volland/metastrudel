@@ -165,9 +165,9 @@ pub enum OpenError {
     /// Another open (in this or another process) holds the database's lock.
     Locked { path: PathBuf },
     /// A header field this binary does not support.
-    Incompatible { field: String, found: String, supported: String },
+    Incompatible { path: PathBuf, field: String, found: String, supported: String },
     /// The database's base version is not this binary's current one.
-    IncompatibleBase { found: String, supported: Vec<String> },
+    IncompatibleBase { path: PathBuf, found: String, supported: Vec<String> },
     /// A file whose header is missing or incomplete: a create that did not finish.
     IncompleteCreate { path: PathBuf },
     /// The database lives on a network file system, where the lock is unreliable.
@@ -184,11 +184,11 @@ impl std::fmt::Display for OpenError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             OpenError::Locked { path } => write!(f, "{} is locked by another open", path.display()),
-            OpenError::Incompatible { field, found, supported } => {
-                write!(f, "incompatible database: {field} is {found}, supported {supported}")
+            OpenError::Incompatible { path, field, found, supported } => {
+                write!(f, "{} is incompatible: {field} is {found}, supported {supported}", path.display())
             }
-            OpenError::IncompatibleBase { found, supported } => {
-                write!(f, "incompatible base version {found}, supported {}", supported.join(", "))
+            OpenError::IncompatibleBase { path, found, supported } => {
+                write!(f, "{} has base version {found}, supported {}", path.display(), supported.join(", "))
             }
             OpenError::IncompleteCreate { path } => {
                 write!(f, "{} is an incomplete database (a create did not finish)", path.display())

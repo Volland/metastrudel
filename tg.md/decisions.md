@@ -968,6 +968,10 @@ The fault layer is a redb `StorageBackend` wrapper and a SQLite VFS shim, each b
 
 The redb store (`metastrudel-store-redb`, task 7.1) is the first real fixture: one file, locked with `fs4` and handed to redb through the store's own `StorageBackend`, its header read through an in-memory overlay so a refusal writes nothing. Commits and compactions are each one `Durability::Immediate` write transaction, and a storage failure counts as applied only if a sync happened. The suite's cost is the kernel checker, so the workspace optimises `metastrudel-core` and `redb` in dev builds: the in-memory suite went from 470 s to 77 s, the redb suite runs in about 210 s.
 
+The durable tests are written against the fixture alone: it opens databases, names the main file, reads and doctors the header and primary records, and empties the indexes. Kill tests re-run the test binary as a child (`METASTRUDEL_DURABLE_CHILD`) that acknowledges each step on stdout. The parent kills it at a seeded moment, and `crash.rs` requires the reopened state to come after a prefix of the script that includes every acknowledgement. The reference prefixes come from a run without kills on the same store, which itself replays the Lean vectors. A test that needs files, children or the fault layer skips with a message, so the stub runs the whole list. `METASTRUDEL_DURABLE_ONLY` picks tests by name.
+
+The redb fault layer (`fault-injection`) keeps every write after the last sync in memory, so it can drop them, keep a seeded subset, or tear the last one. redb refuses every call after an I/O error, so the store reopens it on the same locked file after any failure: a fault with `applied: No` leaves a working store, and views already open keep their snapshot. Freed pages in the middle of the file are only given back by `Database::compact`, which the store runs after a compaction when no view is open.
+
 <option id="fault-layer" outcome="chosen">
 
 Inject faults below the storage library, including dropped and torn unsynced writes.

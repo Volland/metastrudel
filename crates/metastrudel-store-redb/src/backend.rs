@@ -17,13 +17,41 @@ use std::os::windows::fs::FileExt;
 pub struct IoStats {
     pub syncs: AtomicU64,
     pub writes: AtomicU64,
+    /// A storage call failed: redb refuses every later call until reopened.
+    pub failed: std::sync::atomic::AtomicBool,
 }
 
-/// A hook the fault layer installs (task 7.2); `None` in a release build.
+impl IoStats {
+    fn note<T>(&self, r: io::Result<T>) -> io::Result<T> {
+        if r.is_err() {
+            self.failed.store(true, Ordering::SeqCst);
+        }
+        r
+    }
+}
+
+/// The fault layer's hold on the storage calls (task 7.2): it may fail a
+/// call, buffer writes until a sync, or hold a sync. `None` in a release build.
 pub trait FaultHook: Send + Sync + std::fmt::Debug {
-    fn before_write(&self, offset: u64, data: &[u8]) -> io::Result<()>;
-    fn before_read(&self) -> io::Result<()>;
-    fn before_sync(&self) -> io::Result<()>;
+    /// A new backend opened on `file`, found at `path` (a new open of the database).
+    fn opened(&self, _file: &File, _path: &std::path::Path) {}
+    fn write(&self, file: &File, offset: u64, data: &[u8]) -> io::Result<()> {
+        write_at(file, data, offset)
+    }
+    fn read(&self, file: &File, offset: u64, len: usize) -> io::Result<Vec<u8>> {
+        let mut buf = vec![0; len];
+        read_at(file, &mut buf, offset)?;
+        Ok(buf)
+    }
+    fn sync(&self, file: &File) -> io::Result<()> {
+        file.sync_all()
+    }
+    fn len(&self, file: &File) -> io::Result<u64> {
+        Ok(file.metadata()?.len())
+    }
+    fn set_len(&self, file: &File, len: u64) -> io::Result<()> {
+        file.set_len(len)
+    }
 }
 
 /// The database file, locked by the store before redb reads it: redb gets the
@@ -36,21 +64,24 @@ pub struct LockedFile {
 }
 
 impl LockedFile {
-    pub fn new(file: File, stats: Arc<IoStats>, hook: Option<Arc<dyn FaultHook>>) -> LockedFile {
+    pub fn new(file: File, path: &std::path::Path, stats: Arc<IoStats>, hook: Option<Arc<dyn FaultHook>>) -> LockedFile {
+        if let Some(h) = &hook {
+            h.opened(&file, path);
+        }
         LockedFile { file, stats, hook }
     }
 }
 
 #[cfg(unix)]
-fn read_at(f: &File, buf: &mut [u8], off: u64) -> io::Result<()> {
+pub(crate) fn read_at(f: &File, buf: &mut [u8], off: u64) -> io::Result<()> {
     f.read_exact_at(buf, off)
 }
 #[cfg(unix)]
-fn write_at(f: &File, data: &[u8], off: u64) -> io::Result<()> {
+pub(crate) fn write_at(f: &File, data: &[u8], off: u64) -> io::Result<()> {
     f.write_all_at(data, off)
 }
 #[cfg(windows)]
-fn read_at(f: &File, mut buf: &mut [u8], mut off: u64) -> io::Result<()> {
+pub(crate) fn read_at(f: &File, mut buf: &mut [u8], mut off: u64) -> io::Result<()> {
     while !buf.is_empty() {
         let n = f.seek_read(buf, off)?;
         if n == 0 {
@@ -62,7 +93,7 @@ fn read_at(f: &File, mut buf: &mut [u8], mut off: u64) -> io::Result<()> {
     Ok(())
 }
 #[cfg(windows)]
-fn write_at(f: &File, mut data: &[u8], mut off: u64) -> io::Result<()> {
+pub(crate) fn write_at(f: &File, mut data: &[u8], mut off: u64) -> io::Result<()> {
     while !data.is_empty() {
         let n = f.seek_write(data, off)?;
         data = &data[n..];
@@ -73,33 +104,40 @@ fn write_at(f: &File, mut data: &[u8], mut off: u64) -> io::Result<()> {
 
 impl redb::StorageBackend for LockedFile {
     fn len(&self) -> io::Result<u64> {
-        Ok(self.file.metadata()?.len())
+        self.stats.note(match &self.hook {
+            Some(h) => h.len(&self.file),
+            None => self.file.metadata().map(|m| m.len()),
+        })
     }
     fn read(&self, offset: u64, len: usize) -> io::Result<Vec<u8>> {
-        if let Some(h) = &self.hook {
-            h.before_read()?;
-        }
-        let mut buf = vec![0; len];
-        read_at(&self.file, &mut buf, offset)?;
-        Ok(buf)
+        self.stats.note(match &self.hook {
+            Some(h) => h.read(&self.file, offset, len),
+            None => {
+                let mut buf = vec![0; len];
+                read_at(&self.file, &mut buf, offset).map(|()| buf)
+            }
+        })
     }
     fn set_len(&self, len: u64) -> io::Result<()> {
-        self.file.set_len(len)
+        self.stats.note(match &self.hook {
+            Some(h) => h.set_len(&self.file, len),
+            None => self.file.set_len(len),
+        })
     }
-    /// Always a full sync: `std` uses `F_FULLFSYNC` on Apple platforms.
+    /// Always a full sync: `std` uses `F_FULLFSYNC` on Apple platforms. The
+    /// sync is counted when it starts: a failed sync may have applied anything.
     fn sync_data(&self, _eventual: bool) -> io::Result<()> {
-        if let Some(h) = &self.hook {
-            h.before_sync()?;
-        }
-        self.file.sync_all()?;
         self.stats.syncs.fetch_add(1, Ordering::SeqCst);
-        Ok(())
+        self.stats.note(match &self.hook {
+            Some(h) => h.sync(&self.file),
+            None => self.file.sync_all(),
+        })
     }
     fn write(&self, offset: u64, data: &[u8]) -> io::Result<()> {
-        if let Some(h) = &self.hook {
-            h.before_write(offset, data)?;
-        }
-        write_at(&self.file, data, offset)?;
+        self.stats.note(match &self.hook {
+            Some(h) => h.write(&self.file, offset, data),
+            None => write_at(&self.file, data, offset),
+        })?;
         self.stats.writes.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
@@ -206,34 +244,8 @@ impl redb::StorageBackend for Overlay {
     }
 }
 
-/* ---------- CRC32C (Castagnoli), for the primary records (design D5) ---------- */
-
-const fn crc_table() -> [u32; 256] {
-    let mut t = [0u32; 256];
-    let mut i = 0;
-    while i < 256 {
-        let mut c = i as u32;
-        let mut k = 0;
-        while k < 8 {
-            c = if c & 1 != 0 { 0x82F6_3B78 ^ (c >> 1) } else { c >> 1 };
-            k += 1;
-        }
-        t[i] = c;
-        i += 1;
-    }
-    t
-}
-
-static CRC: [u32; 256] = crc_table();
-
-/// CRC32C of `data`.
-pub fn crc32c(data: &[u8]) -> u32 {
-    let mut c = !0u32;
-    for &b in data {
-        c = CRC[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8);
-    }
-    !c
-}
+/// CRC32C of `data` (the primary records' checksum, design D5).
+pub use metastrudel_core::codec::crc32c;
 
 /* ---------- Network file systems (design D7) ---------- */
 
