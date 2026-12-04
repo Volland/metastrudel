@@ -1547,3 +1547,16 @@ Run the program as a supplied rule base: reads stay reads, and time travel sees 
 Commit, then run: every read becomes a write, and a run as of an earlier time cannot see the program.
 
 </option>
+
+## Front-end common definitions fix three open readings
+
+`Metastrudel/Frontend/` reads three points design D5–D8 leave open: union branches in well-designedness, what an auxiliary name hashes, and the rows the result order is total on (add-query-frontends 2.3, 2.5, 2.6).
+
+- motivated_by:: [[tg.md/adr/0069-optional-patterns-compile-to-binding-shapes]] {weight: primary, note: "well-designedness and absence patterns"}
+- motivated_by:: [[tg.md/adr/0089-front-end-queries-run-unstored]] {weight: primary, note: "auxiliary names hash their own clauses"}
+- motivated_by:: [[tg.md/adr/0067-front-end-answers-are-sets]] {weight: secondary, note: "the result order is total"}
+- motivated_by:: [[decisions#Optional parts compile to bound flags and Kleene filters]] {weight: secondary}
+
+`WellDesigned` checks each `UNION` branch with the context of the union, as Pérez et al. do for their union normal form, so a variable shared only between two branches is no fault. Occurrences in `EXISTS`, `NOT EXISTS` and on the right of `MINUS` do not count, like filter occurrences; a possibly unbound variable there is `optional-var-in-absence` instead. A `not-well-designed` fault blames the outside occurrence, which for an optional part is its `OPTIONAL` keyword.
+
+`auxName` hashes the wire encoding (`Wire.encProg`) of the clauses with the head predicate replaced by a placeholder id `0`, under a domain separator, and spells the name `aux.` plus 32 hex digits; `auxName_private` assumes no hash collision between the two definitions compared, since `hashToId ∘ H` is never injective. `resultOrder_total` holds on rows whose Values are within the kernel bounds, because two unnormalised Decs can compare equal.
