@@ -24,6 +24,7 @@ metastrudel-query.workspace = true
 metastrudel-id.workspace = true
 metastrudel-types.workspace = true
 proptest.workspace = true
+stateright.workspace = true
 
 [features]
 differential = []
