@@ -37,6 +37,11 @@ import Metastrudel.Frontend.WellDesigned
 import Metastrudel.Frontend.AuxName
 import Metastrudel.Frontend.Proj
 import Metastrudel.Frontend.Sparql.Ast
+import Metastrudel.Frontend.Sparql.Lex
+import Metastrudel.Frontend.Sparql.Parse
+import Metastrudel.Frontend.Sparql.Print
+import Metastrudel.Frontend.Sparql.Check
+import Metastrudel.Frontend.Sparql.ParseTests
 import Metastrudel.Frontend.Cypher.Ast
 
 

@@ -1560,3 +1560,12 @@ Commit, then run: every read becomes a write, and a run as of an earlier time ca
 `WellDesigned` checks each `UNION` branch with the context of the union, as Pérez et al. do for their union normal form, so a variable shared only between two branches is no fault. Occurrences in `EXISTS`, `NOT EXISTS` and on the right of `MINUS` do not count, like filter occurrences; a possibly unbound variable there is `optional-var-in-absence` instead. A `not-well-designed` fault blames the outside occurrence, which for an optional part is its `OPTIONAL` keyword.
 
 `auxName` hashes the wire encoding (`Wire.encProg`) of the clauses with the head predicate replaced by a placeholder id `0`, under a domain separator, and spells the name `aux.` plus 32 hex digits; `auxName_private` assumes no hash collision between the two definitions compared, since `hashToId ∘ H` is never injective. `resultOrder_total` holds on rows whose Values are within the kernel bounds, because two unnormalised Decs can compare equal.
+
+## SPARQL parser stops at an excluded construct
+
+The Lean SPARQL parser steps over excluded constructs it can skip and stops at the others, so an excluded construct is never `syntax`; limits are faults of the phase that measures them (add-query-frontends 3.1).
+
+- motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {weight: primary, note: "closed subset, precise errors"}
+- motivated_by:: [[decisions#Lean holds the whole front-end]] {weight: secondary, note: "total parser"}
+
+A path modifier, `FROM`, a variable class and `OPTIONAL` inside `MINUS` are recorded and parsing goes on; at any other excluded construct the parser stops, and the result is the construct faults recorded up to and including it. A syntax fault after that point is then not seen. The parser is total by a fuel of eight times the token count; running out, or nesting deeper than the depth limit, is the `depth` limit in phase 1, with the source-size limit checked before lexing. Phase 5 measures the optional-part and union-branch limits; the program-clause limit is measured by translation, after phase 5. Value classes come with the name table (`Env.valueClasses`, every Primitive included), since a refined value type is not visible in the table's declared type.

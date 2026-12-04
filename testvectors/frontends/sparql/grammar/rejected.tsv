@@ -1,0 +1,56 @@
+unsupported	path-+	SELECT ?y WHERE { ms:a ms:knows+ ?y }
+unsupported	path-*	SELECT ?y WHERE { ms:a ms:knows* ?y }
+unsupported	path-?	SELECT ?y WHERE { ms:a ms:knows? ?y }
+unsupported	path-!	SELECT ?y WHERE { ms:a !ms:knows ?y }
+unsupported	variable-class	SELECT ?c WHERE { ms:alice a ?c }
+unsupported	GROUP BY	SELECT ?x WHERE { ?x ms:p ?y } GROUP BY ?x
+unsupported	HAVING	SELECT ?x WHERE { ?x ms:p ?y } HAVING (?x)
+unsupported	CONSTRUCT	CONSTRUCT { ?x ms:p ?y } WHERE { ?x ms:p ?y }
+unsupported	DESCRIBE	DESCRIBE ms:alice
+unsupported	FROM	SELECT ?x FROM <urn:g> WHERE { ?x ms:p ?y }
+unsupported	FROM NAMED	SELECT ?x FROM NAMED <urn:g> WHERE { ?x ms:p ?y }
+unsupported	select-expression	SELECT (COUNT(?x) AS ?n) WHERE { ?x a ms:Person }
+unsupported	aggregate	SELECT COUNT(?x) WHERE { ?x a ms:Person }
+unsupported	BIND	SELECT ?x WHERE { ?x ms:p ?y BIND(1 AS ?z) }
+unsupported	VALUES	SELECT ?x WHERE { VALUES ?x { ms:a } }
+unsupported	VALUES	SELECT ?x WHERE { ?x ms:p ?y } VALUES ?x { ms:a }
+unsupported	SERVICE	SELECT ?x WHERE { SERVICE <urn:s> { ?x ms:p ?y } }
+unsupported	subquery	SELECT ?x WHERE { { SELECT ?x WHERE { ?x ms:p ?y } } }
+unsupported	collection	SELECT ?x WHERE { (1 2) ms:p ?x }
+unsupported	blank-property-list	SELECT ?x WHERE { [ ms:p ?x ] ms:q ?y }
+unsupported	function	SELECT ?x WHERE { ?x ms:p ?y FILTER(regex(?y, "a")) }
+unsupported	function	SELECT ?x WHERE { ?x ms:p ?y FILTER isIRI(?y) }
+unsupported	arithmetic	SELECT ?x WHERE { ?x ms:p ?y FILTER(?y + 1 > 2) }
+unsupported	arithmetic	SELECT ?x WHERE { ?x ms:p ?y FILTER(?y -1 > 2) }
+unsupported	unary-minus	SELECT ?x WHERE { ?x ms:p ?y FILTER(-?y < 2) }
+unsupported	IN	SELECT ?x WHERE { ?x ms:p ?y FILTER(?y IN (1, 2)) }
+unsupported	IN	SELECT ?x WHERE { ?x ms:p ?y FILTER(?y NOT IN (1, 2)) }
+unsupported	order-expression	SELECT ?x WHERE { ?x ms:p ?y } ORDER BY (?x)
+unsupported	optional-in-minus	SELECT ?x WHERE { ?x ms:p ?y MINUS { ?x ms:q ?z OPTIONAL { ?z ms:r ?w } } }
+unsupported	quoted-triple	SELECT ?x WHERE { << ?x ms:p ?y >> ms:q ?z }
+read-only	INSERT	INSERT DATA { ms:a ms:p ms:b }
+read-only	DELETE	DELETE WHERE { ?x ms:p ?y }
+read-only	LOAD	LOAD <urn:x>
+read-only	CLEAR	CLEAR ALL
+read-only	CREATE	CREATE GRAPH <urn:g>
+read-only	DROP	DROP GRAPH <urn:g>
+read-only	COPY	COPY <urn:a> TO <urn:b>
+read-only	MOVE	MOVE <urn:a> TO <urn:b>
+read-only	ADD	ADD <urn:a> TO <urn:b>
+syntax	-	SELECT ?x WHERE { ?x ms:p ?y
+syntax	-	SELECT WHERE { ?x ms:p ?y }
+syntax	-	SELECT ?x WHERE { ?x ms:p ?y FILTER(?y = 1 = 2) }
+syntax	-	SELECT ?x WHERE { ?x zz:p ?y }
+syntax	-	SELECT ?x WHERE { "a" ms:p ?y }
+syntax	-	SELECT ?x WHERE { ?x ms:p ?y } LIMIT -1
+unsupported-literal	-	SELECT ?x WHERE { ?x ms:p "a"@en }
+unsupported-literal	-	SELECT ?x WHERE { ?x ms:p 1e3 }
+unsupported-literal	-	SELECT ?x WHERE { ?x ms:p "1"^^xsd:float }
+unsupported-literal	-	SELECT ?x WHERE { ?x ms:p "2000-01-01T00:00:00"^^xsd:dateTime }
+literal-out-of-bounds	-	SELECT ?x WHERE { ?x ms:p 9223372036854775808 }
+unknown-name	-	SELECT ?x WHERE { ?x a ms:Unicorn }
+value-class	-	SELECT ?n WHERE { ?n a ms:Age FILTER(?n >= 18) }
+not-well-designed	-	SELECT * WHERE { ?x ms:p ?y OPTIONAL { ?y ms:q ?z } OPTIONAL { ?z ms:r ?w } }
+optional-var-in-absence	-	SELECT ?x WHERE { ?x a ms:Person OPTIONAL { ?x ms:flag ?f } FILTER NOT EXISTS { ?y ms:flag ?f } }
+optional-var-in-absence	-	SELECT ?x WHERE { ?x a ms:Person OPTIONAL { ?x ms:flag ?f } MINUS { ?y ms:flag ?f } }
+order-by-unprojected	-	SELECT ?x WHERE { ?x ms:p ?y } ORDER BY ?y

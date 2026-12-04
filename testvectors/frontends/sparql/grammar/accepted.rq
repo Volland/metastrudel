@@ -1,0 +1,40 @@
+SELECT ?x WHERE { ?x ms:owner ?y }
+SELECT DISTINCT ?x ?y WHERE { ?x ms:owns ?y . }
+SELECT REDUCED * { ?x ms:p ?y ; ms:q ?z , ?w ; }
+ASK { ms:alice ms:knows ms:bob }
+ASK WHERE { ms:alice ms:knows ?x }
+PREFIX ex: <urn:metastrudel:name:> SELECT ?x WHERE { ?x ex:p ?y }
+BASE <urn:metastrudel:name:> SELECT ?x WHERE { ?x <knows> ?y }
+select ?x where { ?x ms:p ?y }
+SELECT ?x WHERE { ?x a ms:Person }
+SELECT ?x WHERE { ?x rdf:type ms:Person ; ms:born "2000-01-01T00:00:00Z"^^xsd:dateTime }
+SELECT ?x WHERE { { ?x ms:p ?y } UNION { ?x ms:q ?y } UNION { ?x ms:r ?y } }
+SELECT ?x WHERE { { ?x ms:p ?y } }
+SELECT ?x ?z WHERE { ?x ms:p ?y OPTIONAL { ?y ms:q ?z } }
+SELECT ?x WHERE { ?x ms:p ?y MINUS { ?x ms:q ?y } }
+SELECT ?n WHERE { GRAPH ms:team42 { ?x ms:name ?n } }
+SELECT ?g ?n WHERE { GRAPH ?g { ?x ms:name ?n } }
+SELECT ?z WHERE { ms:alice ms:knows/ms:knows ?z }
+SELECT ?z WHERE { ?z ^ms:knows ms:alice }
+SELECT ?z WHERE { ms:alice ms:knows|ms:likes ?z }
+SELECT ?z WHERE { ms:alice (ms:knows|ms:likes)/^ms:knows ?z }
+SELECT ?x WHERE { ?x ms:p _:b . _:b ms:q [] }
+SELECT ?x WHERE { ?x ms:age ?a FILTER(?a >= 18) }
+SELECT ?x WHERE { ?x ms:a ?a ; ms:b ?b ; ms:c ?c FILTER(?a = 1 || ?b = 2 && ?c = 3) }
+SELECT ?x WHERE { ?x ms:a ?a FILTER(!(?a != 1)) }
+SELECT ?x WHERE { ?x ms:a ?a FILTER(?a < 1 || (?a > 5 && ?a <= 9)) }
+SELECT ?x WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } FILTER(!BOUND(?a)) }
+SELECT ?x WHERE { ?x ms:p ?y OPTIONAL { ?y ms:q ?z } FILTER BOUND(?z) }
+SELECT ?x WHERE { ?x ms:p ?y OPTIONAL { ?y ms:q ?z FILTER(?x != ?z) } }
+SELECT ?x WHERE { ?x a ms:Person FILTER NOT EXISTS { ?x ms:manager ?m } }
+SELECT ?x WHERE { ?x ms:p ?y FILTER EXISTS { ?y ms:q ?z } }
+SELECT ?x WHERE { ?x ms:p ?y FILTER(EXISTS { ?y ms:q ?z } && ?y != ms:bob) }
+SELECT ?x ?y WHERE { ?x ms:p ?y } ORDER BY ?x DESC(?y) LIMIT 10 OFFSET 5
+SELECT ?x WHERE { ?x ms:p ?y } ORDER BY ASC(?x) OFFSET 2 LIMIT 3
+SELECT ?x WHERE { ?x ms:s "a" , 'b' , """c""" , true , 12 , -3 , 1.5 }
+SELECT ?x WHERE { ?x ms:p <urn:metastrudel:id:0186b3d2c4e5f6a7b8c9d0e1f2a3b4c5> }
+SELECT ?x WHERE { ?x ms:p ?y . FILTER(?y < 3) . ?x ms:q ?z }
+SELECT ?x WHERE { ?x ms:t "2026-01-01T00:00:00Z"^^xsd:dateTime , "P1D"^^xsd:dayTimeDuration , "1.50"^^xsd:decimal }
+SELECT * WHERE { ?x ms:p ?y OPTIONAL { ?y ms:q ?z OPTIONAL { ?z ms:r ?w } } }
+SELECT ?x WHERE { ?x a ms:Person MINUS { ?y a ms:Robot } }
+SELECT ?p WHERE { ms:alice ?p ?o }
