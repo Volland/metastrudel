@@ -425,4 +425,18 @@ mod tests {
         assert_eq!(ext_under_neg_hit(&rb, &ids, &ext), Some((GOAL_P, EMAIL_T)));
         assert_eq!(ext_under_neg_hit(&rb, &[STR], &ext), None);
     }
+
+    /// Comparisons, cut, fail and arithmetic are not graph predicates; `of`
+    /// and rule-defined predicates are (cargo-mutants: `non_pred_builtin`).
+    #[test]
+    fn builtins_that_are_not_predicates() {
+        for b in [builtin::CUT, builtin::FAIL, builtin::EQ, builtin::NE, builtin::LT, builtin::LE, builtin::GT, builtin::GE] {
+            assert!(non_pred_builtin(b), "{b:?}");
+        }
+        for b in builtin::ARITHMETIC {
+            assert!(non_pred_builtin(b), "{b:?}");
+        }
+        assert!(!non_pred_builtin(REACH));
+        assert!(!non_pred_builtin(builtin::OF));
+    }
 }

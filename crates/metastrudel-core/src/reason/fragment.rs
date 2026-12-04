@@ -701,4 +701,14 @@ pub(crate) mod tests {
             Some(UnsafeHead)
         );
     }
+
+    /// A variable used before its binder is unsafe even when every head
+    /// variable ends up bound (cargo-mutants: `&&` in `ordered_safe`).
+    #[test]
+    fn early_use_is_unsafe_even_with_a_bound_head() {
+        let d = lower(LIB, &neg_before()).unwrap();
+        assert!(unsafe_head_vars(&d).is_empty());
+        assert!(!ordered_safe(&d));
+        assert!(ordered_safe(&lower(LIB, &neg_after()).unwrap()));
+    }
 }
