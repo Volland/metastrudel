@@ -123,6 +123,20 @@ Verification: proof (`answers_view_congr`, which with `commit_monotone_time` giv
 - **WHEN** a commit at t' > t asserts a new `depends_on` Link and the goal is solved again in the view as of t
 - **THEN** the answers equal A
 
+### Requirement: Solves over supplied clauses
+A solve MAY take supplied clauses, decoded clauses in no view ([[tg.md/adr/0089-front-end-queries-run-unstored]]). Its rule base SHALL be the view's and the supplied clauses collected as one, with heads checked as for stored clauses, and every reasoning requirement SHALL hold over that union, read from the run's one view. Supplying clauses SHALL commit nothing.
+Verification: unit; differential (the same solve with the supplied clauses committed, on `metastrudel-ref`).
+
+#### Scenario: Supplied clauses define a predicate
+- **GIVEN** `depends_on` Links from a to b and from b to c homed in team42, and no stored clause of `reach`
+- **WHEN** `reach a Y` is solved in team42 with the supplied clauses `reach X Y :- depends_on X Y.` and `reach X Z :- depends_on X Y, reach Y Z.`
+- **THEN** the answers are Y = b and Y = c, and the store's last commit is unchanged
+
+#### Scenario: Supplied equals stored
+- **GIVEN** a set of clauses C and a goal G
+- **WHEN** G is solved with C supplied, and again with C committed and none supplied
+- **THEN** the two answer sets are equal
+
 ### Requirement: Derived facts are not stored
 A derived fact SHALL exist only as an answer of one solve. Reasoners SHALL NOT assert or retract Elements, and a derived fact SHALL have no id, home or time and SHALL NOT be visible to a scan, a kernel check or a later solve. A reasoner MAY keep derived facts in memory during one solve ([[tg.md/adr/0050-derived-facts-are-not-stored]]).
 Verification: integration (store statistics before and after a solve).

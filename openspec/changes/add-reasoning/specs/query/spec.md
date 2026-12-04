@@ -87,3 +87,11 @@ Verification: integration (a counting view wrapper over a run with two Calls).
 - **WHEN** it runs with a version limit of 1,000
 - **THEN** the run ends exhausted and receives at most 1,000 versions in total
 
+### Requirement: Runs with a supplied rule base
+A run MAY take supplied clauses with its query clause ([[tg.md/adr/0089-front-end-queries-run-unstored]]) and SHALL pass them to every Call's solve ([[openspec:reasoning#Solves over supplied clauses]]). The query clause SHALL still meet the Accepted query form; disjunction and constant heads stay in the supplied clauses. Without a Reasoner, a body with a Call SHALL be refused as before.
+Verification: integration; differential (against the run with the clauses committed).
+
+#### Scenario: Entry predicate in supplied clauses
+- **GIVEN** the Persons alice and bob, and the supplied clauses `entry X :- el X _ Person _ _.`
+- **WHEN** the query clause `q X :- entry X.` runs with those clauses and a Reasoner supplied
+- **THEN** the Answers are X = alice and X = bob, and the store's last commit is unchanged

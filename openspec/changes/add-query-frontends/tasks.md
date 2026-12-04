@@ -9,7 +9,7 @@ Each task follows the order Lean statement → Lean definition → Lean proof �
 ## 0. Decisions and dependencies
 
 - [x] 0.1 Review ADRs 0065–0069, 0089 and 0090 and the defaults in design.md (Open Questions), and set each ADR to `accepted`, or change it and the requirements that cite it. This gates every task from 2.1 on. Verify that `grep -l "status: proposed" tg.md/adr/006[5-9]*.md tg.md/adr/0089*.md tg.md/adr/0090*.md` prints nothing.
-- [ ] 0.2 Check interfaces A1–A11 of design.md against the archived `query-codec`, `query` and reasoning specs. For each one that is missing or different, open a delta in the owning change (or adjust D4/D5 here) before task 3.1. A9 (an M4 solve over a supplied, unstored rule base) and A10 (an M3 run of one query clause over that rule base) are known to be missing; M7 stays parked until a change adds them. Verify by listing, per assumption, the requirement that provides it.
+- [x] 0.2 Check interfaces A1–A11 of design.md against the archived `query-codec`, `query` and reasoning specs. For each one that is missing or different, open a delta in the owning change (or adjust D4/D5 here) before task 3.1. A9 (an M4 solve over a supplied, unstored rule base) and A10 (an M3 run of one query clause over that rule base) are known to be missing; M7 stays parked until a change adds them. Verify by listing, per assumption, the requirement that provides it. Done: the mapping is in design.md under Interfaces assumed; A1–A8 and A11 are provided, A9 and A10 were added to `add-reasoning` (reasoning Solves over supplied clauses, query Runs with a supplied rule base, its task 7.8), which un-parks M7. Tasks from 7 on that run a Compiled query wait for add-reasoning 7.8.
 
 ## 1. Scaffolding and recorded decisions
 

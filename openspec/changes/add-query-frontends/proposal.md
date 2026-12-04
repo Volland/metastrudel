@@ -1,6 +1,6 @@
 # Proposal
 
-> **Status: parked (2026-12-01).** The user decided to drop M7 for now. This change stays as a record and is not scheduled; its ADRs 0065–0069, 0089 and 0090 stay `proposed`. Revisit after M3 and M4 land. Round-3 review findings FE-01 to FE-18 are applied. Un-parking needs two interfaces that M3 and M4 do not offer yet (design.md, A9 and A10).
+> **Status: un-parked (2026-12-04).** Parked on 2026-12-01; the decision-maker accepted ADRs 0065–0069, 0089 and 0090 on 2026-12-04, and the two missing interfaces (design.md, A9 and A10) were added to `add-reasoning` (task 7.8). Round-3 review findings FE-01 to FE-18 are applied.
 
 ## Why
 
