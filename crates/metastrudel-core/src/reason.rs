@@ -238,7 +238,7 @@ pub struct Solutions {
 /// The closed list of reasoning errors. A store fault is not one: it ends the
 /// solve with [`Outcome::Failed`].
 // @tg: implements:: [[openspec:reasoning#Reasoning errors]]
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum ReasonError {
     /// A Call names an element with no visible clause.
     UnknownPredicate(Id),

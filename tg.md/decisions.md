@@ -789,6 +789,8 @@ In M3 a Call goal is not safe (`SafeGoal`, `Goal.safeB`, Rust `safe`), and a che
 
 The proofs found two definitions that disagreed with the planner. `Query.stuck` let a Call through because it waits for no variable, yet the canonical plan never schedules one, so `⟨[], [call p []]⟩` was safe with no valid plan and `eval` gave it an answer. A run already refuses a Call with `call-needs-reasoner` before the safety check, so making it unsafe changes no reply; `add-reasoning` decides when a Call can run. `accessOk` did not ask a scan's scope variables to be bound, while `eligible` did; it now does, which every plan the planner makes already meets.
 
+In Rust, M4 (add-reasoning 7.7) keeps `safe::check` and `prepare` unchanged and adds `check_with` and `prepare_with`: given a reasoner, a Call is safe and binds its argument variables. The Lean `SafeGoal` still refuses Calls until task 2.9 states the scope-indexed `run`.
+
 ## Views are well-formed for reachable graphs
 
 `view_wf` gives `ViewOk` for the live set of every graph a store reaches through commits (`RunReachable`), not of every `WF` graph (add-query-engine 3.1).
@@ -1172,6 +1174,7 @@ Task 1.3 fixed these points in `Datalog/Semantics.lean` and `Datalog/Route.lean`
 - A scope that is not a Context has no answers, so `answers_scoped` and `answers_noCall_eq_eval` assume `IsContext s`.
 - `ruleBase` reads the observed view `Eval.View g a`, so a past view uses the clauses live then; typing and Matches read `view g a`.
 - `clausesOf` returns no clause ids, so a rule base holds (home, clause) pairs and notes name a home and predicate.
+- Rust `rule_base` hands the codec each version observed as live, as Lean's `ruleBase` reads `Eval.View`, so a view as of the past keeps the clauses retracted later (found by the vector replay, 7.5).
 - Rule-base collection reads each stored clause's head first, through the codec's `clauseHeads` (exported as `metastrudel_heads`, so Rust never reads `q:` Links, ADR 0043). A clause headed by `of` or by another home's predicate is never decoded and never fails a solve; it is skipped with `typing-clause-ignored` or `foreign-clause`, which name its `q:Clause` id. Only a clause of a collected predicate, or one whose head does not read, can fail a solve with `engine` (decided by the user, 2026-12-04).
 - `answers_scope_local` also assumes equal active domains, `sub_of` closures and Context sets.
 - The active domain is the view's terms plus the rule base's constants; an unstratified rule base gives `naive` no facts (it routes to lean-elpi).
@@ -1209,6 +1212,8 @@ A lazy stream of answers. Datalog produces relations, and a stream across the Le
 </option>
 
 Shipped in `metastrudel_core::reason` (add-reasoning 4.1): `Outcome` and `cmp` live in `metastrudel_core::query::engine` so the reasoning crates need only the core, and `metastrudel-query` re-exports them. The core reads no clock: `BudgetMeter::expired(now)` takes the time from the caller. `metastrudel_types::ViewTyper` is the view-based `Typer`, one per solve.
+
+`metastrudel-engine`'s `RoutedReasoner` (add-reasoning 7.1) routes on the whole rule base and solves the goal's SCC on its engine: a Datalog SCC runs on the Datalog part of the rule base only, which by `route_downward_closed` calls no lean-elpi SCC. The lean-elpi engine plugs in through a `LeanElpiEngine` trait that takes a per-solve `CallHandler`; `DatalogCalls` serves `metastrudel.call` from a (predicate, scope) cache on the caller's `BudgetMeter`, and never answers an unfinished relation as empty. Until lean-elpi is built, a goal whose SCC routes to it fails with `engine`, naming the SCC. A `ViewTyper` is built per solve.
 
 ## Semi-naive Datalog engine returns no partial relation
 
@@ -1383,3 +1388,15 @@ Format 1 vectors in `testvectors/v1/reasoning/` cover the reasoning scenarios wh
 - motivated_by:: [[decisions#Scope-indexed perfect model]] {weight: primary, note: "closed under tp, least per stratum, equal to evalSCCs"}
 
 A stratum's part of the model is compared with every closed subset of it when it holds at most 10 facts, else with every subset missing one fact; with `tp_monotone` that makes it the least model. `--neg-reads-current` runs the checks on a mutant whose `not` reads the current stratum, and must fail. The run takes about half a minute.
+
+## A Call in a query runs as one solve per Call and scope
+
+M3's executor answers a Call with one solve per (Call, scope), with the Call's variables unbound and its constants kept, joined into the run by argument position (add-reasoning 7.7, design D14).
+
+- motivated_by:: [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]] {weight: primary, note: "a solve that is not complete ends the run with the composed outcome"}
+- motivated_by:: [[tg.md/adr/0074-budgets-across-engines]] {weight: primary, note: "solves draw on the run's BudgetMeter"}
+- motivated_by:: [[decisions#One Reasoner trait over both engines]] {weight: secondary}
+
+The reasoner reaches `metastrudel-query` as `RunOptions::reasoning` (a `Reasoner`, a `Codec` and an optional External check), so the query crate depends on no reasoner; without it a Call is refused as in M3 (`call-needs-reasoner`). The planner runs a Call whose variables are all bound as a filter as soon as its scope is known, and otherwise prefers Matches. Because the solve does not depend on what the run has bound, it is cached by (predicate, arguments as written, scope). Any solve that is not complete ends the run at once, positive or under `not`, since Datalog returns no partial relation. The External-under-negation check runs before the first Answer. A reasoning error ends the run with `Run::error()`.
+
+Open: rule-base collection and the `ViewTyper` snapshot are not yet charged to the run's meter, and the Lean side (`Plan.lean` over a scope-indexed interpretation, task 2.9) does not exist, so the query differential does not yet cover Calls.

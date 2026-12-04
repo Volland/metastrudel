@@ -3,9 +3,12 @@
 //! `Query.firstUnsafe`, `Query.prepare`) name for name.
 //!
 //! [`prepare`] is what a run does before it opens a view: annotate, instantiate
-//! the arguments (`unknown-argument`), refuse a Call (`call-needs-reasoner`),
-//! then refuse an unsafe query naming its first unsafe variable
-//! (`unsafe-variable`): the answer variables first, then the goals in order.
+//! the arguments (`unknown-argument`), refuse a Call (`call-needs-reasoner`)
+//! when no Reasoner is supplied, then refuse an unsafe query naming its first
+//! unsafe variable (`unsafe-variable`): the answer variables first, then the
+//! goals in order. With a Reasoner ([`prepare_with`]), a Call is safe: its
+//! solve binds every variable among its arguments (the `query` delta of
+//! add-reasoning).
 
 use metastrudel_core::query::engine::{goals_vars, Answer, CmpOp, EngineError, Goal, Query, ScopeRef, Slot, Var};
 use metastrudel_core::Id;
@@ -36,8 +39,9 @@ pub fn known(b: &[Var], s: &Slot) -> bool {
     }
 }
 
-/// The variables the Matches of a goal bind, through scoped bodies, not
-/// through negations (`Goal.binds`).
+/// The variables the Matches and Calls of a goal bind, through scoped
+/// bodies, not through negations (`Goal.binds`). A Call binds its argument
+/// variables: its solve's answers are ground.
 fn binds(g: &Goal, out: &mut Vec<Var>) {
     match g {
         Goal::Match(m) => {
@@ -45,6 +49,7 @@ fn binds(g: &Goal, out: &mut Vec<Var>) {
                 out.extend(slot_vars(s));
             }
         }
+        Goal::Call(_, args) => args.iter().for_each(|s| out.extend(slot_vars(s))),
         Goal::Scoped(_, b) => b.iter().for_each(|g| binds(g, out)),
         _ => {}
     }
@@ -111,8 +116,9 @@ fn safe_b(b: &[Var], others: &[Var], g: &Goal) -> bool {
         Goal::Scoped(s, body) => {
             slot_vars(s).iter().all(|v| others.contains(v)) && *s != Slot::Any && safe_conj(others, body)
         }
-        // M3 runs no Call: `prepare` refuses one before safety (`Goal.safeB`)
-        Goal::Call(..) => false,
+        // a Call's solve binds its arguments; without a Reasoner `check`
+        // refuses it before safety
+        Goal::Call(..) => true,
     }
 }
 
@@ -138,6 +144,8 @@ fn waits_for(b: &[Var], g: &Goal) -> Vec<Var> {
         }
         Goal::Cmp(_, x, y) => slot_vars(x).into_iter().chain(slot_vars(y)).collect(),
         Goal::Not { locals, body } => vars_l(body).into_iter().filter(|v| !locals.contains(v)).collect(),
+        // a Call in a scope, after `plan::flatten`
+        Goal::Scoped(s, _) => slot_vars(s),
         _ => vec![],
     };
     vs.retain(|v| !b.contains(v));
@@ -169,7 +177,7 @@ fn stuck_level(outer: &[Var], gs: &[Goal]) -> Option<Var> {
 /// The first variable that no order of the flattened body binds in time
 /// (`Query.stuck`): a cycle of scopes.
 pub fn stuck(q: &Query) -> Option<Var> {
-    stuck_level(&[], &q.flatten().body)
+    stuck_level(&[], &crate::plan::flatten(q).body)
 }
 
 /// The Bool check of `Safe` (`Query.safe`).
@@ -227,21 +235,36 @@ fn calls(gs: &[Goal], out: &mut Vec<Id>) {
 }
 
 /// The query a run plans and evaluates, or the error that refuses it
-/// (`Query.prepare`): it opens no view.
-// @tg: implements:: [[openspec:query#Calls need a reasoner]]
+/// (`Query.prepare`), with no Reasoner supplied: a Call is refused with
+/// `call-needs-reasoner`. It opens no view.
 // @tg: implements:: [[openspec:query#Unknown arguments are refused]]
 // @tg: implements:: [[openspec:query#Subtype closure in a Match]] {confidence: partial}
 pub fn prepare(rho: &Answer, q: &Query) -> Result<Query, EngineError> {
+    prepare_with(rho, q, false)
+}
+
+/// [`prepare`], with `reasoner` saying whether a Reasoner is supplied: with
+/// one, a Call is planned as a Call step and is not refused.
+pub fn prepare_with(rho: &Answer, q: &Query, reasoner: bool) -> Result<Query, EngineError> {
     let q = q.clone().annotate().instantiate(rho)?;
-    check(&q)?;
+    check_with(&q, reasoner)?;
     Ok(q)
 }
 
-/// The checks of [`prepare`] after instantiation: Calls, then safety.
+/// The checks of [`prepare`] after instantiation, with no Reasoner: Calls,
+/// then safety.
 pub fn check(q: &Query) -> Result<(), EngineError> {
+    check_with(q, false)
+}
+
+/// The checks of [`prepare_with`] after instantiation: the first Call when no
+/// Reasoner is supplied (`call-needs-reasoner` naming its predicate, `of`
+/// included), then safety.
+// @tg: implements:: [[openspec:query#Calls need a reasoner]]
+pub fn check_with(q: &Query, reasoner: bool) -> Result<(), EngineError> {
     let mut cs = Vec::new();
     calls(&q.body, &mut cs);
-    if let Some(p) = cs.first() {
+    if let (Some(p), false) = (cs.first(), reasoner) {
         return Err(EngineError::CallNeedsReasoner(*p));
     }
     if let Some(v) = first_unsafe(q) {

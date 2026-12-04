@@ -50,11 +50,11 @@ pub const AGE: Id = Id(75020);
 const NODE0: u128 = 75300;
 const MAX_NODES: usize = 7;
 
-fn atom(id: Id, home: Id, ty: Id) -> Op {
+pub fn atom(id: Id, home: Id, ty: Id) -> Op {
     Op::Assert(NewElement { id, home, ty, link: None, valid: None })
 }
 
-fn link(id: Id, home: Id, ty: Id, s: Id, o: Term) -> Op {
+pub fn link(id: Id, home: Id, ty: Id, s: Id, o: Term) -> Op {
     Op::Assert(NewElement { id, home, ty, link: Some((s, o)), valid: None })
 }
 
@@ -90,7 +90,7 @@ fn schema() -> Delta {
 }
 
 /// The Values of the data and of rule constants, every primitive, with their surface text.
-fn value_pool() -> Vec<(Value, &'static str)> {
+pub fn value_pool() -> Vec<(Value, &'static str)> {
     vec![
         (Value::Bool(true), "(metastrudel.bool \"true\")"),
         (Value::Bool(false), "(metastrudel.bool \"false\")"),
@@ -132,12 +132,12 @@ pub fn prim_name(v: &Value) -> &'static str {
 
 pub const PRIMS: [&str; 8] = ["bool", "int", "dec", "str", "bytes", "time", "duration", "iri"];
 
-fn node(i: usize) -> Id {
+pub fn node(i: usize) -> Id {
     Id(NODE0 + i as u128)
 }
 
 /// The name table of the rule texts.
-fn names(n_nodes: usize, extra: &[(String, Id)]) -> Vec<NameEntry> {
+pub fn names(n_nodes: usize, extra: &[(String, Id)]) -> Vec<NameEntry> {
     let e = |s: &str, target: Id, declared_type: Id| NameEntry { symbol: SmolStr::new(s), target, declared_type };
     let mut ns = vec![
         e("person", PERSON, p::TYPE),
@@ -580,13 +580,13 @@ fn base_clause(c: &mut Choices, me: &Pred, n_nodes: usize, features: &mut BTreeS
 }
 
 /// The id of the predicate `name/arity` of `home`, read off the codec's parse of a fact.
-fn pred_id(codec: &dyn Codec, home: Id, name: &str, arity: usize) -> Result<Id, String> {
+pub fn pred_id(codec: &dyn Codec, home: Id, name: &str, arity: usize) -> Result<Id, String> {
     let text: String = std::iter::once(name).chain((0..arity).map(|_| "0")).collect::<Vec<_>>().join(" ") + ".";
     let (prog, _, _) = codec.parse(&text, &[], home).map_err(|e| format!("probe {text}: {e:?}"))?;
     prog.clauses.first().map(|c| c.pred).ok_or_else(|| format!("probe {text}: no clause"))
 }
 
-fn encode(codec: &dyn Codec, home: Id, text: &str, ns: &[NameEntry]) -> Result<Vec<Op>, String> {
+pub fn encode(codec: &dyn Codec, home: Id, text: &str, ns: &[NameEntry]) -> Result<Vec<Op>, String> {
     let (prog, locals, _) = codec.parse(text, ns, home).map_err(|e| format!("the generated text does not parse: {e:?}\n{text}"))?;
     let els = codec.encode(home, &prog, &locals).map_err(|e| format!("the generated program does not encode: {e:?}\n{text}"))?;
     Ok(els.into_iter().map(Op::Assert).collect())

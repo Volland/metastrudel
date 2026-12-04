@@ -191,6 +191,8 @@ pub fn error_j(e: &EngineError) -> J {
         EngineError::UnsafeVariable(v) => json!({ "unsafe-variable": v }),
         EngineError::UnknownArgument(v) => json!({ "unknown-argument": v }),
         EngineError::CallNeedsReasoner(p) => json!({ "call-needs-reasoner": id_j(*p) }),
+        EngineError::ExternalUnderNegation(t) => json!({ "external-under-negation": id_j(*t) }),
+        EngineError::Reason(e) => json!({ "reason": { "kind": e.kind(), "message": e.to_string() } }),
     }
 }
 
@@ -392,6 +394,13 @@ pub fn step_j(s: &Step) -> J {
         }
         Step::Not { goal, locals, steps } => {
             json!({ "not": { "goal": goal, "locals": locals, "steps": steps.iter().map(step_j).collect::<Vec<_>>() } })
+        }
+        Step::Call { goal, pred, args, scope } => {
+            let scope = match scope {
+                ScopeRef::All => J::Null,
+                ScopeRef::Slot(s) => slot_j(s),
+            };
+            json!({ "call": { "goal": goal, "pred": id_j(*pred), "args": args.iter().map(slot_j).collect::<Vec<_>>(), "scope": scope } })
         }
     }
 }

@@ -1,10 +1,11 @@
 //! Plans and the planner (design D5, D6), mirroring `Plan.lean`'s `Access`,
 //! `Step` and `Plan`. The planner is free in its choices: `metastrudel-ref`
-//! checks each plan with `planOk`.
+//! checks each plan with `planOk`. With a Reasoner supplied, a Call is a
+//! [`Step::Call`] (add-reasoning design D14).
 
 use crate::safe::{known, scope_vars, slot_vars};
 use metastrudel_core::query::engine::{CmpOp, EngineError, Goal, Match, Query, ScopeRef, Slot, Var};
-use metastrudel_core::{IndexKey, ScanPattern, Stats, Term, TyFilter};
+use metastrudel_core::{Id, IndexKey, ScanPattern, Stats, Term, TyFilter};
 use std::collections::HashMap;
 
 /// A slot a scan may push into its pattern.
@@ -32,14 +33,62 @@ pub enum Step {
     Match { goal: usize, m: Match, access: Access },
     Cmp { goal: usize, op: CmpOp, a: Slot, b: Slot },
     Not { goal: usize, locals: Vec<Var>, steps: Vec<Step> },
+    /// A Call of `pred` in `scope` (the run's scope for [`ScopeRef::All`]):
+    /// one solve per (Call, scope) with the Call's variables unbound, its
+    /// answers joined with the run.
+    Call { goal: usize, pred: Id, args: Vec<Slot>, scope: ScopeRef },
 }
 
 impl Step {
     pub fn goal(&self) -> usize {
         match self {
-            Step::Match { goal, .. } | Step::Cmp { goal, .. } | Step::Not { goal, .. } => *goal,
+            Step::Match { goal, .. } | Step::Cmp { goal, .. } | Step::Not { goal, .. } | Step::Call { goal, .. } => {
+                *goal
+            }
         }
     }
+}
+
+/// The Call of a flattened goal, with its scope: a bare Call is in the run's
+/// scope, and `M |- p args` is a [`Goal::Scoped`] holding that one Call.
+pub fn call_of(g: &Goal) -> Option<(Id, &[Slot], ScopeRef)> {
+    match g {
+        Goal::Call(p, args) => Some((*p, args, ScopeRef::All)),
+        Goal::Scoped(s, body) => match body.as_slice() {
+            [Goal::Call(p, args)] => Some((*p, args, ScopeRef::Slot(s.clone()))),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn flatten_goal(r: &ScopeRef, g: &Goal, out: &mut Vec<Goal>) {
+    match g {
+        Goal::Match(m) => out.push(Goal::Match(Match { scope: r.clone(), ..m.clone() })),
+        Goal::Not { locals, body } => {
+            let mut b = Vec::new();
+            body.iter().for_each(|g| flatten_goal(r, g, &mut b));
+            out.push(Goal::Not { locals: locals.clone(), body: b });
+        }
+        Goal::Scoped(s, body) => {
+            let r = ScopeRef::Slot(s.clone());
+            body.iter().for_each(|g| flatten_goal(&r, g, out));
+        }
+        Goal::Call(..) => match r {
+            ScopeRef::All => out.push(g.clone()),
+            ScopeRef::Slot(s) => out.push(Goal::Scoped(s.clone(), vec![g.clone()])),
+        },
+        g => out.push(g.clone()),
+    }
+}
+
+/// `Query::flatten`, keeping the scope of each Call: a Call inside `M |- G`
+/// becomes `M |- p args` alone, every other scoped goal loses its scope to
+/// the Matches inside it. On a query without Calls it is `Query::flatten`.
+pub fn flatten(q: &Query) -> Query {
+    let mut body = Vec::new();
+    q.body.iter().for_each(|g| flatten_goal(&ScopeRef::All, g, &mut body));
+    Query { answer: q.answer.clone(), body }
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
@@ -68,16 +117,22 @@ pub fn eligible(b: &[Var], g: &Goal) -> bool {
             metastrudel_core::query::engine::goals_vars(body, &mut vs);
             vs.iter().all(|v| locals.contains(v) || b.contains(v))
         }
-        _ => false,
+        // a Call once its scope is known (its arguments need nothing)
+        g => match call_of(g) {
+            Some((_, _, ScopeRef::Slot(s))) => known(b, &s),
+            Some((_, _, ScopeRef::All)) => true,
+            None => false,
+        },
     }
 }
 
-/// What a goal binds when it runs (`Goal.runBinds`).
+/// What a goal binds when it runs (`Goal.runBinds`): a Call binds its
+/// argument variables.
 pub fn run_binds(g: &Goal) -> Vec<Var> {
     match g {
         Goal::Match(m) => m.slots().iter().flat_map(|s| slot_vars(s)).collect(),
         Goal::Cmp(_, a, b) => slot_vars(a).into_iter().chain(slot_vars(b)).collect(),
-        _ => vec![],
+        g => call_of(g).map_or(vec![], |(_, args, _)| args.iter().flat_map(slot_vars).collect()),
     }
 }
 
@@ -128,11 +183,20 @@ pub struct Planner<'s> {
     stats: &'s dyn Stats,
     estimates: HashMap<ScanPattern, u64>,
     distinct: HashMap<IndexKey, u64>,
+    reasoner: bool,
 }
 
 impl<'s> Planner<'s> {
+    /// A planner with no Reasoner supplied: it refuses a Call.
     pub fn new(stats: &'s dyn Stats) -> Self {
-        Planner { stats, estimates: HashMap::new(), distinct: HashMap::new() }
+        Planner { stats, estimates: HashMap::new(), distinct: HashMap::new(), reasoner: false }
+    }
+
+    /// Whether a Reasoner is supplied: with one, a Call is planned as a
+    /// [`Step::Call`] instead of refused.
+    pub fn with_reasoner(mut self, reasoner: bool) -> Self {
+        self.reasoner = reasoner;
+        self
     }
 
     /// The estimates asked of the store so far.
@@ -176,24 +240,34 @@ impl<'s> Planner<'s> {
         c
     }
 
-    /// Plan an annotated, instantiated query, refusing a Call and an unsafe
-    /// query as [`crate::prepare`] does.
+    /// Plan an annotated, instantiated query, refusing an unsafe query, and a
+    /// Call when no Reasoner is supplied, as [`crate::prepare_with`] does.
     pub fn plan(&mut self, q: &Query) -> Result<Plan, EngineError> {
-        crate::safe::check(q)?;
-        let body = q.flatten().body;
+        crate::safe::check_with(q, self.reasoner)?;
+        let body = flatten(q).body;
         Ok(Plan { answer: q.answer.clone(), steps: self.level(&[], &body)? })
     }
 
-    /// One conjunction: filters (comparisons, negations) as soon as they are
-    /// eligible, otherwise the eligible Match of least cost, ties by position.
-    /// A goal that never becomes eligible is an error, never a dropped step:
-    /// for a safe query it does not happen (`safe_has_plan`).
+    /// One conjunction: filters (comparisons, negations, and Calls whose
+    /// variables are all bound) as soon as they are eligible, otherwise the
+    /// eligible Match of least cost, ties by position, and only when no Match
+    /// is eligible, the first eligible Call. A goal that never becomes
+    /// eligible is an error, never a dropped step: for a safe query it does
+    /// not happen (`safe_has_plan`).
     fn level(&mut self, outer: &[Var], gs: &[Goal]) -> Result<Vec<Step>, EngineError> {
         let mut b = outer.to_vec();
         let mut pending: Vec<usize> = (0..gs.len()).collect();
         let mut steps = Vec::new();
         while !pending.is_empty() {
-            let filter = pending.iter().copied().find(|&i| !matches!(gs[i], Goal::Match(_)) && eligible(&b, &gs[i]));
+            let is_filter = |b: &[Var], g: &Goal| match g {
+                Goal::Match(_) => false,
+                g => match call_of(g) {
+                    Some((_, args, _)) => args.iter().all(|a| !matches!(a, Slot::Var(v) if !b.contains(v))),
+                    None => true,
+                },
+            };
+            let filter = pending.iter().copied().find(|&i| is_filter(&b, &gs[i]) && eligible(&b, &gs[i]));
+            let call = || pending.iter().copied().find(|&i| call_of(&gs[i]).is_some() && eligible(&b, &gs[i]));
             let pick = match filter {
                 Some(i) => Some(i),
                 None => {
@@ -208,7 +282,7 @@ impl<'s> Planner<'s> {
                             }
                         }
                     }
-                    best.map(|(_, i)| i)
+                    best.map(|(_, i)| i).or_else(call)
                 }
             };
             let Some(i) = pick else {
@@ -233,8 +307,13 @@ impl<'s> Planner<'s> {
                     let sub = self.level(&b, body)?;
                     steps.push(Step::Not { goal: i, locals: locals.clone(), steps: sub });
                 }
-                // a checked, flattened query has neither
-                Goal::Scoped(..) | Goal::Call(..) => {}
+                g => {
+                    // a checked, flattened query has a Scoped goal only around one Call
+                    if let Some((pred, args, scope)) = call_of(g) {
+                        steps.push(Step::Call { goal: i, pred, args: args.to_vec(), scope });
+                        b.extend(run_binds(g));
+                    }
+                }
             }
         }
         Ok(steps)

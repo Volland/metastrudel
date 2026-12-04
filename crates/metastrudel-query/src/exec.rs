@@ -3,12 +3,22 @@
 //! a negation runs its sub-plan to the first witness; Answers are projected
 //! and deduplicated. A run ends with one [`Outcome`], with the precedence of
 //! [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]].
+//!
+//! With a [`Reasoning`] supplied (add-reasoning design D14), a Call step asks
+//! the Reasoner for one solve per (Call, scope), with the Call's variables
+//! unbound, and joins its answers with the run. Every solve draws on the
+//! run's [`BudgetMeter`], which also counts the versions the run receives.
 
 use crate::plan::{slot_of, Access, Plan, SlotName, Step};
 use metastrudel_core::prelude as p;
-use metastrudel_core::query::engine::{Answer, CmpOp, Match, ScopeRef, Slot, Var};
-use metastrudel_core::{Element, Id, ReadView, Scan, ScanPattern, Scope, Shape, Term, TyFilter};
+use metastrudel_core::query::engine::{Answer, CmpOp, EngineError, Match, ScopeRef, Slot, Var};
+use metastrudel_core::query::{Clause, Codec, Goal as DGoal, Term as DTerm};
+use metastrudel_core::reason::{
+    rule_base, Budget, BudgetMeter, CancelToken, CollectFailure, Goal as RGoal, Reasoner, RuleBase, GOAL_HEAD,
+};
+use metastrudel_core::{Element, Id, ReadView, Scan, ScanPattern, Scope, Shape, StoreError, Term, TyFilter};
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
@@ -16,17 +26,52 @@ use std::time::Instant;
 /// The default version limit of a run (spec `Default run limits`).
 pub const DEFAULT_VERSION_LIMIT: u64 = 10_000_000;
 
+/// The default step limit of a run, shared by all the solves of its Calls
+/// (spec `Call budgets`).
+pub const DEFAULT_STEP_LIMIT: u64 = metastrudel_core::reason::DEFAULT_STEPS;
+
 /// How often, in versions received, a run checks its flag and deadline.
 pub const CHECK_EVERY: u64 = 1_024;
 
+/// `extUnderNegHit` over a view, injected because this crate cannot read a
+/// Schema (`metastrudel_types::external_under_negation` has this shape): the
+/// predicate holding a `not` that reaches an `of` whose type has an External
+/// refinement, and that type.
+pub type ExtCheck = dyn Fn(&RuleBase, &dyn ReadView) -> Result<Option<(Id, Id)>, StoreError> + Send + Sync;
+
+/// What a run needs to answer Calls: the Reasoner, the codec that collects a
+/// Call's rule base from the run's view, and the check that refuses an `of`
+/// with an External refinement under a query-level `not` (`None`: not
+/// checked). This crate depends on the core only, so all three are injected.
+#[derive(Clone)]
+pub struct Reasoning {
+    pub reasoner: Arc<dyn Reasoner>,
+    pub codec: Arc<dyn Codec + Send + Sync>,
+    pub ext_check: Option<Arc<ExtCheck>>,
+}
+
+impl std::fmt::Debug for Reasoning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Reasoning")
+            .field("capabilities", &self.reasoner.capabilities())
+            .field("ext_check", &self.ext_check.is_some())
+            .finish()
+    }
+}
+
 /// The limits of a run. Arguments are not an option: the caller instantiates
-/// the query before planning (design D4).
+/// the query before planning (design D4). The step limit bounds the solves
+/// of the run's Calls only, together; the version limit counts the versions
+/// the run and its solves receive.
 #[derive(Clone, Debug)]
 pub struct RunOptions {
     pub answer_limit: Option<u64>,
     pub version_limit: Option<u64>,
+    pub step_limit: Option<u64>,
     pub deadline: Option<Instant>,
     pub cancel: Arc<AtomicBool>,
+    /// The Reasoner and what it needs; `None`: a Call is refused.
+    pub reasoning: Option<Reasoning>,
 }
 
 impl Default for RunOptions {
@@ -35,9 +80,39 @@ impl Default for RunOptions {
         RunOptions {
             answer_limit: None,
             version_limit: Some(DEFAULT_VERSION_LIMIT),
+            step_limit: Some(DEFAULT_STEP_LIMIT),
             deadline: None,
             cancel: Arc::new(AtomicBool::new(false)),
+            reasoning: None,
         }
+    }
+}
+
+impl RunOptions {
+    /// The run's budget: its step and version limits (none: no limit) and its
+    /// deadline, and no answer limit (a Call's solve has none).
+    pub fn budget(&self) -> Budget {
+        Budget {
+            steps: self.step_limit.unwrap_or(u64::MAX),
+            deadline: self.deadline,
+            max_answers: None,
+            max_versions: self.version_limit.unwrap_or(u64::MAX),
+        }
+    }
+}
+
+/// Why a run stopped before its steps ran out: an outcome, or an error of a
+/// Call (a reasoning error, `external-under-negation`, or a Call with no
+/// Reasoner to answer it).
+#[derive(Debug)]
+enum Halt {
+    Outcome(Outcome),
+    Error(EngineError),
+}
+
+impl From<Outcome> for Halt {
+    fn from(o: Outcome) -> Halt {
+        Halt::Outcome(o)
     }
 }
 
@@ -132,14 +207,27 @@ fn restrict(s: &Subst, answer: &[Var]) -> Option<Answer> {
 
 /* ---------- the run context ---------- */
 
-/// What a run shares between its steps and its negation probes: the view,
-/// the outer scope, the counters and limits, and the closures walked.
+/// The answers of one solve, each a tuple over the Call's arguments.
+type Relation = Rc<Vec<Vec<Term>>>;
+
+/// What a run shares between its steps and its negation probes: the view
+/// (and, for Calls, the same view as `Sync`), the outer scope, the budget
+/// meter and limits, the closures walked, and the solves made.
 struct Ctx<'v> {
     view: &'v dyn ReadView,
+    sync_view: Option<&'v (dyn ReadView + Sync)>,
     scope: Scope,
-    received: u64,
+    meter: BudgetMeter,
+    cancel: CancelToken,
     opts: RunOptions,
     closures: HashMap<Id, HashSet<Id>>,
+    rules: HashMap<RGoal, Rc<RuleBase>>,
+    solved: HashMap<(RGoal, Scope), Relation>,
+}
+
+/// The goal of a Call: its predicate and arguments, as written.
+fn call_goal(pred: Id, args: &[Slot]) -> RGoal {
+    RGoal { pred, args: args.to_vec() }
 }
 
 impl Ctx<'_> {
@@ -155,16 +243,16 @@ impl Ctx<'_> {
         None
     }
 
-    /// Receive one version: refused beyond the version limit.
+    /// Receive one version: refused beyond the version limit, which the
+    /// run's solves draw on too.
     // @tg: implements:: [[openspec:query#Versions received]]
     // @tg: implements:: [[openspec:query#Run budgets]]
     // @tg: implements:: [[openspec:query#Cancellation]]
     fn receive(&mut self) -> Result<(), Outcome> {
-        if self.opts.version_limit.is_some_and(|l| self.received >= l) {
+        if !self.meter.try_versions(1) {
             return Err(self.interrupt().unwrap_or(Outcome::Exhausted));
         }
-        self.received += 1;
-        if self.received.is_multiple_of(CHECK_EVERY) {
+        if self.meter.versions_used().is_multiple_of(CHECK_EVERY) {
             if let Some(o) = self.interrupt() {
                 return Err(o);
             }
@@ -224,6 +312,132 @@ impl Ctx<'_> {
     }
 }
 
+impl<'v> Ctx<'v> {
+    /// The Reasoning and the `Sync` view, or the refusal of a Call of `pred`.
+    fn reasoning(&self, pred: Id) -> Result<(Reasoning, &'v (dyn ReadView + Sync)), Halt> {
+        match (&self.opts.reasoning, self.sync_view) {
+            (Some(r), Some(v)) => Ok((r.clone(), v)),
+            _ => Err(Halt::Error(EngineError::CallNeedsReasoner(pred))),
+        }
+    }
+
+    /// The relation of a Call in `scope`: one solve per (Call, scope), with
+    /// the Call's variables unbound, drawing on the run's meter and token. A
+    /// solve that does not complete ends the run with its outcome, composed
+    /// with the run's own; a reasoning error ends it with that error.
+    // @tg: implements:: [[openspec:query#Call steps]]
+    // @tg: implements:: [[openspec:query#Calls have a scope-indexed interpretation]] {confidence: partial}
+    // @tg: implements:: [[openspec:query#Call budgets]]
+    // @tg: implements:: [[openspec:query#Run outcomes compose with solve outcomes]]
+    // @tg: implements:: [[openspec:query#Calls under negation]]
+    fn solve(&mut self, pred: Id, args: &[Slot], scope: Scope) -> Result<Relation, Halt> {
+        let goal = call_goal(pred, args);
+        if let Some(r) = self.solved.get(&(goal.clone(), scope)) {
+            return Ok(r.clone());
+        }
+        let (reasoning, view) = self.reasoning(pred)?;
+        let rules = match self.rules.get(&goal) {
+            Some(rb) => rb.clone(),
+            None => {
+                let rb = match rule_base(self.view, reasoning.codec.as_ref(), goal.clause()) {
+                    Ok(rb) => Rc::new(rb),
+                    Err(CollectFailure::Failed(f)) => return Err(Halt::Outcome(Outcome::Failed(f))),
+                    Err(CollectFailure::Error(e)) => return Err(Halt::Error(EngineError::Reason(e))),
+                };
+                self.rules.insert(goal.clone(), rb.clone());
+                rb
+            }
+        };
+        let sol = reasoning
+            .reasoner
+            .solve(&rules, &goal, scope, view, &self.meter, &self.cancel)
+            .map_err(|e| Halt::Error(EngineError::Reason(e)))?;
+        if sol.outcome != Outcome::Complete {
+            let own = self.interrupt().unwrap_or(Outcome::Complete);
+            return Err(Halt::Outcome(own.compose(sol.outcome)));
+        }
+        let r: Relation = Rc::new(sol.answers);
+        self.solved.insert((goal, scope), r.clone());
+        Ok(r)
+    }
+}
+
+/// The substitution that joins one answer of a Call's solve with `s`, if
+/// they agree. An answer holds one Term per argument; an answer that holds
+/// one Term per distinct variable (in order of first occurrence) is read so too.
+fn join(s: &Subst, args: &[Slot], tuple: &[Term]) -> Option<Subst> {
+    let mut s = s.clone();
+    if tuple.len() == args.len() {
+        return args.iter().zip(tuple).all(|(a, t)| bind_slot(&mut s, a, t)).then_some(s);
+    }
+    let mut vars: Vec<Var> = Vec::new();
+    args.iter().filter_map(Slot::var).for_each(|v| {
+        if !vars.contains(&v) {
+            vars.push(v)
+        }
+    });
+    (vars.len() == tuple.len() && vars.iter().zip(tuple).all(|(v, t)| bind_slot(&mut s, &Slot::Var(*v), t)))
+        .then_some(s)
+}
+
+/// The clause `extUnderNegHit` reads for a plan: one `not` per negation step
+/// that holds Calls, with those Calls (scopes dropped, `_` a fresh variable).
+/// `None` when no negation holds a Call.
+fn negated_calls(plan: &Plan) -> Option<Clause> {
+    let mut next = 0u32;
+    fn vars(steps: &[Step], next: &mut u32) {
+        for st in steps {
+            match st {
+                Step::Call { args, .. } => args.iter().filter_map(Slot::var).for_each(|v| *next = (*next).max(v + 1)),
+                Step::Not { steps, .. } => vars(steps, next),
+                _ => {}
+            }
+        }
+    }
+    vars(&plan.steps, &mut next);
+    fn goals(steps: &[Step], neg: bool, next: &mut u32, out: &mut Vec<DGoal>) {
+        for st in steps {
+            match st {
+                Step::Call { pred, args, .. } if neg => {
+                    let a = args
+                        .iter()
+                        .map(|s| match s {
+                            Slot::Var(v) => DTerm::Var(*v),
+                            Slot::Term(Term::Ref(x)) => DTerm::Const(*x),
+                            Slot::Term(Term::Val(v)) => DTerm::Val(v.clone()),
+                            Slot::Any => {
+                                *next += 1;
+                                DTerm::Var(*next - 1)
+                            }
+                        })
+                        .collect();
+                    out.push(DGoal::Call(*pred, a));
+                }
+                Step::Not { steps, .. } => {
+                    let mut body = Vec::new();
+                    goals(steps, true, next, &mut body);
+                    if !body.is_empty() {
+                        out.push(DGoal::Not(body));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut body = Vec::new();
+    goals(&plan.steps, false, &mut next, &mut body);
+    (!body.is_empty()).then_some(Clause { pred: GOAL_HEAD, args: vec![], body })
+}
+
+/// The first Call of a plan, if any.
+fn first_call(steps: &[Step]) -> Option<Id> {
+    steps.iter().find_map(|st| match st {
+        Step::Call { pred, .. } => Some(*pred),
+        Step::Not { steps, .. } => first_call(steps),
+        _ => None,
+    })
+}
+
 /* ---------- the cursor stack ---------- */
 
 /// Where a step's candidates come from.
@@ -232,6 +446,8 @@ enum Source<'v> {
     Lookup(Option<Element>),
     /// A comparison's or negation's result, or a solution (at the end of the steps).
     Once(Option<Subst>),
+    /// The joins of a Call step.
+    Many(std::vec::IntoIter<Subst>),
 }
 
 struct Frame<'v> {
@@ -286,7 +502,7 @@ fn scan_pattern(s: &Subst, scope: Scope, m: &Match, pushed: &[SlotName]) -> Opti
 }
 
 impl<'p, 'v> Machine<'p, 'v> {
-    fn new(ctx: &mut Ctx<'v>, steps: &'p [Step], sigma: Subst) -> Result<Self, Outcome> {
+    fn new(ctx: &mut Ctx<'v>, steps: &'p [Step], sigma: Subst) -> Result<Self, Halt> {
         let mut m = Machine { steps, stack: Vec::new() };
         let f = m.open(ctx, 0, sigma)?;
         m.stack.push(f);
@@ -296,7 +512,7 @@ impl<'p, 'v> Machine<'p, 'v> {
     /// The frame of step `depth` under `sigma`: a lookup, or one scan with
     /// every slot the plan pushed, so the store's index bound holds per probe.
     // @tg: implements:: [[openspec:query#Index nested-loop bound]]
-    fn open(&self, ctx: &mut Ctx<'v>, depth: usize, sigma: Subst) -> Result<Frame<'v>, Outcome> {
+    fn open(&self, ctx: &mut Ctx<'v>, depth: usize, sigma: Subst) -> Result<Frame<'v>, Halt> {
         let Some(step) = self.steps.get(depth) else {
             return Ok(Frame { depth, scope: None, src: Source::Once(Some(sigma.clone())), sigma });
         };
@@ -324,6 +540,14 @@ impl<'p, 'v> Machine<'p, 'v> {
                 let witness = probe.next_solution(ctx)?.is_some();
                 (None, Source::Once((!witness).then(|| sigma.clone())))
             }
+            Step::Call { pred, args, scope, .. } => match resolve(&sigma, ctx.scope, scope) {
+                None => (None, Source::Lookup(None)),
+                Some(sc) => {
+                    let rel = ctx.solve(*pred, args, sc)?;
+                    let joins: Vec<Subst> = rel.iter().filter_map(|t| join(&sigma, args, t)).collect();
+                    (None, Source::Many(joins.into_iter()))
+                }
+            },
         };
         Ok(Frame { depth, sigma, scope, src })
     }
@@ -358,7 +582,7 @@ impl<'p, 'v> Machine<'p, 'v> {
     }
 
     /// The next substitution of the steps, or `None` when there is none.
-    fn next_solution(&mut self, ctx: &mut Ctx<'v>) -> Result<Option<Subst>, Outcome> {
+    fn next_solution(&mut self, ctx: &mut Ctx<'v>) -> Result<Option<Subst>, Halt> {
         loop {
             let Some(top) = self.stack.last_mut() else {
                 return Ok(None);
@@ -373,10 +597,22 @@ impl<'p, 'v> Machine<'p, 'v> {
             let candidate: Option<Element> = match &mut top.src {
                 Source::Scan(it) => match it.next() {
                     None => None,
-                    Some(Err(e)) => return Err(Outcome::Failed(e)),
+                    Some(Err(e)) => return Err(Outcome::Failed(e).into()),
                     Some(Ok(e)) => Some(e),
                 },
                 Source::Lookup(opt) => opt.take(),
+                Source::Many(it) => match it.next() {
+                    None => {
+                        self.stack.pop();
+                        continue;
+                    }
+                    Some(s) => {
+                        let d = top.depth + 1;
+                        let f = self.open(ctx, d, s)?;
+                        self.stack.push(f);
+                        continue;
+                    }
+                },
                 Source::Once(opt) => match opt.take() {
                     None => {
                         self.stack.pop();
@@ -425,17 +661,37 @@ pub struct Run<'p, 'v> {
     seen: HashSet<Answer>,
     returned: u64,
     outcome: Option<Outcome>,
+    error: Option<EngineError>,
 }
 
 impl Run<'_, '_> {
-    /// How the run ended; `None` while it may still return an Answer.
+    /// How the run ended; `None` while it may still return an Answer, and
+    /// when an error ended it ([`Run::error`]).
     pub fn outcome(&self) -> Option<&Outcome> {
         self.outcome.as_ref()
     }
 
-    /// The versions received from the view so far, negation probes included.
+    /// The error that ended the run, if one did: a Call's reasoning error,
+    /// `external-under-negation`, or `call-needs-reasoner` for a plan with a
+    /// Call run without a Reasoner.
+    pub fn error(&self) -> Option<&EngineError> {
+        self.error.as_ref()
+    }
+
+    /// The versions received so far, by the run (negation probes included)
+    /// and by the solves of its Calls.
     pub fn received(&self) -> u64 {
-        self.ctx.received
+        self.ctx.meter.versions_used()
+    }
+
+    /// The steps the solves of the run's Calls took so far.
+    pub fn steps_used(&self) -> u64 {
+        self.ctx.meter.steps_used()
+    }
+
+    /// The solves made so far: one per (Call, scope) that completed.
+    pub fn solves(&self) -> usize {
+        self.ctx.solved.len()
     }
 
     fn end(&mut self, o: Outcome) -> Option<Answer> {
@@ -443,12 +699,43 @@ impl Run<'_, '_> {
         self.main = None;
         None
     }
+
+    fn halt(&mut self, h: Halt) -> Option<Answer> {
+        match h {
+            Halt::Outcome(o) => self.end(o),
+            Halt::Error(e) => {
+                self.error = Some(e);
+                self.main = None;
+                None
+            }
+        }
+    }
+
+    /// Before the first Answer: refuse a query-level `not` that reaches an
+    /// `of` with an External refinement in the view.
+    // @tg: implements:: [[openspec:query#External typing under query negation is refused]]
+    fn check_negated_calls(&mut self) -> Result<(), Halt> {
+        let Some(goal) = negated_calls(self.plan) else { return Ok(()) };
+        let pred = first_call(&self.plan.steps).unwrap_or(GOAL_HEAD);
+        let (reasoning, _) = self.ctx.reasoning(pred)?;
+        let Some(check) = reasoning.ext_check else { return Ok(()) };
+        let rb = match rule_base(self.ctx.view, reasoning.codec.as_ref(), goal) {
+            Ok(rb) => rb,
+            Err(CollectFailure::Failed(f)) => return Err(Halt::Outcome(Outcome::Failed(f))),
+            Err(CollectFailure::Error(e)) => return Err(Halt::Error(EngineError::Reason(e))),
+        };
+        match check(&rb, self.ctx.view) {
+            Ok(Some((_, ty))) => Err(Halt::Error(EngineError::ExternalUnderNegation(ty))),
+            Ok(None) => Ok(()),
+            Err(f) => Err(Halt::Outcome(Outcome::Failed(f))),
+        }
+    }
 }
 
 impl Iterator for Run<'_, '_> {
     type Item = Answer;
     fn next(&mut self) -> Option<Answer> {
-        if self.outcome.is_some() {
+        if self.outcome.is_some() || self.error.is_some() {
             return None;
         }
         if self.ctx.opts.answer_limit == Some(self.returned) {
@@ -456,15 +743,20 @@ impl Iterator for Run<'_, '_> {
             return self.end(o);
         }
         if self.main.is_none() {
+            if self.returned == 0 {
+                if let Err(h) = self.check_negated_calls() {
+                    return self.halt(h);
+                }
+            }
             match Machine::new(&mut self.ctx, &self.plan.steps, Vec::new()) {
                 Ok(m) => self.main = Some(m),
-                Err(o) => return self.end(o),
+                Err(h) => return self.halt(h),
             }
         }
         loop {
             let m = self.main.as_mut()?;
             match m.next_solution(&mut self.ctx) {
-                Err(o) => return self.end(o),
+                Err(h) => return self.halt(h),
                 Ok(None) => return self.end(Outcome::Complete),
                 Ok(Some(s)) => {
                     let Some(a) = restrict(&s, &self.plan.answer) else { continue };
@@ -487,15 +779,42 @@ impl Iterator for Run<'_, '_> {
 pub struct Executor;
 
 impl Executor {
-    /// Run `plan` over `view`, the run's one view, in `scope`.
+    /// Run `plan` over `view`, the run's one view, in `scope`. A Call step
+    /// needs a `Sync` view ([`Executor::run_with_calls`]): here it ends the
+    /// run with `call-needs-reasoner`.
     pub fn run<'p, 'v>(plan: &'p Plan, view: &'v dyn ReadView, scope: Scope, opts: RunOptions) -> Run<'p, 'v> {
-        Run {
-            plan,
-            ctx: Ctx { view, scope, received: 0, opts, closures: HashMap::new() },
-            main: None,
-            seen: HashSet::new(),
-            returned: 0,
-            outcome: None,
-        }
+        Self::start(plan, view, None, scope, opts)
+    }
+
+    /// Run `plan` over `view` in `scope`, answering its Calls with the
+    /// Reasoner of `opts.reasoning` over the same view.
+    pub fn run_with_calls<'p, 'v>(
+        plan: &'p Plan,
+        view: &'v (dyn ReadView + Sync),
+        scope: Scope,
+        opts: RunOptions,
+    ) -> Run<'p, 'v> {
+        Self::start(plan, view, Some(view), scope, opts)
+    }
+
+    fn start<'p, 'v>(
+        plan: &'p Plan,
+        view: &'v dyn ReadView,
+        sync_view: Option<&'v (dyn ReadView + Sync)>,
+        scope: Scope,
+        opts: RunOptions,
+    ) -> Run<'p, 'v> {
+        let ctx = Ctx {
+            view,
+            sync_view,
+            scope,
+            meter: BudgetMeter::new(opts.budget()),
+            cancel: CancelToken::from_flag(opts.cancel.clone()),
+            opts,
+            closures: HashMap::new(),
+            rules: HashMap::new(),
+            solved: HashMap::new(),
+        };
+        Run { plan, ctx, main: None, seen: HashSet::new(), returned: 0, outcome: None, error: None }
     }
 }

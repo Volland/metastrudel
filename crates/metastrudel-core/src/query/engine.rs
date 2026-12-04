@@ -99,7 +99,8 @@ pub enum Goal {
         body: Vec<Goal>,
     },
     Scoped(Slot, Vec<Goal>),
-    /// Refused at planning (`call-needs-reasoner`) until a Reasoner is supplied (M4).
+    /// Refused at planning (`call-needs-reasoner`) when no Reasoner is
+    /// supplied; with one, a Call step of `metastrudel-query` (add-reasoning).
     Call(Id, Vec<Slot>),
 }
 
@@ -124,6 +125,11 @@ pub enum EngineError {
     UnknownArgument(Var),
     /// A Call, refused until a Reasoner is supplied.
     CallNeedsReasoner(Id),
+    /// A query-level `not` reaches a Call of `of` whose type, named, has an
+    /// External refinement in the run's view (add-reasoning, `query` delta).
+    ExternalUnderNegation(Id),
+    /// A Call's solve ended with a reasoning error (add-reasoning, `query` delta).
+    Reason(crate::reason::ReasonError),
 }
 
 impl std::fmt::Display for EngineError {
@@ -133,6 +139,8 @@ impl std::fmt::Display for EngineError {
             EngineError::UnsafeVariable(v) => write!(f, "unsafe-variable: X{v}"),
             EngineError::UnknownArgument(v) => write!(f, "unknown-argument: X{v}"),
             EngineError::CallNeedsReasoner(p) => write!(f, "call-needs-reasoner: {p:?}"),
+            EngineError::ExternalUnderNegation(t) => write!(f, "external-under-negation: {t:?}"),
+            EngineError::Reason(e) => write!(f, "{e}"),
         }
     }
 }

@@ -1,0 +1,16 @@
+[package]
+name = "metastrudel-engine"
+description = "RoutedReasoner (add-reasoning design D5): routes each SCC of a rule base, solves Datalog SCCs on metastrudel-reason-datalog with metastrudel-types' Typer, and hands lean-elpi SCCs to a pluggable lean-elpi engine with a CallHandler over the Datalog relations."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+metastrudel-core.workspace = true
+metastrudel-types.workspace = true
+metastrudel-reason-datalog.workspace = true
+
+[dev-dependencies]
+metastrudel-store-mem.workspace = true
+metastrudel-store-conformance.workspace = true

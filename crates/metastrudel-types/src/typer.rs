@@ -59,8 +59,9 @@ struct Snapshot {
 /// It reads the view's visible Elements once, the first time it is called
 /// with that view, and keeps them: create one `ViewTyper` per solve (the
 /// view of a solve does not change while it runs). A call with another view
-/// (another address or as-of) reads that view instead.
-// @tg: implements:: [[openspec:reasoning#Typing predicate evaluation]] {confidence: partial}
+/// (another address or as-of) reads that view instead. `metastrudel-engine`'s
+/// `RoutedReasoner` makes one per solve and hands it to the Datalog engine.
+// @tg: implements:: [[openspec:reasoning#Typing predicate evaluation]]
 // @tg: implements:: [[openspec:reasoning#Typer takes an explicit External judgment]]
 #[derive(Default)]
 pub struct ViewTyper {

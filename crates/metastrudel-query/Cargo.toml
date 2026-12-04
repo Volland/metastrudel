@@ -12,3 +12,9 @@ metastrudel-core.workspace = true
 [dev-dependencies]
 metastrudel-store-mem.workspace = true
 metastrudel-store-conformance.workspace = true
+# Tests of Calls only (add-reasoning task 7.7): the Datalog reasoner, M1's
+# Typer over a view, and the codec that encodes rule texts into q: Elements.
+metastrudel-reason-datalog.workspace = true
+metastrudel-types.workspace = true
+metastrudel-codec.workspace = true
+smol_str.workspace = true

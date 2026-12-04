@@ -19,6 +19,10 @@ metastrudel-codec.workspace = true
 metastrudel-store-mem.workspace = true
 metastrudel-id.workspace = true
 proptest.workspace = true
+# The reasoning vector replay and the `of` differential (add-reasoning 7.5, 7.6).
+metastrudel-engine.workspace = true
+metastrudel-reason-datalog.workspace = true
+metastrudel-types.workspace = true
 
 [features]
 differential = []

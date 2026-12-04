@@ -679,6 +679,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "metastrudel-engine"
+version = "0.2.0"
+dependencies = [
+ "metastrudel-core",
+ "metastrudel-reason-datalog",
+ "metastrudel-store-conformance",
+ "metastrudel-store-mem",
+ "metastrudel-types",
+]
+
+[[package]]
 name = "metastrudel-id"
 version = "0.2.0"
 dependencies = [
@@ -699,9 +710,13 @@ dependencies = [
 name = "metastrudel-query"
 version = "0.2.0"
 dependencies = [
+ "metastrudel-codec",
  "metastrudel-core",
+ "metastrudel-reason-datalog",
  "metastrudel-store-conformance",
  "metastrudel-store-mem",
+ "metastrudel-types",
+ "smol_str",
 ]
 
 [[package]]
@@ -735,9 +750,12 @@ dependencies = [
  "base64",
  "metastrudel-codec",
  "metastrudel-core",
+ "metastrudel-engine",
  "metastrudel-id",
+ "metastrudel-reason-datalog",
  "metastrudel-store-conformance",
  "metastrudel-store-mem",
+ "metastrudel-types",
  "proptest",
  "serde",
  "serde_json",

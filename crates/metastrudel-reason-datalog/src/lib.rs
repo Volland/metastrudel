@@ -39,6 +39,11 @@ pub type ExtCheck = dyn Fn(&RuleBase, &dyn ReadView) -> Result<Option<(Id, Id)>,
 
 /// The Datalog reasoner: the [`Typer`] that computes `of`, and the check
 /// that refuses External refinements under negation (none: not checked).
+///
+/// It reads stored facts only through the solve's `ReadView` and keeps
+/// derived tuples in the solve's [`Session`]: nothing it derives is
+/// asserted, and nothing outlives the solve.
+// @tg: implements:: [[openspec:reasoning#Derived facts are not stored]]
 #[derive(Clone)]
 pub struct DatalogReasoner {
     typer: Arc<dyn Typer>,
@@ -95,11 +100,6 @@ impl DatalogReasoner {
     }
 
     /// [`Reasoner::solve`], with what the evaluation counted.
-    // @tg: implements:: [[openspec:reasoning#Semi-naive Datalog engine]] {confidence: partial}
-    // @tg: implements:: [[openspec:reasoning#Demand-driven evaluation]] {confidence: partial}
-    // @tg: implements:: [[openspec:reasoning#Budget steps]] {confidence: partial}
-    // @tg: implements:: [[openspec:reasoning#Partial answers]] {confidence: partial}
-    #[allow(clippy::too_many_arguments)]
     pub fn solve_stats(
         &self,
         rules: &RuleBase,
@@ -108,6 +108,49 @@ impl DatalogReasoner {
         view: &(dyn ReadView + Sync),
         budget: &BudgetMeter,
         cancel: &CancelToken,
+    ) -> Result<(Solutions, Stats), ReasonError> {
+        self.solve_limited(rules, goal, scope, view, budget, cancel, budget.budget().max_answers)
+    }
+
+    /// The rows of `pred` in `scope` that match `args` (`None` unbound; all
+    /// `None` for the whole relation), drawing on `budget`'s steps, versions
+    /// and deadline but never on its answer limit: what `metastrudel.call`
+    /// hands lean-elpi (design D5), where a truncated relation would read as
+    /// a complete one.
+    #[allow(clippy::too_many_arguments)]
+    pub fn relation(
+        &self,
+        rules: &RuleBase,
+        pred: Id,
+        args: &[Option<Term>],
+        scope: Scope,
+        view: &(dyn ReadView + Sync),
+        budget: &BudgetMeter,
+        cancel: &CancelToken,
+    ) -> Result<Solutions, ReasonError> {
+        let args = args
+            .iter()
+            .enumerate()
+            .map(|(i, a)| a.clone().map_or(Slot::Var(i as u32), Slot::Term))
+            .collect();
+        let goal = Goal { pred, args };
+        self.solve_limited(rules, &goal, scope, view, budget, cancel, None).map(|(s, _)| s)
+    }
+
+    // @tg: implements:: [[openspec:reasoning#Semi-naive Datalog engine]] {confidence: partial}
+    // @tg: implements:: [[openspec:reasoning#Demand-driven evaluation]] {confidence: partial}
+    // @tg: implements:: [[openspec:reasoning#Budget steps]] {confidence: partial}
+    // @tg: implements:: [[openspec:reasoning#Partial answers]] {confidence: partial}
+    #[allow(clippy::too_many_arguments)]
+    fn solve_limited(
+        &self,
+        rules: &RuleBase,
+        goal: &Goal,
+        scope: Scope,
+        view: &(dyn ReadView + Sync),
+        budget: &BudgetMeter,
+        cancel: &CancelToken,
+        limit: Option<u64>,
     ) -> Result<(Solutions, Stats), ReasonError> {
         let routes = route(rules);
         let notes = notes(rules);
@@ -146,9 +189,8 @@ impl DatalogReasoner {
             if !session.is_context_scope(scope)? {
                 return Ok((vec![], false));
             }
-            let limit = budget.budget().max_answers;
             let answers = session.goal_answers(&gc, scope, limit)?;
-            let full = budget.answers_full(answers.len() as u64);
+            let full = limit.is_some_and(|m| answers.len() as u64 >= m);
             Ok((answers, full))
         })();
         let stats = std::mem::take(&mut session.stats);

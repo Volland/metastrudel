@@ -13,7 +13,7 @@ use super::ReasonError;
 use crate::query::engine::builtin;
 use crate::query::{Clause, Codec, CodecFailure, ErrorAt, Goal};
 use crate::store::{ReadView, StoreError};
-use crate::types::{Element, Id, ScanPattern, TyFilter};
+use crate::types::{Element, Id, Interval, ScanPattern, TyFilter};
 use crate::vocab::{Q_CLAUSE, Q_PRED};
 use std::collections::BTreeMap;
 
@@ -135,10 +135,19 @@ struct Homes<'v> {
     heads: BTreeMap<Id, Vec<(Id, Id)>>,
 }
 
+/// A version as a query reads it (`Eval.observe`): live, whatever its
+/// intervals, so the codec, which reads only live Elements, decodes the
+/// clauses visible in a view as of the past (`ruleBase` reads `Eval.View`).
+fn observe(e: Element) -> Element {
+    let open = Interval { start: 0, end: None };
+    Element { valid: open, tx: open, ..e }
+}
+
 impl Homes<'_> {
     fn elements(&mut self, h: Id) -> Result<&[Element], StoreError> {
         if !self.read.contains_key(&h) {
-            let mut es = self.view.scan_all(&ScanPattern { home: Some(h), ..ScanPattern::default() })?;
+            let mut es: Vec<Element> =
+                self.view.scan_all(&ScanPattern { home: Some(h), ..ScanPattern::default() })?.into_iter().map(observe).collect();
             es.sort_by_key(|e| e.id);
             self.read.insert(h, es);
         }
