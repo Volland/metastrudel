@@ -8,7 +8,7 @@ use super::fragment::{in_fragment, lower, reason, unsafe_variables, FragmentReas
 use super::rulebase::{RClause, RuleBase};
 use super::stratify::{first_neg_cycle, sccs, sort_ids, strata_of, Edge, Reach};
 use crate::query::engine::builtin;
-use crate::query::{Clause, Goal, Term};
+use crate::query::{Goal, Term};
 use crate::types::Id;
 
 /* ---------- the dependency graph of a rule base ---------- */
@@ -138,10 +138,11 @@ pub enum Note {
     FlounderingRisk { home: Id, pred: Id, vars: Vec<u32> },
     /// A negative cycle, in cycle order.
     NotStratified(Vec<Id>),
-    /// A clause of a collected predicate homed outside its predicate's home.
-    ForeignClause { home: Id, pred: Id },
-    /// A clause whose head Calls `of`, not collected.
-    TypingClauseIgnored { home: Id, clause: Clause },
+    /// A clause of a collected predicate homed outside its predicate's home:
+    /// its home, the predicate and its `q:Clause` id.
+    ForeignClause { home: Id, pred: Id, clause: Id },
+    /// A clause whose head Calls `of`, not collected: its home and `q:Clause` id.
+    TypingClauseIgnored { home: Id, clause: Id },
 }
 
 impl Note {
@@ -178,8 +179,8 @@ pub fn notes(rb: &RuleBase) -> Vec<Note> {
     if let Some(c) = first_neg_cycle(&e, &n, &r) {
         out.push(Note::NotStratified(c));
     }
-    out.extend(rb.foreign.iter().map(|rc| Note::ForeignClause { home: rc.home, pred: rc.clause.pred }));
-    out.extend(rb.typing.iter().map(|rc| Note::TypingClauseIgnored { home: rc.home, clause: rc.clause.clone() }));
+    out.extend(rb.foreign.iter().map(|s| Note::ForeignClause { home: s.home, pred: s.pred, clause: s.clause }));
+    out.extend(rb.typing.iter().map(|s| Note::TypingClauseIgnored { home: s.home, clause: s.clause }));
     out
 }
 
@@ -279,7 +280,7 @@ pub fn ext_under_neg(rb: &RuleBase, ids: &[Id], has_external: &dyn Fn(Id) -> boo
 mod tests {
     use super::super::fragment::tests::*;
     use super::*;
-    use crate::query::Slot;
+    use crate::query::{Clause, Slot};
 
     const SAFE: Id = Id(70318);
     const TRUSTED: Id = Id(70319);

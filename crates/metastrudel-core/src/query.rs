@@ -227,6 +227,12 @@ pub trait Codec {
         elements: &[Element],
     ) -> Result<Vec<Clause>, CodecFailure>;
 
+    /// Each live `q:Clause` atom among `elements` (the live Elements homed in `home`)
+    /// whose head reads, with the predicate its head Calls, in id order. The head
+    /// is read before decoding and not checked, so a clause the encoder would
+    /// refuse (a head Calling `of` or another home's predicate) is listed too.
+    fn clause_heads(&self, home: Id, elements: &[Element]) -> Result<Vec<(Id, Id)>, CodecFailure>;
+
     /// The Delta that retracts the program at `root` and the nodes only it reaches.
     fn retract_program(
         &self,

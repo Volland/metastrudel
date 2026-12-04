@@ -7,8 +7,11 @@ import Metastrudel.Codec
 Design D3 and D4 of `add-reasoning`. `ruleBase` collects the clauses of every
 `q:Pred` a goal reaches through Calls, each from its predicate's home and only
 through the codec's `clausesOf` ([[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]],
-[[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]); the first `CodecError`
-ends it. `route` gives every SCC of the rule base's dependency graph one of
+[[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]). The head of every
+stored clause of a home is read first (the codec's `clauseHeads`): a clause
+whose head Calls `of` or a predicate that is not the one being collected is
+never decoded, so only a clause of a collected predicate (or one whose head
+does not read) can fail; the first `CodecError` ends it. `route` gives every SCC of the rule base's dependency graph one of
 two engines, and `notes` the router's findings. `extUnderNeg` finds a `not`
 that reaches an `of` whose type has an External refinement in the view
 ([[tg.md/adr/0071-of-is-fail-closed-after-m6]]).
@@ -23,15 +26,23 @@ structure RClause where
   clause : Query.Clause
   deriving DecidableEq, Inhabited
 
+/-- A stored clause the rule base leaves out without decoding it, named by its
+`q:Clause` id: its home and the predicate its head Calls. -/
+structure Skipped where
+  home : Id
+  pred : Id
+  clause : Id
+  deriving DecidableEq, Inhabited
+
 /-- The root goal (a decoded clause), the clauses of every predicate it
 reaches, and what the router reports about clauses it did not collect. -/
 structure RuleBase where
   goal : Query.Clause
   clauses : List RClause
   /-- Clauses whose head Calls a collected predicate but that are homed elsewhere. -/
-  foreign : List RClause := []
+  foreign : List Skipped := []
   /-- Clauses whose head Calls `of`, in a home the rule base reads. -/
-  typing : List RClause := []
+  typing : List Skipped := []
   deriving Inhabited
 
 /-- `p` is a rule-defined predicate in `V`: a `q:Pred` atom. -/
@@ -55,11 +66,21 @@ end
 
 def clauseCalls (c : Query.Clause) : List Id := goalsCalls c.body
 
-/-- The clauses of `todo`, each read by `clausesOf` from its predicate's home. -/
+/-- The clauses of `p` in its home `h`, read by `clausesOf` after the head of
+every stored clause of `h` is read (`clauseHeads`): a clause whose head Calls
+anything but `p` (`of`, a predicate of another home, another predicate of `h`)
+is taken out of the Elements first, so it is never decoded and cannot fail.
+A clause whose head does not read stays in, and its decode error ends the
+collection. -/
+def clausesOfPred (V : List Element) (h p : Id) : Except Query.CodecError (List Query.Clause) :=
+  let others := ((Query.clauseHeads blake3 h V).filter (·.2 != p)).map (·.1)
+  Query.clausesOf blake3 h p (V.filter fun e => !others.contains e.id)
+
+/-- The clauses of `todo`, each read by `clausesOfPred` from its predicate's home. -/
 def collectRound (V : List Element) (todo : List Id) : Except Query.CodecError (List RClause) :=
   todo.foldlM (fun acc p => match PS.find V p with
     | some e => do
-      let cs ← Query.clausesOf blake3 e.home p V
+      let cs ← clausesOfPred V e.home p
       pure (acc ++ cs.map (⟨e.home, ·⟩))
     | none => pure acc) []
 
@@ -77,16 +98,18 @@ def collect (V : List Element) : Nat → List Id → List Id → List RClause �
 def clauseHomes (V : List Element) : List Id :=
   ((V.filter (·.type == Q.Clause)).map (·.home)).eraseDups
 
-/-- The rule base of `goal` over the present set `V`. -/
+/-- The rule base of `goal` over the present set `V`. The foreign and typing
+clauses are found by their heads alone (`clauseHeads`) and never decoded. -/
 def ruleBaseV (V : List Element) (goal : Query.Clause) : Except Query.CodecError RuleBase := do
   let fuel := (V.filter fun e => e.type == Q.Pred).length + 1
   let (cs, preds) ← collect V fuel (clauseCalls goal) [] []
   let homeOf (p : Id) : Option Id := (PS.find V p).map (·.home)
+  let heads (h : Id) := Query.clauseHeads blake3 h V
   let foreign := preds.flatMap fun p => (clauseHomes V).flatMap fun h' =>
     if homeOf p == some h' then [] else
-      ((Query.clausesOf blake3 h' p V).toOption.getD []).map (⟨h', ·⟩)
+      ((heads h').filter (·.2 == p)).map fun (x, _) => ⟨h', p, x⟩
   let typing := (preds.filterMap homeOf).eraseDups.flatMap fun h =>
-    ((Query.clausesOf blake3 h Eval.Builtin.of V).toOption.getD []).map (⟨h, ·⟩)
+    ((heads h).filter (·.2 == Eval.Builtin.of)).map fun (x, _) => ⟨h, Eval.Builtin.of, x⟩
   pure { goal, clauses := cs, foreign, typing }
 
 /-- The rule base of `goal` in the view `a` of `g`: rules and facts are read
@@ -203,10 +226,11 @@ inductive Note
   | flounderingRisk (home pred : Id) (vars : List Nat)
   /-- A negative cycle, in cycle order. -/
   | notStratified (cycle : List Id)
-  /-- A clause of a collected predicate homed outside its predicate's home. -/
-  | foreignClause (home pred : Id)
-  /-- A clause whose head Calls `of`, not collected. -/
-  | typingClauseIgnored (home : Id) (clause : Query.Clause)
+  /-- A clause of a collected predicate homed outside its predicate's home:
+  its home, the predicate and the clause's `q:Clause` id. -/
+  | foreignClause (home pred clause : Id)
+  /-- A clause whose head Calls `of`, not collected: its home and `q:Clause` id. -/
+  | typingClauseIgnored (home clause : Id)
   deriving DecidableEq
 
 def Note.name : Note → String
@@ -234,8 +258,8 @@ def notes (rb : RuleBase) : List Note :=
   (match E.find? (fun (a, b, n) => n && (a == b || (R b).contains a)) with
     | some (a, b, _) => [.notStratified (negCycle E fuel a b)]
     | none => []) ++
-  rb.foreign.map (fun rc => .foreignClause rc.home rc.clause.pred) ++
-  rb.typing.map (fun rc => .typingClauseIgnored rc.home rc.clause)
+  rb.foreign.map (fun x => .foreignClause x.home x.pred x.clause) ++
+  rb.typing.map (fun x => .typingClauseIgnored x.home x.clause)
 
 /-! ## External refinements under negation (design D4, D13) -/
 

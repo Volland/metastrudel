@@ -372,6 +372,38 @@ def gapCall : List Element × Id × Id :=
     some (cs.mergeSort fun a b => (clauseId blake3 lib a).raw ≤ (clauseId blake3 lib b).raw) &&
   (clausesOf blake3 lib (P "edge" 2) g).toOption == some []
 
+/-- A stored `q:Clause` atom with every node and key Link of `c` in `h`, except
+that its `q:body` positions start at 2, so they are not `1..n`: the head reads,
+and decoding fails with `malformed-node` at the clause node (`shiftedClauseId`). -/
+def shiftedClauseEls (h : Id) (c : Clause) : List NewElement :=
+  match c with
+  | .mk p args body =>
+    nodeEls blake3 h Q.Clause (refE Q.head (contentId blake3 h Q.Call (refE Q.pred p :: argEntries blake3 h 1 args)) ::
+      bodyEntries blake3 h 2 body) ++ callEls blake3 h p args ++ goalElsL blake3 h body
+
+def shiftedClauseId (h : Id) (c : Clause) : Id :=
+  match c with
+  | .mk p args body =>
+    contentId blake3 h Q.Clause (refE Q.head (contentId blake3 h Q.Call (refE Q.pred p :: argEntries blake3 h 1 args)) ::
+      bodyEntries blake3 h 2 body)
+
+-- @tg: verifies:: [[openspec:query-codec#Clause heads of a home#Head of a clause the encoder refuses]] {level: unit}
+#guard
+  let ofC : Clause := .mk 32898 [v 0, v 1, v 2] []
+  let g := els lib fact [pred "p" 1] ++ els lib ⟨[ofC]⟩ []
+  let x := clauseId blake3 lib (fact.clauses.headD default)
+  let y := clauseId blake3 lib ofC
+  clauseHeads blake3 lib g == (if x.raw ≤ y.raw then [(x, P "p" 1), (y, 32898)] else [(y, 32898), (x, P "p" 1)]) &&
+  -- the head is read without decoding: the of-headed clause does not decode
+  errOf (decodeClause blake3 lib y g) == some (.malformedNode, .id y)
+
+-- a clause whose body positions are not 1..n: its head reads, its decode fails
+#guard
+  let c : Clause := .mk (P "p" 1) [v 0] [.call (P "q" 1) [v 0]]
+  let g := (shiftedClauseEls lib c).map toElement
+  let x := shiftedClauseId lib c
+  clauseHeads blake3 lib g == [(x, P "p" 1)] && errOf (decodeClause blake3 lib x g) == some (.malformedNode, .id x)
+
 /-! ## Encoded programs commit (the Call/arg/pos case of `ScenarioTests`, on the shipped vocabulary) -/
 
 open Sc in

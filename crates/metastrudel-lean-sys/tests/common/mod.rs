@@ -73,6 +73,7 @@ pub fn entry(call: &str) -> metastrudel_lean_sys::EntryPoint {
         "encode" => metastrudel_encode,
         "decode" => metastrudel_decode,
         "clauses" => metastrudel_clauses,
+        "heads" => metastrudel_heads,
         "retract" => metastrudel_retract,
         "echo" => metastrudel_echo,
         other => panic!("unknown codec call {other}"),

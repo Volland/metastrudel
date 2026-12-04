@@ -9,7 +9,7 @@ use metastrudel_lean_sys::*;
 // @tg: verifies:: [[openspec:query-codec#Lean runtime lifecycle]] {level: integration}
 #[test]
 fn uninitialised_codec_calls_are_status_3() {
-    for f in [metastrudel_encode, metastrudel_decode, metastrudel_clauses, metastrudel_parse,
+    for f in [metastrudel_encode, metastrudel_decode, metastrudel_clauses, metastrudel_heads, metastrudel_parse,
               metastrudel_print, metastrudel_retract, metastrudel_echo] {
         assert_eq!(unsafe { call_raw(f, &text("x")) }.0, STATUS_NOT_READY);
     }

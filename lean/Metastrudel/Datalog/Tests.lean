@@ -194,14 +194,44 @@ open Query.CodecTests (els hypQ fact pred) in
   ((ruleBaseV V (.mk goalP [.var 0] [.call pp [.var 0]])).toOption.map
     (·.clauses.map (·.clause.pred)) == some [pp])
 
-open Query.CodecTests (els fact pred) in
+open Query.CodecTests (els fact pred shiftedClauseEls shiftedClauseId) in
 -- @tg: verifies:: [[openspec:reasoning#Undecodable clauses fail the solve#Corrupt stored clause]] {level: unit}
 #guard
-  let bad : Query.Clause := .mk 32898 [.var 0, .var 1, .var 2] []
-  let V := els Query.Examples.lib fact [pred "p" 1] ++ els Query.Examples.lib ⟨[bad]⟩ []
-  match ruleBaseV V (.mk goalP [.var 0] [.call (Query.CodecTests.P "p" 1) [.var 0]]) with
-  | .error e => e.code == .malformedNode && e.at_ == .id (Query.clauseId blake3 Query.Examples.lib bad)
+  let pp := Query.CodecTests.P "p" 1
+  let bad : Query.Clause := .mk pp [.var 0] [.call pp [.var 0]]
+  let V := els Query.Examples.lib fact [pred "p" 1] ++ (shiftedClauseEls Query.Examples.lib bad).map Query.toElement
+  match ruleBaseV V (.mk goalP [.var 0] [.call pp [.var 0]]) with
+  | .error e => e.code == .malformedNode && e.at_ == .id (shiftedClauseId Query.Examples.lib bad)
   | .ok _ => false
+
+open Query.CodecTests (els fact pred shiftedClauseEls) in
+-- a malformed clause of a predicate the goal does not reach is never decoded
+#guard
+  let bad : Query.Clause := .mk (Query.CodecTests.P "q" 1) [.var 0] [.call (Query.CodecTests.P "p" 1) [.var 0]]
+  let V := els Query.Examples.lib fact [pred "p" 1, pred "q" 1] ++
+    (shiftedClauseEls Query.Examples.lib bad).map Query.toElement
+  (ruleBaseV V (.mk goalP [.var 0] [.call (Query.CodecTests.P "p" 1) [.var 0]])).toOption.map
+    (·.clauses.map (·.clause)) == some fact.clauses
+
+/-- A second library, holding a clause whose head Calls `p` of `lib`. -/
+def lib2 : Id := 70999
+
+open Query.CodecTests (els fact pred) in
+-- @tg: verifies:: [[openspec:reasoning#Typing clauses do not extend the typing predicate#Typing clause is not collected]] {level: unit}
+-- @tg: verifies:: [[openspec:reasoning#Predicate definitions are homed with their predicate#A clause in another library is ignored]] {level: unit}
+#guard
+  let lib := Query.Examples.lib
+  let pp := Query.CodecTests.P "p" 1
+  let ofC : Query.Clause := .mk Eval.Builtin.of [.var 0, .var 1, .var 2] []
+  let farC : Query.Clause := .mk pp [.val (.int 2)] []
+  -- `encode` does not check heads: these are the raw element commits the encoder refuses
+  let V := els lib fact [pred "p" 1] ++ els lib ⟨[ofC]⟩ [] ++ els lib2 ⟨[farC]⟩ []
+  match ruleBaseV V (.mk goalP [.var 0] [.call pp [.var 0]]) with
+  | .ok rb =>
+    rb.clauses.map (·.clause) == fact.clauses &&
+    notes rb == [.foreignClause lib2 pp (Query.clauseId blake3 lib2 farC),
+      .typingClauseIgnored lib (Query.clauseId blake3 lib ofC)]
+  | .error _ => false
 
 /-! ## The lean-elpi encoding -/
 

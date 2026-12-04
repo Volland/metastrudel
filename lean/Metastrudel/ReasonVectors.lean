@@ -8,17 +8,15 @@ reference decides: a solve's rule base, routes, strata, notes, error or
 answer set ([[openspec:reasoning#Reasoning test vectors]]). Each vector
 commits the schema at 100, the scenario's data at 200 and the rule set
 (`q:` elements, encoded by the codec from source text in library L) at 300,
-then asks its solves; the expected reply is the reference's. `metastrudel-ref gen`
+then asks its solves; the expected reply is the reference's. Clauses the
+encoder refuses (a head that Calls `of` or another library's predicate, body
+positions that are not `1..n`) are written as raw element commits. `metastrudel-ref gen`
 writes each to `testvectors/v1/reasoning/<requirement>/<scenario>.json`.
 
 A scenario whose THEN needs a lean-elpi run (task 3.4), a Rust engine
 property (budgets, slices, cancellation, threads, counters, the FFI), a
 hand-built view that no commit can build (External refinements use the
-reserved link type 34, which no committed graph holds before M6), a clause
-the codec cannot decode as a rule (a head must be a local predicate of its
-home, so neither a `reach` clause homed in another library nor a clause
-headed by `of` reaches `ruleBase`: the notes `foreign-clause` and
-`typing-clause-ignored` need a hand-built rule base), or a
+reserved link type 34, which no committed graph holds before M6), or a
 comparison of two evaluators (covered by `check-small --reasoning`) has no
 vector.
 -/
@@ -127,12 +125,13 @@ def ageText : String := "is_age N :- age N.\nadult_age N :- age N, 18 =< N."
 def pmText : String := "pm X :- person X, el X _ _."
 def decLt : String := "t :- metastrudel.dec \"1.5\" < metastrudel.dec \"10\"."
 def crossLt : String := "t :- 5 < metastrudel.dec \"1.0\"."
+def staffOf : String := "staff X :- employee X."
 def decEq : String := "t :- metastrudel.dec \"1.0\" = metastrudel.dec \"1.00\"."
 
 def texts : List String :=
   [reachText, fiveSCCs, reachStep, hypText, staffText, selfText, inBothText, atomScope, hypPi, arith, allThree,
    negAfter, negBefore, headUnbound, eqBinds, lonely, winText, managed, reachRev, values, safeText, mixedText,
-   agentText, ageText, pmText, decLt, crossLt, decEq]
+   agentText, ageText, pmText, decLt, crossLt, decEq, staffOf]
 
 -- every rule text compiles in L
 #guard texts.all fun t => (CodecVectors.compiled t L names).isSome
@@ -165,11 +164,31 @@ def ageData : Delta :=
   [link 74240 1 13 ageT (ref 22), link 74241 1 29 ageT (.val (.int 0)), link 74242 1 30 ageT (.val (.int 150)),
    atom alice 1 person, link 74243 1 valT alice (.val (.int 30)), link 74244 1 valT alice (.val (.int 151))]
 
-/-- A `q:Clause` in L that does not decode, beside `p 1.`: the codec encodes a
-clause whose head Calls `of`, but decoding refuses it (`malformed-node`, a head
-must be a local predicate of its home), as `Datalog.Tests`' corrupt clause. -/
+/-- The clauses of a rule text compiled in L (empty when it does not compile). -/
+def clausesOfText (text : String) : List Query.Clause :=
+  match CodecVectors.compiled text L names with
+  | some (q, _, _) => q.clauses
+  | none => []
+
+/-- `p X :- depends_on X Y.` stored in L as one `q:Clause` whose body positions
+start at 2, beside the `q:Pred` p/1: its head reads (p, a predicate of L), and
+decoding it fails with `malformed-node` at the clause. -/
+def corruptClause : Query.Clause := (clausesOfText "p X :- depends_on X Y.").headD default
 def corrupt : Delta :=
-  prog "p 1." ++ progAst [.mk Eval.Builtin.of [v 0, v 1, v 2] []] []
+  asserts (localEls blake3 L (.pred "p" 1) ++ CodecTests.shiftedClauseEls L corruptClause).eraseDups
+
+/-- `reach X Y :- depends_on X Y.` with its head Calling `reach` of L, written
+as raw element commits homed in L2 (the encoder refuses the head, and
+`encode` itself does not check it). -/
+def farReach : Query.Clause := (clausesOfText "reach X Y :- depends_on X Y.").headD default
+def foreignRules : Delta := prog reachText ++ asserts (encode blake3 L2 ⟨[farReach]⟩ [])
+
+/-- `staff X :- employee X.` in L, and in L the raw clause `of S X employee :-
+of S X person.`, whose head Calls `of` (the encoder refuses it). Were it
+collected, bob (a Person, not an Employee) would be staff. -/
+def typingC : Query.Clause :=
+  .mk Eval.Builtin.of [v 0, v 1, k employee] [.call Eval.Builtin.of [v 0, v 1, k person]]
+def typingRules : Delta := prog staffOf ++ asserts (encode blake3 L ⟨[typingC]⟩ [])
 
 /-- The clause ids of a program text, read off its encoding (for retracting one program). -/
 def retractText (text : String) (g : Graph) : Delta :=
@@ -251,6 +270,10 @@ def all : List RV := [
     (oneLink ++ [atom c team7 8, link 74203 team7 dependsOn a (ref c)]) [sv "reach-a-Y" reach ab team42],
   rv "Reasoning errors" "Unknown predicate" (prog reachText) [atom alice 1 8] [sv "alice-X" ⟨alice⟩ [v 0]],
   rv "Undecodable clauses fail the solve" "Corrupt stored clause" corrupt [] [sv "p-X" (pred "p" 1) [v 0]],
+  rv "Predicate definitions are homed with their predicate" "A clause in another library is ignored" foreignRules
+    chain3 [sv "reach-a-Y" reach ab team42],
+  rv "Typing clauses do not extend the typing predicate" "Typing clause is not collected" typingRules people
+    [sv "staff-X" (pred "staff" 1) [v 0]],
   rv "Derived typing predicate" "Subtype counts" [] people
     [sv "person-X" Eval.Builtin.of [k Eval.Builtin.here.raw, v 0, k person] team42],
   rv "Derived typing predicate" "Parameter typed through the scope's Binding" (prog agentText) agentData

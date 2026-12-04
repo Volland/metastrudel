@@ -501,6 +501,23 @@ or the first decode error among the live `q:Clause` atoms of `h`. -/
 def clausesOf (H : Bytes → Bytes) (h p : Id) (g : List Element) : Except CodecError (List Clause) :=
   ((clauseIds h g).mapM fun x => decodeClause H h x g).map (·.filter (·.pred == p))
 
+/-- The predicate the head of the `q:Clause` atom `x` of `h` Calls, read
+before decoding: the clause node and its head Call node only, each with the
+key-link and key-hash checks of `readNode`; `none` when they do not read. The
+rest of the clause is not walked, and the predicate is not checked. -/
+def clauseHead (H : Bytes → Bytes) (h x : Id) (g : List Element) : Option Id :=
+  (do
+    let (_, es) ← readNode H h g x x [Q.Clause]
+    let hd ← refOf x (← one x Q.head es)
+    let (_, hes) ← readNode H h g x hd [Q.Call]
+    refOf hd (← one hd Q.pred hes) : Except CodecError Id).toOption
+
+-- @tg: implements:: [[openspec:query-codec#Clause heads of a home]]
+/-- Each live `q:Clause` atom of `h` whose head reads (`clauseHead`), with the
+predicate its head Calls, in id order. -/
+def clauseHeads (H : Bytes → Bytes) (h : Id) (g : List Element) : List (Id × Id) :=
+  (clauseIds h g).filterMap fun x => (clauseHead H h x g).map (x, ·)
+
 /-! ### Retracting a program
 
 `retractProgram` retracts the root, then every node of `h` that the root

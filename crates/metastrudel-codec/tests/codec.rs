@@ -276,6 +276,28 @@ fn clauses_of_reads_every_program_of_the_home() {
     assert_eq!(c.clauses_of(f.lib, qh.clauses[0].pred, &home).unwrap(), vec![]);
 }
 
+// The heads of the stored clauses of a home, through the ABI: every `q:Clause`
+// with the predicate its head Calls, in id order (one Rust test per entry point).
+#[test]
+fn clause_heads_reads_every_clause_of_the_home() {
+    let mut f = Fixture::new();
+    f.store_text("reach X Y :- edge X Y.");
+    f.store_text("reach X Z :- edge X Y, reach Y Z. h X :- (hq X :- hr X) => hs X.");
+    let c = codec();
+    let view = f.store.view(AsOf::Now).unwrap();
+    let home = load_home(&view, f.lib).unwrap();
+    let (q, _, _) = c.parse("reach X Y :- edge X Y. h X :- hs X.", &f.names(), f.lib).unwrap();
+    let (reach, h) = (q.clauses[0].pred, q.clauses[1].pred);
+    let heads = c.clause_heads(f.lib, &home).unwrap();
+    let mut preds: Vec<Id> = heads.iter().map(|(_, p)| *p).collect();
+    preds.sort();
+    let mut want = vec![reach, reach, h];
+    want.sort();
+    assert_eq!(preds, want);
+    assert!(heads.windows(2).all(|w| w[0].0 < w[1].0));
+    assert!(heads.iter().all(|(x, _)| home.iter().any(|e| e.id == *x && e.ty == metastrudel_core::vocab::Q_CLAUSE)));
+}
+
 // @tg: verifies:: [[openspec:query-codec#Retracting a stored query#Retract a program, then its target]] {level: integration}
 // @tg: verifies:: [[openspec:query-codec#Retracting a stored query#Shared nodes stay]] {level: integration}
 #[test]

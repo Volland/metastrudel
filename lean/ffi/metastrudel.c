@@ -33,6 +33,7 @@ extern uint32_t metastrudel_abi_version_impl(lean_object *unit);
 extern lean_object *metastrudel_encode_impl(lean_object *req);
 extern lean_object *metastrudel_decode_impl(lean_object *req);
 extern lean_object *metastrudel_clauses_impl(lean_object *req);
+extern lean_object *metastrudel_heads_impl(lean_object *req);
 extern lean_object *metastrudel_retract_impl(lean_object *req);
 extern lean_object *metastrudel_parse_impl(lean_object *req);
 extern lean_object *metastrudel_print_impl(lean_object *req);
@@ -140,6 +141,10 @@ int32_t metastrudel_decode(const uint8_t *req, size_t len, uint8_t **out, size_t
 
 int32_t metastrudel_clauses(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
     return call(metastrudel_clauses_impl, req, len, out, out_len);
+}
+
+int32_t metastrudel_heads(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
+    return call(metastrudel_heads_impl, req, len, out, out_len);
 }
 
 int32_t metastrudel_parse(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {

@@ -17,7 +17,7 @@ status byte followed by the response payloads: 0 success, 1 codec error (one
 exception, caught here). Status 3, runtime not ready, is the shim's. The hash
 is blake3.
 
-Exported: `parse`, `print`, `encode`, `decode`, `clauses`, `retract` and `echo`.
+Exported: `parse`, `print`, `encode`, `decode`, `clauses`, `heads`, `retract` and `echo`.
 -/
 namespace Metastrudel.Export
 
@@ -91,6 +91,17 @@ def clausesReq (b : Bytes) : Bytes :=
     | .error e => codecErr e
   | _ => malformedReq
 
+-- @tg: implements:: [[openspec:query-codec#Clause heads of a home]]
+/-- `[id h, elements g]` → `[ids xs, ids ps]`: the `clauseHeads` of `h`, the
+`q:Clause` ids in id order and, at the same positions, the predicates their
+heads Call. Never status 1. -/
+def headsReq (b : Bytes) : Bytes :=
+  match decodeRequest b with
+  | some [.id h, .elements g] =>
+    let hs := clauseHeads blake3 h g
+    respond .ok [.ids (hs.map (·.1)), .ids (hs.map (·.2))]
+  | _ => malformedReq
+
 -- @tg: implements:: [[openspec:query-codec#Retracting a stored query]]
 /-- `[id h, id root, elements g]` → `[ids]`: the retracts of `retractProgram`,
 root first. -/
@@ -162,6 +173,9 @@ def decodeImpl (req : ByteArray) : IO ByteArray := guarded decodeReq req
 @[export metastrudel_clauses_impl]
 def clausesImpl (req : ByteArray) : IO ByteArray := guarded clausesReq req
 
+@[export metastrudel_heads_impl]
+def headsImpl (req : ByteArray) : IO ByteArray := guarded headsReq req
+
 @[export metastrudel_parse_impl]
 def parseImpl (req : ByteArray) : IO ByteArray := guarded parseReq req
 
@@ -225,6 +239,16 @@ def ownersL' : List Local := [ownersL, ownerL]
   | some [.ids is] => is.head? == some (rootId blake3 lib ownersQ) && is.contains (varId blake3 lib 0)
   | _ => false
 #guard statusOf (retractReq (req [.id lib, .id owns, .elements []])) == some 1
+-- heads: each clause of the home with the predicate its head Calls, `of` included
+#guard
+  let ofQ : Program := ⟨[.mk 32898 [.var 0, .var 1, .var 2] []]⟩
+  let g := (encode blake3 lib ownersQ ownersL' ++ encode blake3 lib ofQ []).map toElement
+  let x := clauseId blake3 lib (ownersQ.clauses.headD default)
+  let y := clauseId blake3 lib (ofQ.clauses.headD default)
+  let xs := if x.raw ≤ y.raw then [x, y] else [y, x]
+  headsReq (req [.id lib, .elements g]) ==
+    respond .ok [.ids xs, .ids (xs.map fun z => if z == x then owners else 32898)]
+#guard statusOf (headsReq (req [.id lib])) == some 2
 -- print writes the text with the hints; an empty hint falls back to X0, X1, …
 #guard printReq (req [.id lib, .nameTable [("owns", owns, P.Type_)], .program ownersQ, .locals ownersL',
     .hints ["X E"]]) == respond .ok [.text "owners X :- of q.here E owns, owner E X.\n"]

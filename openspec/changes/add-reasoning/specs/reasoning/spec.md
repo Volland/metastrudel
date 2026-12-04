@@ -46,7 +46,7 @@ Verification: proof (`Route` has two constructors); unit (router tests).
 - **THEN** each SCC has exactly one route, `datalog` or `lean-elpi`
 
 ### Requirement: Predicate definitions are homed with their predicate
-The clauses of a rule-defined predicate p SHALL be the `q:Clause` atoms visible in the view whose head Calls p (a `q:Pred`, [[tg.md/adr/0042-predicates-are-keyed-by-home-name-and-arity]]) and whose home is p's home; a clause homed elsewhere SHALL NOT extend p. The rule base of a goal SHALL hold the clauses of every predicate reachable from it through Calls ([[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]]).
+The clauses of a rule-defined predicate p (a `q:Pred`, [[tg.md/adr/0042-predicates-are-keyed-by-home-name-and-arity]]) SHALL be the visible `q:Clause` atoms of p's home whose head Calls p. A clause homed elsewhere, its head read before decoding, SHALL NOT extend p or fail a solve. A goal's rule base SHALL hold the clauses of every predicate it reaches through Calls ([[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]]).
 Verification: proof (`ruleBase_home`); differential.
 
 #### Scenario: A clause in another library is ignored
@@ -60,7 +60,7 @@ Verification: proof (`ruleBase_home`); differential.
 - **THEN** it holds the clauses of `reach` and `step` and none of `other`
 
 ### Requirement: Hypothetical clauses are not rules
-Rule bases SHALL be built from the codec's `clausesOf`, and neither Lean nor Rust SHALL select clauses by reading `q:` elements otherwise. A hypothetical clause (a `q:HypClause`, the target of `q:assume`) SHALL never be a clause of any predicate ([[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]).
+Rule bases SHALL be built from the codec's `clausesOf` and `clauseHeads`, and neither Lean nor Rust SHALL select clauses by reading `q:` elements otherwise. A hypothetical clause (a `q:HypClause`, the target of `q:assume`) SHALL never be a clause of any predicate ([[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]).
 Verification: proof (`ruleBase_noHyp`, from the codec's `clausesOf_sound`); differential.
 
 #### Scenario: Hypothetical clause is not a rule
@@ -489,7 +489,7 @@ Verification: unit (one test per error kind on each reasoner that can raise it).
 
 
 ### Requirement: Undecodable clauses fail the solve
-A stored clause of the rule base that does not decode SHALL fail the solve with `engine`, carrying the codec error code and naming the clause. The error is deterministic in the data, so it is an outcome `error` and not a fault ([[tg.md/adr/0084-check-errors-deterministic-vs-infrastructure]]).
+A stored clause of a collected predicate, or one whose head does not read, that does not decode SHALL fail the solve with `engine`, the codec error code and the clause's id. A clause whose head (read before decoding) Calls `of` or another home's predicate SHALL NOT fail a solve. The error is an outcome `error`, not a fault ([[tg.md/adr/0084-check-errors-deterministic-vs-infrastructure]]).
 Verification: unit (a hand-built store with a corrupt `q:Clause`); differential.
 
 #### Scenario: Corrupt stored clause
@@ -589,7 +589,7 @@ Verification: proof (`of_iff` with `scopeCtx .all = rootId`); unit (a `#guard`).
 - **THEN** the first has no answer, and the second has alice
 
 ### Requirement: Typing clauses do not extend the typing predicate
-A stored clause whose head Calls `of` SHALL NOT extend `of`: a rule base collects clauses of `q:Pred` predicates only, so `of` stays equal to `Typed` and queries agree with the typing checker. A clause whose head Calls `of`, homed in a library whose predicates the rule base reads, SHALL be reported with a `typing-clause-ignored` note naming the clause. User typing rules are M6's.
+A stored clause whose head Calls `of` SHALL NOT extend `of`: rule bases collect `q:Pred` clauses only, so `of` stays `Typed` and queries agree with the checker. Such a clause, homed in a library whose predicates the rule base reads, is found by its head alone, never decoded and never fails a solve; it SHALL be reported with a `typing-clause-ignored` note naming its home and `q:Clause` id. User typing rules are M6's.
 Verification: proof (`ruleBase_home`, `of_iff`); unit.
 
 #### Scenario: Typing clause is not collected

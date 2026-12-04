@@ -515,7 +515,7 @@ Verification: proof (`retractProgram_commits`); differential; integration.
 - **THEN** P2 still decodes to the same program, and the shared clause, its Call and its `q:Var` stay live
 
 ### Requirement: Clauses of a predicate
-The clauses of a library predicate p SHALL be the live `q:Clause` atoms homed in p's home whose head Calls p, never a `q:HypClause` ([[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]). `clausesOf H h p g` SHALL return them decoded, in id order, or the first decode error among the live `q:Clause` atoms of h. Consumers SHALL build rule bases from `clausesOf`, never by scanning `q:` Elements.
+The clauses of a library predicate p SHALL be the live `q:Clause` atoms homed in p's home whose head Calls p, never a `q:HypClause` ([[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]). `clausesOf H h p g` SHALL return them decoded, in id order, or the first decode error among the live `q:Clause` atoms of h. Consumers SHALL build rule bases from `clausesOf` and `clauseHeads`, never by scanning `q:` Elements.
 Verification: proof (`clausesOf_sound`, `clausesOf_complete`); integration.
 
 #### Scenario: Hypothetical clause is not a rule
@@ -527,6 +527,15 @@ Verification: proof (`clausesOf_sound`, `clausesOf_complete`); integration.
 - **GIVEN** `reach X Y :- edge X Y.` in program P1 and `reach X Z :- edge X Y, reach Y Z.` in program P2, both in L
 - **WHEN** `clausesOf` is computed for reach/2 of L
 - **THEN** it returns both clauses, decoded, in id order
+
+### Requirement: Clause heads of a home
+`clauseHeads H h g` SHALL list each live `q:Clause` atom of h whose clause node and head Call node pass the node checks of decoding, with the predicate the head Calls, in id order, without decoding the rest of the clause or checking the head. It never fails, so a consumer can read a stored clause's head before deciding to decode it, including a head the encoder refuses.
+Verification: unit.
+
+#### Scenario: Head of a clause the encoder refuses
+- **GIVEN** `p 1.` and a `q:Clause` whose head Calls `of`, both committed in L as raw Elements
+- **WHEN** `clauseHeads` is computed for L
+- **THEN** it lists both clauses, the second with `of`, while decoding the second fails with `malformed-node`
 
 ### Requirement: Decoding one clause
 `decodeClause H h c g` SHALL decode the one `q:Clause` atom c of home h with the walk and checks of `decode`, and SHALL fail with `not-a-clause` for any other node, including a `q:HypClause`.
@@ -545,7 +554,7 @@ Verification: integration; unit (only `metastrudel-codec` reads `q:` Elements).
 - **THEN** the caller receives a `Query.Program` value whose goals are Matches, Calls and blocks, with no `q:` Element in it
 
 ### Requirement: Codec exported over the C ABI
-`Export.lean` SHALL be the only module with `@[export metastrudel_*]`. It SHALL export `parse` (→ program, locals, hints), `print`, `encode` (→ Elements), `decode` (→ program, locals), `clauses`, `retract`, `echo`, `init`, `finalize`, `abi_version` and `buf_free`, each prefixed `metastrudel_` with the arguments of design D9, and `metastrudel-lean-sys` SHALL link them statically.
+`Export.lean` SHALL be the only module with `@[export metastrudel_*]`. It SHALL export `parse` (→ program, locals, hints), `print`, `encode` (→ Elements), `decode` (→ program, locals), `clauses`, `heads`, `retract`, `echo`, `init`, `finalize`, `abi_version` and `buf_free`, each prefixed `metastrudel_` with the arguments of design D9, and `metastrudel-lean-sys` SHALL link them statically.
 Verification: integration (one Rust test per entry point).
 
 #### Scenario: Encode through the ABI

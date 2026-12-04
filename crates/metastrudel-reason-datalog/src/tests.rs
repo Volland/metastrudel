@@ -763,6 +763,16 @@ impl metastrudel_core::query::Codec for TableCodec {
             .map(|(_, _, _, c)| c.clone())
             .collect())
     }
+    fn clause_heads(&self, home: Id, elements: &[Element]) -> Result<Vec<(Id, Id)>, CodecFailure> {
+        let mut out: Vec<(Id, Id)> = self
+            .0
+            .iter()
+            .filter(|(h, _, id, _)| *h == home && elements.iter().any(|e| e.id == *id && e.ty == Q_CLAUSE))
+            .map(|(_, p, id, _)| (*id, *p))
+            .collect();
+        out.sort();
+        Ok(out)
+    }
     fn retract_program(&self, _: Id, _: Id, _: &[Element]) -> Result<Delta, CodecFailure> {
         unimplemented!()
     }
@@ -790,14 +800,14 @@ fn typing_clause_is_not_collected_and_foreign_clauses_are_noted() {
     let staff = cl(STAFF, vec![v(0)], vec![of(v(0), ACTIVE_AGENT)]);
     let typing = cl(builtin::OF, vec![v(1), v(0), k(ACTIVE_AGENT)], vec![el(v(0), Some(k(PERSON)))]);
     let foreign = cl(STAFF, vec![v(0)], vec![el(v(0), Some(k(PERSON)))]);
-    let codec = TableCodec(vec![(LIB, STAFF, c1, staff.clone()), (LIB, builtin::OF, c2, typing.clone()), (L2, STAFF, c3, foreign)]);
+    let codec = TableCodec(vec![(LIB, STAFF, c1, staff.clone()), (LIB, builtin::OF, c2, typing), (L2, STAFF, c3, foreign)]);
     let g = goal(STAFF, vec![gv(0)]);
     let rules = rule_base(&view, &codec, g.clause()).unwrap();
     assert_eq!(rules.clauses, vec![RClause { home: LIB, clause: staff }]);
     let (sol, _) = run(&rules, &g, Scope::Ctx(TEAM42), &view);
     assert_eq!((sol.outcome, sol.answers), (Outcome::Complete, vec![vec![r(BOB)]]));
-    assert!(sol.notes.contains(&Note::TypingClauseIgnored { home: LIB, clause: typing }));
-    assert!(sol.notes.contains(&Note::ForeignClause { home: L2, pred: STAFF }));
+    assert!(sol.notes.contains(&Note::TypingClauseIgnored { home: LIB, clause: c2 }));
+    assert!(sol.notes.contains(&Note::ForeignClause { home: L2, pred: STAFF, clause: c3 }));
     let names: HashSet<&str> = sol.notes.iter().map(Note::name).collect();
     assert_eq!(names, HashSet::from(["typing-clause-ignored", "foreign-clause"]));
     assert_eq!(sol.routes, vec![(vec![builtin::OF], Route::Datalog), (vec![STAFF], Route::Datalog)]);

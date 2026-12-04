@@ -3,8 +3,10 @@
 //! `clauses_of` ([[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]],
 //! [[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]), in rounds, as
 //! `ruleBaseV` of `lean/Metastrudel/Datalog/Route.lean`. Rust never reads the
-//! `q:` metagraph itself (ADR 0043): it scans the Elements homed in a home and
-//! hands them to [`Codec::clauses_of`].
+//! `q:` metagraph itself (ADR 0043): it scans the Elements homed in a home,
+//! asks [`Codec::clause_heads`] what each stored clause's head Calls, and hands
+//! [`Codec::clauses_of`] the Elements without the clauses of other heads, so a
+//! clause whose head Calls `of` or another home's predicate is never decoded.
 
 use super::fragment::{lower, DClause};
 use super::ReasonError;
@@ -22,6 +24,15 @@ pub struct RClause {
     pub clause: Clause,
 }
 
+/// A stored clause the rule base leaves out without decoding it, named by its
+/// `q:Clause` id: its home and the predicate its head Calls.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Skipped {
+    pub home: Id,
+    pub pred: Id,
+    pub clause: Id,
+}
+
 /// The root goal (a decoded clause), the clauses of every predicate it
 /// reaches, what the router reports about clauses it did not collect, and the
 /// stored Elements the clauses were decoded from (lean-elpi decodes them in Lean).
@@ -30,9 +41,9 @@ pub struct RuleBase {
     pub goal: Clause,
     pub clauses: Vec<RClause>,
     /// Clauses whose head Calls a collected predicate but that are homed elsewhere.
-    pub foreign: Vec<RClause>,
+    pub foreign: Vec<Skipped>,
     /// Clauses whose head Calls `of`, in a home the rule base reads.
-    pub typing: Vec<RClause>,
+    pub typing: Vec<Skipped>,
     /// The live Elements of the homes the clauses were read from, by id.
     pub elements: Vec<Element>,
 }
@@ -116,10 +127,12 @@ fn codec_error(pred: Id, f: CodecFailure) -> ReasonError {
     }
 }
 
-/// Reads homes once each.
+/// Reads homes, and the heads of their stored clauses, once each.
 struct Homes<'v> {
     view: &'v dyn ReadView,
+    codec: &'v dyn Codec,
     read: BTreeMap<Id, Vec<Element>>,
+    heads: BTreeMap<Id, Vec<(Id, Id)>>,
 }
 
 impl Homes<'_> {
@@ -131,13 +144,35 @@ impl Homes<'_> {
         }
         Ok(&self.read[&h])
     }
+
+    /// The stored clauses of `h` whose head reads, with the predicate it Calls
+    /// (`clauseHeads`); a codec failure is `engine`, naming `pred`.
+    fn heads(&mut self, h: Id, pred: Id) -> Result<&[(Id, Id)], CollectFailure> {
+        if !self.heads.contains_key(&h) {
+            let codec = self.codec;
+            let hs = codec.clause_heads(h, self.elements(h)?).map_err(|f| CollectFailure::Error(codec_error(pred, f)))?;
+            self.heads.insert(h, hs);
+        }
+        Ok(&self.heads[&h])
+    }
+
+    /// The clauses of `p` in its home `h` (`clausesOfPred`): `clauses_of` over
+    /// the Elements of `h` without the stored clauses whose head Calls anything
+    /// but `p`, so only a clause of `p`, or one whose head does not read, is decoded.
+    fn clauses_of_pred(&mut self, h: Id, p: Id) -> Result<Vec<Clause>, CollectFailure> {
+        let others: Vec<Id> = self.heads(h, p)?.iter().filter(|(_, q)| *q != p).map(|(x, _)| *x).collect();
+        let codec = self.codec;
+        let es: Vec<Element> = self.elements(h)?.iter().filter(|e| !others.contains(&e.id)).cloned().collect();
+        codec.clauses_of(h, p, &es).map_err(|f| CollectFailure::Error(codec_error(p, f)))
+    }
 }
 
 /// The rule base of `goal` in `view` (`ruleBaseV`): rounds of `clauses_of`
-/// over the `q:Pred` predicates not yet read, each from its home; the first
-/// codec error ends it. Then the clauses of the collected predicates homed
-/// elsewhere (`foreign`) and the clauses whose head Calls `of` in their homes
-/// (`typing`), for the router's notes.
+/// over the `q:Pred` predicates not yet read, each from its home, after the
+/// heads of the home's stored clauses are read; the first codec error ends it.
+/// Then, by their heads alone and never decoded, the clauses of the collected
+/// predicates homed elsewhere (`foreign`) and the clauses whose head Calls `of`
+/// in their homes (`typing`), for the router's notes.
 ///
 /// Homes holding a `q:Clause` are visited in id order, where Lean visits them
 /// in view order.
@@ -146,7 +181,7 @@ impl Homes<'_> {
 // @tg: implements:: [[openspec:reasoning#Undecodable clauses fail the solve]]
 // @tg: implements:: [[openspec:reasoning#Typing clauses do not extend the typing predicate]] {confidence: partial}
 pub fn rule_base(view: &dyn ReadView, codec: &dyn Codec, goal: Clause) -> Result<RuleBase, CollectFailure> {
-    let mut homes = Homes { view, read: BTreeMap::new() };
+    let mut homes = Homes { view, codec, read: BTreeMap::new(), heads: BTreeMap::new() };
     let mut home_of: BTreeMap<Id, Id> = BTreeMap::new();
     let mut done: Vec<Id> = Vec::new();
     let mut clauses: Vec<RClause> = Vec::new();
@@ -171,9 +206,7 @@ pub fn rule_base(view: &dyn ReadView, codec: &dyn Codec, goal: Clause) -> Result
         let mut cs: Vec<RClause> = Vec::new();
         for &p in &round {
             let h = home_of[&p];
-            let got = codec
-                .clauses_of(h, p, homes.elements(h)?)
-                .map_err(|f| CollectFailure::Error(codec_error(p, f)))?;
+            let got = homes.clauses_of_pred(h, p)?;
             cs.extend(got.into_iter().map(|clause| RClause { home: h, clause }));
         }
         todo = cs.iter().flat_map(|rc| clause_calls(&rc.clause)).collect();
@@ -193,8 +226,8 @@ pub fn rule_base(view: &dyn ReadView, codec: &dyn Codec, goal: Clause) -> Result
             if home_of.get(&p) == Some(&h) {
                 continue;
             }
-            let cs = codec.clauses_of(h, p, homes.elements(h)?).unwrap_or_default();
-            foreign.extend(cs.into_iter().map(|clause| RClause { home: h, clause }));
+            let hs = homes.heads(h, p)?;
+            foreign.extend(hs.iter().filter(|(_, q)| *q == p).map(|&(clause, _)| Skipped { home: h, pred: p, clause }));
         }
     }
     let mut pred_homes: Vec<Id> = Vec::new();
@@ -206,8 +239,8 @@ pub fn rule_base(view: &dyn ReadView, codec: &dyn Codec, goal: Clause) -> Result
     }
     let mut typing = Vec::new();
     for &h in &pred_homes {
-        let cs = codec.clauses_of(h, builtin::OF, homes.elements(h)?).unwrap_or_default();
-        typing.extend(cs.into_iter().map(|clause| RClause { home: h, clause }));
+        let hs = homes.heads(h, builtin::OF)?;
+        typing.extend(hs.iter().filter(|(_, q)| *q == builtin::OF).map(|&(clause, _)| Skipped { home: h, pred: builtin::OF, clause }));
     }
     let mut elements: Vec<Element> = pred_homes
         .iter()
@@ -301,6 +334,16 @@ mod tests {
             }
             Ok(out)
         }
+        fn clause_heads(&self, home: Id, elements: &[Element]) -> Result<Vec<(Id, Id)>, CodecFailure> {
+            let mut out: Vec<(Id, Id)> = self
+                .0
+                .iter()
+                .filter(|(h, _, id, _)| *h == home && elements.iter().any(|e| e.id == *id && e.ty == Q_CLAUSE))
+                .map(|(_, p, id, _)| (*id, *p))
+                .collect();
+            out.sort();
+            Ok(out)
+        }
         fn retract_program(&self, _: Id, _: Id, _: &[Element]) -> Result<crate::kernel::Delta, CodecFailure> {
             unimplemented!()
         }
@@ -346,9 +389,9 @@ mod tests {
         let reach: Vec<&RClause> = rb.clauses.iter().filter(|c| c.clause.pred == REACH).collect();
         assert_eq!(reach.len(), 2);
         assert!(reach.iter().all(|c| c.home == LIB));
-        assert_eq!(rb.foreign, vec![RClause { home: L2, clause: reach1() }]);
+        assert_eq!(rb.foreign, vec![Skipped { home: L2, pred: REACH, clause: Id(80003) }]);
         let notes = super::super::route::notes(&rb);
-        assert!(notes.contains(&super::super::Note::ForeignClause { home: L2, pred: REACH }));
+        assert!(notes.contains(&super::super::Note::ForeignClause { home: L2, pred: REACH, clause: Id(80003) }));
         assert!(notes.iter().any(|n| n.name() == "typing-clause-ignored"));
     }
 
@@ -362,7 +405,7 @@ mod tests {
         assert_eq!(preds, vec![REACH, STEP]);
         assert!(rb.clauses.iter().all(|c| c.clause.pred != OTHER));
         // `of` clauses are never collected, only reported
-        assert_eq!(rb.typing.len(), 1);
+        assert_eq!(rb.typing, vec![Skipped { home: LIB, pred: builtin::OF, clause: Id(80006) }]);
         assert!(rb.elements.iter().all(|e| e.home == LIB));
     }
 
@@ -384,6 +427,25 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    /// Heads are read before decoding: a clause that does not decode but whose
+    /// head Calls `of`, a collected predicate from another home, or a predicate
+    /// the goal does not reach is left out (with its note) and fails nothing.
+    #[test]
+    fn clauses_of_other_heads_are_never_decoded() {
+        let (mut view, mut codec) = fixture();
+        let bad = |x: u128| Err(CodecError { code: CodecErrorCode::MalformedNode, at: ErrorAt::Id(Id(x)), detail: "head".into() });
+        for (x, h, p) in [(80010, LIB, builtin::OF), (80011, L2, REACH), (80012, LIB, OTHER)] {
+            view.0.push(el(Id(x), h, Q_CLAUSE));
+            codec.0.push((h, p, Id(x), bad(x)));
+        }
+        let rb = rule_base(&view, &codec, goal_reach()).unwrap();
+        assert_eq!(rb.clauses.len(), 3);
+        assert!(rb.foreign.contains(&Skipped { home: L2, pred: REACH, clause: Id(80011) }));
+        assert!(rb.typing.contains(&Skipped { home: LIB, pred: builtin::OF, clause: Id(80010) }));
+        let notes = super::super::route::notes(&rb);
+        assert!(notes.contains(&super::super::Note::TypingClauseIgnored { home: LIB, clause: Id(80010) }));
     }
 
     #[test]

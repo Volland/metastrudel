@@ -1172,6 +1172,7 @@ Task 1.3 fixed these points in `Datalog/Semantics.lean` and `Datalog/Route.lean`
 - A scope that is not a Context has no answers, so `answers_scoped` and `answers_noCall_eq_eval` assume `IsContext s`.
 - `ruleBase` reads the observed view `Eval.View g a`, so a past view uses the clauses live then; typing and Matches read `view g a`.
 - `clausesOf` returns no clause ids, so a rule base holds (home, clause) pairs and notes name a home and predicate.
+- Rule-base collection reads each stored clause's head first, through the codec's `clauseHeads` (exported as `metastrudel_heads`, so Rust never reads `q:` Links, ADR 0043). A clause headed by `of` or by another home's predicate is never decoded and never fails a solve; it is skipped with `typing-clause-ignored` or `foreign-clause`, which name its `q:Clause` id. Only a clause of a collected predicate, or one whose head does not read, can fail a solve with `engine` (decided by the user, 2026-12-04).
 - `answers_scope_local` also assumes equal active domains, `sub_of` closures and Context sets.
 - The active domain is the view's terms plus the rule base's constants; an unstratified rule base gives `naive` no facts (it routes to lean-elpi).
 - `plan_preserves_answers_calls` waits for task 2.9, which designs the Call step of a plan.

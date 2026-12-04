@@ -44,6 +44,9 @@ extern "C" {
     pub fn metastrudel_decode(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[id h, id pred, elements g]` → `[clauses]`.
     pub fn metastrudel_clauses(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[id h, elements g]` → `[ids xs, ids ps]`: each `q:Clause` of h whose head reads,
+    /// with the predicate its head Calls, read before decoding.
+    pub fn metastrudel_heads(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[id h, nameTable n, text t]` → `[program, locals, hints]`: parse and normalise.
     pub fn metastrudel_parse(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[id h, nameTable n, program q, locals ls, hints hs]` → `[text]`: present and print

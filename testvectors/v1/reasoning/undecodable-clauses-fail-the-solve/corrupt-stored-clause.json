@@ -104,72 +104,6 @@
     "delta":
     [{"assert":
       {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008001",
-       "link": null,
-       "id": "955dd3293866947b5cd536b6ca3d7ce8",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008020",
-       "link":
-       {"subject": "955dd3293866947b5cd536b6ca3d7ce8",
-        "object": {"ref": "ab755d3ee0b761d456e906b5c14ab4f1"}},
-       "id": "ebfefbd69a44f514df99fc6c7fbe72db",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008034",
-       "link":
-       {"subject": "ebfefbd69a44f514df99fc6c7fbe72db",
-        "object": {"val": {"int": "1"}}},
-       "id": "8974e0092a829f39fb455d5e429e8aea",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008002",
-       "link": null,
-       "id": "ab755d3ee0b761d456e906b5c14ab4f1",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008021",
-       "link":
-       {"subject": "ab755d3ee0b761d456e906b5c14ab4f1",
-        "object": {"ref": "c484b47785e302f30d8ef667f7d9c70f"}},
-       "id": "cebeef9b7d5ccb7ef7cf1f917ba9be33",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008004",
-       "link": null,
-       "id": "c484b47785e302f30d8ef667f7d9c70f",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "0000000000000000000000000000802b",
-       "link":
-       {"subject": "c484b47785e302f30d8ef667f7d9c70f",
-        "object": {"ref": "a3373d0e61a8f9bb380506bd3ca89a51"}},
-       "id": "bbd43ac87f744718a2f5a7a0d0d8504a",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "0000000000000000000000000000802c",
-       "link":
-       {"subject": "c484b47785e302f30d8ef667f7d9c70f",
-        "object": {"val": {"int": "1"}}},
-       "id": "90f75fe3a94945ec7d120a583768e6e7",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008034",
-       "link":
-       {"subject": "90f75fe3a94945ec7d120a583768e6e7",
-        "object": {"val": {"int": "1"}}},
-       "id": "dd7881213e7b805fb2797a7b028eb830",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
        "type": "00000000000000000000000000008010",
        "link": null,
        "id": "a3373d0e61a8f9bb380506bd3ca89a51",
@@ -192,101 +126,63 @@
        "home": "00000000000000000000000000012110"}},
      {"assert":
       {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008001",
-       "link": null,
-       "id": "eb8f75dcf13ac89a9e504707f6384473",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008020",
-       "link":
-       {"subject": "eb8f75dcf13ac89a9e504707f6384473",
-        "object": {"ref": "d9030be99d28a9c6c06bcae4bc9b2722"}},
-       "id": "b7f09eae4fbcd6ef8687e5ac826ed039",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008034",
-       "link":
-       {"subject": "b7f09eae4fbcd6ef8687e5ac826ed039",
-        "object": {"val": {"int": "1"}}},
-       "id": "890841cc9a308d9e2a9ef48c8d2c9c4d",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
        "type": "00000000000000000000000000008002",
        "link": null,
-       "id": "d9030be99d28a9c6c06bcae4bc9b2722",
+       "id": "fde2bb45be0c9b719d5e05b6a99c1c3d",
        "home": "00000000000000000000000000012110"}},
      {"assert":
       {"valid": {"start": "-9223372036854775808", "end": null},
        "type": "00000000000000000000000000008021",
        "link":
-       {"subject": "d9030be99d28a9c6c06bcae4bc9b2722",
-        "object": {"ref": "da54a8ddd103eb4e58d3336f39b48563"}},
-       "id": "ba2ccc0dffe1192e24e9c506aadb1eb6",
+       {"subject": "fde2bb45be0c9b719d5e05b6a99c1c3d",
+        "object": {"ref": "9a28af77719a2f7f13eb18dd2b77db58"}},
+       "id": "92d7537e5e397ac089406ad58cd1ce76",
+       "home": "00000000000000000000000000012110"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008022",
+       "link":
+       {"subject": "fde2bb45be0c9b719d5e05b6a99c1c3d",
+        "object": {"ref": "e55e42311fc7b57e6d80a6a9b919aedf"}},
+       "id": "c23aff1ccc7e3345ec3fbffa367bf25f",
+       "home": "00000000000000000000000000012110"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008034",
+       "link":
+       {"subject": "c23aff1ccc7e3345ec3fbffa367bf25f",
+        "object": {"val": {"int": "2"}}},
+       "id": "f7c5574872c470dcde160f0962899cbc",
        "home": "00000000000000000000000000012110"}},
      {"assert":
       {"valid": {"start": "-9223372036854775808", "end": null},
        "type": "00000000000000000000000000008004",
        "link": null,
-       "id": "da54a8ddd103eb4e58d3336f39b48563",
+       "id": "9a28af77719a2f7f13eb18dd2b77db58",
        "home": "00000000000000000000000000012110"}},
      {"assert":
       {"valid": {"start": "-9223372036854775808", "end": null},
        "type": "0000000000000000000000000000802b",
        "link":
-       {"subject": "da54a8ddd103eb4e58d3336f39b48563",
-        "object": {"ref": "00000000000000000000000000008082"}},
-       "id": "b9df07bd4631209b3dcad483adc1c8ff",
+       {"subject": "9a28af77719a2f7f13eb18dd2b77db58",
+        "object": {"ref": "a3373d0e61a8f9bb380506bd3ca89a51"}},
+       "id": "fcfc2b4ffb74446bc9a97c6142b76ddb",
        "home": "00000000000000000000000000012110"}},
      {"assert":
       {"valid": {"start": "-9223372036854775808", "end": null},
        "type": "0000000000000000000000000000802c",
        "link":
-       {"subject": "da54a8ddd103eb4e58d3336f39b48563",
+       {"subject": "9a28af77719a2f7f13eb18dd2b77db58",
         "object": {"ref": "9737f278fb6e3026049b75477ba81009"}},
-       "id": "d1156f770cdd501ad3cd9945ed171171",
+       "id": "99d618242c8c82b55a76546365472537",
        "home": "00000000000000000000000000012110"}},
      {"assert":
       {"valid": {"start": "-9223372036854775808", "end": null},
        "type": "00000000000000000000000000008034",
        "link":
-       {"subject": "d1156f770cdd501ad3cd9945ed171171",
+       {"subject": "99d618242c8c82b55a76546365472537",
         "object": {"val": {"int": "1"}}},
-       "id": "dd52003fd09aa61743ccb16cac16d103",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "0000000000000000000000000000802c",
-       "link":
-       {"subject": "da54a8ddd103eb4e58d3336f39b48563",
-        "object": {"ref": "ba7cf5a6f17764a02fcc8d5bfd0325ee"}},
-       "id": "fed8ee510c7eb6c8c9174bad11b6980b",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008034",
-       "link":
-       {"subject": "fed8ee510c7eb6c8c9174bad11b6980b",
-        "object": {"val": {"int": "2"}}},
-       "id": "a1910ffee7513a2bc85d68dd2285330b",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "0000000000000000000000000000802c",
-       "link":
-       {"subject": "da54a8ddd103eb4e58d3336f39b48563",
-        "object": {"ref": "dd00d855d918122e40f96490d45c01c8"}},
-       "id": "8f5192f7db1926939a6809b2304127d1",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008034",
-       "link":
-       {"subject": "8f5192f7db1926939a6809b2304127d1",
-        "object": {"val": {"int": "3"}}},
-       "id": "debabfc6e3c90a784ece706bd0222ec3",
+       "id": "de361c145042096b12b6d47ac91841b7",
        "home": "00000000000000000000000000012110"}},
      {"assert":
       {"valid": {"start": "-9223372036854775808", "end": null},
@@ -304,6 +200,50 @@
        "home": "00000000000000000000000000012110"}},
      {"assert":
       {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008003",
+       "link": null,
+       "id": "e55e42311fc7b57e6d80a6a9b919aedf",
+       "home": "00000000000000000000000000012110"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008027",
+       "link":
+       {"subject": "e55e42311fc7b57e6d80a6a9b919aedf",
+        "object": {"ref": "d96de93c7a39d64b3a87eb813c7541fd"}},
+       "id": "924ebdb59a9cae9a137c468c3331ace9",
+       "home": "00000000000000000000000000012110"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008028",
+       "link":
+       {"subject": "e55e42311fc7b57e6d80a6a9b919aedf",
+        "object": {"ref": "9737f278fb6e3026049b75477ba81009"}},
+       "id": "b03f3941ea603dfe7983481abcb57276",
+       "home": "00000000000000000000000000012110"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008029",
+       "link":
+       {"subject": "e55e42311fc7b57e6d80a6a9b919aedf",
+        "object": {"ref": "ba7cf5a6f17764a02fcc8d5bfd0325ee"}},
+       "id": "96368f1d6313f14618e7fd95a8a9b70a",
+       "home": "00000000000000000000000000012110"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "00000000000000000000000000008006",
+       "link": null,
+       "id": "d96de93c7a39d64b3a87eb813c7541fd",
+       "home": "00000000000000000000000000012110"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
+       "type": "0000000000000000000000000000802e",
+       "link":
+       {"subject": "d96de93c7a39d64b3a87eb813c7541fd",
+        "object": {"ref": "00000000000000000000000000012115"}},
+       "id": "ae167ac2be1dd6040be0703751430aff",
+       "home": "00000000000000000000000000012110"}},
+     {"assert":
+      {"valid": {"start": "-9223372036854775808", "end": null},
        "type": "00000000000000000000000000008005",
        "link": null,
        "id": "ba7cf5a6f17764a02fcc8d5bfd0325ee",
@@ -315,20 +255,6 @@
        {"subject": "ba7cf5a6f17764a02fcc8d5bfd0325ee",
         "object": {"val": {"int": "1"}}},
        "id": "99eee1fe7e86c96f5501f2f5cdeec067",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008005",
-       "link": null,
-       "id": "dd00d855d918122e40f96490d45c01c8",
-       "home": "00000000000000000000000000012110"}},
-     {"assert":
-      {"valid": {"start": "-9223372036854775808", "end": null},
-       "type": "00000000000000000000000000008035",
-       "link":
-       {"subject": "dd00d855d918122e40f96490d45c01c8",
-        "object": {"val": {"int": "2"}}},
-       "id": "f54e42a39c883550a851d24d54f1d10b",
        "home": "00000000000000000000000000012110"}}]}]},
  "format": 1,
  "expected":
@@ -336,7 +262,7 @@
   {"p-X":
    {"error":
     {"engine":
-     {"code": "malformed-node", "at": "d9030be99d28a9c6c06bcae4bc9b2722"}}}},
+     {"code": "malformed-node", "at": "fde2bb45be0c9b719d5e05b6a99c1c3d"}}}},
   "format": 1,
   "decodes": {},
   "commits":
@@ -373,36 +299,26 @@
       "retracted": [],
       "noops": [],
       "asserted":
-      ["890841cc9a308d9e2a9ef48c8d2c9c4d",
-       "8974e0092a829f39fb455d5e429e8aea",
-       "8f5192f7db1926939a6809b2304127d1",
-       "90f75fe3a94945ec7d120a583768e6e7",
-       "955dd3293866947b5cd536b6ca3d7ce8",
+      ["924ebdb59a9cae9a137c468c3331ace9",
+       "92d7537e5e397ac089406ad58cd1ce76",
+       "96368f1d6313f14618e7fd95a8a9b70a",
        "9737f278fb6e3026049b75477ba81009",
+       "99d618242c8c82b55a76546365472537",
        "99eee1fe7e86c96f5501f2f5cdeec067",
-       "a1910ffee7513a2bc85d68dd2285330b",
+       "9a28af77719a2f7f13eb18dd2b77db58",
        "a3373d0e61a8f9bb380506bd3ca89a51",
-       "ab755d3ee0b761d456e906b5c14ab4f1",
-       "b7f09eae4fbcd6ef8687e5ac826ed039",
-       "b9df07bd4631209b3dcad483adc1c8ff",
-       "ba2ccc0dffe1192e24e9c506aadb1eb6",
+       "ae167ac2be1dd6040be0703751430aff",
+       "b03f3941ea603dfe7983481abcb57276",
        "ba7cf5a6f17764a02fcc8d5bfd0325ee",
-       "bbd43ac87f744718a2f5a7a0d0d8504a",
        "be7c95f18f47ab72d0f567b03d80a4cd",
-       "c484b47785e302f30d8ef667f7d9c70f",
-       "cebeef9b7d5ccb7ef7cf1f917ba9be33",
-       "d1156f770cdd501ad3cd9945ed171171",
-       "d9030be99d28a9c6c06bcae4bc9b2722",
-       "da54a8ddd103eb4e58d3336f39b48563",
-       "dd00d855d918122e40f96490d45c01c8",
-       "dd52003fd09aa61743ccb16cac16d103",
-       "dd7881213e7b805fb2797a7b028eb830",
+       "c23aff1ccc7e3345ec3fbffa367bf25f",
+       "d96de93c7a39d64b3a87eb813c7541fd",
        "dd9df614fbb868f9006ee4738eec2c47",
-       "debabfc6e3c90a784ece706bd0222ec3",
+       "de361c145042096b12b6d47ac91841b7",
+       "e55e42311fc7b57e6d80a6a9b919aedf",
        "e8bb136dce1a46266f8dcb654a7e6299",
-       "eb8f75dcf13ac89a9e504707f6384473",
-       "ebfefbd69a44f514df99fc6c7fbe72db",
-       "f54e42a39c883550a851d24d54f1d10b",
-       "fed8ee510c7eb6c8c9174bad11b6980b"]}},
+       "f7c5574872c470dcde160f0962899cbc",
+       "fcfc2b4ffb74446bc9a97c6142b76ddb",
+       "fde2bb45be0c9b719d5e05b6a99c1c3d"]}},
     "lookups": {}}]},
  "capability": "reasoning"}

@@ -11,8 +11,8 @@ solve's resolved view through the codec's `clausesOf`, as it reads the facts.
 
 The reply of one solve, under `solves.<name>` of the reply:
 
-* `{"error": {"engine": {"code", "at"}}}` when a stored clause of the rule
-  base does not decode ([[openspec:reasoning#Undecodable clauses fail the solve]]);
+* `{"error": {"engine": {"code", "at"}}}` when a stored clause of a collected
+  predicate (or one whose head does not read) does not decode ([[openspec:reasoning#Undecodable clauses fail the solve]]);
   `"future-view"` for an as-of after the last commit.
 * otherwise `ruleBase` (the ids of the collected `q:Clause`s, sorted),
   `routes` (each SCC, in dependency order, with `datalog` or `lean-elpi`),
@@ -46,10 +46,10 @@ def noteJ : Note → Json
   | .flounderingRisk h p vs => Json.mkObj [("note", Json.str "floundering-risk"), ("home", Json.str (idHex h)),
       ("pred", Json.str (idHex p)), ("vars", toJson vs)]
   | .notStratified c => Json.mkObj [("note", Json.str "not-stratified"), ("cycle", idListJ c)]
-  | .foreignClause h p => Json.mkObj [("note", Json.str "foreign-clause"), ("home", Json.str (idHex h)),
-      ("pred", Json.str (idHex p))]
+  | .foreignClause h p c => Json.mkObj [("note", Json.str "foreign-clause"), ("home", Json.str (idHex h)),
+      ("pred", Json.str (idHex p)), ("clause", Json.str (idHex c))]
   | .typingClauseIgnored h c => Json.mkObj [("note", Json.str "typing-clause-ignored"), ("home", Json.str (idHex h)),
-      ("clause", Json.str (idHex (Query.clauseId blake3 h c)))]
+      ("clause", Json.str (idHex c))]
 
 /-- A fragment note on `unsafe-head` also names the unbound head variables. -/
 def noteWithVars (rb : RuleBase) (n : Note) : Json :=

@@ -157,6 +157,15 @@ impl Codec for LeanCodec {
         }
     }
 
+    // @tg: implements:: [[openspec:query-codec#Clause heads of a home]]
+    fn clause_heads(&self, home: Id, elements: &[Element]) -> Result<Vec<(Id, Id)>, CodecFailure> {
+        let req = vec![Payload::Id(home), Payload::Elements(elements.to_vec())];
+        match <[Payload; 2]>::try_from(self.call(sys::metastrudel_heads, req)?) {
+            Ok([Payload::Ids(xs), Payload::Ids(ps)]) if xs.len() == ps.len() => Ok(xs.into_iter().zip(ps).collect()),
+            _ => unexpected(),
+        }
+    }
+
     // @tg: implements:: [[openspec:query-codec#Retracting a stored query]]
     fn retract_program(&self, home: Id, root: Id, elements: &[Element]) -> Result<Delta, CodecFailure> {
         let req = vec![Payload::Id(home), Payload::Id(root), Payload::Elements(elements.to_vec())];
