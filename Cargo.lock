@@ -718,8 +718,14 @@ dependencies = [
 name = "metastrudel-reason-datalog"
 version = "0.2.0"
 dependencies = [
+ "metastrudel-codec",
  "metastrudel-core",
+ "metastrudel-ref-bridge",
+ "metastrudel-store-conformance",
+ "metastrudel-store-mem",
  "metastrudel-types",
+ "proptest",
+ "serde_json",
 ]
 
 [[package]]
@@ -735,6 +741,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "smol_str",
 ]
 
 [[package]]

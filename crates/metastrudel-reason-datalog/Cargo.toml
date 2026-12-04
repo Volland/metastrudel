@@ -12,3 +12,14 @@ metastrudel-core.workspace = true
 [dev-dependencies]
 # Tests only: M1's Typer over a view (`of`) and the External-under-negation check.
 metastrudel-types.workspace = true
+# The differential against metastrudel-ref (task 5.2): a store, the codec, the bridge.
+metastrudel-store-mem.workspace = true
+metastrudel-store-conformance.workspace = true
+metastrudel-codec.workspace = true
+metastrudel-ref-bridge.workspace = true
+proptest.workspace = true
+serde_json.workspace = true
+
+[features]
+# The differential against metastrudel-ref (needs `lake build` in lean/).
+differential = []

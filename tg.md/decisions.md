@@ -1233,6 +1233,8 @@ Return the partial relation, as lean-elpi does. A negation above an unfinished s
 
 Shipped in add-reasoning 5.1: demand is decided at run time (a pair is evaluated when a Call reads it, scope variables once bound), a subset of Lean's static `demanded`, equal in answers by `answers_demand`. Steps are rule firings, versions received (gets, membership and `sub_of` reads included) and `Typer` calls; answers hold one Term per goal argument, as Lean's `goalClause` does. The `Typer` and the External-under-negation check are injected at construction, since the crate depends on the core only. Until `RoutedReasoner` exists, a rule base with an SCC routed to lean-elpi is refused with `engine`.
 
+The differential (add-reasoning 5.2) runs its 1,000 cases in parallel threads, each with its own `serve` process, without proptest shrinking: the reference's `naive` takes up to minutes on a case, so a failure prints the case's rule texts, a `VECTOR:` line and a replayable `CHOICES:` line instead. The feature tally asserts coverage only at the full case count.
+
 ## lean-elpi reached through host predicates
 
 lean-elpi runs compiled rule bases in-process; stored facts, Datalog relations and comparisons reach it through host predicates declared with `Elpi.Host.declareHost` (add-reasoning D7).
