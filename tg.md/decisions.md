@@ -6,7 +6,7 @@ openspec: [kernel, store, typing, query-codec, persistence]
 ---
 # Decisions
 
-Local design decisions of the M0 kernel, M1 typing, M2 codec, M3 query engine and M5 durable stores; each section names its change and design item. The other design decisions are ADRs and are not copied here.
+Local design decisions of the M0 kernel, M1 typing, M2 codec, M3 query engine, M5 durable stores and M4 reasoning; each section names its change and design item. The other design decisions are ADRs and are not copied here.
 
 ## One list-based Lean model for spec and reference
 
@@ -1111,3 +1111,216 @@ The first `normalize` matched reserved forms before binders, which made `encode_
 - motivated_by:: [[decisions#Decode checks each node, then the whole program]] {weight: primary, note: "decode rejects a node whose key links do not hash to its id"}
 
 With the old form, a hash that sent two different `q:Var` nodes to one id merged them under `eraseDups`, kept their key links apart, and made `decode` and `keyHashOk` fail; `CodecTests.lean` keeps that hash (`Hw`) as a regression. `encode_commits` also assumes `CollisionFreeIn g` (an encoded id already in the graph has the same key content: the `Hc` regression), and `retractProgram_commits` assumes `RootUnreferenced` (no live Link of the home outside the program names the root: the `pr1`/`pr2` regression, refused by `key-stable`). `retractProgram` itself is unchanged.
+
+## Datalog IR lowered from the decoded clauses
+
+`Datalog.lean` lowers M2's decoded clauses into a small first-order IR (`DTerm`, `DMatch`, `Lit`, `DClause`); `lower` refuses anything outside the fragment with the first `FragmentReason` of a closed precedence (add-reasoning D1).
+
+- motivated_by:: [[tg.md/adr/0054-datalog-safety-is-judged-left-to-right]] {weight: primary, note: "OrderedSafe walks the body in q:pos order"}
+- motivated_by:: [[tg.md/adr/0076-safety-is-order-free-and-equality-binds]] {weight: secondary, note: "X = t binds X"}
+- motivated_by:: [[tg.md/adr/0043-one-lean-decoder-and-a-canonical-query-ast]] {weight: secondary, note: "Rust mirrors lower over the canonical AST, never the q: metagraph"}
+
+The reasons are `higher-order`, `hypothetical`, `cut`, `chr` (kept, never produced), `function-symbol`, `unsafe-variable` and `unsafe-head`, in that order, so Rust and `metastrudel-ref` compare them exactly. `q.here` lowers to `DTerm.here`; `>` and `>=` lower as swapped `<` and `=<`. `DMatch` has five `Option` slots, `withSubtypes` and `shape`, because M2's `MatchPat` takes no type parameter.
+
+<option id="own-ir" outcome="chosen">
+
+A first-order IR that only fragment clauses reach.
+
+</option>
+
+<option id="m2-ast-directly" outcome="rejected">
+
+Define the semantics over M2's AST. Every theorem would case-split over the higher-order constructors the fragment excludes.
+
+</option>
+
+## Scope-indexed perfect model
+
+A Call means the stratified perfect model indexed by (scope, predicate), evaluated on demand from the goal; `naive`, a total function with structural fuel, is the reference evaluator (add-reasoning D2).
+
+- motivated_by:: [[tg.md/adr/0010-negation-is-scoped-absence]] {weight: primary, note: "stratified negation as scoped absence"}
+- motivated_by:: [[tg.md/adr/0046-scopes-do-not-accumulate]] {weight: secondary, note: "M |- G evaluates G in M alone"}
+- motivated_by:: [[tg.md/adr/0050-derived-facts-are-not-stored]] {weight: secondary, note: "the per-solve cache unit is one (predicate, scope) pair"}
+- motivated_by:: [[concept-model#Scope and absence]] {weight: secondary}
+
+The fact set is `FactSet`, not `Interp`, since M3's `Eval.Interp` is the Prop-level reading; `toInterp` turns it into the scope-indexed `Eval.Interp`. Inside a clause `q.here` is the scope of the Call being evaluated: `ref m` in `ctx m`, and in All a Match slot holding it matches no Element, because All is not an id. Demand changes cost, not answers (`answers_demand`).
+
+<option id="perfect-model" outcome="chosen">
+
+Stratified negation with the perfect model, per (scope, predicate).
+
+</option>
+
+<option id="well-founded" outcome="rejected">
+
+Well-founded semantics. lean-elpi's negation-as-failure does not compute it, so the engines would not agree.
+
+</option>
+
+<option id="scope-as-argument" outcome="rejected">
+
+Scope as an ordinary first argument added by the decoder. Arity would depend on lowering, and `answers_scope_local` would be stated over that encoding.
+
+</option>
+
+## Routing per SCC reads the rule base only
+
+An SCC routes to Datalog exactly when it and every SCC below it are in the fragment and stratified, else to lean-elpi; routing never reads data, budgets or past runs (add-reasoning D4).
+
+- motivated_by:: [[tg.md/adr/0015-two-reasoning-engines]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0071-of-is-fail-closed-after-m6]] {weight: secondary, note: "the separate external-under-negation check"}
+
+The query body is not routed; it stays with M3's executor, which hands each Call to the reasoner. Router findings are notes from a closed list: the fragment reason, `floundering-risk`, `not-stratified`, `foreign-clause` and `typing-clause-ignored`. Apart from the route, `extUnderNeg` reads the view's Schema and fails a solve with `external-under-negation` when a `not` reaches an `of` whose type has an External refinement.
+
+## One Reasoner trait over both engines
+
+Both engines implement `Reasoner::solve`, which returns the deduplicated answer set with an `Outcome` and the steps used; `RoutedReasoner` in the new `metastrudel-engine` crate routes SCCs between them (add-reasoning D5).
+
+- motivated_by:: [[constraints#Crate dependency rule]] {weight: primary, note: "Outcome and cmp move to metastrudel-core; Codec and Typer arrive as trait objects"}
+- motivated_by:: [[tg.md/adr/0074-budgets-across-engines]] {weight: secondary, note: "one shared BudgetMeter"}
+- motivated_by:: [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]] {weight: secondary}
+
+A `CallHandler` serves lean-elpi's `metastrudel.call` from a per-solve cache keyed by (predicate, scope). A `CallFailure` makes the host predicate raise an error, never return zero rows. The view bound is `ReadView + Sync`, since host predicates read it from a Lean worker.
+
+<option id="answer-set" outcome="chosen">
+
+Return a finished answer set.
+
+</option>
+
+<option id="lazy-stream" outcome="rejected">
+
+A lazy stream of answers. Datalog produces relations, and a stream across the Lean boundary would hold a worker between pulls; `max_answers` covers "first n".
+
+</option>
+
+## Semi-naive Datalog engine returns no partial relation
+
+`metastrudel-reason-datalog` evaluates each stratum semi-naively over the demanded (predicate, scope) pairs, and returns no answers when a solve is exhausted, cancelled or failed (add-reasoning D6).
+
+- motivated_by:: [[decisions#Scope-indexed perfect model]] {weight: primary, note: "a negation above an unfinished stratum would accept wrong answers"}
+- motivated_by:: [[tg.md/adr/0074-budgets-across-engines]] {weight: secondary, note: "step units and check intervals"}
+
+Matches become `ReadView::scan` calls with `member_of` set to the current scope. The engine uses the same `lower` as the reference and is tested against `naive` rather than modelled in Lean.
+
+<option id="no-partial" outcome="chosen">
+
+Return nothing on interruption.
+
+</option>
+
+<option id="partial-relation" outcome="rejected">
+
+Return the partial relation, as lean-elpi does. A negation above an unfinished stratum would accept answers the complete run rejects.
+
+</option>
+
+## lean-elpi reached through host predicates
+
+lean-elpi runs compiled rule bases in-process; stored facts, Datalog relations and comparisons reach it through host predicates declared with `Elpi.Host.declareHost` (add-reasoning D7).
+
+- motivated_by:: [[constraints#lean-elpi platform]] {weight: primary, note: "only Elpi.Host; declareHost, HostFn and runSliceIO are proposed upstream"}
+- motivated_by:: [[tg.md/adr/0052-host-predicates-in-sliced-runs]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0079-lean-elpi-program-encoding]] {weight: primary, note: "toRunnable"}
+- motivated_by:: [[constraints#lean-elpi literal set]] {weight: secondary, note: "termOfValue emits normal form"}
+
+`toRunnable` gives every rule-defined predicate the scope as an extra first argument, compiles `M |- G` without `=>`, and turns Calls routed to Datalog and every Call of `of` into `metastrudel.call`. The Rust side clamps the last slice to `min(slice, limit − used)`, so slice size changes nothing. In `metastrudel-ref` the same host predicates are Lean functions over `naive` and `ofB`.
+
+<option id="host-predicates" outcome="chosen">
+
+Read facts per Match through `metastrudel.scan` and friends.
+
+</option>
+
+<option id="bulk-load-facts" outcome="rejected">
+
+Load the scoped facts with `Host.addFacts` before each solve. It copies the whole scope per query; it stays the way snapshots are loaded for tests and offline checks.
+
+</option>
+
+## Comparisons use M3's cmp in both engines
+
+`=`, `!=`, `<` and `=<` mean exactly M3's `Eval.cmp`: `<` and `=<` hold only between Values of one Primitive, and lean-elpi's native `<` is never used (add-reasoning D9).
+
+- motivated_by:: [[constraints#lean-elpi literal set]] {weight: primary, note: "tagged Values would not compare by value"}
+- motivated_by:: [[tg.md/adr/0076-safety-is-order-free-and-equality-binds]] {weight: secondary, note: "X = t binds in rules as in query bodies"}
+
+`Datalog.lean` and `Elpi/Builtins.lean` call the same `cmp`, and the Rust `cmp` moves to `metastrudel-core::query::engine`, so the engines cannot differ.
+
+<option id="m3-cmp" outcome="chosen">
+
+M3's `cmp`, false across Primitives and on ids.
+
+</option>
+
+<option id="kernel-total-order" outcome="rejected">
+
+The kernel's total order on `Value`. A Call-free goal would compare differently in a clause and a query, and `answers_noCall_eq_eval` would be false.
+
+</option>
+
+## One Budget and a closed error list
+
+A solve has one Budget (steps, deadline, answers, versions) with per-engine step units; errors are a closed list, and a store fault ends a solve `failed`, never as an error (add-reasoning D10).
+
+- motivated_by:: [[tg.md/adr/0074-budgets-across-engines]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]] {weight: primary, note: "failed, cancelled, exhausted, truncated, complete"}
+- motivated_by:: [[tg.md/adr/0058-store-reads-are-fallible]] {weight: secondary}
+- motivated_by:: [[tg.md/adr/0084-check-errors-deterministic-vs-infrastructure]] {weight: secondary, note: "an undecodable stored clause is engine, deterministic in the data"}
+
+A Datalog step is a derived tuple, a version received or a `Typer` call; a lean-elpi step is a fuel unit. Defaults: 1,000,000 steps, 10,000,000 versions, slices of 10,000. The errors are `unknown-predicate`, `arity`, `non-ground-answer`, `scope-unbound`, `external-under-negation`, `engine`, `host` and `runtime`. A stored clause of the rule base that does not decode fails the solve with `engine`, carrying the `CodecError` code and the clause id.
+
+<option id="shared-meter" outcome="chosen">
+
+Nested work draws on the enclosing `BudgetMeter`; M6 sizes each obligation's Budget.
+
+</option>
+
+<option id="commit-budget" outcome="rejected">
+
+The predesign's separate `elpi_commit_budget_steps`. Dropped.
+
+</option>
+
+## The builtin of is M1's Typed
+
+`of` is M1's `Typed` under `holdsNone`, judged in the Call's scope (Root for All); it has no case list of its own, and no stored clause extends it (add-reasoning D13).
+
+- motivated_by:: [[tg.md/adr/0007-one-declared-type]] {weight: primary, note: "one typing judgment for checker and queries"}
+- motivated_by:: [[concept-model#Declared and derived types]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0039-external-refinements-fail-closed]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0060-commit-mode-fails-closed]] {weight: secondary}
+- motivated_by:: [[tg.md/adr/0071-of-is-fail-closed-after-m6]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0091-typing-in-scope-all-is-typing-in-root]] {weight: secondary}
+
+`ofB` is `isContextB` and `typedB holdsNone` with the scope's Context as both M and carrier. Fail-closed holds for positive occurrences only, so a `not` reaching an `of` with an External refinement is refused (`external-under-negation`). In Rust, `metastrudel-types` adds a view-based `Typer` with an explicit `ExtJudgment`; `of` is a leaf SCC routed to Datalog.
+
+<option id="m1-typed" outcome="chosen">
+
+Define `of` from M1's `Typed` and `typedB`.
+
+</option>
+
+<option id="m4-only-of" outcome="rejected">
+
+An M4-only `of` (members, declared type, `sub_of`), extended later. Queries and the FastChecker would disagree until then.
+
+</option>
+
+<option id="members-only" outcome="rejected">
+
+Require x to be a member of the scope. M1 types endpoints outside M, so `of` would disagree with the checker.
+
+</option>
+
+<option id="holds-all" outcome="rejected">
+
+Judge External predicates as holding. A query has nothing to defer to, so it would fail open.
+
+</option>
+
+<option id="typedb-in-elpi" outcome="rejected">
+
+Evaluate `of` inside lean-elpi with `typedB`. The whole present set would be copied into Lean per solve.
+
+</option>

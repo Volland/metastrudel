@@ -17,6 +17,8 @@ Source: lean-elpi `lean-toolchain`, `CHANGELOG.md` 0.4.2 (2026-10-31), checked 2
 - constrains:: [[decisions#Typing judgments in Lean]] {strength: must, note: "List structures, structural or fuel recursion"}
 - constrains:: [[tg.md/adr/0038-one-pattern-dialect]] {strength: must, note: "the pattern parser and matcher are total List functions"}
 - constrains:: [[decisions#Plans are checked, not trusted]] {strength: must, note: "Eval.lean and Plan.lean: total List definitions, no Mathlib, for ofDecoded, planOk, run and eval"}
+- constrains:: [[decisions#Datalog IR lowered from the decoded clauses]] {strength: must, note: "Datalog.lean: total, no Mathlib"}
+- constrains:: [[decisions#lean-elpi reached through host predicates]] {strength: must, note: "only Elpi.Host; Elpi/*.lean are executable shells"}
 
 Coverage verified for the §7 DSL:
 
@@ -39,6 +41,8 @@ Metastrudel pins lean-elpi in `lean/lakefile.lean` at commit `b8f861a` (2026-12-
 
 This constraint binds the query-codec requirement "Parsing through Elpi.Host only" (must); the typed `constrains` edge to it is added when `add-query-codec` is archived, because doc links resolve only against archived specs.
 
+It also binds the reasoning requirements "lean-elpi runs in-process through Elpi.Host", "lean-elpi program encoding" and "lean-elpi host API change" (must); those edges are added when `add-reasoning` is archived.
+
 ## lean-elpi literal set
 
 lean-elpi has only `int`, `float` and `str` literals. The codec must encode Bool, Dec, Bytes, Time, Duration and Iri as tagged applications (for example `metastrudel.dec "1.50"`), and must never use `float` for Dec.
@@ -46,6 +50,10 @@ lean-elpi has only `int`, `float` and `str` literals. The codec must encode Bool
 Source: `Elpi/Host/Ast.lean`, `Elpi/Core/Term.lean` (lean-elpi 0.4.2)
 
 - constrains:: [[tg.md/adr/0009-closed-primitives]] {strength: must, note: "how the codec encodes the closed primitives"}
+- constrains:: [[decisions#Comparisons use M3's cmp in both engines]] {strength: must, note: "lean-elpi's native < is not used"}
+- constrains:: [[decisions#lean-elpi reached through host predicates]] {strength: must, note: "termOfValue emits the normal form"}
+
+It binds the reasoning requirements "Value comparisons agree across engines" and "Values reach lean-elpi in normal form" (must); those edges are added when `add-reasoning` is archived.
 
 ## lean-elpi trust boundary
 
@@ -61,6 +69,8 @@ Claims about verified behaviour must stop at the codec.
 
 - constrains:: [[tg.md/adr/0011-match-and-call]] {strength: must, note: "round-trip claims stop at the codec"}
 - constrains:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {strength: must, note: "what counts as proved"}
+
+It binds the reasoning requirement "Engines agree where lean-elpi terminates" (must): proofs stop at `Datalog.lean`, lean-elpi is tested differentially. That edge is added when `add-reasoning` is archived.
 
 ## Decidable write-time checking
 
@@ -83,6 +93,10 @@ Source: `docs/predesign.md` §4 and `openspec/config.yaml`, fixed constraints
 
 - constrains:: [[decisions#FastChecker crate]] {strength: must, note: "metastrudel-types depends on metastrudel-core only"}
 - constrains:: [[decisions#Crate layout]] {strength: must}
+- constrains:: [[decisions#One Reasoner trait over both engines]] {strength: must, note: "metastrudel-reason-* depend on metastrudel-core only"}
+- constrains:: [[decisions#One Budget and a closed error list]] {strength: must, note: "Budget, Outcome and errors live in the core"}
+
+It binds the reasoning requirements "Reasoning crates depend only on the core", "Reasoner interface" and "Typer takes an explicit External judgment" (must); those edges are added when `add-reasoning` is archived.
 
 ## Operating-system durability
 
