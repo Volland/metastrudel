@@ -1,6 +1,6 @@
 ---
 type: Concept
-openspec: [kernel, store, typing, query-codec, query]
+openspec: [kernel, store, persistence, typing, query-codec, query]
 ---
 # Concept model
 
@@ -103,6 +103,8 @@ Elements are immutable. Assert creates one, and retract closes its transaction t
 
 An id has versions with disjoint transaction intervals, and at most one is live, meaning its transaction interval is open. A retracted id may be asserted again as a new version with the same home, type, subject and object; that is how a valid interval is corrected and how retracted content returns.
 
+Only compaction removes versions: those closed at or before the horizon.
+
 A transaction is judged as a set against the previous commit. Links touching a retracted element cascade; a type in use, a home in use, a rule's type and a key link block the retract instead.
 
 Moving between contexts means adding or retracting a membership link. Home never changes, because provenance is permanent.
@@ -112,6 +114,7 @@ Moving between contexts means adding or retracting a membership link. Home never
 - decided_by:: [[tg.md/adr/0023-bitemporal-time-model]] {aspect: "time and liveness"}
 - decided_by:: [[tg.md/adr/0024-retraction-policy]] {aspect: "cascade and blocks"}
 - decided_by:: [[tg.md/adr/0026-store-isolation]] {aspect: "deltas judged against the previous commit"}
+- decided_by:: [[tg.md/adr/0055-compaction-horizon]] {aspect: "only compaction removes versions"}
 
 ## Values
 

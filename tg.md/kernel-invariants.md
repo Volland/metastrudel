@@ -327,6 +327,10 @@ A content-addressed element's id is a pure function of its home, its type and it
 
 A key mark is a `key` link from a type T to a link type L, optionally carrying a `card` link. Asserting or retracting a key mark on T, or its `card` link, is rejected while T has an instance in any version, live or retracted. Marks are not inherited through `sub_of`. Asserting a key mark from T to L is also rejected while L is the declared type of a live Link that is not a key link of its subject in the state after the delta, because that Link would break `key-hash`.
 
+"Any version" and "every earlier version" here mean any retained version: compaction removes closed versions at or before the horizon, and the kernel judges only what is retained.
+
+- decided_by:: [[tg.md/adr/0056-kernel-judges-retained-history]] {aspect: "retained versions only"}
+
 </rule>
 
 <rule id="key-hash" strength="must">
@@ -353,6 +357,10 @@ Key links are asserted and retracted only in the transaction that asserts or ret
 
 Asserting a content id that already has a version with different key content is rejected.
 
+"Any version" and "every earlier version" here mean any retained version: compaction removes closed versions at or before the horizon, and the kernel judges only what is retained.
+
+- decided_by:: [[tg.md/adr/0056-kernel-judges-retained-history]] {aspect: "retained versions only"}
+
 </rule>
 
 - refines:: [[kernel-invariants#Immutability]]
@@ -377,6 +385,10 @@ At most one version of an id is live. Asserting an id that is live before the de
 <rule id="no-update" strength="must">
 
 An id with no live version before the delta, or whose live version the delta retracts, may be asserted as a new version. The new version has the same home, declared type, subject and object as every earlier version; only its valid interval may differ.
+
+"Any version" and "every earlier version" here mean any retained version: compaction removes closed versions at or before the horizon, and the kernel judges only what is retained.
+
+- decided_by:: [[tg.md/adr/0056-kernel-judges-retained-history]] {aspect: "retained versions only"}
 
 </rule>
 

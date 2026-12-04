@@ -408,7 +408,7 @@ Every `Frontend` produces the same `q:` metagraph: the Metastrudel DSL now, and 
 
 ### 8.1 Store (`metastrudel-core::store`)
 
-History: the code in `crates/metastrudel-core/src/store.rs` is normative (ADR 0027); this is its shape at M0. From M3, `ReadView` reads are fallible (`get -> Result<Option<Element>, StoreError>`, `scan -> Scan<'_>` with fallible items), and history is a stream with a limit and a cursor (ADRs 0058, 0075, 0049).
+History: the code in `crates/metastrudel-core/src/store.rs` is normative (ADR 0027); this is its shape at M0. From M3, `ReadView` reads are fallible (`get -> Result<Option<Element>, StoreError>`, `scan -> Scan<'_>` with fallible items), and history is a stream with a limit and a cursor (ADRs 0058, 0075, 0049). Durable stores, compaction, the horizon and the view registry are governed by the `persistence` and `store` specs of `add-persistent-stores` (ADRs 0055–0059, 0072, 0085–0087) and `tg.md/persistence.md`.
 
 ```rust
 pub trait Store: Send + Sync {
@@ -421,6 +421,8 @@ pub trait Store: Send + Sync {
     fn counters(&self) -> Counters;                                    // versions touched (M3; was `stats`)
     fn history(&self, lo: Timestamp, hi: Timestamp, p: &HistoryPattern, opts: HistoryOptions)
         -> Result<History<'_>, StoreError>;                            // events of [lo, hi), limited, resumable (M3)
+    fn compact(&self, h: Timestamp) -> Result<Compaction, StoreError>; // removes versions closed at or before h (M5, ADR 0055)
+    fn horizon(&self) -> Timestamp;                                    // views before it are refused
 }
 
 pub trait Stats {                                    // advisory planner statistics; they read no version (M3, ADR 0048)
@@ -439,7 +441,7 @@ pub trait WriteTx {
     fn put(&mut self, e: NewElement);                // no tx interval: the store assigns it
     fn retract(&mut self, id: Id);                   // closes tx interval at commit, never deletes
     fn snapshot(&self) -> Vec<Element>;              // every version as of the last commit (the kernel's input)
-    fn apply(self, d: CheckedDelta);                 // only kernel::commit builds a CheckedDelta
+    fn apply(self, d: CheckedDelta) -> Result<(), StoreError>;   // only kernel::commit builds a CheckedDelta; fallible in durable stores (M5)
     // … delta(), get(), clock_now(), hash()
 }
 // For reference, the predesign spelled the retract as `fn retract(&mut self, id: Id) -> Result<()>`.
@@ -497,7 +499,7 @@ pub trait Reasoner: Send + Sync {
 
 History: `metastrudel-tx` arrives in M6 (`add-certified-checking`), not M1; compaction follows ADRs 0055 and 0087 (`add-persistent-stores`).
 
-Commit order is owned by `metastrudel-core::kernel::commit`: cascade → kernel checks → the supplied `Checker` → apply, or abort with the set of `Violation`s, each naming the rule, the element ids and the context. `metastrudel-tx` (from M1) only composes the `FastChecker` and the optional `ElpiChecker(commit, budget)` into that one `Checker`. Retraction only closes intervals; physical GC is a separate compaction job.
+Commit order is owned by `metastrudel-core::kernel::commit`: cascade → kernel checks → the supplied `Checker` → apply, or abort with the set of `Violation`s, each naming the rule, the element ids and the context. `metastrudel-tx` (from M1) only composes the `FastChecker` and the optional `ElpiChecker(commit, budget)` into that one `Checker`. Retraction only closes intervals; physical removal is compaction, specified in the `persistence` spec (manual `compact` and the retention policy), not here.
 
 ---
 

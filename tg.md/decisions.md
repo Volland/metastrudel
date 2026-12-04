@@ -83,6 +83,8 @@ The in-memory store keeps its state behind one `RwLock`, with a separate writer 
 
 A reader therefore never sees a half-applied commit, and views after the last commit are refused.
 
+Beside the lock, a view registry records the time of every open view and history scan; compaction reads it to clamp its horizon, so a compaction never removes a version an open view can see ([[decisions#Decisions#Register then recheck for views and compaction]]).
+
 <option id="rwlock" outcome="chosen">
 
 One `RwLock` over versions and indexes, one writer guard, released on commit or drop.
