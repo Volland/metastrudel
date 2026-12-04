@@ -76,41 +76,72 @@ def clausesOfPred (V : List Element) (h p : Id) : Except Query.CodecError (List 
   let others := ((Query.clauseHeads blake3 h V).filter (·.2 != p)).map (·.1)
   Query.clausesOf blake3 h p (V.filter fun e => !others.contains e.id)
 
-/-- The clauses of `todo`, each read by `clausesOfPred` from its predicate's home. -/
-def collectRound (V : List Element) (todo : List Id) : Except Query.CodecError (List RClause) :=
-  todo.foldlM (fun acc p => match PS.find V p with
-    | some e => do
-      let cs ← clausesOfPred V e.home p
-      pure (acc ++ cs.map (⟨e.home, ·⟩))
+/-- A predicate a rule base collects: a stored `q:Pred`, or, for a
+predicate that is none, one that heads a supplied clause (never `of`). -/
+def isRulePredWith (V : List Element) (sup : List RClause) (p : Id) : Bool :=
+  p != Eval.Builtin.of && (isRulePred V p || sup.any (·.clause.pred == p))
+
+/-- The home of a collected predicate: a stored `q:Pred`'s home, else the
+home of its first supplied clause. -/
+def predHome (V : List Element) (sup : List RClause) (p : Id) : Option Id :=
+  if isRulePred V p then (PS.find V p).map (·.home)
+  else (sup.find? (·.clause.pred == p)).map (·.home)
+
+/-- The clauses of `todo`, each read by `clausesOfPred` from its predicate's
+home when it is stored, then its supplied clauses homed with it, in order. -/
+def collectRound (V : List Element) (sup : List RClause) (todo : List Id) :
+    Except Query.CodecError (List RClause) :=
+  todo.foldlM (fun acc p => match predHome V sup p with
+    | some h => do
+      let cs ← if isRulePred V p then clausesOfPred V h p else pure []
+      let ss := sup.filter fun rc => rc.clause.pred == p && rc.home == h
+      pure (acc ++ cs.map (⟨h, ·⟩) ++ ss)
     | none => pure acc) []
 
 /-- Rounds of `collectRound` over the predicates not yet read. -/
-def collect (V : List Element) : Nat → List Id → List Id → List RClause →
+def collect (V : List Element) (sup : List RClause) : Nat → List Id → List Id → List RClause →
     Except Query.CodecError (List RClause × List Id)
   | 0, _, done, acc => .ok (acc, done)
   | n + 1, todo, done, acc =>
-    let todo := (todo.filter fun p => isRulePred V p && !done.contains p).eraseDups
+    let todo := (todo.filter fun p => isRulePredWith V sup p && !done.contains p).eraseDups
     if todo.isEmpty then .ok (acc, done) else do
-      let cs ← collectRound V todo
-      collect V n (cs.flatMap (clauseCalls ·.clause)) (done ++ todo) (acc ++ cs)
+      let cs ← collectRound V sup todo
+      collect V sup n (cs.flatMap (clauseCalls ·.clause)) (done ++ todo) (acc ++ cs)
 
 /-- The homes holding a `q:Clause` in `V`. -/
 def clauseHomes (V : List Element) : List Id :=
   ((V.filter (·.type == Q.Clause)).map (·.home)).eraseDups
 
-/-- The rule base of `goal` over the present set `V`. The foreign and typing
-clauses are found by their heads alone (`clauseHeads`) and never decoded. -/
-def ruleBaseV (V : List Element) (goal : Query.Clause) : Except Query.CodecError RuleBase := do
-  let fuel := (V.filter fun e => e.type == Q.Pred).length + 1
-  let (cs, preds) ← collect V fuel (clauseCalls goal) [] []
-  let homeOf (p : Id) : Option Id := (PS.find V p).map (·.home)
+/-- A supplied clause has no stored id: its notes name `Id 0`. -/
+def supplied : Id := 0
+
+/-- The rule base of `goal` over the present set `V` together with `sup`,
+decoded clauses that are in no view (ADR 0089). The foreign and typing
+clauses are found by their heads alone (`clauseHeads`) and never decoded;
+the supplied ones among them are named `supplied`. -/
+-- @tg: implements:: [[openspec:reasoning#Solves over supplied clauses]]
+def ruleBaseVWith (V : List Element) (sup : List RClause) (goal : Query.Clause) :
+    Except Query.CodecError RuleBase := do
+  let fuel := (V.filter fun e => e.type == Q.Pred).length + sup.length + 1
+  let (cs, preds) ← collect V sup fuel (clauseCalls goal) [] []
+  let homeOf := predHome V sup
   let heads (h : Id) := Query.clauseHeads blake3 h V
   let foreign := preds.flatMap fun p => (clauseHomes V).flatMap fun h' =>
     if homeOf p == some h' then [] else
       ((heads h').filter (·.2 == p)).map fun (x, _) => ⟨h', p, x⟩
-  let typing := (preds.filterMap homeOf).eraseDups.flatMap fun h =>
+  let foreignSup := preds.flatMap fun p =>
+    (sup.filter fun rc => rc.clause.pred == p && homeOf p != some rc.home).map fun rc => ⟨rc.home, p, supplied⟩
+  let predHomes := (preds.filterMap homeOf).eraseDups
+  let typing := predHomes.flatMap fun h =>
     ((heads h).filter (·.2 == Eval.Builtin.of)).map fun (x, _) => ⟨h, Eval.Builtin.of, x⟩
-  pure { goal, clauses := cs, foreign, typing }
+  let typingSup := (sup.filter fun rc => rc.clause.pred == Eval.Builtin.of && predHomes.contains rc.home).map
+    fun rc => ⟨rc.home, Eval.Builtin.of, supplied⟩
+  pure { goal, clauses := cs, foreign := foreign ++ foreignSup, typing := typing ++ typingSup }
+
+/-- The rule base of `goal` over the present set `V`: `ruleBaseVWith` with no
+supplied clauses. -/
+def ruleBaseV (V : List Element) (goal : Query.Clause) : Except Query.CodecError RuleBase :=
+  ruleBaseVWith V [] goal
 
 /-- The rule base of `goal` in the view `a` of `g`: rules and facts are read
 from one view. The codec reads the view as a query does (`Eval.View`, every

@@ -1400,3 +1400,12 @@ M3's executor answers a Call with one solve per (Call, scope), with the Call's v
 The reasoner reaches `metastrudel-query` as `RunOptions::reasoning` (a `Reasoner`, a `Codec` and an optional External check), so the query crate depends on no reasoner; without it a Call is refused as in M3 (`call-needs-reasoner`). The planner runs a Call whose variables are all bound as a filter as soon as its scope is known, and otherwise prefers Matches. Because the solve does not depend on what the run has bound, it is cached by (predicate, arguments as written, scope). Any solve that is not complete ends the run at once, positive or under `not`, since Datalog returns no partial relation. The External-under-negation check runs before the first Answer. A reasoning error ends the run with `Run::error()`.
 
 Open: rule-base collection and the `ViewTyper` snapshot are not yet charged to the run's meter, and the Lean side (`Plan.lean` over a scope-indexed interpretation, task 2.9) does not exist, so the query differential does not yet cover Calls.
+
+## Supplied clauses join the rule base as if stored
+
+A solve and a run may take supplied clauses, decoded clauses in no view, which rule-base collection merges with the view's as one rule base (add-reasoning 7.8, front-end interfaces A9 and A10).
+
+- motivated_by:: [[tg.md/adr/0089-front-end-queries-run-unstored]] {weight: primary, note: "a front-end's Compiled program runs without a commit"}
+- motivated_by:: [[decisions#A Call in a query runs as one solve per Call and scope]] {weight: secondary}
+
+`rule_base_with` (Rust) and `ruleBaseVWith` (Lean) treat a predicate that is no stored `q:Pred` but heads a supplied clause as homed with its first supplied clause. A predicate's clauses are its stored ones, then its supplied ones homed with it. A supplied clause homed elsewhere, or headed by `of`, is skipped with the router's note and named by the id `0`, since it has no stored id. `RunOptions::reasoning.supplied` passes the clauses to every Call's solve. The differential `supplied_equals_stored` checks that a solve over the data alone with the stored rule base's clauses supplied equals the solve over the store that holds them. lean-elpi receives a rule base's stored Elements, not its supplied clauses, so a supplied clause routed to lean-elpi waits for section 6.

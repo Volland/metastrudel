@@ -251,3 +251,77 @@ fn probe() {
     let h = replay(&case).unwrap();
     eprintln!("reasoner: {}", reason_diff::rust_reply(&solve(&h, &codec, &case.solves[0])));
 }
+
+/// The case's commits without the `q:` Elements of its rule texts (the
+/// libraries stay): a store that holds the data only.
+fn replay_data_only(case: &Case) -> Harness<MemStore> {
+    use metastrudel_core::kernel::Op;
+    use metastrudel_core::vocab::{is_shipped_id, Q_LIBRARY};
+    let hash = vectors::hash_named("blake3").unwrap();
+    let h = Harness::new(&|clock| <MemStore as OpenStore>::open(clock, hash));
+    for (d, t) in &case.commits {
+        let kept: Vec<Op> = d
+            .iter()
+            .filter(|op| match op {
+                Op::Assert(e) => !(is_shipped_id(e.ty) && e.ty.0 >= Q_LIBRARY.0 && e.ty != Q_LIBRARY),
+                Op::Retract(_) => true,
+            })
+            .cloned()
+            .collect();
+        if !kept.is_empty() {
+            h.commit(&kept, *t).expect("the data commits");
+        }
+    }
+    h
+}
+
+// Every solve of 100 generated cases (add-reasoning task 7.8): with the rule
+// base's clauses supplied over the data alone, the answers and outcome equal
+// those over the store that holds the clauses.
+// @tg: verifies:: [[openspec:reasoning#Solves over supplied clauses#Supplied equals stored]] {level: differential}
+#[test]
+fn supplied_equals_stored() {
+    use metastrudel_core::reason::rule_base_with;
+    use metastrudel_core::AsOf;
+    let codec = codec();
+    let reasoner = DatalogReasoner::new(Arc::new(ViewTyper::new()))
+        .with_ext_check(Arc::new(|rb: &RuleBase, v: &dyn ReadView| external_under_negation(rb, v)));
+    let (mut solves, mut with_clauses) = (0, 0);
+    for ch in choice_vectors(env_num("DIFF_SUPPLIED_CASES", 100) as u32) {
+        let case = reason_diff::generate(&ch, &codec).expect("a case");
+        let full = replay(&case).expect("the case commits");
+        let data = replay_data_only(&case);
+        let fv = full.store.view(AsOf::Tx(full.store.last_commit())).unwrap();
+        let dv = data.store.view(AsOf::Tx(data.store.last_commit())).unwrap();
+        for s in &case.solves {
+            let goal = Goal {
+                pred: s.pred,
+                args: s
+                    .args
+                    .iter()
+                    .map(|a| match a {
+                        GArg::Var(v) => Slot::Var(*v),
+                        GArg::Term(t) => Slot::Term(t.clone()),
+                    })
+                    .collect(),
+            };
+            let Ok(stored) = rule_base(&fv, &codec, goal.clause()) else { continue };
+            let supplied = rule_base_with(&dv, &codec, goal.clause(), &stored.clauses).expect("collects");
+            assert_eq!(supplied.clauses, stored.clauses, "solve {}", s.name);
+            let scope = s.scope.map_or(Scope::All, Scope::Ctx);
+            let run = |rb: &RuleBase, v: &(dyn ReadView + Sync)| {
+                let budget = BudgetMeter::new(Budget { steps: reason_diff::STEP_LIMIT, ..Budget::default() });
+                reasoner.solve(rb, &goal, scope, v, &budget, &CancelToken::new()).map(|mut r| {
+                    r.answers.sort();
+                    (r.answers, r.outcome)
+                })
+            };
+            let (a, b) = (run(&stored, &fv), run(&supplied, &dv));
+            assert_eq!(a.as_ref().map_err(|e| e.kind()), b.as_ref().map_err(|e| e.kind()), "solve {}", s.name);
+            solves += 1;
+            with_clauses += usize::from(!stored.clauses.is_empty());
+        }
+    }
+    eprintln!("supplied equals stored: {solves} solves, {with_clauses} with clauses");
+    assert!(with_clauses > solves / 2, "most solves reach clauses");
+}

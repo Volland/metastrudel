@@ -14,7 +14,7 @@ use metastrudel_core::prelude as p;
 use metastrudel_core::query::engine::{Answer, CmpOp, EngineError, Match, ScopeRef, Slot, Var};
 use metastrudel_core::query::{Clause, Codec, Goal as DGoal, Term as DTerm};
 use metastrudel_core::reason::{
-    rule_base, Budget, BudgetMeter, CancelToken, CollectFailure, Goal as RGoal, Reasoner, RuleBase, GOAL_HEAD,
+    rule_base_with, Budget, BudgetMeter, CancelToken, CollectFailure, Goal as RGoal, RClause, Reasoner, RuleBase, GOAL_HEAD,
 };
 use metastrudel_core::{Element, Id, ReadView, Scan, ScanPattern, Scope, Shape, StoreError, Term, TyFilter};
 use std::collections::{HashMap, HashSet};
@@ -43,11 +43,14 @@ pub type ExtCheck = dyn Fn(&RuleBase, &dyn ReadView) -> Result<Option<(Id, Id)>,
 /// Call's rule base from the run's view, and the check that refuses an `of`
 /// with an External refinement under a query-level `not` (`None`: not
 /// checked). This crate depends on the core only, so all three are injected.
+/// `supplied` holds decoded clauses in no view, passed to every Call's solve
+/// with the view's rule base (a front-end's Compiled program; empty: none).
 #[derive(Clone)]
 pub struct Reasoning {
     pub reasoner: Arc<dyn Reasoner>,
     pub codec: Arc<dyn Codec + Send + Sync>,
     pub ext_check: Option<Arc<ExtCheck>>,
+    pub supplied: Arc<Vec<RClause>>,
 }
 
 impl std::fmt::Debug for Reasoning {
@@ -55,6 +58,7 @@ impl std::fmt::Debug for Reasoning {
         f.debug_struct("Reasoning")
             .field("capabilities", &self.reasoner.capabilities())
             .field("ext_check", &self.ext_check.is_some())
+            .field("supplied", &self.supplied.len())
             .finish()
     }
 }
@@ -330,6 +334,7 @@ impl<'v> Ctx<'v> {
     // @tg: implements:: [[openspec:query#Call budgets]]
     // @tg: implements:: [[openspec:query#Run outcomes compose with solve outcomes]]
     // @tg: implements:: [[openspec:query#Calls under negation]]
+    // @tg: implements:: [[openspec:query#Runs with a supplied rule base]]
     fn solve(&mut self, pred: Id, args: &[Slot], scope: Scope) -> Result<Relation, Halt> {
         let goal = call_goal(pred, args);
         if let Some(r) = self.solved.get(&(goal.clone(), scope)) {
@@ -339,7 +344,7 @@ impl<'v> Ctx<'v> {
         let rules = match self.rules.get(&goal) {
             Some(rb) => rb.clone(),
             None => {
-                let rb = match rule_base(self.view, reasoning.codec.as_ref(), goal.clause()) {
+                let rb = match rule_base_with(self.view, reasoning.codec.as_ref(), goal.clause(), &reasoning.supplied) {
                     Ok(rb) => Rc::new(rb),
                     Err(CollectFailure::Failed(f)) => return Err(Halt::Outcome(Outcome::Failed(f))),
                     Err(CollectFailure::Error(e)) => return Err(Halt::Error(EngineError::Reason(e))),
@@ -719,7 +724,7 @@ impl Run<'_, '_> {
         let pred = first_call(&self.plan.steps).unwrap_or(GOAL_HEAD);
         let (reasoning, _) = self.ctx.reasoning(pred)?;
         let Some(check) = reasoning.ext_check else { return Ok(()) };
-        let rb = match rule_base(self.ctx.view, reasoning.codec.as_ref(), goal) {
+        let rb = match rule_base_with(self.ctx.view, reasoning.codec.as_ref(), goal, &reasoning.supplied) {
             Ok(rb) => rb,
             Err(CollectFailure::Failed(f)) => return Err(Halt::Outcome(Outcome::Failed(f))),
             Err(CollectFailure::Error(e)) => return Err(Halt::Error(EngineError::Reason(e))),

@@ -22,7 +22,7 @@ pub mod stratify;
 pub use crate::query::engine::Outcome;
 pub use fragment::FragmentReason;
 pub use route::{Note, Route};
-pub use rulebase::{rule_base, CollectFailure, RClause, RuleBase, Skipped};
+pub use rulebase::{rule_base, rule_base_with, CollectFailure, RClause, RuleBase, Skipped, SUPPLIED};
 
 use crate::query::engine::Slot;
 use crate::query::{Clause, Goal as DGoal, Term as DTerm};

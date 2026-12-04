@@ -92,6 +92,6 @@ A run MAY take supplied clauses with its query clause ([[tg.md/adr/0089-front-en
 Verification: integration; differential (against the run with the clauses committed).
 
 #### Scenario: Entry predicate in supplied clauses
-- **GIVEN** the Persons alice and bob, and the supplied clauses `entry X :- el X _ Person _ _.`
+- **GIVEN** the Persons alice and bob, and the supplied clauses `entry X :- el X _ Person.`
 - **WHEN** the query clause `q X :- entry X.` runs with those clauses and a Reasoner supplied
 - **THEN** the Answers are X = alice and X = bob, and the store's last commit is unchanged

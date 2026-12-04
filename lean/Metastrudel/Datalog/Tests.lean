@@ -217,6 +217,29 @@ open Query.CodecTests (els fact pred shiftedClauseEls) in
 def lib2 : Id := 70999
 
 open Query.CodecTests (els fact pred) in
+-- Supplied clauses (task 7.8): an unstored predicate defined by a supplied
+-- clause, a supplied clause of a stored predicate after its stored ones, one
+-- homed elsewhere (foreign) and one headed by `of` (typing), both named
+-- `supplied`; with none supplied, `ruleBaseV`.
+-- @tg: verifies:: [[openspec:reasoning#Solves over supplied clauses#Supplied clauses define a predicate]] {level: unit}
+#guard
+  let lib := Query.Examples.lib
+  let pp := Query.CodecTests.P "p" 1
+  let ent : Id := 70998
+  let entC : Query.Clause := .mk ent [.var 0] [.call pp [.var 0]]
+  let pX : Query.Clause := .mk pp [.val (.int 7)] []
+  let ofC : Query.Clause := .mk Eval.Builtin.of [.var 0, .var 1, .var 2] []
+  let sup : List RClause := [⟨lib, entC⟩, ⟨lib, pX⟩, ⟨lib2, pX⟩, ⟨lib, ofC⟩]
+  let V := els lib fact [pred "p" 1]
+  let goal : Query.Clause := .mk goalP [.var 0] [.call ent [.var 0]]
+  match ruleBaseVWith V sup goal with
+  | .ok rb =>
+    rb.clauses.map (·.clause) == [entC] ++ fact.clauses ++ [pX] &&
+    rb.foreign == [⟨lib2, pp, supplied⟩] && rb.typing == [⟨lib, Eval.Builtin.of, supplied⟩] &&
+    (ruleBaseVWith V [] goal).toOption.map (·.clauses.length) == some 0
+  | .error _ => false
+
+open Query.CodecTests (els fact pred) in
 -- @tg: verifies:: [[openspec:reasoning#Typing clauses do not extend the typing predicate#Typing clause is not collected]] {level: unit}
 -- @tg: verifies:: [[openspec:reasoning#Predicate definitions are homed with their predicate#A clause in another library is ignored]] {level: unit}
 #guard

@@ -8,7 +8,9 @@ use metastrudel_codec::LeanCodec;
 use metastrudel_core::prelude as p;
 use metastrudel_core::query::engine::{builtin, Answer, EngineError, Goal, Match, Query, ScopeRef, Slot};
 use metastrudel_core::query::{Codec, NameEntry};
-use metastrudel_core::reason::{BudgetMeter, CancelToken, Caps, Goal as RGoal, ReasonError, Reasoner, RuleBase, Solutions};
+use metastrudel_core::reason::{
+    rule_base, rule_base_with, BudgetMeter, CancelToken, Caps, Goal as RGoal, RClause, ReasonError, Reasoner, RuleBase, Solutions,
+};
 use metastrudel_core::vocab::Q_LIBRARY;
 use metastrudel_core::*;
 use metastrudel_query::{answers_with_calls, prepare_with, Access, Executor, Outcome, Plan, Planner, Reasoning, RunOptions, Step};
@@ -90,6 +92,7 @@ fn reasoning(codec: Arc<LeanCodec>, reasoner: Arc<dyn Reasoner>) -> Reasoning {
         reasoner,
         codec,
         ext_check: Some(Arc::new(|rb: &RuleBase, v: &dyn ReadView| external_under_negation(rb, v))),
+        supplied: Arc::new(Vec::new()),
     }
 }
 
@@ -490,4 +493,86 @@ fn a_call_step_without_a_reasoner_ends_the_run() {
     assert_eq!(run.next(), None);
     assert_eq!(run.error(), Some(&EngineError::CallNeedsReasoner(builtin::OF)));
     assert_eq!(run.outcome(), None);
+}
+
+/* ---------- Supplied clauses (add-reasoning task 7.8) ---------- */
+
+/// The decoded clauses of `text` in the library, supplied rather than stored.
+fn supplied(codec: &dyn Codec, text: &str, names: &[NameEntry]) -> Vec<RClause> {
+    let (prog, _, _) = codec.parse(text, names, LIB).expect("the clauses parse");
+    prog.clauses.into_iter().map(|clause| RClause { home: LIB, clause }).collect()
+}
+
+fn with_supplied(mut r: Reasoning, cs: Vec<RClause>) -> Reasoning {
+    r.supplied = Arc::new(cs);
+    r
+}
+
+// depends_on a b and b c in team42, no stored clause of `reach`; `reach a Y`
+// solved in team42 with REACH supplied.
+// @tg: verifies:: [[openspec:reasoning#Solves over supplied clauses#Supplied clauses define a predicate]] {level: integration}
+#[test]
+fn supplied_clauses_define_a_predicate() {
+    let codec = codec();
+    let reach = pred(codec.as_ref(), "reach", 2);
+    let d = vec![
+        at(NA, p::ROOT, p::NODE),
+        at(NB, p::ROOT, p::NODE),
+        at(NC, p::ROOT, p::NODE),
+        ln(71130, TEAM42, DEP, NA, r(NB)),
+        ln(71131, TEAM42, DEP, NB, r(NC)),
+    ];
+    let h = graph_with(codec.as_ref(), d, "");
+    let before = h.store.last_commit();
+    let v = view(&h);
+    let goal = RGoal { pred: reach, args: vec![t(NA), Slot::Var(0)] };
+    let cs = supplied(codec.as_ref(), REACH, &names());
+    assert!(rule_base(&v, codec.as_ref(), goal.clause()).unwrap().clauses.is_empty());
+    let rb = rule_base_with(&v, codec.as_ref(), goal.clause(), &cs).unwrap();
+    assert_eq!(rb.clauses.len(), 2);
+    let sol = datalog()
+        .solve(&rb, &goal, Scope::Ctx(TEAM42), &v, &BudgetMeter::new(RunOptions::default().budget()), &CancelToken::new())
+        .unwrap();
+    assert_eq!(sol.outcome, Outcome::Complete);
+    let mut got: Vec<Term> = sol.answers.iter().map(|a| a[1].clone()).collect();
+    got.sort();
+    let mut want = vec![r(NB), r(NC)];
+    want.sort();
+    assert_eq!(got, want);
+    assert_eq!(h.store.last_commit(), before);
+}
+
+// Persons alice and bob; `q X :- entry X.` with `entry X :- el X _ person_t.`
+// supplied, then the same query with the clause committed and none supplied.
+// @tg: verifies:: [[openspec:query#Runs with a supplied rule base#Entry predicate in supplied clauses]] {level: integration}
+// @tg: verifies:: [[openspec:reasoning#Solves over supplied clauses#Supplied equals stored]] {level: integration}
+#[test]
+fn entry_predicate_in_supplied_clauses() {
+    let codec = codec();
+    let mut ns = names();
+    ns.push(NameEntry { symbol: SmolStr::new("person_t"), target: PERSON, declared_type: p::TYPE });
+    let text = "entry X :- el X _ person_t.";
+    let cs = supplied(codec.as_ref(), text, &ns);
+    let entry = cs[0].clause.pred;
+    let h = graph_with(codec.as_ref(), vec![at(ALICE, p::ROOT, PERSON), at(BOB, p::ROOT, PERSON)], "");
+    let before = h.store.last_commit();
+    let q = Query { answer: vec![0], body: vec![call(entry, vec![Slot::Var(0)])] };
+    let o = opts(with_supplied(reasoning(codec.clone(), datalog()), cs));
+    let v = view(&h);
+    let (a, out) = answers_with_calls(&v, Scope::All, &vec![], &q, o).unwrap();
+    assert_eq!(out, Outcome::Complete);
+    assert_eq!(a, sorted(vec![vec![(0, r(ALICE))], vec![(0, r(BOB))]]));
+    assert_eq!(h.store.last_commit(), before);
+    // without supplied clauses the predicate has no clause
+    let (none, _) = answers_with_calls(&v, Scope::All, &vec![], &q, opts(reasoning(codec.clone(), datalog())))
+        .map_or((vec![], Outcome::Complete), |x| x);
+    assert!(none.is_empty());
+    // the same clause committed, none supplied: the same answers
+    let (prog, locals, _) = codec.parse(text, &ns, LIB).unwrap();
+    let ops: Vec<Op> = codec.encode(LIB, &prog, &locals).unwrap().into_iter().map(Op::Assert).collect();
+    h.commit(&ops, 4).unwrap();
+    let v = view(&h);
+    let (stored, out) = answers_with_calls(&v, Scope::All, &vec![], &q, opts(reasoning(codec, datalog()))).unwrap();
+    assert_eq!(out, Outcome::Complete);
+    assert_eq!(stored, a);
 }

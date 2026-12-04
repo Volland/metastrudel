@@ -176,12 +176,26 @@ impl Homes<'_> {
     }
 }
 
-/// The rule base of `goal` in `view` (`ruleBaseV`): rounds of `clauses_of`
-/// over the `q:Pred` predicates not yet read, each from its home, after the
-/// heads of the home's stored clauses are read; the first codec error ends it.
-/// Then, by their heads alone and never decoded, the clauses of the collected
-/// predicates homed elsewhere (`foreign`) and the clauses whose head Calls `of`
-/// in their homes (`typing`), for the router's notes.
+/// The rule base of `goal` in `view` (`ruleBaseV`); [`rule_base_with`] with
+/// no supplied clauses.
+pub fn rule_base(view: &dyn ReadView, codec: &dyn Codec, goal: Clause) -> Result<RuleBase, CollectFailure> {
+    rule_base_with(view, codec, goal, &[])
+}
+
+/// A supplied clause has no stored id: its notes name [`SUPPLIED`].
+pub const SUPPLIED: Id = Id(0);
+
+/// The rule base of `goal` in `view` together with `supplied`, decoded
+/// clauses that are in no view ([[tg.md/adr/0089-front-end-queries-run-unstored]]):
+/// rounds of `clauses_of` over the `q:Pred` predicates not yet read, each from
+/// its home, after the heads of the home's stored clauses are read; the first
+/// codec error ends it. A predicate that is no stored `q:Pred` but heads a
+/// supplied clause is homed with its first supplied clause. A predicate's
+/// clauses are its stored ones, then its supplied ones homed with it, in the
+/// order given. Then, by their heads alone and never decoded, the clauses of
+/// the collected predicates homed elsewhere (`foreign`) and the clauses whose
+/// head Calls `of` in their homes (`typing`), for the router's notes; a
+/// supplied clause among them is named [`SUPPLIED`]. Nothing is committed.
 ///
 /// Homes holding a `q:Clause` are visited in id order, where Lean visits them
 /// in view order.
@@ -189,24 +203,37 @@ impl Homes<'_> {
 // @tg: implements:: [[openspec:reasoning#Hypothetical clauses are not rules]] {confidence: partial}
 // @tg: implements:: [[openspec:reasoning#Undecodable clauses fail the solve]]
 // @tg: implements:: [[openspec:reasoning#Typing clauses do not extend the typing predicate]] {confidence: partial}
-pub fn rule_base(view: &dyn ReadView, codec: &dyn Codec, goal: Clause) -> Result<RuleBase, CollectFailure> {
+// @tg: implements:: [[openspec:reasoning#Solves over supplied clauses]]
+pub fn rule_base_with(
+    view: &dyn ReadView,
+    codec: &dyn Codec,
+    goal: Clause,
+    supplied: &[RClause],
+) -> Result<RuleBase, CollectFailure> {
     let mut homes = Homes { view, codec, read: BTreeMap::new(), heads: BTreeMap::new() };
     let mut home_of: BTreeMap<Id, Id> = BTreeMap::new();
+    let mut stored: Vec<Id> = Vec::new();
     let mut done: Vec<Id> = Vec::new();
     let mut clauses: Vec<RClause> = Vec::new();
     let mut todo = clause_calls(&goal);
     loop {
         let mut round: Vec<Id> = Vec::new();
         for p in todo {
-            if done.contains(&p) || round.contains(&p) {
+            if p == builtin::OF || done.contains(&p) || round.contains(&p) {
                 continue;
             }
             match view.get(p)? {
                 Some(e) if e.ty == Q_PRED => {
                     home_of.insert(p, e.home);
+                    stored.push(p);
                     round.push(p);
                 }
-                _ => {}
+                _ => {
+                    if let Some(rc) = supplied.iter().find(|rc| rc.clause.pred == p) {
+                        home_of.insert(p, rc.home);
+                        round.push(p);
+                    }
+                }
             }
         }
         if round.is_empty() {
@@ -215,8 +242,11 @@ pub fn rule_base(view: &dyn ReadView, codec: &dyn Codec, goal: Clause) -> Result
         let mut cs: Vec<RClause> = Vec::new();
         for &p in &round {
             let h = home_of[&p];
-            let got = homes.clauses_of_pred(h, p)?;
-            cs.extend(got.into_iter().map(|clause| RClause { home: h, clause }));
+            if stored.contains(&p) {
+                let got = homes.clauses_of_pred(h, p)?;
+                cs.extend(got.into_iter().map(|clause| RClause { home: h, clause }));
+            }
+            cs.extend(supplied.iter().filter(|rc| rc.clause.pred == p && rc.home == h).cloned());
         }
         todo = cs.iter().flat_map(|rc| clause_calls(&rc.clause)).collect();
         done.extend(round);
@@ -239,6 +269,12 @@ pub fn rule_base(view: &dyn ReadView, codec: &dyn Codec, goal: Clause) -> Result
             foreign.extend(hs.iter().filter(|(_, q)| *q == p).map(|&(clause, _)| Skipped { home: h, pred: p, clause }));
         }
     }
+    for &p in &done {
+        let h = home_of[&p];
+        foreign.extend(
+            supplied.iter().filter(|rc| rc.clause.pred == p && rc.home != h).map(|rc| Skipped { home: rc.home, pred: p, clause: SUPPLIED }),
+        );
+    }
     let mut pred_homes: Vec<Id> = Vec::new();
     for p in &done {
         let h = home_of[p];
@@ -251,6 +287,12 @@ pub fn rule_base(view: &dyn ReadView, codec: &dyn Codec, goal: Clause) -> Result
         let hs = homes.heads(h, builtin::OF)?;
         typing.extend(hs.iter().filter(|(_, q)| *q == builtin::OF).map(|&(clause, _)| Skipped { home: h, pred: builtin::OF, clause }));
     }
+    typing.extend(
+        supplied
+            .iter()
+            .filter(|rc| rc.clause.pred == builtin::OF && pred_homes.contains(&rc.home))
+            .map(|rc| Skipped { home: rc.home, pred: builtin::OF, clause: SUPPLIED }),
+    );
     let mut elements: Vec<Element> = pred_homes
         .iter()
         .flat_map(|h| homes.read.get(h).cloned().unwrap_or_default())
@@ -494,5 +536,38 @@ mod tests {
         assert!(rb.clauses.is_empty() && rb.foreign.is_empty() && rb.typing.is_empty());
         let rb = RuleBase::from_clauses(goal_reach(), vec![RClause { home: LIB, clause: reach1() }]);
         assert_eq!(rb.program().len(), 1);
+    }
+
+    #[test]
+    fn supplied_clauses_join_the_rule_base() {
+        let (view, codec) = fixture();
+        // an unstored predicate, defined only by supplied clauses, that Calls a stored one
+        let entry = Id(70001);
+        let goal = cl(Id(0), vec![v(0)], vec![call(entry, vec![v(0)])]);
+        let e1 = cl(entry, vec![v(0)], vec![call(REACH, vec![Term::Const(ALICE), v(0)])]);
+        let extra_reach = cl(REACH, vec![v(0), v(1)], vec![]);
+        let supplied = vec![
+            RClause { home: LIB, clause: e1.clone() },
+            // homed with its stored predicate: collected after the stored clauses
+            RClause { home: LIB, clause: extra_reach.clone() },
+            // homed elsewhere: foreign
+            RClause { home: L2, clause: extra_reach.clone() },
+            // `of`-headed in a home the rule base reads: a typing note
+            RClause { home: LIB, clause: cl(builtin::OF, vec![v(0), v(1), v(2)], vec![]) },
+        ];
+        let rb = rule_base_with(&view, &codec, goal.clone(), &supplied).unwrap();
+        let preds: Vec<Id> = rb.clauses.iter().map(|c| c.clause.pred).collect();
+        assert_eq!(preds, vec![entry, REACH, REACH, REACH, STEP]);
+        assert_eq!(rb.clauses[0], RClause { home: LIB, clause: e1 });
+        assert_eq!(rb.clauses[3], RClause { home: LIB, clause: extra_reach });
+        assert!(rb.foreign.contains(&Skipped { home: L2, pred: REACH, clause: SUPPLIED }));
+        assert!(rb.foreign.contains(&Skipped { home: L2, pred: REACH, clause: Id(80003) }));
+        assert!(rb.typing.contains(&Skipped { home: LIB, pred: builtin::OF, clause: SUPPLIED }));
+        assert!(rb.clauses.iter().all(|c| c.clause.pred != builtin::OF));
+        // no supplied clauses: the plain rule base
+        assert_eq!(rule_base_with(&view, &codec, goal_reach(), &[]).unwrap(), rule_base(&view, &codec, goal_reach()).unwrap());
+        // an unreached supplied clause is not collected
+        let rb = rule_base_with(&view, &codec, goal_reach(), &supplied[..1]).unwrap();
+        assert!(rb.clauses.iter().all(|c| c.clause.pred != entry));
     }
 }
