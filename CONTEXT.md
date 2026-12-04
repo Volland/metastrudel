@@ -366,7 +366,7 @@ A store read that returns the assert and retract events whose transaction time l
 _Avoid_: changelog, change data capture, time-range query, audit log
 
 **Budget**:
-The step limit, deadline, answer limit and version limit of one run or solve; the cancellation flag and slice size are not part of it. Steps are counted per engine: a fuel unit on lean-elpi; a derived tuple, a version received or a `Typer` call on Datalog; a query run counts versions received. Nested work (a Call, `metastrudel.call`) draws on the enclosing Budget. A run's default version limit is 10,000,000.
+The step limit, deadline, answer limit and version limit of one run or solve, with steps counted per engine (a fuel unit on lean-elpi; a derived tuple, a version received or a `Typer` call on Datalog; a query run counts versions received). Nested work (a Call, `metastrudel.call`) draws on the enclosing Budget. A run or solve that hits it ends **exhausted** or **truncated**, never silently complete. The cancellation flag is passed beside it. A run's default version limit is 10,000,000.
 _Avoid_: timeout (one part of it), gas
 
 **Exhausted**:
