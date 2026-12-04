@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metastrudel mini-book</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* VOICE  an explainer for engineers: calm, exact, a little warm (the strudel brand)
+   IDEA   the book is itself a metagraph: pages are atoms, the reading path is links, chapters are contexts
+   PICTURE one drawn metagraph per page, in one visual language (atoms, links, values, contexts, types)
+   COLOUR the project's own palette: flour ground, plum ink, baked-crust amber for links, apple green for contexts and types
+   TYPE   Bricolage Grotesque for titles (the site's face), Instrument Sans for text, JetBrains Mono for code
+   LAYOUT wide screens: a pan-and-zoom canvas of 1040x680 sheets; under 1000px: one scrolling column of the same pages */
+:root{--bg:#f6f7f1;--surface:#fff;--ink:#2a1d3d;--muted:#655d73;--line:#dcdfd2;--pastry:#b9740a;--pastry-soft:#fbeccb;--apple:#4d7d1f;--apple-soft:#e6f1d6;--bad:#c0392b;--code-bg:#2a1d3d;--code-ink:#efeaf6;--code-dim:#a79cba;--code-key:#f0b343;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#191322;--surface:#231a31;--ink:#f1edf7;--muted:#aaa0bb;--line:#3a2e4d;--pastry:#f0b343;--pastry-soft:#44321a;--apple:#9ccc4e;--apple-soft:#2c3a1d;--bad:#ff7b6b;--code-bg:#120d1a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#191322;--surface:#231a31;--ink:#f1edf7;--muted:#aaa0bb;--line:#3a2e4d;--pastry:#f0b343;--pastry-soft:#44321a;--apple:#9ccc4e;--apple-soft:#2c3a1d;--bad:#ff7b6b;--code-bg:#120d1a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15.5px/1.55 "Instrument Sans","Segoe UI",system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+a{color:var(--pastry);text-underline-offset:3px}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--pastry);outline-offset:2px;border-radius:4px}
+h1,h2{font-family:"Bricolage Grotesque","Avenir Next","Segoe UI",sans-serif;font-weight:700;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0 0 14px}
+h1{font-size:52px}
+h2{font-size:34px}
+h3{font-size:16px;margin:16px 0 4px}
+p{margin:0 0 10px}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin-bottom:3px}
+code{font:13px/1.5 "JetBrains Mono",ui-monospace,Menlo,monospace;background:var(--pastry-soft);padding:.05em .3em;border-radius:4px;overflow-wrap:anywhere}
+pre{font:12.5px/1.5 "JetBrains Mono",ui-monospace,Menlo,monospace;background:var(--code-bg);color:var(--code-ink);padding:12px 14px;border-radius:8px;overflow-x:auto;margin:6px 0 12px}
+pre code{background:none;padding:0;font-size:inherit;color:inherit}
+pre .c{color:var(--code-dim)}
+pre .k{color:var(--code-key)}
+.bar{position:fixed;inset:0 0 auto 0;height:56px;display:flex;align-items:center;gap:10px;padding:0 max(16px,env(safe-area-inset-left));background:var(--surface);border-bottom:1px solid var(--line);z-index:5}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;white-space:nowrap}
+.brand svg{width:28px;height:28px}
+.where{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--muted);padding-left:8px}
+.where b{color:var(--ink);font-weight:600}
+.num{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.btn{min-height:40px;min-width:40px;padding:0 12px;border:1px solid var(--line);background:var(--surface);border-radius:8px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--pastry)}
+.btn[aria-pressed=true]{background:var(--pastry-soft);border-color:var(--pastry)}
+#stage{position:fixed;inset:56px 0 0 0;overflow:hidden;cursor:grab;background-color:var(--bg);background-image:radial-gradient(circle,color-mix(in srgb,var(--muted) 30%,transparent) 1px,transparent 1.3px);touch-action:none}
+#stage.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#graph{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+#graph text{font-family:"Bricolage Grotesque",sans-serif;font-weight:700;fill:var(--ink)}
+#graph .chap{fill:var(--apple)}
+#graph .xl{font-family:"Instrument Sans",sans-serif;font-weight:400;font-style:italic;fill:var(--pastry)}
+.page{position:absolute;width:1040px;height:760px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 0 var(--line);padding:34px 38px 44px;display:grid;grid-template-columns:480px minmax(0,1fr);gap:36px;cursor:auto}
+.page.wide{grid-template-columns:minmax(0,1fr);grid-template-rows:260px minmax(0,1fr);gap:18px}
+.page.wide .txt{columns:2;column-gap:36px}
+.page.wide .txt h2{column-span:all}
+.page.wide .txt pre{break-inside:avoid}
+.page.cur{border-color:var(--pastry)}
+.ill{display:flex;align-items:center;justify-content:center}
+.ill svg{width:100%;height:100%}
+.txt{overflow:auto;padding-right:4px}
+.folio{position:absolute;left:38px;right:38px;bottom:14px;display:flex;justify-content:space-between;color:var(--muted);font-size:13px}
+.lead{font-size:18px;color:var(--muted);margin-bottom:16px}
+.note{font-size:13.5px;color:var(--muted)}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;background:var(--apple-soft);color:var(--apple);font-weight:600}
+.fig text{font:13px "Instrument Sans",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+.fig .at{fill:var(--surface);stroke:var(--ink);stroke-width:1.5}
+.fig .ed{fill:var(--pastry-soft);stroke:var(--pastry);stroke-width:1.5}
+.fig .vl{fill:var(--line);stroke:none}
+.fig .ty{fill:var(--apple-soft);stroke:var(--apple);stroke-width:1.5}
+.fig .pa{fill:var(--pastry-soft);stroke:var(--pastry);stroke-width:1.5;stroke-dasharray:4 3}
+.fig .qn{fill:var(--ink);stroke:none}
+.fig .qn+text{fill:var(--surface);stroke:none}
+.fig .vr{fill:none;stroke:var(--muted);stroke-width:1.3;stroke-dasharray:3 3}
+.fig .xx{fill:var(--surface);stroke:var(--bad);stroke-width:2}
+.fig .cx{fill:color-mix(in srgb,var(--apple-soft) 55%,transparent);stroke:var(--apple);stroke-width:1.5;stroke-dasharray:7 5}
+.fig .cxl{fill:var(--apple);font-weight:600}
+.fig .ln{fill:none;stroke:var(--pastry);stroke-width:2}
+.fig .ln-m{fill:none;stroke:var(--apple);stroke-width:1.8;stroke-dasharray:6 4}
+.fig .ln-r{fill:none;stroke:var(--ink);stroke-width:1.4;stroke-dasharray:2 4}
+.fig .ln-y{fill:none;stroke:var(--muted);stroke-width:1.3}
+.fig .ln-b{fill:none;stroke:var(--bad);stroke-width:2}
+.fig .ln-d{fill:none;stroke:var(--ink);stroke-width:2.4}
+.fig .ll{fill:var(--pastry);font-style:italic}
+.fig .ll-m{fill:var(--apple);font-style:italic}
+.fig .ll-r,.fig .ll-d{fill:var(--ink);font-style:italic}
+.fig .ll-y{fill:var(--muted);font-style:italic}
+.fig .ll-b{fill:var(--bad);font-style:italic;font-weight:600}
+.fig .mu{fill:var(--muted)}
+.fig .bd{font-weight:600}
+.fig .big{font:600 15px "Instrument Sans",sans-serif}
+.fig .mono{font:12px "JetBrains Mono",monospace}
+.fig .dot{fill:var(--pastry)}
+.fig .bad{fill:var(--bad)}
+.fig .ok{fill:var(--apple);font-weight:600}
+.fig .rule{stroke:var(--line);stroke-width:1.2}
+.fig .band{stroke:none}
+#toc{position:fixed;inset:56px 0 0 auto;width:min(420px,100%);background:var(--surface);border-left:1px solid var(--line);z-index:6;overflow:auto;padding:18px 20px 40px;transform:translateX(105%);transition:transform .25s}
+#toc.open{transform:none}
+#toc h3{margin:18px 0 8px;font-size:14px;color:var(--apple)}
+.ctxbox{border:1.5px dashed var(--apple);border-radius:12px;padding:10px;background:color-mix(in srgb,var(--apple-soft) 45%,transparent)}
+.ctxbox button{display:flex;gap:10px;width:100%;text-align:left;align-items:baseline;min-height:40px;padding:8px 10px;margin:4px 0;border:1.5px solid var(--ink);border-radius:8px;background:var(--surface);cursor:pointer}
+.ctxbox button span{color:var(--muted);font-variant-numeric:tabular-nums;min-width:1.6em}
+.ctxbox button[aria-current=true]{border-color:var(--pastry);background:var(--pastry-soft)}
+.hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:8px 14px;border-radius:99px;font-size:13px;z-index:4;pointer-events:none;transition:opacity .6s;white-space:nowrap}
+/* reader mode: narrow or short screens get one scrolling column */
+.reader #stage{overflow-y:auto;overflow-x:hidden;cursor:auto;touch-action:auto;background-image:none}
+.reader #world{position:static;transform:none!important;padding:16px max(12px,env(safe-area-inset-left)) 80px}
+.reader #graph,.reader #ov,.reader .hint{display:none}
+.reader .page{position:relative;left:auto!important;top:auto!important;width:auto;max-width:860px;height:auto;margin:0 auto 18px;display:block;padding:22px 20px 44px;scroll-margin-top:12px}
+.reader .ill{margin-bottom:16px}
+.reader .ill svg{height:auto;max-height:62vh}
+.reader .page.wide .txt{columns:1}
+.reader .txt{overflow:visible}
+.reader h1{font-size:clamp(34px,8vw,48px)}
+.reader h2{font-size:clamp(26px,6vw,34px)}
+@media (max-width:600px){.where{display:none}.brand span{display:none}.bar{gap:6px}}
+@media (prefers-reduced-motion:reduce){#toc{transition:none}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2a1d3d"/><path d="M36 32 A4 4 0 0 1 28 32 A9 9 0 0 1 46 32 A14 14 0 0 1 18 32 A19 19 0 0 1 51 22" fill="none" stroke="#f0b343" stroke-width="5" stroke-linecap="round"/><circle cx="51" cy="22" r="5.5" fill="#9ccc4e"/><circle cx="36" cy="32" r="3.2" fill="#9ccc4e"/></svg><span>Metastrudel</span></div>
+  <div class="where" id="where"></div>
+  <span class="num" id="num"></span>
+  <button class="btn" id="prev" aria-label="Previous page">&#8249;</button>
+  <button class="btn" id="next" aria-label="Next page">&#8250;</button>
+  <button class="btn" id="ov" aria-pressed="false">Overview</button>
+  <button class="btn" id="tocb" aria-expanded="false" aria-controls="toc">Contents</button>
+</header>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--pastry)"/></marker>
+    <marker id="ah-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--apple)"/></marker>
+    <marker id="ah-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker>
+    <marker id="ah-y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker>
+    <marker id="ah-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--bad)"/></marker>
+  </defs>
+</svg>
+
+<main id="stage" tabindex="-1">
+<div id="world">
+<svg id="graph" aria-hidden="true"></svg>
+
+<!-- ============ Chapter A ============ -->
+<article class="page" id="cover" data-ch="Why a new graph model" data-t="Metastrudel and metagraphs">
+  <div class="txt">
+    <h1>Metastrudel and metagraphs</h1>
+    <p class="lead">A mini-book on typed metagraphs: how to build them, what each concept does, and why Metastrudel gives them a small, decidable kind of dependent type.</p>
+    <p>Metastrudel is a database whose native model is a <b>typed metagraph</b>. Everything stored is an element. Elements are connected by links. Every element is typed inside a context. Links, types, schemas, subgraphs and even queries are elements you can point at and query.</p>
+    <p>Each page explains one concept with a drawing in the same visual language (key on the right). The chapters build on each other:</p>
+    <ol>
+      <li>why triples, property graphs and hypergraphs fall short,</li>
+      <li>the kernel: element, link, context, layers, time, identity,</li>
+      <li>types: signatures, parameters, refinements and why we need dependency,</li>
+      <li>queries stored as metagraphs, two engines and proofs in Lean.</li>
+    </ol>
+    <p class="note">Turn pages with the arrow keys or the buttons. Drag to pan, pinch or ctrl+scroll to zoom. <b>Overview</b> shows the whole book as a graph: pages are atoms, the reading path is links, chapters are contexts.</p>
+  </div>
+  <div class="ill"><svg class="fig" id="f-cover" viewBox="0 0 460 560" role="img" aria-label="A meeting edge with role links to alice and bob, values for topic and date, and a source link attached to the agent link itself"></svg></div>
+  <div class="folio"><span>Metastrudel and metagraphs</span><span>1</span></div>
+</article>
+
+<article class="page" id="triple" data-ch="Why a new graph model" data-t="A triple says one thing">
+  <div class="ill"><svg class="fig" id="f-triple" viewBox="0 0 460 560" role="img" aria-label="Binary edges lose which topic belongs to which meeting; a meeting node with role links keeps them together"></svg></div>
+  <div class="txt">
+    <h2>A triple says one thing</h2>
+    <p>Take one agent's memory: <i>Alice met Bob about pricing on 2026-11-20. Alice met Carol about hiring on 2026-11-21.</i></p>
+    <p>As subject–predicate–object triples you get <code>alice met bob</code>, <code>alice met carol</code>, <code>alice about pricing</code>… and the grouping is gone. Which topic belongs to which meeting? The date? A meeting is one fact with four parts, not four facts.</p>
+    <p>The standard repair is to turn the meeting into a node <code>m1</code> and hang <b>role edges</b> off it: <code>agent</code>, <code>target</code>, <code>topic</code>, <code>when</code>. That works, until you hit what the book calls the <b>hypergraph wall</b>:</p>
+    <ul>
+      <li>a statement about a relationship (who said it, how sure),</li>
+      <li>a relationship between relationships (<i>meeting m1 led to the price change</i>),</li>
+      <li>rich properties on a relationship (a node, not just a number),</li>
+      <li>nested beliefs (<i>the agent believes that chat12 reported that Alice works at Acme</i>).</li>
+    </ul>
+    <p>Each symptom asks the same thing: <b>a connection must be something you can point at.</b></p>
+  </div>
+  <div class="folio"><span>Why a new graph model</span><span>2</span></div>
+</article>
+
+<article class="page" id="pg-hyper" data-ch="Why a new graph model" data-t="Property graphs and hypergraphs">
+  <div class="txt">
+    <h2>Property graphs and hypergraphs</h2>
+    <p><b>Property graphs</b> put key–value pairs on an edge: <code>alice -[WORKS_AT {since: 2019, confidence: 0.9}]-> acme</code>. Handy, but a property holds a value, never a node. The source <code>chat12</code> becomes a string, and nothing can point at the edge. Edges have one source and one target.</p>
+    <p class="note">A property graph is enough when relations are binary, edge properties are plain values, nobody asks who said so, and there is one perspective.</p>
+    <p><b>Hypergraphs</b> fix arity. <code>H = (V, E)</code> where each hyperedge is a non-empty subset of <code>V</code>, so one hyperedge can hold Alice, Bob and the topic at once. Roles can label each member.</p>
+    <p>But a hyperedge is not in <code>V</code>. It cannot be the subject of another edge. Encodings such as the star expansion (one hub node per hyperedge) are lossless but cost writes: the book counts 17 base-table writes for a meeting stored as role statements against 5 as a native hyperedge record.</p>
+    <p>Both models still treat connections as second-class. RDF has the same gap: a triple has no identity unless reified or quoted with RDF-star, and named graphs add a fourth position, not a fifth.</p>
+  </div>
+  <div class="ill"><svg class="fig" id="f-pg" viewBox="0 0 460 560" role="img" aria-label="A property-graph edge that nothing can point at, and a hyperedge grouping three vertices that is not a vertex itself"></svg></div>
+  <div class="folio"><span>Why a new graph model</span><span>3</span></div>
+</article>
+
+<article class="page" id="statements" data-ch="Why a new graph model" data-t="Statements about statements">
+  <div class="ill"><svg class="fig" id="f-stmt" viewBox="0 0 460 560" role="img" aria-label="A route statement from Frankfurt to London with distance, source, trust, booking and a conflicting distance attached to statements"></svg></div>
+  <div class="txt">
+    <h2>Statements about statements</h2>
+    <p>Give every statement an identifier and let it stand wherever a node can. Now the connection is addressable.</p>
+    <p>A travel memory: Frankfurt has a route to London <b>(#1)</b>. Attached to <b>#1</b>: a distance of 655 km <b>(#2)</b>, its source, an atlas <b>(#3)</b>, and the atlas is trusted at 90% <b>(#4)</b>. Alice booked #1. A second source says 650 km, and that statement <i>conflicts with</i> #2: an edge between edges.</p>
+    <p>A <b>statement graph</b> (Gelling, Fletcher and Schmidt) is a DAG with values at the leaves and statement vertices that each have exactly three outgoing arrows: subject, predicate, object. Subject and object may be statements; the predicate may not. Two invariants keep it sane:</p>
+    <ul>
+      <li>every arrow lands on an existing item,</li>
+      <li>no statement depends on itself through any chain.</li>
+    </ul>
+    <p>RDF 1.2 can express the same with triple terms and <code>rdf:reifies</code>. The LeanRDF statements package proves the round trip from records to RDF 1.2 and back.</p>
+  </div>
+  <div class="folio"><span>Why a new graph model</span><span>4</span></div>
+</article>
+
+<article class="page wide" id="metagraph" data-ch="Why a new graph model" data-t="The metagraph">
+  <div class="ill"><svg class="fig" id="f-meta" viewBox="0 0 960 260" role="img" aria-label="The ladder from triple to metagraph, and the two powers: edges are vertices, vertices are containers"></svg></div>
+  <div class="txt">
+    <h2>The metagraph: edges are vertices, vertices are containers</h2>
+    <p>Climb the ladder and each rung removes one restriction. A <b>metagraph</b> keeps two powers at once. <b>Edges are vertices</b>: a connection has its own identity, so other connections can start or end at it (confidence 0.9 on <i>Alice works at Acme</i>). <b>Vertices are containers</b>: a graph is itself a node, so <code>session7</code> sits inside <code>aliceMemory</code>, which sits inside <code>agentMemory</code>.</p>
+    <p>The idea has a history: Basu and Blanning's set-to-set metaedges, Gapanyuk's metavertices that contain whole subgraphs, Goertzel's fold and unfold. A fact that lives in several graphs keeps one identity.</p>
+    <p>Metastrudel adds the missing third piece: <b>types, schemas and queries are elements of the same metagraph</b>, so the database can say who asserted a fact, under which schema it is valid, and which stored query depends on it, using one query language.</p>
+    <p class="note">Running question for the rest of the book: who asserted that Alice owns the car, under which schema is that ownership valid, and which query depends on the type <code>owns</code>?</p>
+  </div>
+  <div class="folio"><span>Why a new graph model</span><span>5</span></div>
+</article>
+
+<!-- ============ Chapter B ============ -->
+<article class="page" id="element" data-ch="The kernel" data-t="Element: one record for everything">
+  <div class="txt">
+    <h2>Element: one record for everything</h2>
+    <p>The kernel has exactly two shapes, and both are one record:</p>
+<pre><code><span class="k">structure</span> Element <span class="k">where</span>
+  id    : Id
+  home  : Id               <span class="c">-- the context that asserted it</span>
+  type  : Id               <span class="c">-- exactly one declared type</span>
+  link  : Option (Id × Term) <span class="c">-- none: Atom, some: Link</span>
+  valid : Interval         <span class="c">-- when it is true in the world</span>
+  tx    : Interval         <span class="c">-- when the store knew it</span></code></pre>
+    <p class="note">From <code>lean/Metastrudel/Kernel.lean</code>.</p>
+    <p>An <b>Atom</b> has <code>link = none</code>: pure identity. Everything said about it is said through links. A <b>Link</b> has <code>link = some (s, o)</code>: a subject element and an object that is either another element or a value.</p>
+    <p>Because a link is an element too, it has an id, a home, a type and a time. That one fact is what makes the store a metagraph: a link can be the subject of another link.</p>
+    <p>Five terms carry the whole model: <b>Element</b>, <b>Link</b>, <b>Type</b>, <b>Context</b>, <b>Signature</b>. Everything else (nodes, edges, roles, attributes, membership) is a bootstrap type built from them.</p>
+  </div>
+  <div class="ill"><svg class="fig" id="f-el" viewBox="0 0 460 560" role="img" aria-label="An element record with six fields, and the difference between an atom and a link"></svg></div>
+  <div class="folio"><span>The kernel</span><span>6</span></div>
+</article>
+
+<article class="page" id="links" data-ch="The kernel" data-t="Links, roles and values">
+  <div class="ill"><svg class="fig" id="f-links" viewBox="0 0 460 560" role="img" aria-label="An owns edge atom with owner and item role links, a name attribute link to a string value, and the eight primitives"></svg></div>
+  <div class="txt">
+    <h2>Links, roles and values</h2>
+    <p>A link's type is its predicate. There is no separate edge table, property table or membership table: <b>roles, attributes and memberships are all link types.</b></p>
+    <ul>
+      <li>A <b>Role</b> link goes from an <b>Edge</b> atom to a player: <code>e1 ─owner→ alice</code>. N-ary relations are edge atoms with several roles.</li>
+      <li>An <b>Attribute</b> link has a value as object: <code>alice ─name→ "Alice"</code>.</li>
+      <li>A <b>Membership</b> link puts an element into a context (next page).</li>
+    </ul>
+    <p><b>Values</b> have no identity of their own and appear only as link objects. There are exactly eight primitives: Bool, Int, Dec, Str, Bytes, Time, Duration, Iri. Values of different primitives are never equal; a Time is microseconds since 1970-01-01 UTC.</p>
+    <p>New scalar types come from <b>refinement</b> (<code>Email</code> refines Str, page 15). Structured values such as Money are <b>atoms</b> with attribute links, made content-addressed so equal Money is one element (page 11).</p>
+  </div>
+  <div class="folio"><span>The kernel</span><span>7</span></div>
+</article>
+
+<article class="page" id="contexts" data-ch="The kernel" data-t="Contexts, home and membership">
+  <div class="txt">
+    <h2>Contexts, home and membership</h2>
+    <p>A <b>Context</b> is an element that groups other elements and is the frame in which their typing is judged. It replaces named graphs, subgraphs and metavertices with one concept.</p>
+    <p>Every element has exactly one <b>home</b>: the context that asserted it, <i>who said it</i>. Home never changes, because provenance is permanent. Homes form a tree that ends at <b>Root</b>, the prelude context that is its own home.</p>
+    <p>An element is a <b>member</b> of its home and of any context that points at it with a <b>Membership</b> link. Moving an element between contexts means asserting or retracting a membership link, never editing the element.</p>
+    <p>Home ends a regress: a membership link is itself an element, so it needs a home that is not given by yet another membership.</p>
+    <p>Membership is not transitive, so Root's members are only what is homed in it. The global view is a query <b>scope</b> called <code>All</code>, not a context.</p>
+    <p class="note">This is how the running question is answered: <i>who asserted that Alice owns the car?</i> Read the home of the <code>owner</code> link.</p>
+  </div>
+  <div class="ill"><svg class="fig" id="f-ctx" viewBox="0 0 460 560" role="img" aria-label="A tree of homes under Root, alice homed in team42, and a membership link from session7 to alice"></svg></div>
+  <div class="folio"><span>The kernel</span><span>8</span></div>
+</article>
+
+<article class="page" id="layers" data-ch="The kernel" data-t="Three layers">
+  <div class="ill"><svg class="fig" id="f-layers" viewBox="0 0 460 560" role="img" aria-label="Meta, Schema and Data bands with declared-type arrows always pointing to a higher band"></svg></div>
+  <div class="txt">
+    <h2>Three layers: Data, Schema, Meta</h2>
+    <p>If types are elements, something must stop a type from classifying itself. Metastrudel uses three fixed, named layers:</p>
+    <ul>
+      <li><b>Meta</b>: the fixed prelude shipped with the database: Root, the base types (Type, Link type, Signature, Parameter, Role, Attribute, Node, Edge, Context), the meta link types (Membership, sub_of, refines, domain, range, card, key, conforms_to, extends, succeeds, and the refinement predicates) and the eight primitives. Users cannot extend it in v1.</li>
+      <li><b>Schema</b>: your types, link types, signatures, parameters, and the query vocabulary <code>q:</code>.</li>
+      <li><b>Data</b>: your atoms and links, contexts, and stored queries.</li>
+    </ul>
+    <p>Outside Meta, a declared type always lives in a strictly higher layer (<code>universe_strict</code>). <code>alice : Person</code> points from Data to Schema; <code>Person : Type</code> from Schema to Meta. A Meta type such as Context may classify any lower layer, which is why <code>team42 : Context</code> is fine.</p>
+    <p>Parameters range over Schema types only, so v1 needs no universe polymorphism.</p>
+  </div>
+  <div class="folio"><span>The kernel</span><span>9</span></div>
+</article>
+
+<article class="page" id="time" data-ch="The kernel" data-t="Immutable and bitemporal">
+  <div class="txt">
+    <h2>Immutable and bitemporal</h2>
+    <p>Elements never change. <b>Assert</b> creates one; <b>retract</b> closes its transaction time. There is no update: changing a value means retracting a link and asserting a new one.</p>
+    <p>Every element carries two clocks:</p>
+    <ul>
+      <li><b>valid</b>: when the fact is true in the world (Alice worked at Acme from 2019 to 2024),</li>
+      <li><b>tx</b>: when the store knew it. <i>Live</i> means the transaction interval is still open, not "true now".</li>
+    </ul>
+    <p>An id may have several versions with disjoint transaction intervals, and at most one is live. Re-asserting a retracted id as a new version is how a valid interval is corrected and how retracted content comes back.</p>
+    <p>A transaction is judged as a set against the previous commit. Links that touch a retracted element cascade; a type in use, a home in use, a rule's type and a key link <b>block</b> the retract instead.</p>
+    <p class="note">Regulated domains need exactly this: what did we know, when did we know it, and what depended on it.</p>
+  </div>
+  <div class="ill"><svg class="fig" id="f-time" viewBox="0 0 460 560" role="img" aria-label="A timeline of versions: a misspelt name retracted and replaced, and a link with a closed valid interval"></svg></div>
+  <div class="folio"><span>The kernel</span><span>10</span></div>
+</article>
+
+<article class="page" id="identity" data-ch="The kernel" data-t="Content-addressed identity">
+  <div class="ill"><svg class="fig" id="f-id" viewBox="0 0 460 560" role="img" aria-label="Two five-euro Money atoms in one home collapse into one content-addressed element because Money has key marks on amount and currency"></svg></div>
+  <div class="txt">
+    <h2>Content-addressed identity</h2>
+    <p>Some things are their content. Two "€5" Money atoms in the same context should be one atom, not two.</p>
+    <p>A type gets this behaviour with <b>key marks</b>: <code>key</code> links from the type to the link types that make up identity. <code>Money ─key→ amount</code>, <code>Money ─key→ currency</code>.</p>
+    <p>An instance's id is then a BLAKE3 hash of its <b>home</b>, its <b>type</b> and its <b>key links</b> (and key links on those links, recursively). Equal content in the same home is the same element; asserting it again is a no-op. Such elements are <b>timeless</b>: valid at all times.</p>
+    <ul>
+      <li>Content ids have the top bit set; every other id has it clear.</li>
+      <li>The hash is never assumed injective: an assert whose id already belongs to different content is rejected (<code>id-collision</code>), never merged.</li>
+      <li>Marks are permanent once the type has an instance.</li>
+    </ul>
+    <p>Stored queries use the same mechanism, Merkle-style, so identical queries collapse (page 17).</p>
+  </div>
+  <div class="folio"><span>The kernel</span><span>11</span></div>
+</article>
+
+<!-- ============ Chapter C ============ -->
+<article class="page" id="signatures" data-ch="Types" data-t="Signatures: the schema is data">
+  <div class="txt">
+    <h2>Signatures: the schema is data</h2>
+    <p>A <b>Signature</b> is a context whose members are the types, link types, parameters and rules another context may use. The schema is stored as ordinary elements in the Schema layer, so you can query it, version it and point at it.</p>
+    <p>Link types carry their rules as links on themselves:</p>
+    <ul>
+      <li><code>domain</code>: allowed subjects (<code>owner</code> starts at an <code>owns</code> edge),</li>
+      <li><code>range</code>: allowed objects (<code>owner</code> ends at a <code>Person</code>),</li>
+      <li><code>card</code>: how many (exactly one owner).</li>
+    </ul>
+    <p>A context becomes <b>closed</b> by a <code>conforms_to</code> link to a signature; without one it is <b>open</b> and only the kernel judges it, in the spirit of gradual typing. You can start loose and tighten later.</p>
+    <p>Each rule binds only contexts conforming to the signature that is the rule's <b>home</b>. So two signatures can share the link type <code>owner</code> and give it different domains. <code>extends</code> and multiple conformance combine rule sets by <b>intersection</b>: extending only adds violations.</p>
+  </div>
+  <div class="ill"><svg class="fig" id="f-sig" viewBox="0 0 460 560" role="img" aria-label="Signature Team holds rules as links on the owner link type; a closed context conforms to it while an open context is judged by the kernel only"></svg></div>
+  <div class="folio"><span>Types</span><span>12</span></div>
+</article>
+
+<article class="page wide" id="why-dt" data-ch="Types" data-t="Why dependent types?">
+  <div class="ill"><svg class="fig" id="f-why" viewBox="0 0 960 260" role="img" aria-label="A spectrum from no dependency to full value-dependent types, with Metastrudel's choice of parameters plus refinements in the decidable middle"></svg></div>
+  <div class="txt">
+    <h2>Why dependent types, and how much?</h2>
+    <p>Without any dependency, schemas cannot be generic. You want one <code>Team</code> schema that says "the owner of an asset is an <i>agent</i>", where one team's agents are people and another team's are robots. Without parameters you write <code>PersonTeam</code>, <code>RobotTeam</code>, and so on: copies that drift apart.</p>
+    <p>"Dependently typed" could mean three things:</p>
+    <ol type="A">
+      <li>types depend on the enclosing <b>context</b>,</li>
+      <li>signatures take <b>type parameters</b>,</li>
+      <li>types depend on <b>stored values</b>.</li>
+    </ol>
+    <p>C in general makes write-time checking undecidable, and the database must decide every commit with predictable cost. So Metastrudel chooses <b>B</b>, which also covers A: a context fills its signature's parameters, and resolving <code>M ⊢ x : Agent</code> is a finite lookup.</p>
+    <p>Value dependency is allowed in one tame form: <b>refinement</b> <code>{x : T // P x}</code> with <code>P</code> decidable. Anything stronger is an opt-in Elpi rule that runs under a budget or offline, and may return a Lean-checked certificate.</p>
+    <p class="note">ADR 0005: "one dependency concept that users already know from generics."</p>
+  </div>
+  <div class="folio"><span>Types</span><span>13</span></div>
+</article>
+
+<article class="page" id="params" data-ch="Types" data-t="Parameters and bindings">
+  <div class="ill"><svg class="fig" id="f-par" viewBox="0 0 460 560" role="img" aria-label="Signature Team with parameter Agent; context team42 conforms to it and a binding link on the conforms_to link resolves Agent to Person"></svg></div>
+  <div class="txt">
+    <h2>Parameters and bindings</h2>
+    <p>A signature declares <b>parameters</b>, type slots such as <code>Agent</code> in <code>Team</code>. A rule may name a parameter where it would name a fixed type: <i>owner has range Agent</i>.</p>
+    <p>Each <code>conforms_to</code> link carries exactly one <b>binding</b> per parameter. A binding is a link <b>whose subject is the conforms_to link itself</b>:</p>
+<pre><code>(team42 ─conforms_to→ Team) ─Agent→ Person</code></pre>
+    <p>This is where the metagraph earns its keep: a binding needs a link on a link, and in Metastrudel that is just another element. It is also why Parameter is a subtype of Link type: a parameter is the link type of its own bindings.</p>
+<pre><code><span class="c">% schema: a signature with a parameter</span>
+<span class="k">signature</span> team [
+  param agent,
+  type person, type asset,
+  type owns (sub_of edge),
+  role owner owns agent (card 1 1),
+  role item  owns asset (card 1 inf),
+  attribute name node str (card 1 1),
+  member person (card 1 inf)
+].
+<span class="c">% close a context and bind the parameter</span>
+<span class="k">conforms</span> team42 team [agent := person].</code></pre>
+    <p>Bindings are timed and retractable, and one context can conform to several signatures with different bindings.</p>
+  </div>
+  <div class="folio"><span>Types</span><span>14</span></div>
+</article>
+
+<article class="page" id="refine" data-ch="Types" data-t="Refinement types">
+  <div class="txt">
+    <h2>Refinement types</h2>
+    <p>The only way a type depends on a <i>value</i>: narrow a primitive with a decidable predicate. <code>Email</code> refines Str, <code>Age</code> refines Int.</p>
+    <p>A refined type narrows its base primitive with <b>refinement predicate</b> links, each a Meta link type in the prelude:</p>
+    <ul>
+      <li><code>min_value</code>, <code>max_value</code>: <code>Age</code> from 0 to 150,</li>
+      <li><code>one_of</code>: a closed set of allowed values,</li>
+      <li><code>length</code>: a bound on string or byte length,</li>
+      <li><code>pattern</code>: a regular expression matched against the <i>whole</i> value, in Metastrudel's own pattern dialect, decided by Antimirov partial derivatives.</li>
+    </ul>
+    <p>Rules that keep it decidable:</p>
+    <ul>
+      <li>A refined type classifies <b>values only</b>. No element has a refined type, or a primitive, as its declared type.</li>
+      <li>A type may be <code>sub_of</code> a primitive or refined type only if it refines it, so <code>Person sub_of Str</code> is rejected.</li>
+      <li>Refinements are evaluated over the values in the context, so the FastChecker stays total.</li>
+    </ul>
+    <p class="note">From M6, a type may refine an atom type with External predicates, checked outside the commit path and failing closed until then.</p>
+  </div>
+  <div class="ill"><svg class="fig" id="f-ref" viewBox="0 0 460 560" role="img" aria-label="Email as a subset of Str, Age as a band of Int from 0 to 150, and the refines and predicate links that define them"></svg></div>
+  <div class="folio"><span>Types</span><span>15</span></div>
+</article>
+
+<article class="page" id="judging" data-ch="Types" data-t="Declared and derived types">
+  <div class="ill"><svg class="fig" id="f-jud" viewBox="0 0 460 560" role="img" aria-label="alice has one declared type Person; in team42, where Agent is bound to Person, alice is an Agent; in team9, where Agent is bound to Robot, the same owner link is a range violation"></svg></div>
+  <div class="txt">
+    <h2>Declared and derived types</h2>
+    <p>Every element has one <b>declared type</b>, stored and global. "What is this?" always has exactly one answer: <code>alice : Person</code>.</p>
+    <p>Other classifications are <b>derived inside a context</b>, written <code>M ⊢ x : T</code>, through subtyping, bindings, refinements or user rules. "alice is an Agent" always means "an Agent <i>in some context</i>". In <code>team42</code> Agent is bound to Person, so <code>team42 ⊢ alice : Agent</code> holds. In <code>team9</code>, bound to Robot, it does not.</p>
+<pre><code><span class="k">inductive</span> Typed … : Term → Id → Prop
+  | declared : find S x = some e → Typed (.ref x) e.type
+  | sub      : Typed t a → (a, b) ∈ subOfEdges S → Typed t b
+  | bound    : Typed t a → Binds S M p a → Typed t p
+  | prim     : Typed (.val v) (primType v)
+  | refined  : … → predsHold … r v → Typed (.val v) r</code></pre>
+    <p class="note">Abridged from the paper. Only <code>bound</code> depends on <code>M</code>.</p>
+    <p>The <b>FastChecker</b> enforces each closed context's rule table at commit, over the affected contexts only. A rejected commit reports <b>every</b> violation as a tuple <code>(source, rule, elements, context)</code> in canonical order, with rule ids such as <code>domain</code>, <code>range</code>, <code>card</code> and <code>binding</code>.</p>
+  </div>
+  <div class="folio"><span>Types</span><span>16</span></div>
+</article>
+
+<!-- ============ Chapter D ============ -->
+<article class="page" id="queries" data-ch="Queries and proof" data-t="Queries are metagraphs">
+  <div class="txt">
+    <h2>Queries are metagraphs</h2>
+    <p>You write queries in the Metastrudel DSL, a λProlog-style language with Datalog as a native fragment:</p>
+<pre><code><span class="k">query</span> owners_in M X A :-
+  M |- ( owns E, owner E X, item E A,
+         name X N, N != "" ).</code></pre>
+    <p>Every query is then <b>stored</b> as a metagraph typed by the <code>q:</code> vocabulary, built from two atom forms:</p>
+    <ul>
+      <li><code>q:Match</code>: a five-slot element pattern (id, home, type, subject, object) that maps one-to-one onto a store scan; a missing slot is a wildcard,</li>
+      <li><code>q:Call</code>: a rule-defined predicate with <code>q:arg</code> links whose position is a key-marked <code>q:pos</code> attribute.</li>
+    </ul>
+    <p>Programs and clauses are contexts, variables are atoms, and constants are references to live elements, so renaming a type never breaks a query. Query ids are Merkle hashes, and variable ids come from binding position, so α-equivalent queries get the same id.</p>
+    <p>Since queries are data, "all queries that touch type <code>owns</code>" is an ordinary query. That answers the last part of the running question.</p>
+  </div>
+  <div class="ill"><svg class="fig" id="f-q" viewBox="0 0 460 560" role="img" aria-label="A stored query: the query node, a clause, a Call head and a Match body whose slots point at the owner type and shared variables"></svg></div>
+  <div class="folio"><span>Queries and proof</span><span>17</span></div>
+</article>
+
+<article class="page" id="scope" data-ch="Queries and proof" data-t="Scope and absence">
+  <div class="ill"><svg class="fig" id="f-scope" viewBox="0 0 460 560" role="img" aria-label="A scoped query assumes the members of team42 as facts; a positive goal is proved from them and a negated goal holds because no proof exists in the snapshot"></svg></div>
+  <div class="txt">
+    <h2>Scope as hypothetical implication</h2>
+    <p>The scoped goal <code>M |- G</code> is sugar for λProlog's hypothetical implication:</p>
+<pre><code>M |- G   ≡   facts_of M => G</code></pre>
+    <p>Assume the members of <code>M</code> as facts, then prove <code>G</code>. It is the same context-relative judgment as the type system (<code>M ⊢ x : T</code>), lifted to queries. The engine does not materialise the assumed facts.</p>
+    <p>A unary atom <code>person X</code> means <b>derived</b> typing in the current scope, not the declared type, so a query in <code>team42</code> sees <code>alice</code> as an <code>agent</code>.</p>
+    <p><b>Negation is scoped absence.</b> <code>not G</code> in scope <code>M</code> means <code>G</code> has no proof from <code>M</code>'s members as of the query's view: stratified negation-as-failure over a snapshot. In the scope <code>All</code> it means no proof from any visible element.</p>
+    <p>Open and closed describe typing only, never query meaning. Query time is a run parameter, so the same query can be asked "as of" any transaction time.</p>
+  </div>
+  <div class="folio"><span>Queries and proof</span><span>18</span></div>
+</article>
+
+<article class="page" id="engines" data-ch="Queries and proof" data-t="Two engines, one language">
+  <div class="txt">
+    <h2>Two engines, one language</h2>
+    <p>One language and one stored form, but two ways to run it. The planner splits the predicates of a program into strongly connected components (SCCs) and routes each one:</p>
+    <ul>
+      <li><b>Datalog components</b> run bottom-up on a native semi-naive engine: fast, terminating, the right default for recursive reachability.</li>
+      <li><b>Richer rules</b> (hypothetical implication, higher-order terms) run top-down on <b>lean-elpi</b>, an implementation of Elpi inside Lean, under a budget.</li>
+    </ul>
+    <p>Answers are sets, and derived facts are not stored.</p>
+    <p>lean-elpi adds something a normal engine cannot: a checking predicate written in LF produces a <b>certificate</b>, a proof term that the Lean kernel checks. It turns "the rule said yes" into "it is proved". A certificate states derivability from the facts it lists, with no new axiom.</p>
+    <p class="note">The same pattern appears in the LeanRDF demo: Elpi computes an RDFS closure (201 triples from 11), and a six-step certificate proving <i>tom is a Mammal</i> is replayed by a Lean checker. Search proposes, the kernel disposes.</p>
+  </div>
+  <div class="ill"><svg class="fig" id="f-eng" viewBox="0 0 460 560" role="img" aria-label="Predicates grouped into SCCs: a recursive Datalog component and a hypothetical lean-elpi component, with lean-elpi producing a certificate the Lean kernel checks"></svg></div>
+  <div class="folio"><span>Queries and proof</span><span>19</span></div>
+</article>
+
+<article class="page" id="proof" data-ch="Queries and proof" data-t="Proof first">
+  <div class="ill"><svg class="fig" id="f-proof" viewBox="0 0 460 560" role="img" aria-label="Pipeline from the Lean specification to the compiled reference, JSON test vectors and the Rust store, which must reproduce violation sets exactly"></svg></div>
+  <div class="txt">
+    <h2>Proof first: Lean is the specification</h2>
+    <p>In Metastrudel the Lean 4 development is normative. Every kernel and typing rule is written three times, and the three are tied by a theorem:</p>
+<pre><code><span class="c">-- the rule</span>
+<span class="k">def</span> DanglingRef : Prop := ∀ e ∈ c.N, …
+<span class="c">-- the decision</span>
+<span class="k">def</span> danglingRef.check : Bool := …
+<span class="c">-- they agree</span>
+<span class="k">theorem</span> danglingRef.check_iff :
+  danglingRef.check c = true ↔ DanglingRef c</code></pre>
+    <p class="note">From <code>lean/Metastrudel/Laws.lean</code>.</p>
+    <p>The Lean code compiles to an executable reference, <code>metastrudel-ref</code>, which generates JSON test vectors: graphs, deltas and the expected violation sets. The Rust store and FastChecker must reproduce those sets <b>exactly</b>, including canonical order. Every store implementation runs the same conformance suite, so a persistent store inherits the oracle.</p>
+    <p>Stored queries follow the same rule: the codec is written in Lean over the lean-elpi term AST, and <code>decode ∘ encode = id</code> (up to α-equivalence and surface sugar) is a theorem.</p>
+  </div>
+  <div class="folio"><span>Queries and proof</span><span>20</span></div>
+</article>
+
+<article class="page wide" id="together" data-ch="Queries and proof" data-t="Building a graph, end to end">
+  <div class="ill"><svg class="fig" id="f-all" viewBox="0 0 960 260" role="img" aria-label="Signature Team, context team42 conforming to it with a binding, data inside team42, and a stored query in its own home running in scope team42"></svg></div>
+  <div class="txt">
+    <h2>Building a graph, end to end</h2>
+    <ol>
+      <li><b>Declare a signature.</b> <code>signature team [param agent, …]</code> creates a Schema-layer context holding <code>Person</code>, <code>Asset</code>, <code>owns</code>, the roles <code>owner</code> and <code>item</code>, and their <code>domain</code>, <code>range</code> and <code>card</code> rule links.</li>
+      <li><b>Close a context.</b> <code>conforms team42 team [agent := person]</code> asserts a <code>conforms_to</code> link and one binding link on it.</li>
+      <li><b>Assert data.</b> Atoms <code>alice : Person</code> and <code>car : Asset</code>, an edge atom <code>e1 : owns</code>, the role links <code>owner</code> and <code>item</code>, and <code>name "Alice"</code>, all homed in <code>team42</code>.</li>
+      <li><b>Commit.</b> The kernel checks shapes, homes and layers; the FastChecker derives <code>team42 ⊢ alice : Agent</code> through the binding and checks every rule. A second owner, or an owner that is an Asset, is rejected with the full violation set.</li>
+      <li><b>Store a query.</b> <code>owners_in</code> becomes a content-addressed <code>q:</code> metagraph in its own home.</li>
+      <li><b>Run it in scope.</b> <code>team42 |- …</code> assumes team42's members and returns the set of answers, here <code>alice</code> and <code>car</code>, as of the chosen time.</li>
+    </ol>
+    <p>One element shape, one context concept and one judgment <code>M ⊢ x : T</code> carry the whole stack, from provenance to schema to query.</p>
+  </div>
+  <div class="folio"><span>Queries and proof</span><span>21</span></div>
+</article>
+
+<article class="page" id="reading" data-ch="Queries and proof" data-t="Further reading">
+  <div class="txt">
+    <h2>Further reading</h2>
+    <p>From the publication <a href="https://hypergraphs-and-beyond.leaflet.pub">Graphs, Hypergraphs, Metagraph for Agentic AI</a>, which this book draws on:</p>
+    <ul>
+      <li><a href="https://hypergraphs-and-beyond.leaflet.pub/3n3pdo2tv722r">Why We Need a New Graph Language: Inside Metastrudel's Typed Metagraph Architecture</a></li>
+      <li><a href="https://hypergraphs-and-beyond.leaflet.pub/3n32tkynusk2t">From Triple to Metagraph: a minibook on hypergraphs and statement graphs</a></li>
+      <li><a href="https://hypergraphs-and-beyond.leaflet.pub/3n2vcecwhdc2y">Statements about statements</a></li>
+      <li><a href="https://hypergraphs-and-beyond.leaflet.pub/3n2yji4vun222">Metagraphs for Regulated Domains: Statement Graphs, Elpi, lean-elpi and tiramemsu</a></li>
+      <li><a href="https://hypergraphs-and-beyond.leaflet.pub/3n2qoo5gzos2s">Certified RDF: Bridging Triples and Dependent Types</a></li>
+      <li><a href="https://hypergraphs-and-beyond.leaflet.pub/3n2qostedec2m">Certified answers for knowledge graphs</a></li>
+      <li><a href="https://hypergraphs-and-beyond.leaflet.pub/3n2qouhzqxc2c">Your Agent's Memory Should Be Able to Say No</a></li>
+      <li><a href="https://hypergraphs-and-beyond.leaflet.pub/3n2qpjhya2k2m">Graphs that describe graphs: schema management that travels with your data</a></li>
+    </ul>
+    <p>The code, the Lean development, ADRs and the paper live in the <a href="https://github.com/Volland/metastrudel">Metastrudel repository</a>. The book <i>Metagraph for AI Agents</i> by Volodymyr Pavlyshyn covers the wider theory.</p>
+    <p class="note">Status, as stated in the December 2 post: the kernel (M0) and typing (M1) are implemented and proved; queries, engines and persistence (M2 to M6) are specified and in progress.</p>
+  </div>
+  <div class="ill"><svg class="fig" viewBox="0 0 64 64" role="img" aria-label="The Metastrudel logo: a strudel roll seen from the end, one sheet coiled into layers like nested contexts" style="max-width:300px"><rect width="64" height="64" rx="15" fill="#2a1d3d"/><path d="M36 32 A4 4 0 0 1 28 32 A9 9 0 0 1 46 32 A14 14 0 0 1 18 32 A19 19 0 0 1 51 22" fill="none" stroke="#f0b343" stroke-width="5" stroke-linecap="round"/><circle cx="51" cy="22" r="5.5" fill="#9ccc4e"/><circle cx="36" cy="32" r="3.2" fill="#9ccc4e"/></svg></div>
+  <div class="folio"><span>Queries and proof</span><span>22</span></div>
+</article>
+</div>
+</main>
+
+<aside id="toc" aria-label="Contents"><h2 style="font-size:26px">Contents</h2><p class="note">Chapters are contexts, pages are their members.</p><div id="tocl"></div></aside>
+<div class="hint" id="hint">Arrow keys turn pages. Drag to pan, pinch to zoom.</div>
+
+<script>
+{
+/* ---------- tiny diagram language: nodes, links (also links on links), contexts ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CW = 7.1;
+const cls = {a:'at', e:'ed', v:'vl', t:'ty', p:'pa', q:'qn', r:'vr', x:'xx'};
+function fig(id, spec){
+  const s = document.getElementById(id); if(!s) return;
+  const N = {}, L = {};
+  let out = spec.pre || '';
+  for(const c of spec.ctx || []){
+    out += `<rect class="cx" x="${c[0]}" y="${c[1]}" width="${c[2]}" height="${c[3]}" rx="14"/>`;
+    if(c[4]) out += `<text class="cxl" x="${c[0]+12}" y="${c[1]+20}">${esc(c[4])}</text>`;
+  }
+  for(const n of spec.n || []){
+    const [k, x, y, kind, label] = n;
+    const w = kind === 'pt' ? 0 : Math.max(34, label.length*CW + 20), h = kind === 'pt' ? 0 : 30;
+    N[k] = {x, y, w, h, kind, label};
+  }
+  const pt = k => N[k] ? {x:N[k].x, y:N[k].y, n:N[k]} : {x:L[k].mx, y:L[k].my, n:null};
+  const clip = (p, toward) => {
+    const n = p.n; if(!n || n.kind === 'pt') return {x:p.x, y:p.y};
+    const dx = toward.x - p.x, dy = toward.y - p.y;
+    const hw = n.w/2 + 3, hh = n.h/2 + 3;
+    const t = Math.min(Math.abs(dx) > 1e-6 ? hw/Math.abs(dx) : 1e9, Math.abs(dy) > 1e-6 ? hh/Math.abs(dy) : 1e9);
+    return {x:p.x + dx*t, y:p.y + dy*t};
+  };
+  let links = '', labels = '', dots = '';
+  for(const l of spec.l || []){
+    const [k, f, t, label, kind = '', c = 0, lo = 0, flip = 0] = l;
+    const A = pt(f), B = pt(t);
+    const mx0 = (A.x+B.x)/2, my0 = (A.y+B.y)/2, len = Math.hypot(B.x-A.x, B.y-A.y) || 1;
+    const nx = -(B.y-A.y)/len, ny = (B.x-A.x)/len;
+    const cx = mx0 + nx*c*2, cy = my0 + ny*c*2;
+    const a = clip(A, {x:cx, y:cy}), b = clip(B, {x:cx, y:cy});
+    const suf = kind ? '-' + kind : '';
+    links += `<path class="ln${suf}" d="M${a.x.toFixed(1)} ${a.y.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}" marker-end="url(#ah${kind && kind !== 'd' ? '-' + kind : (kind === 'd' ? '-r' : '')})"/>`;
+    const mx = (a.x + 2*cx + b.x)/4, my = (a.y + 2*cy + b.y)/4;
+    L[k] = {mx, my};
+    if(!N[f]) dots += `<circle class="dot" cx="${A.x.toFixed(1)}" cy="${A.y.toFixed(1)}" r="3.6"/>`;
+    if(label){
+      const off = 11 + lo, sg = (nx >= 0 ? 1 : -1)*(c < 0 ? -1 : 1)*(flip ? -1 : 1);
+      const lx = mx + nx*off*sg, ly = my + ny*off*sg;
+      const anchor = Math.abs(nx) < .35 ? 'middle' : (nx*sg > 0 ? 'start' : 'end');
+      labels += `<text class="ll${suf}" x="${lx.toFixed(1)}" y="${(ly+4).toFixed(1)}" text-anchor="${anchor}">${esc(label)}</text>`;
+    }
+  }
+  let nodes = '';
+  for(const k in N){
+    const n = N[k]; if(n.kind === 'pt') continue;
+    const rx = n.kind === 'v' ? 15 : (n.kind === 'r' ? 15 : 7);
+    nodes += `<rect class="${cls[n.kind]}" x="${(n.x-n.w/2).toFixed(1)}" y="${n.y-n.h/2}" width="${n.w.toFixed(1)}" height="${n.h}" rx="${rx}"/><text x="${n.x}" y="${n.y+4.5}" text-anchor="middle"${n.kind === 'r' ? ' font-style="italic"' : ''}>${esc(n.label)}</text>`;
+  }
+  s.innerHTML = out + links + dots + nodes + labels + (spec.post || '');
+}
+const T = (x, y, t, c = '', a = 'start') => `<text x="${x}" y="${y}" class="${c}" text-anchor="${a}">${esc(t)}</text>`;
+const R = (x1, y1, x2, y2) => `<line class="rule" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+
+fig('f-cover', {
+  ctx:[[14,24,432,330,'aliceMemory: a context']],
+  n:[['chat',230,74,'a','chat12'],['alice',80,150,'a','alice'],['bob',380,150,'a','bob'],['m1',230,232,'e','m1 : Meeting'],['top',100,310,'v','"pricing"'],['when',360,310,'v','2026-11-20'],
+     ['la',60,420,'a','atom'],['le',170,420,'e','edge atom'],['lv',290,420,'v','"value"'],['lt',395,420,'t','Type'],['p1',30,488,'pt'],['p2',130,488,'pt']],
+  l:[['ag','m1','alice','agent'],['tg','m1','bob','target'],['tp','m1','top','topic'],['wh','m1','when','when'],['src','ag','chat','source','',-14],['ll','p1','p2','link']],
+  pre:R(14,380,446,380),
+  post:`<rect class="cx" x="170" y="468" width="120" height="40" rx="10"/>${T(230,492,'context','cxl','middle')}<circle class="dot" cx="345" cy="488" r="3.6"/>${T(355,492,'link on a link','ll')}${T(14,545,'Key: every shape and every arrow is an element.','mu')}`
+});
+
+fig('f-triple', {
+  n:[['a',70,100,'a','alice'],['b',250,50,'a','bob'],['c',250,160,'a','carol'],['p',390,80,'v','"pricing"'],['h',390,140,'v','"hiring"'],
+     ['m',230,370,'e','m1 : Meeting'],['a2',80,300,'a','alice'],['b2',380,300,'a','bob'],['p2',90,460,'v','"pricing"'],['w2',370,460,'v','2026-11-20']],
+  l:[['1','a','b','met'],['2','a','c','met','',0],['3','a','p','about','',-18],['4','a','h','about','',16],
+     ['5','m','a2','agent'],['6','m','b2','target'],['7','m','p2','topic'],['8','m','w2','when']],
+  pre:T(16,22,'Four binary edges','bd') + R(16,215,444,215) + T(16,245,'One meeting, one node, four roles','bd'),
+  post:`<text x="330" y="114" class="bad big" text-anchor="middle">which meeting?</text>${T(16,200,'The topics hang off alice; the meetings lose them.','mu')}${T(16,530,'m1 is an element: other facts can point at it.','mu')}`
+});
+
+fig('f-pg', {
+  n:[['al',70,90,'a','alice'],['ac',380,90,'a','acme'],['ch',230,200,'v','"chat12"']],
+  l:[['w','al','ac','WORKS_AT']],
+  pre:T(16,26,'Property graph','bd') + R(16,280,444,280) + T(16,306,'Hypergraph','bd'),
+  post:`<rect x="150" y="112" width="160" height="40" rx="6" fill="var(--pastry-soft)" stroke="none"/>${T(230,129,'since: 2019','mono','middle')}${T(230,145,'confidence: 0.9','mono','middle')}
+  <path class="ln-b" d="M230 184 L230 166" marker-end="url(#ah-b)"/>${T(16,252,'chat12 is only a string; no edge can target WORKS_AT.','bad')}
+  <ellipse cx="200" cy="420" rx="170" ry="78" fill="color-mix(in srgb,var(--pastry-soft) 70%,transparent)" stroke="var(--pastry)" stroke-width="1.6"/>
+  ${[[90,410,'alice'],[200,370,'bob'],[300,440,'pricing'],[150,470,'2026-11-20']].map(([x,y,t])=>`<circle cx="${x}" cy="${y}" r="6" fill="var(--ink)"/>${T(x+10,y+5,t)}`).join('')}
+  ${T(330,350,'e1 ⊆ V','ll big')}<circle cx="410" cy="420" r="6" fill="none" stroke="var(--bad)" stroke-width="2"/>${T(400,456,'e1 ∉ V','bad','middle')}${T(16,532,'A hyperedge groups vertices but cannot be an endpoint.','mu')}`
+});
+
+fig('f-stmt', {
+  n:[['fra',70,60,'a','Frankfurt'],['lon',390,60,'a','London'],['d1',60,260,'v','655 km'],['at',400,250,'a','atlas'],['t9',400,380,'v','90 %'],['d2',150,440,'v','650 km'],['ali',330,480,'a','alice']],
+  l:[['r','fra','lon','routeTo  #1'],['d','r','d1','distance  #2'],['s','r','at','source  #3'],['t','at','t9','trust  #4'],['d2l','r','d2','distance  #5'],['cf','d2l','d','conflictsWith','b',0,0,1],['bk','ali','r','booked']],
+  post:T(16,540,'Dots mark links used as subjects: statements about statements.','mu')
+});
+
+fig('f-meta', {
+  n:[['t1',70,36,'t','triple'],['t2',255,36,'t','property graph'],['t3',460,36,'t','hypergraph'],['t4',660,36,'t','statement graph'],['t5',870,36,'t','metagraph'],
+     ['al',80,170,'a','alice'],['ac',330,170,'a','acme'],['cf',205,236,'v','0.9'],
+     ['x',780,200,'a','alice']],
+  l:[['a','t1','t2','props'],['b','t2','t3','n-ary'],['c','t3','t4','edge ids'],['d','t4','t5','containers'],
+     ['w','al','ac','worksAt'],['k','w','cf','confidence','',0]],
+  pre:T(30,112,'Edges are vertices','bd') + T(560,98,'Vertices are containers','bd'),
+  ctx:[[560,108,390,148,'agentMemory'],[590,134,340,112,'aliceMemory'],[680,160,230,74,'session7']]
+});
+
+fig('f-el', {
+  pre:`<rect x="20" y="20" width="420" height="270" rx="10" class="at"/>${T(36,48,'one Element: the owner link of e1','bd')}
+  ${[['id','0x0…41'],['home','team42'],['type','owner'],['link','some (e1, ref alice)'],['valid','[2026-01-01, ∞)'],['tx','[t7, open)']].map(([k,v],i)=>R(36,64+i*36,424,64+i*36)+T(46,88+i*36,k,'bd')+T(150,88+i*36,v,'mono')).join('')}`,
+  n:[['al',110,380,'a','alice'],['e1',290,380,'e','e1 : owns'],['al2',400,470,'a','alice']],
+  l:[['o','e1','al2','owner']],
+  post:T(40,430,'Atom: link = none','bd')+T(40,450,'pure identity','mu')+T(250,430,'Link: link = (s, o)','bd','middle')+T(20,540,'Both are rows of the same shape, so a link can be a subject.','mu')
+});
+
+fig('f-links', {
+  ctx:[[14,20,432,360,'team42']],
+  n:[['e1',230,90,'e','e1 : owns'],['al',100,210,'a','alice : Person'],['car',360,210,'a','car : Asset'],['nm',100,320,'v','"Alice"']],
+  l:[['o','e1','al','owner (Role)'],['i','e1','car','item (Role)'],['n','al','nm','name (Attribute)']],
+  pre:'',
+  post:T(16,420,'The eight primitives','bd') + ['Bool','Int','Dec','Str','Bytes','Time','Duration','Iri'].map((p,i)=>{const x=16+(i%4)*110,y=438+Math.floor(i/4)*44;return `<rect class="vl" x="${x}" y="${y}" width="98" height="30" rx="15"/>${T(x+49,y+19.5,p,'','middle')}`}).join('') + T(16,545,'Values never have ids; they only sit at the end of links.','mu')
+});
+
+fig('f-ctx', {
+  pre:`<rect x="8" y="8" width="444" height="470" rx="18" fill="none" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="2 5"/>${T(22,32,'All: a scope over every visible element','mu')}`,
+  n:[['root',230,80,'t','Root'],['t42',110,180,'t','team42'],['am',350,180,'t','aliceMemory'],['s7',350,290,'t','session7'],['al',200,310,'a','alice'],['car',60,420,'a','car']],
+  l:[['h1','t42','root','home','y'],['h2','am','root','home','y'],['h3','s7','am','home','y'],['h4','al','t42','home','y'],['h5','car','t42','home','y'],['m','s7','al','Membership','m']],
+  post:`<path class="ln-y" d="M256 66 C300 30 300 92 262 92" marker-end="url(#ah-y)"/>${T(296,52,'its own home','ll-y')}${T(16,520,'Green boxes: contexts. Grey arrows: home. Green dashed: membership.','mu')}${T(16,540,'alice is a member of team42 (home) and of session7 (link).','mu')}`
+});
+
+fig('f-layers', {
+  pre:[['Meta: the fixed prelude',14,'var(--pastry-soft)'],['Schema: your types and signatures',190,'var(--apple-soft)'],['Data: your elements',366,'color-mix(in srgb,var(--line) 60%,transparent)']].map(([t,y,c])=>`<rect class="band" x="10" y="${y}" width="440" height="166" rx="12" fill="${c}"/>${T(438,y+154,t,'bd','end')}`).join(''),
+  n:[['T',70,100,'t','Type'],['Ro',175,100,'t','Role'],['Cx',290,100,'t','Context'],['Sg',400,100,'t','Signature'],
+     ['P',70,280,'a','Person'],['ow',190,280,'a','owner'],['Tm',380,280,'a','Team'],
+     ['al',70,460,'a','alice'],['t42',300,460,'a','team42']],
+  l:[['1','al','P','type','y'],['2','P','T','type','y'],['3','ow','Ro','type','y'],['4','Tm','Sg','type','y'],['5','t42','Cx','type','y',-30]],
+  post:T(14,552,'Every declared-type arrow points up a layer.','mu')
+});
+
+fig('f-time', {
+  pre:`${R(30,470,440,470)}${['t1','t2','t3','t4'].map((t,i)=>`<line class="rule" x1="${60+i*110}" y1="464" x2="${60+i*110}" y2="476"/>${T(60+i*110,494,t,'mono','middle')}`).join('')}${T(440,520,'transaction time','mu','end')}
+  ${T(30,40,'alice ─name→ "Alise"','mono')}<rect x="60" y="52" width="110" height="18" rx="4" fill="var(--pastry)"/>${T(176,66,'retracted at t2','ll-y')}
+  ${T(30,120,'alice ─name→ "Alice"','mono')}<rect x="170" y="132" width="250" height="18" rx="4" fill="var(--pastry)"/><path d="M420 132 l14 9 -14 9z" fill="var(--pastry)"/>${T(170,170,'live: transaction interval open','ll-y')}
+  ${T(30,230,'alice ─worksAt→ acme','mono')}<rect x="280" y="242" width="140" height="18" rx="4" fill="var(--pastry)"/><path d="M420 242 l14 9 -14 9z" fill="var(--pastry)"/>
+  ${T(30,290,'valid: 2019 to 2024','big')}${T(30,312,'recorded at t3, still live: we know it was true then','mu')}
+  <rect x="30" y="350" width="400" height="80" rx="10" class="at"/>${T(46,378,'Change = retract + assert','bd')}${T(46,402,'Nothing is overwritten; every version stays queryable.','mu')}${T(30,550,'Valid time and transaction time are independent axes.','mu')}`
+});
+
+fig('f-id', {
+  n:[['m1',110,60,'a','Money'],['a1',60,150,'v','5'],['c1',170,150,'v','"EUR"'],['m2',350,60,'a','Money'],['a2',300,150,'v','5'],['c2',410,150,'v','"EUR"'],
+     ['m',230,290,'a','Money  0x8f3a…'],['M',90,450,'t','Money'],['am',250,410,'t','amount'],['cu',300,490,'t','currency']],
+  l:[['1','m1','a1','amount'],['2','m1','c1','currency'],['3','m2','a2','amount'],['4','m2','c2','currency'],['k1','M','am','key','r'],['k2','M','cu','key','r']],
+  pre:`<path class="ln-y" d="M110 180 C110 240 180 260 196 276" marker-end="url(#ah-y)"/><path class="ln-y" d="M350 180 C350 240 280 260 264 276" marker-end="url(#ah-y)"/>`,
+  post:T(230,232,'same home, type and key links','ll-y','middle')+T(230,330,'id = hash(home, type, key links), top bit set','mono','middle')+R(16,365,444,365)+T(16,545,'Key marks live on the type, in the Schema layer.','mu')
+});
+
+fig('f-sig', {
+  ctx:[[14,14,432,220,'Signature Team'],[14,330,250,180,'team7: closed'],[284,330,162,180,'notes: open']],
+  n:[['ow',230,70,'t','owner : Role'],['os',80,180,'t','owns'],['pe',230,180,'t','Person'],['cd',375,180,'v','1..1'],
+     ['e1',80,400,'e','e1 : owns'],['al',180,470,'a','alice'],['b',320,400,'a','bob'],['c',400,470,'a','car'],['p1',140,326,'pt'],['p2',140,240,'pt']],
+  l:[['d','ow','os','domain','r'],['r','ow','pe','range','r'],['k','ow','cd','card','r'],['o','e1','al','owner'],['o2','b','c','owner'],['ct','p1','p2','conforms_to','',0]],
+  post:T(14,545,'Rules are dotted links on the link type, homed in the signature.','mu')
+});
+
+fig('f-why', {
+  pre:`<defs><linearGradient id="gw" x1="0" x2="1"><stop offset="0" stop-color="var(--line)"/><stop offset=".55" stop-color="var(--apple-soft)"/><stop offset="1" stop-color="var(--pastry-soft)"/></linearGradient></defs>
+  <rect x="40" y="100" width="880" height="36" rx="18" fill="url(#gw)" stroke="var(--line)"/>
+  <rect x="330" y="92" width="300" height="52" rx="26" fill="none" stroke="var(--apple)" stroke-width="2.5"/>
+  ${T(60,82,'No dependency','bd')}${T(60,170,'one rigid schema per team type','mu')}${T(60,190,'decidable, but copies drift apart','mu')}
+  ${T(480,72,'Parameters + refinements','bd','middle')}${T(480,170,'Team(Agent), {x : Int // 0 ≤ x ≤ 150}','mono','middle')}${T(480,192,'generic and decidable at every commit','ok','middle')}
+  ${T(900,82,'Full value-dependent types','bd','end')}${T(900,170,'types computed from stored data','mu','end')}${T(900,190,'undecidable at write time','bad','end')}
+  <path d="M480 228 l-10 16 h20z" fill="var(--apple)"/>${T(480,258,'Metastrudel','ok','middle')}${T(40,236,'B covers A; C only through refinement or opt-in Elpi rules','mu')}`
+});
+
+fig('f-par', {
+  ctx:[[14,14,432,196,'Signature Team (Schema)'],[14,300,432,190,'Context team42 (Data)']],
+  n:[['ag',88,64,'p','Agent : Parameter'],['ow',275,64,'t','owner : Role'],['it',395,105,'t','item : Role'],['pe',70,165,'t','Person'],['as',180,165,'t','Asset'],['os',310,170,'t','owns ≤ Edge'],
+     ['al',90,360,'a','alice : Person'],['e1',245,360,'e','e1 : owns'],['car',380,360,'a','car : Asset'],['nm',90,450,'v','"Alice"'],
+     ['c1',150,298,'pt'],['c2',150,212,'pt'],['bp',370,256,'t','Person']],
+  l:[['r','ow','ag','range','r'],['d','ow','os','domain','r',-8],['d2','it','os','domain','r'],['o','e1','al','owner'],['i','e1','car','item'],['n','al','nm','name'],
+     ['ct','c1','c2','conforms_to','',0,0,1],['b','ct','bp','Agent (binding)','d']],
+  post:T(14,525,'The binding starts at the conforms_to link: a link on a link.','mu')+T(14,547,'So team42 ⊢ alice : Agent, and the owner link is well typed.','mu')
+});
+
+fig('f-ref', {
+  pre:`${T(16,26,'Str','bd')}<ellipse cx="230" cy="110" rx="210" ry="80" fill="var(--line)" opacity=".6"/><ellipse cx="290" cy="110" rx="110" ry="52" fill="var(--apple-soft)" stroke="var(--apple)" stroke-width="1.5"/>
+  ${T(290,82,'Email','ok','middle')}${T(290,110,'"ana@x.org"','mono','middle')}${T(290,130,'"bo@acme.io"','mono','middle')}${T(110,100,'"hello"','mono','middle')}${T(110,130,'"a@b@c"','mono','middle')}
+  ${T(16,226,'Int','bd')}${R(30,260,430,260)}<rect x="110" y="250" width="200" height="20" rx="4" fill="var(--apple-soft)" stroke="var(--apple)"/>${T(210,296,'Age: min_value 0, max_value 150','ok','middle')}
+  ${[[110,'0'],[310,'150']].map(([x,t])=>T(x,244,t,'mono','middle')).join('')}
+  ${T(60,316,'-3 ✗','bad','middle')}${T(190,240,'42 ✓','ok','middle')}${T(390,316,'200 ✗','bad','middle')}${R(16,336,444,336)}`,
+  n:[['em',80,380,'t','Email'],['st',80,480,'t','Str'],['pt',300,380,'v','"[^@]+@[^@]+"'],['ag',250,480,'t','Age'],['in',390,480,'t','Int']],
+  l:[['r1','em','st','refines','r'],['p','em','pt','pattern','r'],['r2','ag','in','refines','r']],
+  post:T(16,545,'A refined type classifies values, never elements.','mu')
+});
+
+fig('f-jud', {
+  ctx:[[14,200,210,300,'team42: Agent := Person'],[236,200,210,300,'team9: Agent := Robot']],
+  n:[['al',230,50,'a','alice'],['pe',230,140,'t','Person'],['e1',120,280,'e','e1 : owns'],['a2',120,400,'a','alice'],['e2',340,280,'e','e2 : owns'],['a3',340,400,'x','alice']],
+  l:[['d','al','pe','declared type','y'],['o1','e1','a2','owner'],['o2','e2','a3','owner','b']],
+  post:T(120,460,'⊢ alice : Agent ✓','ok','middle')+T(340,450,'not an Agent here','bad','middle')+T(340,472,'violation: range','bad','middle')+T(14,540,'Same element, same link type: the context decides.','mu')
+});
+
+fig('f-q', {
+  n:[['root',230,40,'q','query owners_in'],['cl',230,120,'q','q:Clause'],['hd',90,210,'q','q:Call'],['mt',340,210,'q','q:Match'],
+     ['M',40,330,'r','M'],['X',200,420,'r','X'],['ow',290,330,'t','owner'],['E',420,330,'r','E']],
+  l:[['1','root','cl','q:clause'],['2','cl','hd','q:head'],['3','cl','mt','q:body'],['4','hd','M','q:arg 1'],['5','hd','X','q:arg 2'],['6','mt','ow','q:type'],['7','mt','E','q:subject'],['8','mt','X','q:object','',-10]],
+  post:T(16,490,'One Match per surface atom such as  owner E X.','mu')+T(16,512,'Variables are atoms; constants pin live elements.','mu')+T(16,534,'The whole tree is content-addressed: α-equal queries share an id.','mu')
+});
+
+fig('f-scope', {
+  ctx:[[30,90,400,250,'team42, as of t7']],
+  n:[['e1',230,160,'e','e1 : owns'],['al',110,270,'a','alice'],['car',350,270,'a','car']],
+  l:[['o','e1','al','owner'],['i','e1','car','item']],
+  pre:T(30,40,'team42 |- owner E X','mono big')+T(30,64,'assume team42’s members, then prove','mu'),
+  post:`<rect x="30" y="370" width="400" height="60" rx="10" class="at"/>${T(46,396,'owner e1 alice','mono')}${T(414,396,'proved ✓','ok','end')}${T(46,418,'from a member link','mu')}
+  <rect x="30" y="444" width="400" height="60" rx="10" class="at"/>${T(46,470,'not owner e1 bob','mono')}${T(414,470,'holds ✓','ok','end')}${T(46,492,'no proof in this snapshot','mu')}${T(30,545,'Absence is judged inside the scope, never globally.','mu')}`
+});
+
+fig('f-eng', {
+  ctx:[[14,14,432,190,'Datalog SCCs: semi-naive, bottom-up'],[14,224,432,150,'lean-elpi SCC: top-down, budgeted']],
+  n:[['oi',110,90,'q','owners_in'],['re',330,90,'q','reaches'],['own',110,170,'t','owns (stored)'],['wi',230,300,'q','what_if (uses =>)'],
+     ['cert',110,440,'a','certificate'],['lk',340,440,'t','Lean kernel']],
+  l:[['1','oi','own','reads','y'],['2','re','own','reads','y'],['3','wi','oi','calls','y',-20],['4','wi','cert','proof term'],['5','cert','lk','checked by','d']],
+  post:`<path class="ln" d="M366 76 C420 40 430 120 372 104" marker-end="url(#ah)"/>${T(420,66,'recursive','ll','middle')}${T(340,486,'✓ proved','ok','middle')}${T(14,545,'The planner routes each SCC to the engine that fits it.','mu')}`
+});
+
+fig('f-proof', {
+  n:[['l',230,46,'t','Lean: Prop + Bool + check_iff'],['r',230,140,'a','metastrudel-ref (compiled Lean)'],['v',230,234,'v','JSON test vectors'],['rs',140,340,'a','Rust in-memory store'],['fc',340,340,'a','Rust FastChecker'],['ps',230,450,'a','persistent stores (M5)']],
+  l:[['1','l','r','compiles to'],['2','r','v','generates'],['3','v','rs','graphs, deltas','',-6],['4','v','fc','expected violations','',6],['5','rs','ps','same conformance suite','y']],
+  post:T(230,392,'must match violation sets exactly, in canonical order','bad','middle')+T(16,545,'Lean is the oracle; every implementation is tested against it.','mu')
+});
+
+fig('f-all', {
+  ctx:[[10,10,290,240,'Signature Team'],[330,10,330,240,'team42 (closed)'],[690,10,260,240,'home of the stored query']],
+  n:[['ag',80,70,'p','Agent'],['ow',220,70,'t','owner'],['os',80,150,'t','owns'],['pe',220,150,'t','Person'],
+     ['e1',495,70,'e','e1 : owns'],['al',400,170,'a','alice'],['car',590,170,'a','car'],
+     ['q',820,70,'q','owners_in'],['mt',820,170,'q','q:Match']],
+  l:[['r','ow','ag','range','r'],['d','ow','os','domain','r'],['o','e1','al','owner'],['i','e1','car','item'],['b1','q','mt','q:body']],
+  post:`<path class="ln" d="M330 120 L304 120" marker-end="url(#ah)"/>${T(495,215,'conforms_to Team, binding Agent := Person','ll','middle')}${T(820,210,'q:type pins owner','ll-y','middle')}${T(820,234,'runs in scope team42: {alice, car}','ll-y','middle')}`
+});
+
+/* ---------- book layout on the canvas ---------- */
+const root = document.documentElement, stage = document.getElementById('stage'), world = document.getElementById('world'), graph = document.getElementById('graph');
+const pages = [...document.querySelectorAll('.page')];
+const SW = 1040, SH = 760, GX = 140, GY = 340;
+const chapters = [];
+for(const p of pages){ let c = chapters.find(c => c.name === p.dataset.ch); if(!c){ c = {name:p.dataset.ch, pages:[]}; chapters.push(c); } c.pages.push(p); }
+const pos = new Map();
+chapters.forEach((c, r) => c.pages.forEach((p, i) => { const x = i*(SW+GX), y = r*(SH+GY) + 200; pos.set(p, {x, y}); p.style.left = x + 'px'; p.style.top = y + 'px'; }));
+const maxW = Math.max(...chapters.map(c => c.pages.length))*(SW+GX), maxH = chapters.length*(SH+GY) + 200;
+const CROSS = [['params','links','a binding is a link on a link'],['queries','identity','queries are content-addressed'],['scope','contexts','a scope reads a context’s members'],['signatures','layers','signatures live in Schema']];
+{
+  let g = '';
+  chapters.forEach((c, r) => {
+    const y0 = r*(SH+GY) + 200, n = c.pages.length;
+    g += `<rect x="-60" y="${y0-190}" width="${n*(SW+GX)-GX+120}" height="${SH+250}" rx="40" fill="color-mix(in srgb,var(--apple-soft) 45%,transparent)" stroke="var(--apple)" stroke-width="4" stroke-dasharray="22 16"/>`;
+    g += `<text class="chap" x="-10" y="${y0-110}" font-size="76">${esc(c.name)}</text>`;
+    c.pages.forEach((p, i) => {
+      const {x, y} = pos.get(p);
+      g += `<text x="${x}" y="${y-26}" font-size="52">${pages.indexOf(p)+1}  ${esc(p.dataset.t)}</text>`;
+      if(i < n-1) g += `<path d="M${x+SW+8} ${y+SH/2} H${x+SW+GX-14}" stroke="var(--pastry)" stroke-width="7" fill="none" marker-end="url(#ah)"/>`;
+    });
+    if(r < chapters.length-1){
+      const last = pos.get(c.pages[n-1]), first = pos.get(chapters[r+1].pages[0]);
+      const ym = y0 + SH + 105;
+      g += `<path d="M${last.x+SW/2} ${last.y+SH+8} V${ym} H${first.x+SW/2} V${first.y-80}" stroke="var(--pastry)" stroke-width="7" fill="none" stroke-linejoin="round" marker-end="url(#ah)"/>`;
+    }
+  });
+  for(const [a, b, label] of CROSS){
+    const A = pos.get(document.getElementById(a)), B = pos.get(document.getElementById(b));
+    if(!A || !B) continue;
+    const ax = A.x + SW*0.72, ay = A.y - 90, bx = B.x + SW*0.72, by = B.y + SH + 10;
+    const my = (ay + by)/2;
+    g += `<path d="M${ax} ${ay} C${ax} ${my} ${bx} ${my} ${bx} ${by+8}" stroke="var(--ink)" stroke-width="4" stroke-dasharray="6 14" fill="none" marker-end="url(#ah-r)"/>`;
+    g += `<text class="xl" x="${(ax+bx)/2 + 16}" y="${my}" font-size="36">${esc(label)}</text>`;
+  }
+  graph.setAttribute('width', maxW); graph.setAttribute('height', maxH);
+  graph.innerHTML = g;
+}
+
+/* ---------- camera ---------- */
+let cam = {x:0, y:0, s:1}, cur = 0, overview = false, anim = 0;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const wideMQ = matchMedia('(min-width: 1000px) and (min-height: 600px)');
+const isReader = () => root.classList.contains('reader');
+function apply(){
+  world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;
+  const g = 26*cam.s; stage.style.backgroundSize = `${g}px ${g}px`; stage.style.backgroundPosition = `${cam.x}px ${cam.y}px`;
+}
+function fly(to, instant){
+  cancelAnimationFrame(anim);
+  if(instant || reduce.matches){ cam = to; apply(); return; }
+  const from = {...cam}, t0 = performance.now(), D = 650;
+  const step = now => {
+    const k = Math.min(1, (now - t0)/D), e = k < .5 ? 4*k*k*k : 1 - ((-2*k + 2)**3)/2;
+    const s = Math.exp(Math.log(from.s) + (Math.log(to.s) - Math.log(from.s))*e);
+    cam = {x:from.x + (to.x - from.x)*e, y:from.y + (to.y - from.y)*e, s}; apply();
+    if(k < 1) anim = requestAnimationFrame(step);
+  };
+  anim = requestAnimationFrame(step);
+}
+function fitRect(x, y, w, h, pad, maxS){
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const s = Math.min((W - pad*2)/w, (H - pad*2)/h, maxS);
+  return {s, x:(W - w*s)/2 - x*s, y:(H - h*s)/2 - y*s};
+}
+function pageCam(i){ const {x, y} = pos.get(pages[i]); return fitRect(x, y, SW, SH, 22, 1.35); }
+function overviewCam(){ return fitRect(-80, 0, maxW + 40, maxH, 24, 1); }
+
+/* ---------- navigation ---------- */
+const whereEl = document.getElementById('where'), numEl = document.getElementById('num'), ovb = document.getElementById('ov');
+function label(){
+  const p = pages[cur];
+  whereEl.innerHTML = `${esc(p.dataset.ch)}: <b>${esc(p.dataset.t)}</b>`;
+  numEl.textContent = `${cur+1} / ${pages.length}`;
+  pages.forEach((q, i) => q.classList.toggle('cur', i === cur));
+  document.querySelectorAll('#tocl button').forEach((b, i) => b.setAttribute('aria-current', i === cur ? 'true' : 'false'));
+  try { history.replaceState(null, '', '#' + p.id); } catch(e) {}
+}
+function go(i, instant){
+  cur = Math.max(0, Math.min(pages.length - 1, i));
+  overview = false; ovb.setAttribute('aria-pressed', 'false');
+  if(isReader()) pages[cur].scrollIntoView({behavior: instant || reduce.matches ? 'auto' : 'smooth', block:'start'});
+  else fly(pageCam(cur), instant);
+  label();
+}
+function toggleOverview(){
+  if(isReader()) return;
+  overview = !overview; ovb.setAttribute('aria-pressed', String(overview));
+  fly(overview ? overviewCam() : pageCam(cur));
+}
+document.getElementById('prev').onclick = () => go(cur - 1);
+document.getElementById('next').onclick = () => go(cur + 1);
+ovb.onclick = toggleOverview;
+
+/* contents panel: chapters as contexts, pages as members */
+const toc = document.getElementById('toc'), tocb = document.getElementById('tocb');
+document.getElementById('tocl').innerHTML = chapters.map(c => `<h3>${esc(c.name)}</h3><div class="ctxbox">${c.pages.map(p => `<button data-i="${pages.indexOf(p)}"><span>${pages.indexOf(p)+1}</span>${esc(p.dataset.t)}</button>`).join('')}</div>`).join('');
+const setToc = open => { toc.classList.toggle('open', open); tocb.setAttribute('aria-expanded', String(open)); };
+tocb.onclick = () => setToc(!toc.classList.contains('open'));
+toc.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if(b){ setToc(false); go(+b.dataset.i); } });
+
+document.addEventListener('keydown', e => {
+  if(e.target.closest && e.target.closest('input,textarea')) return;
+  if(e.key === 'ArrowRight' || e.key === 'PageDown'){ e.preventDefault(); go(cur + 1); }
+  else if(e.key === 'ArrowLeft' || e.key === 'PageUp'){ e.preventDefault(); go(cur - 1); }
+  else if(e.key === 'Home'){ go(0); }
+  else if(e.key === 'End'){ go(pages.length - 1); }
+  else if(e.key === 'Escape'){ if(toc.classList.contains('open')) setToc(false); else if(!isReader()) toggleOverview(); }
+  else if(e.key === 'o' || e.key === 'O'){ toggleOverview(); }
+});
+
+/* pan, zoom, click-to-focus on the canvas */
+let drag = null, moved = false;
+stage.addEventListener('pointerdown', e => {
+  if(isReader() || e.button !== 0) return;
+  if(e.target.closest('a,button,pre,code,.txt p,.txt li')) return;
+  cancelAnimationFrame(anim);
+  drag = {x:e.clientX, y:e.clientY, cx:cam.x, cy:cam.y, id:e.pointerId}; moved = false;
+});
+window.addEventListener('pointermove', e => {
+  if(!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if(!moved && Math.hypot(dx, dy) > 4){ moved = true; stage.classList.add('drag'); }
+  if(moved){ cam.x = drag.cx + dx; cam.y = drag.cy + dy; apply(); }
+});
+window.addEventListener('pointerup', e => {
+  if(!drag) return;
+  const was = moved; drag = null; stage.classList.remove('drag');
+  if(!was){ const p = e.target.closest && e.target.closest('.page'); if(p){ const i = pages.indexOf(p); if(i !== cur || overview) go(i); } }
+});
+stage.addEventListener('wheel', e => {
+  if(isReader()) return;
+  const t = e.target.closest('.txt, pre');
+  if(t && !e.ctrlKey && t.scrollHeight > t.clientHeight + 2) return;
+  e.preventDefault(); cancelAnimationFrame(anim);
+  if(e.ctrlKey || e.metaKey){
+    const r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+    const s = Math.min(2.5, Math.max(0.05, cam.s*Math.exp(-e.deltaY*0.01)));
+    cam = {s, x:px - (px - cam.x)*s/cam.s, y:py - (py - cam.y)*s/cam.s};
+  } else { cam.x -= e.deltaX; cam.y -= e.deltaY; }
+  apply();
+}, {passive:false});
+
+/* touch pinch on the canvas */
+const touches = new Map(); let pinch = null;
+stage.addEventListener('touchstart', e => { if(isReader() || e.touches.length !== 2) return; const [a, b] = e.touches; pinch = {d:Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY), s:cam.s, x:cam.x, y:cam.y, mx:(a.clientX+b.clientX)/2, my:(a.clientY+b.clientY)/2}; drag = null; }, {passive:true});
+stage.addEventListener('touchmove', e => { if(!pinch || e.touches.length !== 2) return; const [a, b] = e.touches; const d = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY); const r = stage.getBoundingClientRect(); const px = pinch.mx - r.left, py = pinch.my - r.top; const s = Math.min(2.5, Math.max(0.05, pinch.s*d/pinch.d)); cam = {s, x:px - (px - pinch.x)*s/pinch.s, y:py - (py - pinch.y)*s/pinch.s}; apply(); }, {passive:true});
+stage.addEventListener('touchend', () => { pinch = null; }, {passive:true});
+
+/* reader mode: track the page in view */
+const io = new IntersectionObserver(es => {
+  if(!isReader()) return;
+  for(const en of es) if(en.isIntersecting){ cur = pages.indexOf(en.target); label(); }
+}, {root:stage, rootMargin:'-30% 0px -60% 0px'});
+pages.forEach(p => io.observe(p));
+
+function setMode(){
+  root.classList.toggle('reader', !wideMQ.matches);
+  if(isReader()){ world.style.transform = ''; pages[cur].scrollIntoView({block:'start'}); label(); }
+  else go(cur, true);
+}
+wideMQ.addEventListener('change', setMode);
+const ro = new ResizeObserver(() => { if(!isReader()) fly(overview ? overviewCam() : pageCam(cur), true); });
+ro.observe(stage);
+const fromHash = () => { const i = pages.findIndex(p => '#' + p.id === location.hash); return i < 0 ? 0 : i; };
+window.addEventListener('hashchange', () => go(fromHash()));
+cur = fromHash();
+setMode();
+setTimeout(() => { const h = document.getElementById('hint'); if(h) h.style.opacity = '0'; }, 4500);
+}
+</script>
+</body>
+</html>

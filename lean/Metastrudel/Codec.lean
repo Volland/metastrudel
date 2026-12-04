@@ -2849,11 +2849,8 @@ end CF3
 section
 variable {H : Bytes → Bytes} {h : Id} {ls : List Local} {q : Program}
 
-theorem decode_encode : Good H h ls q → CollisionFree H h q ls →
-    decode H h (rootId H h q) ((encode H h q ls).map toElement) = .ok q := sorry
-
-theorem decodeLocals_encode : Good H h ls q → CollisionFree H h q ls →
-    decodeLocals H h (rootId H h q) ((encode H h q ls).map toElement) = .ok ls := sorry
+/- `decode_encode`, `decodeLocals_encode` and `decodeClause_encode` are stated and
+proved in `Metastrudel/CodecDecode.lean`, after the decoders' completeness lemmas. -/
 
 -- @tg: verifies:: [[openspec:query-codec#Program locals]] {level: proof}
 -- @tg: verifies:: [[openspec:query-codec#Encodable programs]] {level: proof}
@@ -2919,8 +2916,6 @@ theorem encode_commits {g : Graph} {t : Timestamp} :
     refsLive g blake3 h ls q →
     ∃ g' r, commit blake3 g (asserts (encode blake3 h q ls)) t = .ok (g', r) := sorry
 
-theorem decodeClause_encode {c : Clause} : Good H h ls q → CollisionFree H h q ls → c ∈ q.clauses →
-    decodeClause H h (clauseId H h c) ((encode H h q ls).map toElement) = .ok c := sorry
 
 theorem mem_clauseIds {g : List Element} {x : Id} :
     x ∈ clauseIds h g ↔ ∃ e ∈ g, e.live = true ∧ e.home = h ∧ e.type = Q.Clause ∧ e.id = x := by

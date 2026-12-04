@@ -99,7 +99,8 @@ The durable stores (redb, SQLite) implement these store requirements in the task
 
 ## 14. Integration check
 
-- [ ] 14.1 Run `lake build`, `scripts/sorry-count.sh`, `cargo test --workspace --all-features`, `openspec validate add-query-engine --strict`, `tg check`, `tg ontology check`, `tg trace query --gaps` and `tg trace store --gaps`, and `tg cypher` for `Requirement` sections `decided_by` a `Decision` whose status is `proposed`. Verify that all pass, that the `sorry` count did not grow, that the trace reports no requirement without an `implements::` and a `verifies::`, and that the cypher query returns no row.
+- [x] 14.1 Run `lake build`, `scripts/sorry-count.sh`, `cargo test --workspace --all-features`, `openspec validate add-query-engine --strict`, `tg check`, `tg ontology check`, `tg trace query --gaps` and `tg trace store --gaps`, and `tg cypher` for `Requirement` sections `decided_by` a `Decision` whose status is `proposed`. Verify that all pass, that the `sorry` count did not grow, that the trace reports no requirement without an `implements::` and a `verifies::`, and that the cypher query returns no row.
+  - Done 2026-12-04: `lake build` (166 jobs), `sorry-count.sh` (2, baseline 2, down from 12), `cargo test --workspace --all-features` (60 binaries, 0 failed), `openspec validate --strict`, `tg check`, `tg ontology check` all pass; the cypher query returns no row. Every scenario this change adds is implemented and verified. The trace gaps left are scenarios that later changes add to these requirements: add-reasoning (Derived typing with a reasoner, Two join orders around a Call, and its own requirements) and add-persistent-stores (Clock steps back after reopen, Durable stores declare durability, Durable store needs the durable entry point, and the compaction and fault requirements).
 
 ## Workflow follow-up
 

@@ -193,4 +193,23 @@ def generated : List (Program × List Local × Hints) :=
      [.pi 1 [.call (localId blake3 lib (.pred "q" 1)) [.var 1]], .call (localId blake3 lib (.pred "q" 1)) [.var 1]]]⟩).map
   (·.code) == some .nonCanonical
 
+/-! ## Regressions -/
+
+-- a binder's fallback name must stay fresh even when the name table holds
+-- `X_0`, `X__0`, …: `p (X0\ X0 X0)` with `X0` a library function symbol
+-- once printed the binder as `X0`, capturing the symbol
+#guard
+  let ls : List Local := [.pred "p" 1, .sym "X0"]
+  let q : Program := ⟨[.mk (localId blake3 lib (.pred "p" 1))
+    [.lam 0 (.app (localId blake3 lib (.sym "X0")) [.var 0])] []]⟩
+  let N : NameTable := [("X_0", 5, 5), ("X__0", 5, 5)]
+  q.isNormal && isEncodable blake3 lib ls q && isLocalsOk blake3 lib ls q &&
+    presentError blake3 N lib ls q == none &&
+    match normalize blake3 N lib (present blake3 N lib ls [none] q) with
+    | .ok (q', ls', _) => q' == q && ls' == ls
+    | .error _ => false
+
+-- a program with no clause is `Good` but has no spelling `normalize` accepts
+#guard (presentError blake3 names lib [] ⟨[]⟩).map (·.code) == some .notAProgram
+
 end Metastrudel.Query.PresentTests

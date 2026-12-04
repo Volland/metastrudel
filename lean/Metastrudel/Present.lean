@@ -5,7 +5,7 @@ import Metastrudel.Normalize
 
 Design D4 of the query codec: `present H N h ls hints q` writes a canonical
 program back as lean-elpi's clause AST, so that `normalize` reads it back as
-`q` with the same locals (`normalize_present`). Printing to text is
+`q` with the same locals (`normalize_present`, proved in `PresentProof`). Printing to text is
 `Surface.print`; the laws stop at `Elpi.Host.Ast`.
 
 * One spelling per canonical form ([[openspec:query-codec#Canonical printing]]):
@@ -301,13 +301,15 @@ def clauseNames (env : PEnv) (hint : Option String) (c : Clause) : Nat → Strin
   let bs := clauseBinders c
   let fallback (k : Nat) : List String :=
     (List.range n).map fun i => "X" ++ String.ofList (List.replicate k '_') ++ toString i
+  -- each written, tabled, shipped or reserved name rules out at most one `k`
+  let bound := avoid.length + env.N.length + shippedNames.length + reservedGoal.length + 1
   let names : List String :=
     match hint.map (·.splitOn " ") with
     | some hs => if hs.length == n && namingOk env.N bs avoid hs then hs else
-        let k := ((List.range (avoid.length + 1)).find? fun k => namingOk env.N bs avoid (fallback k)).getD 0
+        let k := ((List.range bound).find? fun k => namingOk env.N bs avoid (fallback k)).getD 0
         fallback k
     | none =>
-        let k := ((List.range (avoid.length + 1)).find? fun k => namingOk env.N bs avoid (fallback k)).getD 0
+        let k := ((List.range bound).find? fun k => namingOk env.N bs avoid (fallback k)).getD 0
         fallback k
   fun i => names.getD i ("X" ++ toString i)
 
@@ -386,12 +388,13 @@ def clausesError (c : PCheck) : List Clause → Option CodecError
   | .mk _ args body :: cs => termsError c args <|> goalsError c body <|> clausesError c cs
 end
 
-/-- The first reason `q` has no surface spelling, if any: a local's name that
+/-- The first reason `q` has no surface spelling, if any: no clause at all, a local's name that
 a shipped name or `N` shadows (or that is tagged, or `,`/`:-` for a predicate),
 then per clause a library node outside the positions its name is written in,
 a function symbol nothing names, or a binder index used outside its binder. -/
 def presentError (H : Bytes → Bytes) (N : NameTable) (h : Id) (ls : List Local) (q : Program) :
     Option CodecError :=
+  if q.clauses.isEmpty then some ⟨.notAProgram, .none, "a program has at least one clause"⟩ else
   let shadowed := ls.find? fun l =>
     let n := l.name
     (List.lookup n shippedNames).isSome || N.any (·.1 == n) || isTagged n ||
@@ -406,18 +409,5 @@ def presentError (H : Bytes → Bytes) (N : NameTable) (h : Id) (ls : List Local
 
 def Presentable (H : Bytes → Bytes) (N : NameTable) (h : Id) (ls : List Local) (q : Program) : Prop :=
   presentError H N h ls q = none
-
--- @tg: verifies:: [[openspec:query-codec#Surface round trip]] {level: proof}
--- @tg: verifies:: [[openspec:query-codec#Canonical printing]] {level: proof}
--- @tg: verifies:: [[openspec:query-codec#Value syntax]] {level: proof}
-/-- Presenting a good, presentable program and normalising the AST gives the
-program and its locals back, whatever the hints and the builtin classifier.
-Left open and counted in the Lean baseline (task 3.5): the proof is a
-simulation of `normalize` over the presented AST, with the temporary
-variable of each printed name mapped back to its index by `canonClause`. -/
-theorem normalize_present {H : Bytes → Bytes} {N : NameTable} {h : Id} {ls : List Local}
-    {hs : List (Option String)} {q : Program} {b : String → Bool} :
-    Good H h ls q → Presentable H N h ls q →
-    ∃ hs', normalize H N h (present H N h ls hs q b) = .ok (q, ls, hs') := sorry
 
 end Metastrudel.Query

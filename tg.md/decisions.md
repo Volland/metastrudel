@@ -107,6 +107,10 @@ Format 2 (`lean/Metastrudel/Json.lean`) adds a checker name per request and per 
 
 - motivated_by:: [[tg.md/adr/0073-test-vector-format-registry]] {weight: secondary, note: "format 2 as the registry assigns it to M1"}
 
+Format 3 (`add-persistent-stores` D9) is format 2 with maintenance steps in the `commits` array: `{"compact": "<µs>"}` runs `Db.compact` and `{"reopen": true}` is the identity in the reference. A step's reply holds `compact` (`{"ok": {"horizon", "removed"}}` or `{"err": {"future-horizon": {"horizon", "last"}}}`) or `reopen: true` in place of `result`. Every read goes through the horizon: views, queries and plans below it, and history ranges starting below it, answer `"compacted-view"`, spelled like `"future-view"`. Formats 1 and 2 refuse the steps, and their replies are unchanged because the horizon starts at `Timestamp.min`.
+
+- motivated_by:: [[tg.md/adr/0073-test-vector-format-registry]] {weight: secondary, note: "format 3 as the registry assigns it to M5"}
+
 <option id="replay-from-prelude" outcome="chosen">
 
 Replay sequences of commits from the prelude, so every tested graph is reachable.
@@ -480,6 +484,8 @@ Also pass the live Elements that refer to the home, by link, type or home. The l
 A Call is written by name only when `normalize` reads that name back as the same Call; otherwise `q.call` with the name or `metastrudel.ref`. A constant without a resolving name is `metastrudel.ref`. A hint names the variables only when its names are distinct, read as variables, and clash with no name of the clause.
 
 Some `Good` programs have no surface spelling: a library predicate whose name a shipped name or `q:Name` of the scope shadows, a library node used as a constant, a function symbol nothing names, a binder index used outside its binder. `presentError` reports the first, and the ABI `print` returns it as status 1.
+
+The proof (`PresentProof`) fixed two definitions. The fresh-name search in `clauseNames` is bounded by the clause's name count plus one, so a free name always exists. An empty program is `notAProgram`, because no surface text reads back as one.
 
 <option id="presentable-hypothesis" outcome="chosen">
 

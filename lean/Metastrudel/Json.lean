@@ -2,9 +2,10 @@ import Lean.Data.Json
 import Metastrudel.FastCheck
 import Metastrudel.Plan
 import Metastrudel.History
+import Metastrudel.Compaction
 
 /-!
-# The JSON format of `metastrudel-ref` (formats 1 and 2)
+# The JSON format of `metastrudel-ref` (formats 1, 2 and 3)
 
 Executable shell code (design D9): ids are 32-hex strings, bytes are base64,
 64-bit and larger integers are decimal strings. A request replays commits
@@ -31,13 +32,24 @@ error that refused it), `planChecks` (a query and a plan; the reply is
 `planOk` and the plan's `run` Answers) and `history` (a range, a pattern, a
 limit and a resume cursor; the reply is the events and the cursor of the last
 one). Variables are numbers and an Answer is an array of `[var, term]`.
+
+Format 3 (design D9 of `add-persistent-stores`) is format 2 with maintenance
+steps in the `commits` array: `{"compact": "<µs>"}` compacts the store
+(`Db.compact`) and `{"reopen": true}` is the identity here (a durable store
+closes and reopens). A step may carry the format 2 query entries, run after it.
+Its reply holds `compact`, with `{"ok": {"horizon", "removed"}}` or
+`{"err": {"future-horizon": {"horizon", "last"}}}`, or `reopen: true`, in place
+of `result`. Every read goes through the store's horizon: a view, query or plan
+below it answers `"compacted-view"`, and so does a history range that starts
+below it. Before any compaction the horizon is `Timestamp.min`, so formats 1
+and 2 answer as before.
 -/
 namespace Metastrudel.Js
 open Lean
 
 def formatVersion : Nat := 1
 /-- The formats this reference reads and writes. -/
-def formatVersions : List Nat := [1, 2]
+def formatVersions : List Nat := [1, 2, 3]
 
 /-! ## Hex, base64, integers -/
 
@@ -259,6 +271,17 @@ structure CodecCall where
 
 def codecCallNames : List String := ["parse", "print", "encode", "decode", "clauses", "retract", "echo"]
 
+/-- A format 3 maintenance step between commits (design D9 of `add-persistent-stores`). -/
+inductive Maint
+  | compact (h : Timestamp)
+  | reopen
+  deriving Repr, BEq
+
+/-- One entry of a request's sequence: a commit, or a format 3 maintenance step. -/
+inductive ReqStep
+  | commit (d : Delta) (clock : Timestamp)
+  | maint (m : Maint)
+
 structure Request where
   format : Nat := 1
   hash : String := "blake3"
@@ -272,6 +295,13 @@ structure Request where
   decodes : List (String × Bytes) := []
   /-- Codec calls, answered after the commits (add-query-codec D11). -/
   codec : List CodecCall := []
+  /-- Format 3: the whole sequence, commits and maintenance steps; empty when
+  the sequence is `commits` alone. -/
+  steps : List ReqStep := []
+
+/-- The sequence a request runs: `steps` when given, else its commits. -/
+def Request.seq (r : Request) : List ReqStep :=
+  if r.steps.isEmpty then r.commits.map fun (d, t) => .commit d t else r.steps
 
 def Request.queryAt (r : Request) (i : Nat) : CommitQ := (r.queries[i]?).getD {}
 
@@ -404,8 +434,11 @@ def commitQJ (q : CommitQ) : List (String × Json) :=
 def requestJ (r : Request) : Json :=
   Json.mkObj ([("format", toJson r.format), ("hash", Json.str r.hash)] ++
     (if r.format ≥ 2 then [("checker", Json.str r.checker)] else []) ++ [
-    ("commits", Json.arr (r.commits.zipIdx.map fun ((d, t), i) =>
-      Json.mkObj ([("tx", intStr t), ("delta", Json.arr (d.map opJ).toArray)] ++
+    ("commits", Json.arr (r.seq.zipIdx.map fun (st, i) =>
+      Json.mkObj ((match st with
+        | .commit d t => [("tx", intStr t), ("delta", Json.arr (d.map opJ).toArray)]
+        | .maint (.compact h) => [("compact", intStr h)]
+        | .maint .reopen => [("reopen", Json.bool true)]) ++
         (if r.format ≥ 2 then commitQJ (r.queryAt i) else []))).toArray),
     ("scans", Json.arr (r.scans.map fun s =>
       Json.mkObj [("name", Json.str s.name), ("asOf", asOfSpecJ s.asOf), ("pattern", patternJ s.pattern)]).toArray),
@@ -429,6 +462,14 @@ def resolveAsOf (g : Graph) (a : AsOfSpec) : Option AsOf :=
   else some (match a.valid with | none => .tx t | some v => .bitemporal v t)
 
 def futureView : Json := Json.str "future-view"
+def compactedView : Json := Json.str "compacted-view"
+
+/-- An as-of against a store: `future-view` after the last commit,
+`compacted-view` below the horizon (`Db.view`), else the as-of. -/
+def resolveIn (db : Db) (a : AsOfSpec) : Except Json AsOf :=
+  match resolveAsOf db.graph a with
+  | none => .error futureView
+  | some at_ => if at_.txTime < db.horizon then .error compactedView else .ok at_
 
 /-- The Checker a format 2 commit names, given the checker of the last commit. -/
 def checkerFn : String → Option String → Cand → List Violation
@@ -454,19 +495,21 @@ def scopeOf : Option Id → Scope
 
 open Metastrudel.Eval in
 /-- The reply to a `queries` entry. -/
-def queryReply (g : Graph) (q : QueryQ) : Json :=
-  match resolveAsOf g q.asOf with
-  | none => futureView
-  | some a => match answer g a (scopeOf q.scope) q.args q.query with
+def queryReply (db : Db) (q : QueryQ) : Json :=
+  let g := db.graph
+  match resolveIn db q.asOf with
+  | .error e => e
+  | .ok a => match answer g a (scopeOf q.scope) q.args q.query with
     | .ok l => Json.mkObj [("answers", answersJ l)]
     | .error e => Json.mkObj [("error", evalErrorJ e)]
 
 open Metastrudel.Eval in
 /-- The reply to a `planChecks` entry: the check, and the plan's Answers. -/
-def planReply (g : Graph) (q : PlanQ) : Json :=
-  match resolveAsOf g q.asOf with
-  | none => futureView
-  | some a => Json.mkObj [("planOk", Json.bool (planOk q.query.annotate q.plan)),
+def planReply (db : Db) (q : PlanQ) : Json :=
+  let g := db.graph
+  match resolveIn db q.asOf with
+  | .error e => e
+  | .ok a => Json.mkObj [("planOk", Json.bool (planOk q.query.annotate q.plan)),
       ("answers", answersJ (normalizeAnswers (run g a (scopeOf q.scope) q.plan)))]
 
 /-- The history pattern of a scan pattern, or the reason it is refused. -/
@@ -479,13 +522,16 @@ def historyPatternOf (p : ScanPattern) : Except String History.HistoryPattern :=
   pure { shape := p.shape, home := p.home, type, subject := p.subject, object := p.object }
 
 /-- The reply to a `history` entry: `future-view` when the range ends more than
-1µs after the last commit, `unsupported-pattern`, or the events after the
-cursor (at most `limit`) and the cursor of the last one. -/
-def historyReply (g : Graph) (q : HistoryQ) : Json :=
+1µs after the last commit, `unsupported-pattern`, `compacted-view` when the
+range starts below the horizon, or the events after the cursor (at most
+`limit`) and the cursor of the last one. -/
+def historyReply (db : Db) (q : HistoryQ) : Json :=
+  let g := db.graph
   if q.hi > g.lastTx + 1 then futureView else
   match historyPatternOf q.pattern with
   | .error e => Json.str e
   | .ok p =>
+    if q.lo < db.horizon then compactedView else
     let all := History.history g q.lo q.hi p
     let after := match q.after with
       | none => all
@@ -494,33 +540,52 @@ def historyReply (g : Graph) (q : HistoryQ) : Json :=
     Json.mkObj [("events", Json.arr (page.map eventJ).toArray),
       ("cursor", match page.getLast? with | none => Json.null | some ev => cursorJ (History.cursorOf ev))]
 
+/-- The reply to a compaction step. -/
+def compactReplyJ : Except CompactError (Db × Nat) → Json
+  | .ok (db, n) => Json.mkObj [("ok", Json.mkObj [("horizon", intStr db.horizon), ("removed", toJson n)])]
+  | .error (.futureHorizon h l) =>
+    Json.mkObj [("err", Json.mkObj [("future-horizon", Json.mkObj [("horizon", intStr h), ("last", intStr l)])])]
+
 -- @tg: implements:: [[openspec:typing#Typing reference and differential testing]]
+-- @tg: implements:: [[openspec:store#Compaction horizon]]
+-- @tg: implements:: [[openspec:store#Views are bounded by the compaction horizon]]
 def runRequest (r : Request) : Json := Id.run do
   let H := (hashNamed r.hash).getD blake3
   let v2 := r.format ≥ 2
-  let mut g := base
+  let mut db : Db := Db.empty base
   let mut last : Option String := none
   let mut outs : Array Json := #[]
-  for ((d, clock), i) in r.commits.zipIdx do
+  for (st, i) in r.seq.zipIdx do
     let q := r.queryAt i
     let chk := q.checker.getD r.checker
-    let affected : Json := if !q.affected then Json.null else
-      let cand := mkCand H g d (txTime g clock)
-      if (Rules.all cand).isEmpty then idsJ (Typing.affected cand) else Json.null
-    let outcome := if v2 then Typing.commitChecked (checkerFn chk last) H g d clock else commit H g d clock
-    let res ← match outcome with
-      | .ok (g', cr) => do
-        g := g'
-        if !(cr.asserted.isEmpty && cr.retracted.isEmpty) then last := some chk
-        let rj := resultJ cr
-        pure (Json.mkObj [("ok", if v2 then rj.setObjVal! "checker" (Json.str chk) else rj)])
-      | .error vs => pure (Json.mkObj [("err", Json.arr (vs.map violationJ).toArray)])
-    let scans := r.scans.map fun s => (s.name, match resolveAsOf g s.asOf with
-      | none => futureView
-      | some a => Json.arr ((sortVersions (scan g a s.pattern)).map elementJ).toArray)
-    let lookups := r.lookups.map fun l => (l.name, match resolveAsOf g l.asOf with
-      | none => futureView
-      | some a => match lookup g a l.id with | some e => elementJ e | none => Json.null)
+    let g0 := db.graph
+    let affected : Json := match st with
+      | .commit d clock => if !q.affected then Json.null else
+        let cand := mkCand H g0 d (txTime g0 clock)
+        if (Rules.all cand).isEmpty then idsJ (Typing.affected cand) else Json.null
+      | .maint _ => Json.null
+    let head : (String × Json) ← match st with
+      | .commit d clock => do
+        let outcome := if v2 then Typing.commitChecked (checkerFn chk last) H g0 d clock else commit H g0 d clock
+        match outcome with
+        | .ok (g', cr) => do
+          db := { db with graph := g' }
+          if !(cr.asserted.isEmpty && cr.retracted.isEmpty) then last := some chk
+          let rj := resultJ cr
+          pure ("result", Json.mkObj [("ok", if v2 then rj.setObjVal! "checker" (Json.str chk) else rj)])
+        | .error vs => pure ("result", Json.mkObj [("err", Json.arr (vs.map violationJ).toArray)])
+      | .maint (.compact h) => do
+        let out := db.compact h
+        if let .ok (db', _) := out then db := db'
+        pure ("compact", compactReplyJ out)
+      | .maint .reopen => pure ("reopen", Json.bool true)
+    let g := db.graph
+    let scans := r.scans.map fun s => (s.name, match resolveIn db s.asOf with
+      | .error e => e
+      | .ok a => Json.arr ((sortVersions (scan g a s.pattern)).map elementJ).toArray)
+    let lookups := r.lookups.map fun l => (l.name, match resolveIn db l.asOf with
+      | .error e => e
+      | .ok a => match lookup g a l.id with | some e => elementJ e | none => Json.null)
     let S := Graph.liveSet g
     let extra : List (String × Json) := if !v2 then [] else
       (if q.typed.isEmpty then [] else
@@ -529,12 +594,12 @@ def runRequest (r : Request) : Json := Id.run do
         [("matches", Json.mkObj (q.matchQs.map fun m => (m.name, Json.str (matchAnswer m))))]) ++
       (if q.affected then [("affected", affected)] else []) ++
       (if q.queries.isEmpty then [] else
-        [("queries", Json.mkObj (q.queries.map fun e => (e.name, queryReply g e)))]) ++
+        [("queries", Json.mkObj (q.queries.map fun e => (e.name, queryReply db e)))]) ++
       (if q.planChecks.isEmpty then [] else
-        [("planChecks", Json.mkObj (q.planChecks.map fun e => (e.name, planReply g e)))]) ++
+        [("planChecks", Json.mkObj (q.planChecks.map fun e => (e.name, planReply db e)))]) ++
       (if q.history.isEmpty then [] else
-        [("history", Json.mkObj (q.history.map fun e => (e.name, historyReply g e)))])
-    outs := outs.push (Json.mkObj ([("result", res), ("scans", Json.mkObj scans), ("lookups", Json.mkObj lookups)] ++ extra))
+        [("history", Json.mkObj (q.history.map fun e => (e.name, historyReply db e)))])
+    outs := outs.push (Json.mkObj ([head, ("scans", Json.mkObj scans), ("lookups", Json.mkObj lookups)] ++ extra))
   let decodes := r.decodes.map fun (n, b) => (n, match decodeBytes b with | some e => elementJ e | none => Json.null)
   return Json.mkObj [("format", (r.format : Nat)), ("commits", Json.arr outs), ("decodes", Json.mkObj decodes)]
 
@@ -772,6 +837,15 @@ def parseCommitQ (c : Json) : Except String CommitQ := do
   let history ← (arrOr c "history").toList.mapM parseHistoryQ
   pure { checker, typed, matchQs, affected, queries, planChecks, history }
 
+/-- One entry of `commits`: a commit, or (format 3) a `compact` or `reopen` step. -/
+def parseStep3 (c : Json) : Except String ReqStep := do
+  if let some h := getOpt c "compact" then return .maint (.compact (← parseInt h))
+  if let some b := getOpt c "reopen" then
+    unless (← b.getBool?) do throw "reopen must be true"
+    return .maint .reopen
+  let d ← (arrOr c "delta").toList.mapM parseOp
+  pure (.commit d (← parseInt (← c.getObjVal? "tx")))
+
 def parseRequest (j : Json) : Except String Request := do
   let fmt ← (← j.getObjVal? "format").getNat?
   unless formatVersions.contains fmt do throw s!"unknown format {fmt}"
@@ -785,9 +859,10 @@ def parseRequest (j : Json) : Except String Request := do
     | none => pure "none"
     | some n => parseCheckerName n
   let cs := (arrOr j "commits").toList
-  let commits ← cs.mapM fun c => do
-    let d ← (arrOr c "delta").toList.mapM parseOp
-    pure (d, ← parseInt (← c.getObjVal? "tx"))
+  let seq ← cs.mapM parseStep3
+  let commits := seq.filterMap fun | .commit d t => some (d, t) | .maint _ => none
+  let hasMaint := seq.any fun | .maint _ => true | .commit .. => false
+  if fmt < 3 && hasMaint then throw s!"compact and reopen steps are format 3"
   let queries ← cs.mapM parseCommitQ
   if fmt == 1 && ((getOpt j "checker").isSome || queries.any (!·.isDefault)) then
     throw "format 1 request with format 2 entries"
@@ -807,7 +882,7 @@ def parseRequest (j : Json) : Except String Request := do
            source := (getOpt c "source").bind (·.getStr?.toOption) : CodecCall }
   if fmt != 1 && !codec.isEmpty then throw "codec calls are format 1"
   pure { format := fmt, hash, checker, commits, queries := if fmt == 1 then [] else queries, scans, lookups, decodes,
-         codec }
+         codec, steps := if hasMaint then seq else [] }
 
 /-- Round trip check of the codec helpers. -/
 example : True := trivial

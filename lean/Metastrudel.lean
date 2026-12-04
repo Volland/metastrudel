@@ -8,8 +8,10 @@ import Metastrudel.Vocab
 import Metastrudel.Wire
 import Metastrudel.Query
 import Metastrudel.Codec
+import Metastrudel.CodecDecode
 import Metastrudel.Normalize
 import Metastrudel.Present
+import Metastrudel.PresentProof
 import Metastrudel.Surface
 import Metastrudel.Export
 import Metastrudel.Graph
