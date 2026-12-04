@@ -39,9 +39,9 @@ Coverage verified for the §7 DSL:
 
 Metastrudel pins lean-elpi in `lean/lakefile.lean` at commit `b8f861a` (2026-12-02), the merge of PR #4 into `main` (after PR #3 and the 0.4.2 release). The pin moves to the next tag once lean-elpi releases one.
 
-This constraint binds the query-codec requirement "Parsing through Elpi.Host only" (must); the typed `constrains` edge to it is added when `add-query-codec` is archived, because doc links resolve only against archived specs.
+This constraint binds the query-codec requirement "Parsing through Elpi.Host only" (must); `tg` resolves `openspec:` links only in code annotations, not in docs, so it is named here rather than as a typed edge.
 
-It also binds the reasoning requirements "lean-elpi runs in-process through Elpi.Host", "lean-elpi program encoding" and "lean-elpi host API change" (must); those edges are added when `add-reasoning` is archived.
+It also binds the reasoning requirements "lean-elpi runs in-process through Elpi.Host", "lean-elpi program encoding" and "lean-elpi host API change" (must); `tg` resolves `openspec:` links only in code annotations, so they are named here rather than as typed edges.
 
 ## lean-elpi literal set
 
@@ -53,7 +53,7 @@ Source: `Elpi/Host/Ast.lean`, `Elpi/Core/Term.lean` (lean-elpi 0.4.2)
 - constrains:: [[decisions#Comparisons use M3's cmp in both engines]] {strength: must, note: "lean-elpi's native < is not used"}
 - constrains:: [[decisions#lean-elpi reached through host predicates]] {strength: must, note: "termOfValue emits the normal form"}
 
-It binds the reasoning requirements "Value comparisons agree across engines" and "Values reach lean-elpi in normal form" (must); those edges are added when `add-reasoning` is archived.
+It binds the reasoning requirements "Value comparisons agree across engines" and "Values reach lean-elpi in normal form" (must); `tg` resolves `openspec:` links only in code annotations, so they are named here rather than as typed edges.
 
 ## lean-elpi trust boundary
 
@@ -70,7 +70,7 @@ Claims about verified behaviour must stop at the codec.
 - constrains:: [[tg.md/adr/0011-match-and-call]] {strength: must, note: "round-trip claims stop at the codec"}
 - constrains:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {strength: must, note: "what counts as proved"}
 
-It binds the reasoning requirement "Engines agree where lean-elpi terminates" (must): proofs stop at `Datalog.lean`, lean-elpi is tested differentially. That edge is added when `add-reasoning` is archived.
+It binds the reasoning requirement "Engines agree where lean-elpi terminates" (must): proofs stop at `Datalog.lean`, lean-elpi is tested differentially. `tg` resolves `openspec:` links only in code annotations, so it is named here rather than as a typed edge.
 
 ## Decidable write-time checking
 
@@ -96,7 +96,7 @@ Source: `docs/predesign.md` §4 and `openspec/config.yaml`, fixed constraints
 - constrains:: [[decisions#One Reasoner trait over both engines]] {strength: must, note: "metastrudel-reason-* depend on metastrudel-core only"}
 - constrains:: [[decisions#One Budget and a closed error list]] {strength: must, note: "Budget, Outcome and errors live in the core"}
 
-It binds the reasoning requirements "Reasoning crates depend only on the core", "Reasoner interface" and "Typer takes an explicit External judgment" (must); those edges are added when `add-reasoning` is archived.
+It binds the reasoning requirements "Reasoning crates depend only on the core", "Reasoner interface" and "Typer takes an explicit External judgment" (must); `tg` resolves `openspec:` links only in code annotations, so they are named here rather than as typed edges.
 
 ## Operating-system durability
 
@@ -104,7 +104,9 @@ A write is durable only once the operating system's sync for it returns (`fsync`
 
 Source: POSIX `fsync`/`rename` semantics and the macOS `F_FULLFSYNC` note, as relied on by redb and SQLite
 
-- constrains:: [[tg.md/adr/0085-crash-model-and-synchronous-durability]] {strength: must, note: "the openspec:persistence#Durable commit edge is added when add-persistent-stores is archived"}
+- constrains:: [[tg.md/adr/0085-crash-model-and-synchronous-durability]] {strength: must}
+
+It binds the persistence requirement "Durable commit" (must). `tg` resolves `openspec:` links only in code annotations, not in docs, so the typed edge goes to the ADR and the requirement is named here.
 
 ## Advisory locks
 
@@ -112,7 +114,9 @@ File locks between processes are advisory, belong to the open file description (
 
 Source: `flock(2)` and `fcntl(2)` on Linux and macOS, and the `fs4` crate
 
-- constrains:: [[tg.md/adr/0057-one-process-per-database]] {strength: must, note: "the openspec:persistence#One process per database edge is added when add-persistent-stores is archived"}
+- constrains:: [[tg.md/adr/0057-one-process-per-database]] {strength: must}
+
+It binds the persistence requirement "One process per database" (must). `tg` resolves `openspec:` links only in code annotations, not in docs, so the typed edge goes to the ADR and the requirement is named here.
 
 ## Crash model
 
@@ -120,4 +124,6 @@ A crash may lose any write after the last completed sync, keep any subset of the
 
 Source: [[tg.md/adr/0085-crash-model-and-synchronous-durability]]
 
-- constrains:: [[tg.md/adr/0085-crash-model-and-synchronous-durability]] {strength: must, note: "the openspec:persistence#Fault-injection testing edge is added when add-persistent-stores is archived"}
+- constrains:: [[tg.md/adr/0085-crash-model-and-synchronous-durability]] {strength: must}
+
+It binds the persistence requirement "Fault-injection testing" (must). `tg` resolves `openspec:` links only in code annotations, not in docs, so the typed edge goes to the ADR and the requirement is named here.
