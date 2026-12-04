@@ -61,7 +61,7 @@ Verification: proof (`ruleBase_home`); differential.
 
 ### Requirement: Hypothetical clauses are not rules
 Rule bases SHALL be built from the codec's `clausesOf`, and neither Lean nor Rust SHALL select clauses by reading `q:` elements otherwise. A hypothetical clause (a `q:HypClause`, the target of `q:assume`) SHALL never be a clause of any predicate ([[tg.md/adr/0078-hypothetical-clauses-are-not-rules]]).
-Verification: proof (`ruleBase_noHyp`, from the codec's `clausesOf_spec`); differential.
+Verification: proof (`ruleBase_noHyp`, from the codec's `clausesOf_sound`); differential.
 
 #### Scenario: Hypothetical clause is not a rule
 - **GIVEN** a clause `s X :- (q X :- r X) => q X.` homed in library L with `q` and `r`, and no stored clause whose head Calls `q`
@@ -83,13 +83,18 @@ Verification: proof (`answers_scope_local`, over the scopes in `scopesReached P 
 - **THEN** alice is an answer
 
 ### Requirement: q.here in a clause is the scope of the Call
-Inside a clause, the shipped constant `q.here` SHALL be the scope of the Call being evaluated, for its Matches, its Calls and its uses of `of` alike; only in the clause a run starts from (an ad-hoc goal or the stored query run) SHALL it be the run's scope.
+Inside a clause, the shipped constant `q.here` SHALL be the scope of the Call being evaluated, for its Matches, its Calls and its uses of `of` alike; only in the clause a run starts from (an ad-hoc goal or the stored query run) SHALL it be the run's scope. In scope All, a Match slot holding `q.here` SHALL match no Element.
 Verification: proof (`answers_scope_local`; a `#guard`); differential.
 
 #### Scenario: q.here in a clause is the Call's scope
 - **GIVEN** alice of declared type Person, team42 binding nothing, and a clause `staff X :- el X _ _, person X.` homed in library L, whose `person X` is `of q.here X person`
 - **WHEN** the query `team42 |- staff X` runs in scope All
 - **THEN** the Match and `of` in the clause are both judged in team42, not in All or Root
+
+#### Scenario: q.here in a Match slot in scope All
+- **GIVEN** a clause `self X :- el X _ q.here.` homed in library L
+- **WHEN** the query `self X` runs in scope All
+- **THEN** the Match has no answers, since All is not an id, and the solve completes with no error
 
 ### Requirement: Scoped goals in clauses
 A goal `M |- G` inside a clause SHALL evaluate G, including its Calls, in scope M alone ([[tg.md/adr/0046-scopes-do-not-accumulate]]). M SHALL be bound when the goal is reached; a scope that is a Value or not a Context in the view SHALL have no members, as in the query semantics.
@@ -482,6 +487,16 @@ Verification: unit (one test per error kind on each reasoner that can raise it).
 - **WHEN** a goal Calls an element with no visible clause, once routed to datalog and once forced to lean-elpi
 - **THEN** both fail with `unknown-predicate` naming that element
 
+
+### Requirement: Undecodable clauses fail the solve
+A stored clause of the rule base that does not decode SHALL fail the solve with `engine`, carrying the codec error code and naming the clause. The error is deterministic in the data, so it is an outcome `error` and not a fault ([[tg.md/adr/0084-check-errors-deterministic-vs-infrastructure]]).
+Verification: unit (a hand-built store with a corrupt `q:Clause`); differential.
+
+#### Scenario: Corrupt stored clause
+- **GIVEN** a predicate p in library L with one clause whose body positions are not 1..n
+- **WHEN** a goal calling p is solved on either reasoner
+- **THEN** the solve fails with `engine`, the code `malformed-node` and the clause's id, and the store is unchanged
+
 ### Requirement: Router notes
 Router findings SHALL be notes returned with the plan, never errors, and the notes SHALL be exactly: a fragment reason ([[openspec:reasoning#Fragment reasons]]), `floundering-risk`, `not-stratified`, `foreign-clause` and `typing-clause-ignored`, each naming the clause, predicate or cycle concerned.
 Verification: unit (one test per note).
@@ -532,7 +547,7 @@ Verification: unit (a source check).
 - **THEN** it finds no `panic!`, `get!` or `[i]!`, and it fails on an inserted `xs[0]!`
 
 ### Requirement: Derived typing predicate
-The shipped builtin `of` (what `p X` Calls) SHALL be M1's derived typing: `of S X T` SHALL hold exactly when `Typed holdsNone V M X T` ([[openspec:typing#Derived typing]], [[tg.md/adr/0007-one-declared-type]]), with V the solve's view and M the Context of the scope S. It covers declared types, `sub_of`, the Parameters M binds through its `conforms_to` Bindings, Primitives and refinements.
+The shipped builtin `of` (what `p X` Calls) SHALL be M1's derived typing: `of S X T` SHALL hold exactly when `Typed holdsNone V M M X T` ([[openspec:typing#Derived typing]], [[tg.md/adr/0007-one-declared-type]]), with V the solve's view and M the Context of the scope S (also the carrier). It covers declared types, `sub_of`, the Parameters M binds through its `conforms_to` Bindings, Primitives and refinements.
 Verification: proof (`of_iff`, through M1's `typed_check_iff`); differential.
 
 #### Scenario: Subtype counts

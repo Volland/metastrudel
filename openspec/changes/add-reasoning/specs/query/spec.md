@@ -21,7 +21,7 @@ Verification: unit.
 
 ### Requirement: Plans preserve answers
 Running any plan that `planOk` accepts SHALL give exactly the Answers of the query, whatever statistics produced it, for every interpretation of Calls. See [[tg.md/adr/0048-statistics-are-advisory]].
-Verification: proof (`plan_preserves_answers`; `plan_preserves_answers_calls`: for a safe q, an accepted p and every finite scope-indexed interpretation I, `run g a s I p` and `eval g a s I q` have the same members); differential (Rust plans pass `planOk` in `metastrudel-ref`, and their runs equal `eval`, with and without Calls).
+Verification: proof (`plan_preserves_answers`; `plan_preserves_answers_calls`: for safe q, accepted p and finite scope-indexed I, `run g a s I p` and `eval g a s I q` agree); differential (Rust plans pass `planOk` in `metastrudel-ref`; runs equal `eval`, with and without Calls).
 
 #### Scenario: Two join orders, one answer set
 - **WHEN** the query `owner E X, item E A` is planned once with item Links estimated rare and once with owner Links estimated rare
@@ -43,7 +43,7 @@ Verification: integration (a counting reasoner); differential (runs with Calls a
 - **THEN** the reasoner is asked for exactly two solves of `reach`, one in team42 and one in team7
 
 ### Requirement: Calls have a scope-indexed interpretation
-`IsAnswer`, `eval` and `run` SHALL take a scope-indexed interpretation of Calls, a set of argument tuples for each (scope, predicate); a Call holds for an assignment exactly when its argument tuple is in the interpretation at the Call's scope and predicate. With a Reasoner, the interpretation SHALL be the perfect model of the rule base read from the run's view ([[openspec:reasoning#Least-fixpoint semantics]]).
+`IsAnswerI` (and through it `IsAnswer`), `eval` and `run` SHALL take a scope-indexed interpretation of Calls, a set of argument tuples for each (scope, predicate); a Call holds for an assignment exactly when its argument tuple is in the interpretation at the Call's scope and predicate. With a Reasoner, the interpretation SHALL be the perfect model of the rule base read from the run's view ([[openspec:reasoning#Least-fixpoint semantics]]).
 Verification: proof (`plan_preserves_answers_calls`).
 
 #### Scenario: A Call means different relations in two scopes
