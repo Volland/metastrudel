@@ -1,0 +1,138 @@
+import Metastrudel.Frontend.Sparql.Translate
+import Metastrudel.Frontend.Sparql.ParseTests
+
+/-!
+# SPARQL translation: golden DSL text and structural checks
+
+`#guard`s over `translate` (task 3.2). Each query of
+`testvectors/frontends/sparql/translate/queries.txt` is translated and its program
+printed as DSL text, with the entry named `ans` and the auxiliary predicates
+`aux1`, `aux2`, … in definition order (the hashed names are not stable text);
+the text of all of them must equal `golden.txt`. The queries are the scenarios
+of the spec requirements Front-ends translate into the DSL, Optional patterns
+compile to presence masks and Absence and existence are scoped, and one query
+per construct of design D4/D5.
+-/
+namespace Metastrudel.Frontend.Sparql.TranslateTests
+
+open Metastrudel Metastrudel.Frontend Metastrudel.Frontend.Sparql Metastrudel.Frontend.Sparql.Tests
+open Metastrudel.Query (Slot Goal Clause)
+
+def ppValue : Value → String
+  | .bool b => toString b
+  | .int n => toString n
+  | v => reprStr v
+
+def ppTerm (nm : Id → String) : Query.Term → String
+  | .var i => s!"V{i}"
+  | .const x => nm x
+  | .val v => ppValue v
+  | .app f _ => s!"({nm f} …)"
+  | .lam _ _ => "λ"
+
+def ppSlot (nm : Id → String) : Option Slot → String
+  | none => "_"
+  | some (.var i) => s!"V{i}"
+  | some (.const x) => nm x
+  | some (.val v) => ppValue v
+
+def ppShape : Option Query.Shape → String
+  | some .link => " link"
+  | some .atom => " atom"
+  | none => ""
+
+mutual
+def ppGoal (nm : Id → String) : Goal → String
+  | .match_ m =>
+    s!"match[{ppSlot nm m.id} {ppSlot nm m.home} {ppSlot nm m.ty}{if m.withSubtypes then "+" else ""} {ppSlot nm m.subject} {ppSlot nm m.object}{ppShape m.shape}]"
+  | .call p as => s!"{nm p}({", ".intercalate (as.map (ppTerm nm))})"
+  | .or l r => s!"({ppGoals nm l} ; {ppGoals nm r})"
+  | .not b => s!"not ({ppGoals nm b})"
+  | .pi _ b => s!"pi ({ppGoals nm b})"
+  | .sigma _ b => s!"sigma ({ppGoals nm b})"
+  | .hyp _ b => s!"hyp ({ppGoals nm b})"
+  | .within s b => s!"{ppSlot nm (some s)} |- ({ppGoals nm b})"
+def ppGoals (nm : Id → String) : List Goal → String
+  | [] => "true"
+  | gs => ", ".intercalate (gs.map (ppGoal nm))
+end
+
+/-- The names of a Compiled query's predicates: `ans`, then `aux1`, … in order. -/
+def namer (c : Compiled) : Id → String := fun x =>
+  let preds := (c.program.clauses.map Clause.pred).eraseDups
+  if x == c.entry then "ans" else
+  match preds.idxOf? x with
+  | some i => s!"aux{i + 1}"
+  | none => s!"#{x.raw}"
+
+def ppProgram (c : Compiled) : String :=
+  let nm := namer c
+  "\n".intercalate (c.program.clauses.map fun
+    | .mk p a b => s!"{nm p}({", ".intercalate (a.map (ppTerm nm))}) :- {ppGoals nm b}.")
+
+def home : Id := ⟨5000⟩
+
+def compileSrc (src : String) : Except FrontendError Compiled := do
+  let env := corpusEnv src
+  translate blake3 home env (← check env src)
+
+def render (src : String) : String :=
+  match compileSrc src with
+  | .ok c => s!"-- {src}\n{ppProgram c}\n"
+  | .error e => s!"-- {src}\nerror {e.kind.name}\n"
+
+def queriesText : String := include_str "../../../../testvectors/frontends/sparql/translate/queries.txt"
+def goldenText : String := include_str "../../../../testvectors/frontends/sparql/translate/golden.txt"
+
+def queries : List String := (queriesText.splitOn "\n").filter (!·.isEmpty)
+
+def rendered : String := "\n".intercalate (queries.map render)
+
+-- @tg: verifies:: [[openspec:frontends#Front-ends translate into the DSL]] {level: unit}
+#guard queries.length == 14
+#guard rendered == goldenText
+
+/-! ## Structure -/
+
+def okOf (src : String) : Option Compiled := (compileSrc src).toOption
+
+def PFX : String := "PREFIX ms: <https://metastrudel.dev/ms#> "
+
+/-- Positive goals, then comparisons, then negations, in every clause. -/
+def ordered (c : Compiled) : Bool :=
+  c.program.clauses.all fun | .mk _ _ b => (b.map goalRank).Pairwise (· ≤ ·) |> decide
+
+#guard queries.all fun s => (okOf s).all ordered
+
+-- The entry is the last predicate of the program, and its arity is two per projected column.
+#guard queries.all fun s => (okOf s).all fun c =>
+  (c.program.clauses.getLast?.map Clause.pred) == some c.entry
+#guard (okOf (PFX ++ "SELECT ?x ?y WHERE { ?x ms:owns ?y }")).all fun c =>
+  c.shape.columns == [("x", 0), ("y", 1)]
+
+-- Modifiers are positions in the projection.
+#guard (okOf (PFX ++ "SELECT ?x ?y WHERE { ?x ms:a ?y } ORDER BY DESC(?y) LIMIT 5 OFFSET 2")).all fun c =>
+  c.modifiers == { order := [(1, .desc)], offset := 2, limit := some 5 }
+
+-- Renaming every variable consistently does not change the program (D8).
+#guard (okOf (PFX ++ "SELECT ?x ?a WHERE { ?x ms:min ?m OPTIONAL { ?x ms:age ?a FILTER(?a > ?m) } }")).map
+    (·.program) ==
+  (okOf (PFX ++ "SELECT ?p ?q WHERE { ?p ms:min ?r OPTIONAL { ?p ms:age ?q FILTER(?q > ?r) } }")).map (·.program)
+
+-- Auxiliary predicates are named by their clauses, so another query with the same
+-- optional part shares the names (and differs in nothing else but the entry).
+#guard (okOf (PFX ++ "SELECT ?x WHERE { ?x ms:a ?y }")).map (·.entry) !=
+  (okOf (PFX ++ "SELECT ?x WHERE { ?x ms:a ?y . ?y ms:a ?z }")).map (·.entry)
+
+-- A program past the clause limit is a `limit` error naming it.
+#guard match translate blake3 home
+    { corpusEnv (PFX ++ "SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } }") with
+      limits := { clauses := 2 } }
+    (match check (corpusEnv (PFX ++ "SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } }"))
+      (PFX ++ "SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } }") with
+     | .ok q => q
+     | .error _ => default) with
+  | .error e => e.kind == .limit && e.limit == some ("program-clauses", 2)
+  | .ok _ => false
+
+end Metastrudel.Frontend.Sparql.TranslateTests

@@ -1569,3 +1569,13 @@ The Lean SPARQL parser steps over excluded constructs it can skip and stops at t
 - motivated_by:: [[decisions#Lean holds the whole front-end]] {weight: secondary, note: "total parser"}
 
 A path modifier, `FROM`, a variable class and `OPTIONAL` inside `MINUS` are recorded and parsing goes on; at any other excluded construct the parser stops, and the result is the construct faults recorded up to and including it. A syntax fault after that point is then not seen. The parser is total by a fuel of eight times the token count; running out, or nesting deeper than the depth limit, is the `depth` limit in phase 1, with the source-size limit checked before lexing. Phase 5 measures the optional-part and union-branch limits; the program-clause limit is measured by translation, after phase 5. Value classes come with the name table (`Env.valueClasses`, every Primitive included), since a refined value type is not visible in the table's declared type.
+
+## SPARQL translation names its predicates from the home and keeps the optional part's left side
+
+`Sparql.translate H h env q` takes the hash and the home because an auxiliary predicate's id is `auxPred H h`; `Compiled` carries the `locals` the M2 encoder needs, and `compile` is that encoder and nothing else (add-query-frontends 3.2).
+
+- motivated_by:: [[tg.md/adr/0089-front-end-queries-run-unstored]] {weight: primary, note: "names hash the predicate's own clauses, bottom-up"}
+- motivated_by:: [[decisions#Optional parts compile to bound flags and Kleene filters]] {weight: secondary}
+- motivated_by:: [[decisions#Front-ends translate into DSL programs]] {weight: secondary}
+
+`translate` is total by fuel (two units per nesting level, `4 * depth + 16`), so the proofs of 3.3 are inductions on it. Definitions are created callee-first, which lets `nameDefs` replace placeholder ids by the ids already assigned, renumber each clause by binding order and hash it. An optional part adds `left_i`, `ex_i` and `opt_i`, with S the variables of the enclosing pattern that the part mentions; the enclosing clause keeps the left side's own goals and then calls `opt_i`, so the variables of the left side outside S stay bound, which the design's `left_i(S), opt_i(...)` form would lose. Goals are ordered positive, comparison, negation in every clause. A union gives its variables a flag when some branch leaves one unbound; a variable the outside already binds takes the outside's flag. Known gaps for the soundness proofs (5.4): a union variable that an earlier pattern binds and a branch leaves unbound is not compatible with every row, as SPARQL's join would make it, and the source variable names (`q:hints`) are dropped from `Compiled`.

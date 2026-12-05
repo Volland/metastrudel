@@ -1,0 +1,14 @@
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x WHERE { ?x ms:owner ?y }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x ?y WHERE { ?x ms:owns ?y }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a FILTER(?a > 17) } }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x ?a WHERE { ?x ms:min ?m OPTIONAL { ?x ms:age ?a FILTER(?a > ?m) } }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x WHERE { { ?x ms:a ?y } UNION { ?x ms:b ?z } }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x WHERE { ?x ms:a ?y MINUS { ?x ms:b ?z } }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x WHERE { ?x ms:a ?y FILTER NOT EXISTS { ?x ms:b ?z } }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x WHERE { ?x ms:a ?y FILTER EXISTS { ?x ms:b ?z } }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x WHERE { GRAPH ?g { ?x ms:a ?y } }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x WHERE { GRAPH ms:lib { ?x ms:a ?y } }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x ?y WHERE { ?x ms:a ?y FILTER(?y < 3 || !BOUND(?x)) } ORDER BY DESC(?y) LIMIT 5 OFFSET 2
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x WHERE { ?x (ms:a|ms:b)/^ms:c ?y }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x ?p WHERE { ?x ?p ms:o }

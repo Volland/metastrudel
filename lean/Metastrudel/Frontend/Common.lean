@@ -272,6 +272,9 @@ structure Compiled where
   entry : Id
   shape : ResultShape
   modifiers : Modifiers
+  /-- The names of the program's predicates (every `auxName`, with its arity), which
+  the M2 encoder stores as the `q:Pred` nodes of the program. -/
+  locals : List Query.Local := []
   deriving DecidableEq, Repr, Inhabited
 
 /-- One result row: per projected column, a Term or unbound. -/
