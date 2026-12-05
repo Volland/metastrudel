@@ -2,6 +2,7 @@ import Metastrudel.Datalog
 import Metastrudel.Plan
 import Metastrudel.Typing
 import Metastrudel.Codec
+import Metastrudel.Datalog.Strata
 
 /-!
 # Datalog semantics: `of`, the scope-indexed perfect model and `answers`
@@ -510,6 +511,95 @@ end
 
 
 
+/-! ### Evaluation depends only on the membership of the fact sets -/
+
+theorem isEmpty_congr {α : Type} {L L' : List α} (h : ∀ x, x ∈ L ↔ x ∈ L') :
+    L.isEmpty = L'.isEmpty := by
+  cases hL : L.isEmpty <;> cases hL' : L'.isEmpty
+  · rfl
+  · exfalso
+    rw [List.isEmpty_iff] at hL'
+    subst hL'
+    obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil L (fun h => by simp [h] at hL)
+    exact absurd ((h x).mp hx) (by simp)
+  · exfalso
+    rw [List.isEmpty_iff] at hL
+    subst hL
+    obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil L' (fun h => by simp [h] at hL')
+    exact absurd ((h x).mpr hx) (by simp)
+  · rfl
+
+mutual
+theorem evalLit_equiv (E E' : Env) (hV : E'.V = E.V) (hd : E'.dom = E.dom)
+    (hp : ∀ f, f ∈ E'.pos ↔ f ∈ E.pos) (hn : ∀ f, f ∈ E'.neg ↔ f ∈ E.neg) (b : Bool) (s : Scope) :
+    ∀ (σ : Subst) (l : Lit) (σ' : Subst), σ' ∈ evalLit E b s σ l ↔ σ' ∈ evalLit E' b s σ l
+  | σ, .match_ m, σ' => by
+    obtain ⟨V, dom, pos, neg⟩ := E; obtain ⟨V', dom', pos', neg'⟩ := E'
+    simp only at hV hd; subst hV; subst hd; exact Iff.rfl
+  | σ, .call p args, σ' => by
+    obtain ⟨V, dom, pos, neg⟩ := E; obtain ⟨V', dom', pos', neg'⟩ := E'
+    simp only at hV hd hp hn; subst hV; subst hd
+    by_cases hof : p = Eval.Builtin.of
+    · simp only [evalLit, hof, ite_true]; exact Iff.rfl
+    · simp only [evalLit, hof, ite_false, List.mem_filterMap, List.mem_filter]
+      cases b
+      · simp only [Bool.false_eq_true, ite_false]
+        constructor
+        · rintro ⟨f, hf, hb⟩; exact ⟨f, ⟨(hp f).mpr hf.1, hf.2⟩, hb⟩
+        · rintro ⟨f, hf, hb⟩; exact ⟨f, ⟨(hp f).mp hf.1, hf.2⟩, hb⟩
+      · simp only [ite_true]
+        constructor
+        · rintro ⟨f, hf, hb⟩; exact ⟨f, ⟨(hn f).mpr hf.1, hf.2⟩, hb⟩
+        · rintro ⟨f, hf, hb⟩; exact ⟨f, ⟨(hn f).mp hf.1, hf.2⟩, hb⟩
+  | σ, .cmp op a c, σ' => by simp only [evalLit]
+  | σ, .neg body, σ' => by
+    have hemp := isEmpty_congr (evalLits_equiv E E' hV hd hp hn true s σ body)
+    simp only [evalLit, hemp]
+  | σ, .or l r, σ' => by
+    simp only [evalLit, List.mem_append]
+    rw [evalLits_equiv E E' hV hd hp hn b s σ l σ', evalLits_equiv E E' hV hd hp hn b s σ r σ']
+  | σ, .scoped m body, σ' => by
+    simp only [evalLit, hV]
+    cases scopeOf s σ m with
+    | none => exact Iff.rfl
+    | some s' =>
+      simp only
+      by_cases hc : isContextB E.V s' = true
+      · simp only [hc, ite_true]; exact evalLits_equiv E E' hV hd hp hn b s' σ body σ'
+      · simp only [hc, ite_false]; exact Iff.rfl
+theorem evalLits_equiv (E E' : Env) (hV : E'.V = E.V) (hd : E'.dom = E.dom)
+    (hp : ∀ f, f ∈ E'.pos ↔ f ∈ E.pos) (hn : ∀ f, f ∈ E'.neg ↔ f ∈ E.neg) (b : Bool) (s : Scope) :
+    ∀ (σ : Subst) (ls : List Lit) (σ' : Subst), σ' ∈ evalLits E b s σ ls ↔ σ' ∈ evalLits E' b s σ ls
+  | σ, [], σ' => Iff.rfl
+  | σ, l :: ls, σ' => by
+    simp only [evalLits, List.mem_flatMap]
+    constructor
+    · rintro ⟨τ, hτ, hr⟩
+      exact ⟨τ, (evalLit_equiv E E' hV hd hp hn b s σ l τ).mp hτ,
+        (evalLits_equiv E E' hV hd hp hn b s τ ls σ').mp hr⟩
+    · rintro ⟨τ, hτ, hr⟩
+      exact ⟨τ, (evalLit_equiv E E' hV hd hp hn b s σ l τ).mpr hτ,
+        (evalLits_equiv E E' hV hd hp hn b s τ ls σ').mpr hr⟩
+end
+
+theorem tpOn_congr (P : List DClause) (V : List Element) (dom : List Term) (D : List (Scope × Id))
+    (lower lower' I I' : FactSet) (hl : ∀ f, f ∈ lower' ↔ f ∈ lower) (hi : ∀ f, f ∈ I' ↔ f ∈ I)
+    (f : Scope × Id × List Term) : f ∈ tpOn P V dom D lower' I' ↔ f ∈ tpOn P V dom D lower I := by
+  simp only [tpOn, List.mem_flatMap, List.mem_map]
+  constructor
+  · rintro ⟨⟨s, p⟩, hD, c, hc, t, ht, rfl⟩
+    refine ⟨⟨s, p⟩, hD, c, hc, t, ?_, rfl⟩
+    unfold evalClause at ht ⊢
+    rw [List.mem_filterMap] at ht ⊢
+    obtain ⟨σ, hσ, hm⟩ := ht
+    exact ⟨σ, (evalLits_equiv ⟨V, dom, I, lower⟩ ⟨V, dom, I', lower'⟩ rfl rfl hi hl false s (fun _ => none) c.body σ).mpr hσ, hm⟩
+  · rintro ⟨⟨s, p⟩, hD, c, hc, t, ht, rfl⟩
+    refine ⟨⟨s, p⟩, hD, c, hc, t, ?_, rfl⟩
+    unfold evalClause at ht ⊢
+    rw [List.mem_filterMap] at ht ⊢
+    obtain ⟨σ, hσ, hm⟩ := ht
+    exact ⟨σ, (evalLits_equiv ⟨V, dom, I, lower⟩ ⟨V, dom, I', lower'⟩ rfl rfl hi hl false s (fun _ => none) c.body σ).mp hσ, hm⟩
+
 /-- Within a stratum, with the lower strata fixed, `tp` is monotone. -/
 theorem tp_monotone (P : List DClause) (g : Graph) (a : AsOf) (lower I J : FactSet) :
     FSub I J → FSub (tp P g a lower I) (tp P g a lower J) := by
@@ -524,7 +614,128 @@ theorem tp_monotone (P : List DClause) (g : Graph) (a : AsOf) (lower I J : FactS
 
 /-- A stratified rule base has one perfect model. -/
 theorem perfect_unique (P : List DClause) (g : Graph) (a : AsOf) (I J : FactSet) :
-    IsPerfect P g a I → IsPerfect P g a J → ∀ f, f ∈ I ↔ f ∈ J := sorry
+    IsPerfect P g a I → IsPerfect P g a J → ∀ f, f ∈ I ↔ f ∈ J := by
+  intro hI hJ
+  obtain ⟨S, hS, hdI, hkI⟩ := hI
+  obtain ⟨S', hS', hdJ, hkJ⟩ := hJ
+  rw [hS] at hS'
+  cases hS'
+  -- one stratum: if the lower facts agree, the facts of the stratum agree
+  have step : ∀ k (hk : k < S.length), (∀ f, f.2.1 ∈ (S.take k).flatten.flatten → (f ∈ I ↔ f ∈ J)) →
+      ∀ f, f.2.1 ∈ (S.getD k []).flatten → (f ∈ I → f ∈ J) := by
+    intro k hk ih f hf hfI
+    have hIk := hkI k hk
+    have hJk := hkJ k hk
+    simp only at hIk hJk
+    have hlow : ∀ x, x ∈ onPreds (S.take k).flatten.flatten J ↔ x ∈ onPreds (S.take k).flatten.flatten I := by
+      intro x
+      unfold onPreds
+      simp only [List.mem_filter]
+      constructor
+      · rintro ⟨hx, hc⟩
+        exact ⟨(ih x (List.contains_iff_mem.mp hc)).mpr hx, hc⟩
+      · rintro ⟨hx, hc⟩
+        exact ⟨(ih x (List.contains_iff_mem.mp hc)).mp hx, hc⟩
+    have hclosed : FSub (tpOn (clausesOn (S.getD k []).flatten P) (view g a) (adom P (view g a))
+        (pairsOn (S.getD k []).flatten (allPairs P (view g a)))
+        (onPreds (S.take k).flatten.flatten I)
+        (onPreds (S.take k).flatten.flatten I ++ onPreds (S.getD k []).flatten J))
+        (onPreds (S.getD k []).flatten J) := by
+      intro x hx
+      apply hJk.1
+      refine (tpOn_congr (clausesOn (S.getD k []).flatten P) (view g a) (adom P (view g a))
+        (pairsOn (S.getD k []).flatten (allPairs P (view g a))) _ _ _ _ ?_ ?_ x).mp hx
+      · exact fun y => (hlow y).symm
+      · intro y
+        simp only [List.mem_append]
+        constructor
+        · rintro (h | h)
+          · exact Or.inl ((hlow y).mpr h)
+          · exact Or.inr h
+        · rintro (h | h)
+          · exact Or.inl ((hlow y).mp h)
+          · exact Or.inr h
+    have := hIk.2 _ hclosed f (by
+      unfold onPreds; exact List.mem_filter.mpr ⟨hfI, List.contains_iff_mem.mpr hf⟩)
+    exact (List.mem_filter.mp this).1
+  have stepI := step
+  -- the symmetric direction swaps I and J
+  have stepJ : ∀ k (hk : k < S.length), (∀ f, f.2.1 ∈ (S.take k).flatten.flatten → (f ∈ I ↔ f ∈ J)) →
+      ∀ f, f.2.1 ∈ (S.getD k []).flatten → (f ∈ J → f ∈ I) := by
+    intro k hk ih f hf hfJ
+    have hIk := hkI k hk
+    have hJk := hkJ k hk
+    simp only at hIk hJk
+    have hlow : ∀ x, x ∈ onPreds (S.take k).flatten.flatten I ↔ x ∈ onPreds (S.take k).flatten.flatten J := by
+      intro x
+      unfold onPreds
+      simp only [List.mem_filter]
+      constructor
+      · rintro ⟨hx, hc⟩
+        exact ⟨(ih x (List.contains_iff_mem.mp hc)).mp hx, hc⟩
+      · rintro ⟨hx, hc⟩
+        exact ⟨(ih x (List.contains_iff_mem.mp hc)).mpr hx, hc⟩
+    have hclosed : FSub (tpOn (clausesOn (S.getD k []).flatten P) (view g a) (adom P (view g a))
+        (pairsOn (S.getD k []).flatten (allPairs P (view g a)))
+        (onPreds (S.take k).flatten.flatten J)
+        (onPreds (S.take k).flatten.flatten J ++ onPreds (S.getD k []).flatten I))
+        (onPreds (S.getD k []).flatten I) := by
+      intro x hx
+      apply hIk.1
+      refine (tpOn_congr (clausesOn (S.getD k []).flatten P) (view g a) (adom P (view g a))
+        (pairsOn (S.getD k []).flatten (allPairs P (view g a))) _ _ _ _ ?_ ?_ x).mp hx
+      · exact fun y => (hlow y).symm
+      · intro y
+        simp only [List.mem_append]
+        constructor
+        · rintro (h | h)
+          · exact Or.inl ((hlow y).mpr h)
+          · exact Or.inr h
+        · rintro (h | h)
+          · exact Or.inl ((hlow y).mp h)
+          · exact Or.inr h
+    have := hJk.2 _ hclosed f (by
+      unfold onPreds; exact List.mem_filter.mpr ⟨hfJ, List.contains_iff_mem.mpr hf⟩)
+    exact (List.mem_filter.mp this).1
+  have key : ∀ k, k ≤ S.length → ∀ f, f.2.1 ∈ (S.take k).flatten.flatten → (f ∈ I ↔ f ∈ J) := by
+    intro k
+    induction k with
+    | zero => intro _ f hf; simp at hf
+    | succ k ih =>
+      intro hk f hf
+      have hk' : k < S.length := hk
+      have ihk := ih (Nat.le_of_succ_le hk)
+      rw [List.take_add_one, List.getElem?_eq_getElem hk'] at hf
+      simp only [Option.toList_some, List.flatten_append, List.flatten_cons, List.flatten_nil,
+        List.append_nil, List.mem_append] at hf
+      rcases hf with hf | hf
+      · exact ihk f hf
+      · have hf' : f.2.1 ∈ (S.getD k []).flatten := by rw [getD_of_lt _ _ hk']; exact hf
+        exact ⟨stepI k hk' ihk f hf', stepJ k hk' ihk f hf'⟩
+  have cover : ∀ f : Scope × Id × List Term, (f.1, f.2.1) ∈ allPairs P (view g a) →
+      ∃ k, k < S.length ∧ f.2.1 ∈ (S.take (k + 1)).flatten.flatten := by
+    intro f hf
+    have hn : f.2.1 ∈ nodes P := by
+      unfold allPairs at hf
+      rw [List.mem_flatMap] at hf
+      obtain ⟨_, _, hm⟩ := hf
+      obtain ⟨y, hy, hyeq⟩ := List.mem_map.mp hm
+      simp only [Prod.mk.injEq] at hyeq
+      rw [← hyeq.2]; exact hy
+    obtain ⟨k, hk, hmem⟩ := node_stratum P S hS hn
+    refine ⟨k, hk, ?_⟩
+    rw [List.take_add_one, List.getElem?_eq_getElem hk]
+    simp only [Option.toList_some, List.flatten_append, List.flatten_cons, List.flatten_nil,
+      List.append_nil, List.mem_append]
+    exact Or.inr hmem
+  intro f
+  constructor
+  · intro hf
+    obtain ⟨k, hk, hmem⟩ := cover f (hdI f hf)
+    exact (key (k + 1) hk f hmem).mp hf
+  · intro hf
+    obtain ⟨k, hk, hmem⟩ := cover f (hdJ f hf)
+    exact (key (k + 1) hk f hmem).mpr hf
 
 /-- The naive evaluator computes the perfect model. -/
 theorem naive_isPerfect (P : List DClause) (g : Graph) (a : AsOf) :

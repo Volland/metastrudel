@@ -1028,6 +1028,24 @@ theorem stratify_order (P : List DClause) (S : List (List (List Id))) (h : strat
       simp only [if_true] at hfix; omega
     exact posOf_lt _ _ hlt hnej
 
+/-- Every node of the rule base sits in some stratum. -/
+theorem node_stratum (P : List DClause) (S : List (List (List Id))) (h : stratify P = .ok S)
+    {p : Id} (hp : p ∈ nodes P) : ∃ (k : Nat) (hk : k < S.length), p ∈ S[k].flatten := by
+  obtain ⟨hS, _⟩ := stratify_ok_data P S h
+  obtain ⟨lv, order, hord, hlv, hshape⟩ := strataOf_shape (compsOf P) (edges P)
+  rw [hshape] at hS
+  subst hS
+  obtain ⟨hkp, hpk⟩ := idx_of_mem P hp
+  have hpk' : p ∈ (compsOf P)[(compsOf P).findIdx (·.contains p)] := by
+    rwa [getD_of_lt _ _ hkp] at hpk
+  obtain ⟨hi, _⟩ := stratumOf_pos (compsOf P) lv order hord (sccs_facts P).dis hkp hpk'
+  unfold stratumOf at hi
+  rw [List.findIdx?_eq_some_iff_getElem] at hi
+  obtain ⟨hlt, hany, _⟩ := hi
+  refine ⟨_, hlt, ?_⟩
+  obtain ⟨comp, hc, hcp⟩ := List.any_eq_true.mp hany
+  exact List.mem_flatten.mpr ⟨comp, hc, List.contains_iff_mem.mp hcp⟩
+
 -- @tg: verifies:: [[openspec:reasoning#Stratification]] {level: proof}
 theorem stratify_sound (P : List DClause) (S : List (List (List Id))) :
     stratify P = .ok S → Stratified P ∧
