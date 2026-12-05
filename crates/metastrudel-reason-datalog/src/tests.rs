@@ -856,3 +856,144 @@ fn no_new_values() {
         assert_eq!(vals, allowed, "every stored Value and the constant are reached in {s:?}");
     }
 }
+
+/* ---------- 5.4 (part): kill surviving engine mutants ---------- */
+
+// kills goal_clause: +→* (line 57), +=→-=/*= (line 66), -→+// (line 67)
+#[test]
+fn goal_clause_any_slot_gets_fresh_variable() {
+    // With Var(5), next = 5+1 = 6; Slot::Any must map to Var(6), not Var(5).
+    let g = Goal { pred: P, args: vec![Slot::Var(5), Slot::Any] };
+    let c = goal_clause(&g);
+    assert_eq!(c.args.len(), 2);
+    assert_eq!(c.args[0], QTerm::Var(5));
+    match &c.args[1] {
+        QTerm::Var(n) => assert!(*n != 5, "Any-slot Var({n}) collides with existing Var(5)"),
+        other => panic!("Any slot must be a Var, got {other:?}"),
+    }
+    // Var(5) in the Call body must also differ from the Any slot var
+    let QGoal::Call(_, ref call_args) = c.body[0] else { panic!("body must be a Call") };
+    assert_eq!(call_args[0], QTerm::Var(5));
+    assert_ne!(call_args[0], call_args[1], "goal Call args must be distinct");
+}
+
+// kills is_context→Ok(true) and is_context_scope→Ok(true)
+// (of in a non-Context scope must return 0 answers)
+#[test]
+fn of_in_non_context_scope_gives_no_answers() {
+    // ALICE has type PERSON but is NOT a Context element.
+    let view = TestView::new(vec![ty(PERSON), atom(ALICE, p::ROOT, PERSON)]);
+    let g = goal(builtin::OF, vec![gr(builtin::HERE), gv(0), gr(PERSON)]);
+    let (sol, _) = run(&rb(&g, vec![]), &g, Scope::Ctx(ALICE), &view);
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Complete, 0));
+}
+
+// kills the guard self.is_context_scope(s2)?→true in ELit::Scoped (~609)
+#[test]
+fn within_non_context_gives_no_answers() {
+    let view = TestView::new(vec![ctx(TEAM42), ty(PERSON), atom(ALICE, TEAM42, PERSON)]);
+    // `g X :- within(alice, el X _ _).`  alice is NOT a context
+    let g = goal(G, vec![gv(0)]);
+    let (sol, _) = run(
+        &rb(&g, vec![cl(G, vec![v(0)], vec![within(k(ALICE), vec![el(v(0), None)])])]),
+        &g,
+        Scope::All,
+        &view,
+    );
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Complete, 0));
+}
+
+const DERIVED_CTX: Id = Id(70320);
+const X_CTX: Id = Id(70321);
+
+// kills supers loop: i<→==, i<→>, delete !seen.contains,
+// delete `ty` field and delete `subject` field in supers ScanPattern
+#[test]
+fn is_context_true_for_subtype_of_context() {
+    // DERIVED_CTX sub_of CONTEXT; X_CTX has type DERIVED_CTX.
+    // X_CTX must be a valid context scope (supers must traverse one hop).
+    let view = TestView::new(vec![
+        ty(DERIVED_CTX),
+        link(Id(70322), p::ROOT, p::SUB_OF, DERIVED_CTX, r(p::CONTEXT)),
+        atom(X_CTX, p::ROOT, DERIVED_CTX),
+        ty(PERSON),
+        atom(ALICE, X_CTX, PERSON),
+    ]);
+    let g = goal(P, vec![gv(0)]);
+    let (sol, _) = run(
+        &rb(&g, vec![cl(P, vec![v(0)], vec![el(v(0), None)])]),
+        &g,
+        Scope::Ctx(X_CTX),
+        &view,
+    );
+    assert_eq!(sol.outcome, Outcome::Complete);
+    assert!(sol.answers.contains(&vec![r(ALICE)]), "subtype-of-context scope must work, got {:?}", sol.answers);
+}
+
+// kills member: delete `subject` field (Membership from another context would wrongly match)
+#[test]
+fn id_bound_match_excludes_element_from_other_context() {
+    let view = TestView::new(vec![
+        ctx(TEAM42), ctx(TEAM7), ty(PERSON),
+        atom(ALICE, p::ROOT, PERSON),
+        link(Id(70323), TEAM7, p::MEMBERSHIP, TEAM7, r(ALICE)),
+    ]);
+    // `p :- el alice _ _.` with ALICE bound → member check; ALICE is not in TEAM42
+    let g = goal(P, vec![]);
+    let (sol, _) = run(
+        &rb(&g, vec![cl(P, vec![], vec![el(k(ALICE), None)])]),
+        &g,
+        Scope::Ctx(TEAM42),
+        &view,
+    );
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Complete, 0));
+}
+
+// kills member: delete `ty` field (non-Membership link must not grant membership)
+#[test]
+fn non_membership_link_does_not_grant_membership() {
+    let view = TestView::new(vec![
+        ctx(TEAM42), ty(PERSON),
+        atom(ALICE, p::ROOT, PERSON),
+        link(Id(70324), TEAM42, DEPENDS_ON, TEAM42, r(ALICE)),
+    ]);
+    let g = goal(P, vec![]);
+    let (sol, _) = run(
+        &rb(&g, vec![cl(P, vec![], vec![el(k(ALICE), None)])]),
+        &g,
+        Scope::Ctx(TEAM42),
+        &view,
+    );
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Complete, 0));
+}
+
+// kills ELit::Scoped delete arm Some(Term::Ref(x)) (~603):
+// within(var bound to context, body) must execute the body.
+#[test]
+fn within_variable_bound_to_context_executes_body() {
+    let view = TestView::new(vec![ctx(TEAM42), ty(PERSON), atom(ALICE, TEAM42, PERSON)]);
+    // `g X :- M = team42, within(M, el X _ _).`  M is a Var bound to a Ref
+    let g = goal(G, vec![gv(0)]);
+    let (sol, _) = run(
+        &rb(&g, vec![cl(G, vec![v(0)], vec![eq(v(1), k(TEAM42)), within(v(1), vec![el(v(0), None)])])]),
+        &g,
+        Scope::All,
+        &view,
+    );
+    assert!(sol.answers.contains(&vec![r(ALICE)]), "within(var=team42) must find ALICE, got {:?}", sol.answers);
+}
+
+// kills cmp_lit: delete arm (CmpOp::Eq, DTerm::Var(w)) on the lhs (Some(x), None) branch
+#[test]
+fn eq_with_constant_on_left_binds_variable() {
+    let view = TestView::new(vec![ctx(TEAM42)]);
+    // `p X :- alice = X.`  constant on left, unbound variable on right
+    let g = goal(P, vec![gv(0)]);
+    let (sol, _) = run(
+        &rb(&g, vec![cl(P, vec![v(0)], vec![eq(k(ALICE), v(0))])]),
+        &g,
+        Scope::All,
+        &view,
+    );
+    assert_eq!(sol.answers, vec![vec![r(ALICE)]], "eq(const, var) must bind the variable");
+}
