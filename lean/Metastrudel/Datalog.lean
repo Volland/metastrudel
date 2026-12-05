@@ -476,7 +476,87 @@ theorem stratify_sound (P : List DClause) (S : List (List (List Id))) :
       ∀ p q n, (p, q, n) ∈ edges P → ∃ i j, stratumOf S p = some i ∧ stratumOf S q = some j ∧
         j ≤ i ∧ (n = true → j < i) := sorry
 
-theorem stratify_complete (P : List DClause) : Stratified P → ∃ S, stratify P = .ok S := sorry
+theorem DependsStar.trans {P : List DClause} {p q r : Id} (h : DependsStar P p q) :
+    DependsStar P q r → DependsStar P p r := by
+  induction h with
+  | refl => exact id
+  | step hd _ ih => exact fun h2 => .step hd (ih h2)
+
+theorem succs_dep (P : List DClause) (p x : Id) (h : x ∈ succs (edges P) p) : Dep P p x := by
+  unfold succs at h
+  rw [List.mem_filterMap] at h
+  obtain ⟨⟨a, b, n⟩, hm, he⟩ := h
+  by_cases hap : a = p
+  · simp only [hap, if_true, Option.some.injEq] at he
+    subst he; subst hap
+    exact ⟨n, hm⟩
+  · simp [hap] at he
+
+/-- The breadth-first closure reports only reachable nodes. -/
+theorem closure_sound (P : List DClause) (p : Id) :
+    ∀ (fuel : Nat) (seen frontier : List Id), (∀ x ∈ seen, DependsStar P p x) →
+      (∀ x ∈ frontier, x ∈ seen) → ∀ x ∈ closure (succs (edges P)) fuel seen frontier, DependsStar P p x := by
+  intro fuel
+  induction fuel with
+  | zero => intro seen frontier hs _ x hx; exact hs x (by simpa [closure] using hx)
+  | succ n ih =>
+    intro seen frontier hs hf x hx
+    unfold closure at hx
+    dsimp only at hx
+    split at hx
+    · exact hs x hx
+    · refine ih _ _ ?_ ?_ x hx
+      · intro y hy
+        rcases List.mem_append.mp hy with hy | hy
+        · exact hs y hy
+        · have hy' := (List.mem_filter.mp hy).1
+          rw [List.mem_eraseDups, List.mem_flatMap] at hy'
+          obtain ⟨f, hfm, hyf⟩ := hy'
+          exact (hs f (hf f hfm)).trans (.step (succs_dep P f y hyf) (.refl y))
+      · intro y hy; exact List.mem_append_right _ hy
+
+theorem reachable_sound (P : List DClause) (fuel : Nat) (p x : Id)
+    (h : x ∈ reachable (edges P) fuel p) : DependsStar P p x := by
+  unfold reachable at h
+  refine closure_sound P p fuel _ _ ?_ (fun y hy => hy) x h
+  intro y hy
+  rw [List.mem_eraseDups] at hy
+  exact .step (succs_dep P p y hy) (.refl y)
+
+theorem lookup_map_mem {α β : Type} [BEq α] [LawfulBEq α] (N : List α) (f : α → β) (b : α) (v : β)
+    (h : (N.map fun p => (p, f p)).lookup b = some v) : v = f b := by
+  induction N with
+  | nil => simp at h
+  | cons q rest ih =>
+    simp only [List.map_cons, List.lookup] at h
+    by_cases hq : b == q
+    · have := eq_of_beq hq; subst this; simp [hq] at h; exact h.symm
+    · simp [hq] at h; exact ih h
+
+theorem stratify_complete (P : List DClause) : Stratified P → ∃ S, stratify P = .ok S := by
+  intro hS
+  unfold stratify
+  simp only
+  split
+  · rename_i a b n hfind
+    exfalso
+    have hmem := List.mem_of_find?_eq_some hfind
+    have hp := List.find?_some hfind
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hp
+    obtain ⟨hn, hab | hc⟩ := hp
+    · subst hn; subst hab
+      exact hS a a hmem (.refl a)
+    · subst hn
+      refine hS a b hmem ?_
+      simp only [List.contains_iff_mem] at hc
+      cases hl : ((nodes P).map fun p => (p, reachable (edges P) ((nodes P).length + 1) p)).lookup b with
+      | none => simp [hl] at hc
+      | some v =>
+        simp only [hl, Option.getD_some] at hc
+        have := lookup_map_mem (nodes P) (fun p => reachable (edges P) ((nodes P).length + 1) p) b v hl
+        subst this
+        exact reachable_sound P _ b a hc
+  · exact ⟨_, rfl⟩
 
 /-! ## Examples: the scenarios of the Datalog fragment, ordered safety and stratification -/
 
