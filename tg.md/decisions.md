@@ -1609,3 +1609,12 @@ The Cypher translation builds `OPTIONAL MATCH` and every property access `v.k` w
 - motivated_by:: [[decisions#SPARQL translation names its predicates from the home and keeps the optional part's left side]] {weight: secondary}
 
 A node is an Atom of the scope, one typing atom per label and one link per property-map entry; a relationship is a `link` Match, an undirected one or one with several types is an auxiliary predicate with a clause per direction and type, and two relationship variables of one `MATCH` differ. The part for `v.k` is guarded by `v`'s flag and is kept in the environment under a name no variable can have, so `RETURN p, p.name` and `WHERE p.name = 'x'` read one value. A `UNION` part may not have `RETURN *`, `ORDER BY`, `SKIP` or `LIMIT`, and the parts return the same columns, which the parser checks (a syntax fault), so the entry predicate has one head shape. A definition equal to an earlier one, and a clause equal to an earlier clause of its definition, is not added again, since answers are sets.
+
+## Translations are checked against the reference evaluators inside Lean
+
+`Frontend/DiffTests.lean` runs a translated program through the M4 Datalog semantics over a view and compares its rows, as sets, with the reference evaluator (add-query-frontends 5.2, 5.3).
+
+- motivated_by:: [[tg.md/adr/0090-front-end-reference-semantics-by-projection]] {weight: primary}
+- motivated_by:: [[decisions#Reasoning vectors cover what the Datalog reference decides]] {weight: secondary}
+
+The view is a list of Elements evaluated in scope All; the stratum fold of `naive` is repeated over that list (`tpOn`), because `naive` takes a Graph. The reference reads a constant predicate, a relationship type and a property key as itself or any subtype (the recorded deviation `subtype-predicate`), and a property access gives one row per Value, so the test data is single-valued. The 39 queries are guards, so a change that breaks the agreement fails `lake build`. This is evidence, not the theorems `sparql_translate_sound` and `cypher_translate_sound` (5.4, 5.5).
