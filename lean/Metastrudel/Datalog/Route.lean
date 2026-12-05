@@ -158,10 +158,105 @@ def ruleBase (g : Graph) (a : AsOf) (goal : Query.Clause) : Except Query.CodecEr
 def RuleBase.program (rb : RuleBase) : List DClause :=
   rb.clauses.filterMap fun rc => (lower rc.home rc.clause).toOption
 
+/-- A monadic left fold in `Except` preserves an invariant that each step preserves. -/
+theorem foldlM_inv {α β ε : Type} (f : β → α → Except ε β) (I : β → Prop)
+    (hf : ∀ b a b', I b → f b a = .ok b' → I b') :
+    ∀ (l : List α) (b b' : β), I b → l.foldlM f b = .ok b' → I b' := by
+  intro l
+  induction l with
+  | nil =>
+    intro b b' hb h
+    have h' : (Except.ok b : Except ε β) = Except.ok b' := h
+    cases h'
+    exact hb
+  | cons a rest ih =>
+    intro b b' hb h
+    simp only [List.foldlM] at h
+    cases hfa : f b a with
+    | error e => simp [hfa, bind, Except.bind] at h
+    | ok b1 =>
+      simp only [hfa, bind, Except.bind] at h
+      exact ih b1 b' (hf b a b1 hb hfa) h
+
+/-- The property of an `RClause` the home theorem states. -/
+def HomedWith (V : List Element) (c : RClause) : Prop :=
+  (PS.find V c.clause.pred).map (·.home) = some c.home
+
+/-- Every clause `collectRound` reads over no supplied clauses is homed with its predicate. -/
+theorem collectRound_home (V : List Element) (todo : List Id) (rs : List RClause)
+    (h : collectRound V [] todo = .ok rs) : ∀ c ∈ rs, HomedWith V c := by
+  unfold collectRound at h
+  refine foldlM_inv _ (fun acc => ∀ c ∈ acc, HomedWith V c) ?_ todo [] rs (by simp) h
+  intro acc p acc' hacc hstep c hc
+  cases hp : predHome V [] p with
+  | none =>
+    simp only [hp] at hstep
+    cases hstep
+    exact hacc c hc
+  | some hm =>
+    simp only [hp] at hstep
+    by_cases hrp : isRulePred V p = true
+    · simp only [hrp, ite_true] at hstep
+      cases hco : clausesOfPred V hm p with
+      | error e => simp [hco, bind, Except.bind] at hstep
+      | ok cs =>
+        simp only [hco, bind, Except.bind, pure, Except.pure, List.filter_nil] at hstep
+        cases hstep
+        rcases List.mem_append.mp hc with hc | hc
+        · rcases List.mem_append.mp hc with hc | hc
+          · exact hacc c hc
+          · obtain ⟨c0, hc0, rfl⟩ := List.mem_map.mp hc
+            have hpred : c0.pred = p := (Query.clausesOf_sound (H := blake3) (h := hm) hco hc0).1
+            unfold HomedWith
+            simp only [hpred]
+            simpa [predHome, hrp] using hp
+        · simp at hc
+    · simp only [hrp, Bool.false_eq_true, if_false] at hstep
+      simp only [Bool.not_eq_true] at hrp
+      simp only [hrp, Bool.false_eq_true, if_false, bind, Except.bind, pure, Except.pure,
+        List.filter_nil, List.append_nil, List.map_nil] at hstep
+      cases hstep
+      exact hacc c hc
+
+theorem collect_home (V : List Element) (n : Nat) :
+    ∀ (todo done : List Id) (acc acc' : List RClause) (done' : List Id),
+      (∀ c ∈ acc, HomedWith V c) → collect V [] n todo done acc = .ok (acc', done') →
+      ∀ c ∈ acc', HomedWith V c := by
+  induction n with
+  | zero =>
+    intro todo done acc acc' done' hacc hc
+    simp only [collect, Except.ok.injEq, Prod.mk.injEq] at hc
+    obtain ⟨rfl, _⟩ := hc; exact hacc
+  | succ n ih =>
+    intro todo done acc acc' done' hacc hc
+    simp only [collect] at hc
+    split at hc
+    · simp only [Except.ok.injEq, Prod.mk.injEq] at hc
+      obtain ⟨rfl, _⟩ := hc; exact hacc
+    · simp only [bind, Except.bind] at hc
+      split at hc
+      · cases hc
+      · next cs hr =>
+        refine ih _ _ _ _ _ ?_ hc
+        intro c hc'
+        rcases List.mem_append.mp hc' with hc' | hc'
+        · exact hacc c hc'
+        · exact collectRound_home V _ cs hr c hc'
+
+-- @tg: verifies:: [[openspec:reasoning#Predicate definitions are homed with their predicate]] {level: proof}
 /-- Every clause in a rule base has its predicate's home. -/
 theorem ruleBase_home (g : Graph) (a : AsOf) (goal : Query.Clause) (R : RuleBase) (c : RClause) :
     ruleBase g a goal = .ok R → c ∈ R.clauses →
-      (PS.find (Eval.View g a) c.clause.pred).map (·.home) = some c.home := sorry
+      (PS.find (Eval.View g a) c.clause.pred).map (·.home) = some c.home := by
+  intro hr hc
+  unfold ruleBase ruleBaseV ruleBaseVWith at hr
+  simp only [bind, Except.bind, pure, Except.pure] at hr
+  split at hr
+  · cases hr
+  · next r hcol =>
+    obtain ⟨cs, preds⟩ := r
+    cases hr
+    exact collect_home _ _ _ _ _ _ _ (by simp) hcol c hc
 
 /-- No clause in a rule base is a `q:HypClause`: each is a live `q:Clause`
 of its home that decodes to it (from the codec's `clausesOf_sound`). -/
