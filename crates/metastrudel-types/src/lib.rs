@@ -13,7 +13,9 @@ pub mod affected;
 pub mod cache;
 pub mod fast;
 pub mod fixture;
+pub mod repair;
 pub mod rules;
+pub mod schema;
 pub mod sig;
 pub mod typed;
 pub mod typer;
@@ -23,6 +25,14 @@ pub use cache::{CacheInfo, RuleCache};
 pub use fast::{
     deferred, fast_check, fast_check_after, full_check, full_check_s, judged, typing_violations,
     FastChecker, FAST,
+};
+pub use repair::{
+    diagnose, diagnose_view, diagnostics_to_json, format_diagnostics_prompt, ConflictBrief,
+    ElementBrief, LinkBrief, RepairDiagnostic, SuggestedAction,
+};
+pub use schema::{
+    inspect_context_schema, inspect_context_schema_view, ContextSchema, LinkSpec, MemberCardSpec,
+    NameMap, TypeSlot, ValueRefinement,
 };
 pub use sig::Ps;
 pub use typed::{holds_all, holds_none, typed, ExtJudge, ExtMode, Obligation};

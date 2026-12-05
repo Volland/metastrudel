@@ -1578,7 +1578,7 @@ A path modifier, `FROM`, a variable class and `OPTIONAL` inside `MINUS` are reco
 - motivated_by:: [[decisions#Optional parts compile to bound flags and Kleene filters]] {weight: secondary}
 - motivated_by:: [[decisions#Front-ends translate into DSL programs]] {weight: secondary}
 
-`translate` is total by fuel (two units per nesting level, `4 * depth + 16`), so the proofs of 3.3 are inductions on it. Definitions are created callee-first, which lets `nameDefs` replace placeholder ids by the ids already assigned, renumber each clause by binding order and hash it. An optional part adds `left_i`, `ex_i` and `opt_i`, with S the variables of the enclosing pattern that the part mentions; the enclosing clause keeps the left side's own goals and then calls `opt_i`, so the variables of the left side outside S stay bound, which the design's `left_i(S), opt_i(...)` form would lose. Goals are ordered positive, comparison, negation in every clause. A union gives its variables a flag when some branch leaves one unbound; a variable the outside already binds takes the outside's flag. Known gaps for the soundness proofs (5.4): a union variable that an earlier pattern binds and a branch leaves unbound is not compatible with every row, as SPARQL's join would make it, and the source variable names (`q:hints`) are dropped from `Compiled`.
+`translate` is total by fuel (two units per nesting level, `4 * depth + 16`), so the proofs of 3.3 are inductions on it. Definitions are created callee-first, which lets `nameDefs` replace placeholder ids by the ids already assigned, renumber each clause by binding order and hash it. An optional part adds `left_i`, `ex_i` and `opt_i`, with S the variables of the enclosing pattern that the part mentions; the enclosing clause keeps the left side's own goals and then calls `opt_i`, so the variables of the left side outside S stay bound, which the design's `left_i(S), opt_i(...)` form would lose. Goals are ordered positive, comparison, negation in every clause. A union gives its variables a flag when some branch leaves one unbound. When a variable the outside already binds is left unbound by some branch, the left side goes into every branch clause and the union's arguments carry all in-scope variables with their flags, so that branch keeps the outside's value as SPARQL's compatible join does (the golden query `?x ms:p ?y . { ?x ms:q ?y } UNION { ?x ms:r ?w }`). Known gap for the proofs: the source variable names (`q:hints`) are dropped from `Compiled`.
 
 The fragment, ordered-safety and non-recursion properties of a translation are checked by `#guard` on the golden queries and the accepted corpus (`TranslateTests.safeProgram`); `sparql_translate_fragment`, `sparql_translate_rename` and `translate_guarded` stay open in task 3.3.
 
@@ -1589,3 +1589,52 @@ The fragment, ordered-safety and non-recursion properties of a translation are c
 - motivated_by:: [[decisions#One Reasoner trait over both engines]] {weight: secondary, note: "Rust passes the same filtered view"}
 
 `clausesOfPred` removes the stored clauses whose head Calls another predicate before it decodes, in Lean and in the Rust `clauses_of_pred`. `clausesOf_sound` therefore proves the decode in that filtered view. Stating it in the full view would need the decoder to be shown unchanged by removing other clause atoms (fuel `|g| + 1` is monotone, and an id has one type), which is not proved; the design only requires the type `q:Clause`, which excludes a `q:HypClause`.
+
+The stratification proofs of add-reasoning 2.2 live in `Datalog/Strata.lean`, not in `Datalog.lean`, so that the definitions of `stratify` stay where the other files read them; the definitions are unchanged.
+
+## The Cypher parser stops at an excluded construct and reads a parenthesis as a path first
+
+The Cypher front-end parses like the SPARQL one: it stops at the first excluded construct, so the result is that construct and never `syntax`, and it reads a `WHERE` parenthesis first as a path predicate (add-query-frontends 4.1).
+
+- motivated_by:: [[decisions#SPARQL parser stops at an excluded construct]] {weight: primary, note: "the same rule for Cypher"}
+- motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {weight: secondary}
+
+A `WHERE` parenthesis is tried as a path pattern; if it parses and holds a relationship it is a path predicate, otherwise the parser goes back and reads a grouped expression, so `(a)` alone is a syntax fault and `(a)-->(b)` is a predicate. Whitespace inside `-[…]->` is allowed, as openCypher allows it. A sign directly before a digit is part of the number, so `a.x - 1` is the construct `arithmetic` and `-a.y` is `unary-minus`. The optional-part limit counts each `OPTIONAL MATCH` and each property access `v.k` in `WHERE`, `RETURN` and `ORDER BY` (design D5). A sort key is projected when it is a returned variable, an alias, or the same `v.k` returned without an alias; `RETURN *` projects every named variable. Nesting depth counts parenthesised expressions and chains of `NOT`.
+
+## Cypher translation reuses the optional part and shares property accesses
+
+The Cypher translation builds `OPTIONAL MATCH` and every property access `v.k` with the optional-part construction of the SPARQL translation, and one access to `v.k` serves every use of it in a query (add-query-frontends 4.2).
+
+- motivated_by:: [[decisions#Optional parts compile to bound flags and Kleene filters]] {weight: primary}
+- motivated_by:: [[decisions#SPARQL translation names its predicates from the home and keeps the optional part's left side]] {weight: secondary}
+
+A node is an Atom of the scope, one typing atom per label and one link per property-map entry; a relationship is a `link` Match, an undirected one or one with several types is an auxiliary predicate with a clause per direction and type, and two relationship variables of one `MATCH` differ. The part for `v.k` is guarded by `v`'s flag and is kept in the environment under a name no variable can have, so `RETURN p, p.name` and `WHERE p.name = 'x'` read one value. A `UNION` part may not have `RETURN *`, `ORDER BY`, `SKIP` or `LIMIT`, and the parts return the same columns, which the parser checks (a syntax fault), so the entry predicate has one head shape. A definition equal to an earlier one, and a clause equal to an earlier clause of its definition, is not added again, since answers are sets.
+
+## Translations are checked against the reference evaluators inside Lean
+
+`Frontend/DiffTests.lean` runs a translated program through the M4 Datalog semantics over a view and compares its rows, as sets, with the reference evaluator (add-query-frontends 5.2, 5.3).
+
+- motivated_by:: [[tg.md/adr/0090-front-end-reference-semantics-by-projection]] {weight: primary}
+- motivated_by:: [[decisions#Reasoning vectors cover what the Datalog reference decides]] {weight: secondary}
+
+The view is a list of Elements evaluated in scope All; the stratum fold of `naive` is repeated over that list (`tpOn`), because `naive` takes a Graph. The reference reads a constant predicate, a relationship type and a property key as itself or any subtype (the recorded deviation `subtype-predicate`), and a property access gives one row per Value, so the test data is single-valued. The 39 queries are guards, so a change that breaks the agreement fails `lake build`. This is evidence, not the theorems `sparql_translate_sound` and `cypher_translate_sound` (5.4, 5.5).
+
+## Zero-commit dry runs expose the post-delta view
+
+`kernel::dry_run` and `kernel::dry_run_view` evaluate a delta through the kernel and Checker without applying it or advancing transaction time, returning a `DryRun` whose `PostDeltaView` supports read-only queries over the hypothetical state.
+
+- motivated_by:: [[decisions#One commit driver in metastrudel-core]] {weight: primary, note: "hypothetical checks reuse the exact commit pipeline without mutating the store"}
+- motivated_by:: [[tg.md/adr/0033-violation-model-and-post-delta-view]] {weight: secondary, note: "PostDeltaView already implements ReadView + Sync"}
+
+`dry_run` drops its `WriteTx` before running the Checker and never calls `apply` or `Checker::committed`. `dry_run_view` runs lock-free over any `ReadView` (including historical `AsOf` views) so agent "what-if" checks do not contend on the single writer slot or pollute transaction history.
+
+## Schema export and repair diagnostics stay in metastrudel-types
+
+Closed-context JSON Schema export (`ContextSchema`) and violation repair diagnostics (`RepairDiagnostic`) live in `metastrudel-types` with no extra dependencies, resolving `Parameter` bindings, refinements and conflicting live links.
+
+- motivated_by:: [[decisions#FastChecker crate]] {weight: primary, note: "metastrudel-types depends on metastrudel-core only"}
+- motivated_by:: [[tg.md/adr/0005-parameterised-signatures]] {weight: secondary, note: "tool schemas and range errors must resolve Parameters inside the target Context"}
+- motivated_by:: [[tg.md/adr/0035-typing-violations-and-rule-ids]] {weight: secondary, note: "repair hints enrich the canonical violation set without changing its wire contract"}
+
+Both modules format deterministic JSON directly without adding `serde` to `metastrudel-types`. `diagnose` inspects the pre-delta `Present` and rejected `Delta` to surface exact conflicting live link ids for `card` violations, enabling single-retry retract-and-assert belief revision.
+

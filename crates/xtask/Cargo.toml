@@ -1,10 +1,15 @@
 [package]
 name = "xtask"
-description = "Repository tasks: cargo xtask save-vector."
+description = "Repository tasks: cargo xtask save-vector, agent-bench-serve."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
+metastrudel-core.workspace = true
+metastrudel-types.workspace = true
+metastrudel-store-sqlite = { path = "../metastrudel-store-sqlite" }
+rust_decimal.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true

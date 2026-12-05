@@ -1,0 +1,20 @@
+MATCH (p:Person) RETURN p
+MATCH (e)-[r:owner]->(p) RETURN r
+MATCH (a)-[r1:knows]-(b)-[r2:knows]-(c) RETURN a, c
+MATCH (m:Employee:Person) RETURN m
+MATCH (p:Person) RETURN p.name, p.age
+MATCH (p:Person {name: "Alice"}) RETURN p
+MATCH (p:Person) RETURN p, p.name
+MATCH (p:Person) WHERE p.age > 30 OR p.name = "Alice" RETURN p
+MATCH (p:Person) WHERE NOT p.age > 30 RETURN p
+MATCH (p)<-[:owner]-(e) RETURN p
+MATCH (a:Person) OPTIONAL MATCH (a)-[:knows]->(b) RETURN a, b
+MATCH (a), (b) WHERE NOT (a)-[:knows]->(b) RETURN a
+MATCH (a)-[:knows|likes]->(b) RETURN b
+MATCH (p:Person) RETURN p, p.age ORDER BY p.age LIMIT 1
+MATCH (a) RETURN a UNION MATCH (a) RETURN a
+MATCH (a)-[:knows]-(b) RETURN a, b ORDER BY b DESC SKIP 1 LIMIT 2
+MATCH (x) WHERE x.code < 10 RETURN x
+MATCH (a:Person) OPTIONAL MATCH (a)-[:knows]->(b) WHERE b.age > 30 RETURN a, b.name
+MATCH (a:Person) OPTIONAL MATCH (a)-[:knows]->(b) RETURN a, b.name
+MATCH (a) WHERE a.x IS NULL OR a.y IS NOT NULL RETURN a

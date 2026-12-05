@@ -18,6 +18,7 @@ import Metastrudel.Graph
 import Metastrudel.Eval
 import Metastrudel.Plan
 import Metastrudel.Datalog
+import Metastrudel.Datalog.Strata
 import Metastrudel.Datalog.Semantics
 import Metastrudel.Datalog.Route
 import Metastrudel.Datalog.Tests
@@ -45,6 +46,18 @@ import Metastrudel.Frontend.Sparql.ParseTests
 import Metastrudel.Frontend.Sparql.Translate
 import Metastrudel.Frontend.Sparql.TranslateTests
 import Metastrudel.Frontend.Cypher.Ast
+import Metastrudel.Frontend.Cypher.Lex
+import Metastrudel.Frontend.Cypher.Parse
+import Metastrudel.Frontend.Cypher.Print
+import Metastrudel.Frontend.Cypher.Check
+import Metastrudel.Frontend.Cypher.ParseTests
+import Metastrudel.Frontend.Cypher.CheckTests
+import Metastrudel.Frontend.Cypher.Translate
+import Metastrudel.Frontend.Cypher.TranslateTests
+import Metastrudel.Frontend.Sparql.Ref
+import Metastrudel.Frontend.Sparql.RefTests
+import Metastrudel.Frontend.Cypher.Ref
+import Metastrudel.Frontend.DiffTests
 
 
 import Metastrudel.ScenarioTests
