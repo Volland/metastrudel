@@ -436,9 +436,91 @@ def evalSCCs (P : List DClause) (g : Graph) (a : AsOf) : FactSet :=
 
 /-! ## Laws (proofs in section 2 of `add-reasoning`) -/
 
+/-! ### Monotonicity of evaluation in the positive facts -/
+
+/-- `of` reads the view and the active domain, not the facts. -/
+theorem evalOf_pos (E : Env) (X : FactSet) (s : Scope) (σ : Subst) (args : List DTerm) :
+    evalOf E s σ args = evalOf { E with pos := X } s σ args := rfl
+
+mutual
+/-- Under `not`, a literal reads only the lower facts, never the positive ones. -/
+theorem evalLit_neg_pos (E : Env) (X : FactSet) (s : Scope) :
+    ∀ (σ : Subst) (l : Lit), evalLit E true s σ l = evalLit { E with pos := X } true s σ l
+  | σ, .match_ m => by simp [evalLit]
+  | σ, .call p args => by simp only [evalLit]; rw [evalOf_pos E X s σ args]; simp
+  | σ, .cmp op a b => by simp [evalLit]
+  | σ, .neg body => by simp only [evalLit]; rw [evalLits_neg_pos E X s σ body]
+  | σ, .or l r => by simp only [evalLit]; rw [evalLits_neg_pos E X s σ l, evalLits_neg_pos E X s σ r]
+  | σ, .scoped m body => by
+    simp only [evalLit]
+    cases scopeOf s σ m with
+    | none => rfl
+    | some s' => simp only; rw [evalLits_neg_pos E X s' σ body]
+theorem evalLits_neg_pos (E : Env) (X : FactSet) (s : Scope) :
+    ∀ (σ : Subst) (ls : List Lit), evalLits E true s σ ls = evalLits { E with pos := X } true s σ ls
+  | σ, [] => by simp [evalLits]
+  | σ, l :: ls => by
+    simp only [evalLits]
+    rw [evalLit_neg_pos E X s σ l]
+    congr 1
+    funext τ
+    exact evalLits_neg_pos E X s τ ls
+end
+
+mutual
+theorem evalLit_mono (E : Env) (J : FactSet) (hp : FSub E.pos J) (s : Scope) :
+    ∀ (σ : Subst) (l : Lit) (σ' : Subst),
+      σ' ∈ evalLit E false s σ l → σ' ∈ evalLit { E with pos := J } false s σ l
+  | σ, .match_ m, σ', h => by simpa [evalLit] using h
+  | σ, .call p args, σ', h => by
+    by_cases hp' : p = Eval.Builtin.of
+    · simp only [evalLit, hp', ite_true] at h ⊢
+      rwa [← evalOf_pos E J s σ args]
+    · simp only [evalLit, hp', ite_false, Bool.false_eq_true, List.mem_filterMap] at h ⊢
+      obtain ⟨f, hf, hb⟩ := h
+      exact ⟨f, List.mem_filter.mpr ⟨hp f (List.mem_filter.mp hf).1, (List.mem_filter.mp hf).2⟩, hb⟩
+  | σ, .cmp op a b, σ', h => by simpa [evalLit] using h
+  | σ, .neg body, σ', h => by
+    simp only [evalLit] at h ⊢
+    rwa [evalLits_neg_pos E J s σ body] at h
+  | σ, .or l r, σ', h => by
+    simp only [evalLit, List.mem_append] at h ⊢
+    rcases h with h | h
+    · exact Or.inl (evalLits_mono E J hp s σ l σ' h)
+    · exact Or.inr (evalLits_mono E J hp s σ r σ' h)
+  | σ, .scoped m body, σ', h => by
+    simp only [evalLit] at h ⊢
+    cases hs : scopeOf s σ m with
+    | none => simp [hs] at h
+    | some s' =>
+      simp only [hs] at h ⊢
+      by_cases hc : isContextB E.V s' = true
+      · simp only [hc, ite_true] at h ⊢
+        exact evalLits_mono E J hp s' σ body σ' h
+      · simp [hc] at h
+theorem evalLits_mono (E : Env) (J : FactSet) (hp : FSub E.pos J) (s : Scope) :
+    ∀ (σ : Subst) (ls : List Lit) (σ' : Subst),
+      σ' ∈ evalLits E false s σ ls → σ' ∈ evalLits { E with pos := J } false s σ ls
+  | σ, [], σ', h => by simpa [evalLits] using h
+  | σ, l :: ls, σ', h => by
+    simp only [evalLits, List.mem_flatMap] at h ⊢
+    obtain ⟨τ, hτ, hr⟩ := h
+    exact ⟨τ, evalLit_mono E J hp s σ l τ hτ, evalLits_mono E J hp s τ ls σ' hr⟩
+end
+
+
+
 /-- Within a stratum, with the lower strata fixed, `tp` is monotone. -/
 theorem tp_monotone (P : List DClause) (g : Graph) (a : AsOf) (lower I J : FactSet) :
-    FSub I J → FSub (tp P g a lower I) (tp P g a lower J) := sorry
+    FSub I J → FSub (tp P g a lower I) (tp P g a lower J) := by
+  intro h f hf
+  simp only [tp, tpOn, List.mem_flatMap, List.mem_map] at hf ⊢
+  obtain ⟨⟨s, p⟩, hD, c, hc, t, ht, rfl⟩ := hf
+  refine ⟨⟨s, p⟩, hD, c, hc, t, ?_, rfl⟩
+  unfold evalClause at ht ⊢
+  rw [List.mem_filterMap] at ht ⊢
+  obtain ⟨σ, hσ, hm⟩ := ht
+  exact ⟨σ, evalLits_mono ⟨view g a, adom P (view g a), I, lower⟩ J h s _ _ _ hσ, hm⟩
 
 /-- A stratified rule base has one perfect model. -/
 theorem perfect_unique (P : List DClause) (g : Graph) (a : AsOf) (I J : FactSet) :

@@ -299,6 +299,7 @@ def OrderedSafe (c : DClause) : Prop :=
 def orderedSafe.check (c : DClause) : Bool :=
   (walkBody c).2.isEmpty && c.headVars.all (walkBody c).1.contains
 
+-- @tg: verifies:: [[openspec:reasoning#Ordered safety]] {level: proof}
 theorem orderedSafe_check_iff (c : DClause) : orderedSafe.check c = true ↔ OrderedSafe c := by
   simp [orderedSafe.check, OrderedSafe, List.isEmpty_iff, List.all_eq_true]
 
@@ -331,6 +332,7 @@ def reason (h : Id) (c : Query.Clause) : Option FragmentReason :=
   | .ok d => safetyReason d
   | .error r => some r
 
+-- @tg: verifies:: [[openspec:reasoning#Datalog fragment]] {level: proof}
 theorem inFragment_check_iff (h : Id) (c : Query.Clause) :
     inFragment.check h c = true ↔ InFragment h c := by
   unfold inFragment.check InFragment
