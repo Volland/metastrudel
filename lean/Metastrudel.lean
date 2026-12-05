@@ -18,6 +18,7 @@ import Metastrudel.Graph
 import Metastrudel.Eval
 import Metastrudel.Plan
 import Metastrudel.Datalog
+import Metastrudel.Datalog.Strata
 import Metastrudel.Datalog.Semantics
 import Metastrudel.Datalog.Route
 import Metastrudel.Datalog.Tests
