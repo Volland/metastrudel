@@ -58,7 +58,7 @@ def rejectedOk (line : String) : Bool :=
 #guard (lines acceptedCorpus).length == 30
 #guard (lines acceptedCorpus).all fun src => (run src).toBool
 
-#guard (lines rejectedCorpus).length == 66
+#guard (lines rejectedCorpus).length == 69
 #guard (lines rejectedCorpus).all rejectedOk
 
 -- @tg: verifies:: [[openspec:frontends#Compile errors#Undefined Cypher variable]] {level: unit}

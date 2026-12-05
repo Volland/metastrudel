@@ -536,6 +536,28 @@ def singleP (fuel : Nat) : P Single := do
   let r ← returnP
   return { r with clauses := ms }
 
+/-- The column name of a returned item: its alias, or the text of its operand. -/
+def itemName (i : Item) : String :=
+  match i.alias with
+  | some a => a.name
+  | none =>
+    match i.e with
+    | .var v => v.name
+    | .prop v k => v.name ++ "." ++ k.name
+    | .lit .. => ""
+
+/-- A `UNION` joins parts that return the same columns; per-part `ORDER BY`, `SKIP`, `LIMIT`
+and `RETURN *` are not read (the answer of a union is one set). -/
+def unionOk (first : Single) (rest : List (Bool × Single)) : P Unit := do
+  unless rest.isEmpty do
+    let names := first.items.map itemName
+    for p in first :: rest.map (·.2) do
+      if p.star then throw (.fault <| synErr p.span "RETURN * is not allowed in a UNION part")
+      if !p.order.isEmpty || p.skip.isSome || p.limit.isSome then
+        throw (.fault <| synErr p.span "ORDER BY, SKIP and LIMIT are not allowed in a UNION part")
+      if p.items.map itemName != names then
+        throw (.fault <| synErr p.span "the parts of a UNION must return the same columns")
+
 /-- The whole query: `EXPLAIN` and `PROFILE` first, then the parts joined by `UNION`. -/
 def queryP (fuel : Nat) : P Query := do
   match ← peek with
@@ -553,6 +575,7 @@ def queryP (fuel : Nat) : P Query := do
   match ← peek with
   | none => pure ()
   | some _ => unexpected "end of query"
+  unionOk first rest
   return { first, rest }
 
 /-- The result of phases 1 and 2 of the parser: the query (absent when the

@@ -1600,3 +1600,12 @@ The Cypher front-end parses like the SPARQL one: it stops at the first excluded 
 - motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {weight: secondary}
 
 A `WHERE` parenthesis is tried as a path pattern; if it parses and holds a relationship it is a path predicate, otherwise the parser goes back and reads a grouped expression, so `(a)` alone is a syntax fault and `(a)-->(b)` is a predicate. Whitespace inside `-[…]->` is allowed, as openCypher allows it. A sign directly before a digit is part of the number, so `a.x - 1` is the construct `arithmetic` and `-a.y` is `unary-minus`. The optional-part limit counts each `OPTIONAL MATCH` and each property access `v.k` in `WHERE`, `RETURN` and `ORDER BY` (design D5). A sort key is projected when it is a returned variable, an alias, or the same `v.k` returned without an alias; `RETURN *` projects every named variable. Nesting depth counts parenthesised expressions and chains of `NOT`.
+
+## Cypher translation reuses the optional part and shares property accesses
+
+The Cypher translation builds `OPTIONAL MATCH` and every property access `v.k` with the optional-part construction of the SPARQL translation, and one access to `v.k` serves every use of it in a query (add-query-frontends 4.2).
+
+- motivated_by:: [[decisions#Optional parts compile to bound flags and Kleene filters]] {weight: primary}
+- motivated_by:: [[decisions#SPARQL translation names its predicates from the home and keeps the optional part's left side]] {weight: secondary}
+
+A node is an Atom of the scope, one typing atom per label and one link per property-map entry; a relationship is a `link` Match, an undirected one or one with several types is an auxiliary predicate with a clause per direction and type, and two relationship variables of one `MATCH` differ. The part for `v.k` is guarded by `v`'s flag and is kept in the environment under a name no variable can have, so `RETURN p, p.name` and `WHERE p.name = 'x'` read one value. A `UNION` part may not have `RETURN *`, `ORDER BY`, `SKIP` or `LIMIT`, and the parts return the same columns, which the parser checks (a syntax fault), so the entry predicate has one head shape. A definition equal to an earlier one, and a clause equal to an earlier clause of its definition, is not added again, since answers are sets.

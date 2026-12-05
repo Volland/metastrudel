@@ -274,6 +274,37 @@ def sharedVars (fe : FEnv) (g : List Elt) : List String :=
 
 /-! ## Patterns -/
 
+/-- An optional part over the goals `acc` (design D5): `S` the shared variables, `newVs` the
+variables the part binds, `qg` its goals (with its filter) and `feQ` their flags. Adds
+`left_i`, `ex_i` and `opt_i`, and gives each new variable the flag of the part. -/
+def optionalCore (fe : FEnv) (acc : List Goal) (s newVs : List String) (qg : List Goal)
+    (feQ : FEnv) : TM (List Goal × FEnv) := do
+  let sArgs ← envArgsOf fe s
+  let left ← newDef [(sArgs, orderGoals acc)] sArgs.length
+  let bi ← fresh
+  let mut nTrue : List QTerm := []
+  let mut nFalse : List QTerm := []
+  let mut outFe := fe
+  for v in newVs do
+    let x ← varOf v
+    match List.lookup v feQ with
+    | some f =>
+      if f == tt then
+        nTrue := nTrue ++ [.var x]; nFalse := nFalse ++ [ff]
+        outFe := outFe ++ [(v, .var bi)]
+      else
+        nTrue := nTrue ++ [f, .var x]; nFalse := nFalse ++ [ff, ff]
+        outFe := outFe ++ [(v, f)]
+    | none =>
+      nTrue := nTrue ++ [.var x]; nFalse := nFalse ++ [ff]
+      outFe := outFe ++ [(v, .var bi)]
+  let ex ← newDef [(sArgs, orderGoals (callDef left sArgs :: qg))] sArgs.length
+  let opt ← newDef
+    [(sArgs ++ [tt] ++ nTrue, orderGoals (callDef left sArgs :: qg)),
+     (sArgs ++ [ff] ++ nFalse, [callDef left sArgs, .not [callDef ex sArgs]])]
+    (sArgs.length + 1 + nTrue.length)
+  return (acc ++ [callDef opt (sArgs ++ [.var bi] ++ nTrue)], outFe)
+
 -- @tg: implements:: [[openspec:frontends#Front-ends translate into the DSL]]
 mutual
 /-- A filter expression of the source, as the `Frontend.Expr` of `Filter.lean`;
@@ -360,33 +391,9 @@ def trElt : Nat → FEnv → List Goal → Elt → TM (List Goal × FEnv)
     | .optional g _ => do
       let s := sharedVars fe g
       let newVs := ((inScope (patG g)).eraseDups).filter fun v => !fe.has v
-      let sArgs ← envArgsOf fe s
-      let left ← newDef [(sArgs, orderGoals acc)] sArgs.length
       let feIn : FEnv := s.filterMap fun v => (List.lookup v fe).map (v, ·)
       let (qg, feQ) ← trElts n feIn g
-      let bi ← fresh
-      let mut nTrue : List QTerm := []
-      let mut nFalse : List QTerm := []
-      let mut outFe := fe
-      for v in newVs do
-        let x ← varOf v
-        match List.lookup v feQ with
-        | some f =>
-          if f == tt then
-            nTrue := nTrue ++ [.var x]; nFalse := nFalse ++ [ff]
-            outFe := outFe ++ [(v, .var bi)]
-          else
-            nTrue := nTrue ++ [f, .var x]; nFalse := nFalse ++ [ff, ff]
-            outFe := outFe ++ [(v, f)]
-        | none =>
-          nTrue := nTrue ++ [.var x]; nFalse := nFalse ++ [ff]
-          outFe := outFe ++ [(v, .var bi)]
-      let ex ← newDef [(sArgs, orderGoals (callDef left sArgs :: qg))] sArgs.length
-      let opt ← newDef
-        [(sArgs ++ [tt] ++ nTrue, orderGoals (callDef left sArgs :: qg)),
-         (sArgs ++ [ff] ++ nFalse, [callDef left sArgs, .not [callDef ex sArgs]])]
-        (sArgs.length + 1 + nTrue.length)
-      return (acc ++ [callDef opt (sArgs ++ [.var bi] ++ nTrue)], outFe)
+      optionalCore fe acc s newVs qg feQ
     | .minus g _ => do
       let s := sharedVars fe g
       if s.isEmpty then return (acc, fe)
@@ -462,11 +469,14 @@ def nameDefs (H : Bytes → Bytes) (h : Id) (display : List (Nat × String)) (de
     List Clause × Array Id × List Query.Local :=
   defs.foldl (init := ([], #[], [])) fun (cls, ids, ls) d =>
     let sub : Id → Id := fun p => if phBase ≤ p.raw then ids.getD (p.raw - phBase) p else p
-    let canon : AuxDef := d.clauses.map fun (args, body) =>
+    -- identical clauses mean one clause (answers are sets)
+    let canon : AuxDef := (d.clauses.map fun (args, body) =>
       match (Metastrudel.Query.canonClause display (Clause.mk auxSelf args (substL sub body))).1 with
-      | .mk _ a b => (a, b)
-    (cls ++ auxClauses H h canon d.arity, ids.push (auxPred H h canon d.arity),
-     ls ++ [.pred (auxName H canon) d.arity])
+      | .mk _ a b => (a, b)).eraseDups
+    let pid := auxPred H h canon d.arity
+    -- a definition equal to an earlier one is not added again
+    if ids.contains pid then (cls, ids.push pid, ls)
+    else (cls ++ auxClauses H h canon d.arity, ids.push pid, ls ++ [.pred (auxName H canon) d.arity])
 
 /-- The result shape, modifiers and entry arguments of a query's projection. -/
 def entryOf (q : Sparql.Query) (fe : FEnv) : TM (List QTerm × List (Name × Nat)) := do

@@ -64,3 +64,6 @@ undefined-variable	-	MATCH (a) WHERE (a)-->(b) RETURN a
 order-by-unprojected	-	MATCH (p:Person) RETURN p ORDER BY p.age
 order-by-unprojected	-	MATCH (a)-[:t]->(b) RETURN a ORDER BY b
 not-well-designed	-	MATCH (a)-[:p]->(b) OPTIONAL MATCH (b)-[:q]->(c) OPTIONAL MATCH (c)-[:r]->(d) RETURN a
+syntax	-	MATCH (a) RETURN a UNION MATCH (b) RETURN b
+syntax	-	MATCH (a) RETURN * UNION MATCH (a) RETURN *
+syntax	-	MATCH (a) RETURN a LIMIT 1 UNION MATCH (a) RETURN a

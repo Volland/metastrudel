@@ -52,6 +52,8 @@ import Metastrudel.Frontend.Cypher.Print
 import Metastrudel.Frontend.Cypher.Check
 import Metastrudel.Frontend.Cypher.ParseTests
 import Metastrudel.Frontend.Cypher.CheckTests
+import Metastrudel.Frontend.Cypher.Translate
+import Metastrudel.Frontend.Cypher.TranslateTests
 
 
 import Metastrudel.ScenarioTests

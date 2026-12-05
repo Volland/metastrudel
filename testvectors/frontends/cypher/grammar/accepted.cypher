@@ -12,8 +12,8 @@ MATCH (a) WHERE a.t = datetime('2020-01-01T00:00:00Z') RETURN a
 MATCH (a) WHERE a.d = duration('P1D') RETURN a
 MATCH (a) RETURN a, a.x ORDER BY a.x DESC, a ASC SKIP 2 LIMIT 3
 MATCH (a) RETURN a.x AS z ORDER BY z
-MATCH (a) RETURN a UNION MATCH (b) RETURN b
-MATCH (a) RETURN a UNION ALL MATCH (b) RETURN b;
+MATCH (a) RETURN a UNION MATCH (a) RETURN a
+MATCH (a) RETURN a UNION ALL MATCH (a) RETURN a;
 match (a) return a
 MATCH (`my node`) RETURN `my node` // comment
 MATCH (a) /* c */ RETURN a
