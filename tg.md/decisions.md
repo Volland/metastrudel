@@ -1591,3 +1591,12 @@ The fragment, ordered-safety and non-recursion properties of a translation are c
 `clausesOfPred` removes the stored clauses whose head Calls another predicate before it decodes, in Lean and in the Rust `clauses_of_pred`. `clausesOf_sound` therefore proves the decode in that filtered view. Stating it in the full view would need the decoder to be shown unchanged by removing other clause atoms (fuel `|g| + 1` is monotone, and an id has one type), which is not proved; the design only requires the type `q:Clause`, which excludes a `q:HypClause`.
 
 The stratification proofs of add-reasoning 2.2 live in `Datalog/Strata.lean`, not in `Datalog.lean`, so that the definitions of `stratify` stay where the other files read them; the definitions are unchanged.
+
+## The Cypher parser stops at an excluded construct and reads a parenthesis as a path first
+
+The Cypher front-end parses like the SPARQL one: it stops at the first excluded construct, so the result is that construct and never `syntax`, and it reads a `WHERE` parenthesis first as a path predicate (add-query-frontends 4.1).
+
+- motivated_by:: [[decisions#SPARQL parser stops at an excluded construct]] {weight: primary, note: "the same rule for Cypher"}
+- motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {weight: secondary}
+
+A `WHERE` parenthesis is tried as a path pattern; if it parses and holds a relationship it is a path predicate, otherwise the parser goes back and reads a grouped expression, so `(a)` alone is a syntax fault and `(a)-->(b)` is a predicate. Whitespace inside `-[…]->` is allowed, as openCypher allows it. A sign directly before a digit is part of the number, so `a.x - 1` is the construct `arithmetic` and `-a.y` is `unary-minus`. The optional-part limit counts each `OPTIONAL MATCH` and each property access `v.k` in `WHERE`, `RETURN` and `ORDER BY` (design D5). A sort key is projected when it is a returned variable, an alias, or the same `v.k` returned without an alias; `RETURN *` projects every named variable. Nesting depth counts parenthesised expressions and chains of `NOT`.

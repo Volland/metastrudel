@@ -46,6 +46,12 @@ import Metastrudel.Frontend.Sparql.ParseTests
 import Metastrudel.Frontend.Sparql.Translate
 import Metastrudel.Frontend.Sparql.TranslateTests
 import Metastrudel.Frontend.Cypher.Ast
+import Metastrudel.Frontend.Cypher.Lex
+import Metastrudel.Frontend.Cypher.Parse
+import Metastrudel.Frontend.Cypher.Print
+import Metastrudel.Frontend.Cypher.Check
+import Metastrudel.Frontend.Cypher.ParseTests
+import Metastrudel.Frontend.Cypher.CheckTests
 
 
 import Metastrudel.ScenarioTests

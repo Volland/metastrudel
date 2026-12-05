@@ -1,0 +1,66 @@
+syntax	-	MATCH (a RETURN a
+syntax	-	RETURN a
+syntax	-	MATCH (a)
+syntax	-	MATCH (a) RETURN
+syntax	-	MATCH (a)-[r->(b) RETURN a
+syntax	-	MATCH (a)<-[r]->(b) RETURN a
+syntax	-	MATCH (a) WHERE RETURN a
+syntax	-	MATCH (a) RETURN a LIMIT x
+syntax	-	MATCH (a) RETURN a extra
+syntax	-	MATCH (a {k}) RETURN a
+syntax	-	MATCH (a) WHERE a.x RETURN a
+syntax	-	MATCH (a) WHERE (a) RETURN a
+syntax	-	MATCH (a) RETURN a SKIP -1
+syntax	-	MATCH (a) WHERE a.s = 'abc RETURN a
+syntax	-	MATCH (a) /* RETURN a
+unsupported	variable-length	MATCH (a)-[:knows*1..3]->(b) RETURN b
+unsupported	WITH	MATCH (a) WITH a RETURN a
+unsupported	EXPLAIN	EXPLAIN MATCH (a) RETURN a
+unsupported	PROFILE	PROFILE MATCH (a) RETURN a
+unsupported	UNWIND	UNWIND [1] AS x RETURN x
+unsupported	CALL	CALL db.labels()
+unsupported	USE	USE g MATCH (a) RETURN a
+unsupported	named-path	MATCH p = (a)-->(b) RETURN a
+unsupported	shortestPath	MATCH (a) WHERE shortestPath((a)-[*]-(a)) RETURN a
+unsupported	label-expression	MATCH (n:A|B) RETURN n
+unsupported	label-expression	MATCH (a) WHERE a:Person RETURN a
+unsupported	parameter	MATCH (a) WHERE a.x = $p RETURN a
+unsupported	list	MATCH (a) WHERE a.x = [1] RETURN a
+unsupported	map-expression	MATCH (a) WHERE a.x = {k: 1} RETURN a
+unsupported	function	MATCH (a) WHERE toString(a.x) = 'q' RETURN a
+unsupported	count	MATCH (a) RETURN count(a)
+unsupported	collect	MATCH (a) RETURN collect(a.x)
+unsupported	sum	MATCH (a) RETURN sum(a.x)
+unsupported	avg	MATCH (a) RETURN avg(a.x)
+unsupported	min	MATCH (a) RETURN min(a.x)
+unsupported	max	MATCH (a) RETURN max(a.x)
+unsupported	IN	MATCH (a) WHERE a.x IN [1] RETURN a
+unsupported	arithmetic	MATCH (a) WHERE a.x + 1 = 2 RETURN a
+unsupported	arithmetic	MATCH (a) WHERE a.x - 1 = 2 RETURN a
+unsupported	unary-minus	MATCH (a) WHERE a.x = -a.y RETURN a
+unsupported	regex	MATCH (a) WHERE a.x =~ 'q' RETURN a
+unsupported	string-predicate	MATCH (a) WHERE a.x STARTS WITH 'q' RETURN a
+unsupported	XOR	MATCH (a) WHERE a.x = 1 XOR a.y = 2 RETURN a
+unsupported	CASE	MATCH (a) WHERE CASE WHEN true THEN 1 END = 1 RETURN a
+unsupported	exists-subquery	MATCH (a) WHERE exists { (a)-->() } RETURN a
+unsupported	return-expression	MATCH (a) RETURN 1
+unsupported	arithmetic	MATCH (a) RETURN a.x + 1
+read-only	CREATE	CREATE (a)
+read-only	SET	MATCH (a) SET a.x = 1
+read-only	MERGE	MATCH (a) MERGE (b)
+read-only	REMOVE	MATCH (a) REMOVE a.x
+read-only	DETACH	MATCH (a) DETACH DELETE a
+read-only	DELETE	MATCH (a) DELETE a
+read-only	FOREACH	MATCH (a) FOREACH (x IN [1] | SET a.x = x)
+read-only	LOAD CSV	LOAD CSV FROM 'f' AS r RETURN r
+unsupported-literal	-	MATCH (a {k: 0x1F}) RETURN a
+unsupported-literal	-	MATCH (a {k: 1.5e3}) RETURN a
+unsupported-literal	-	MATCH (a {k: null}) RETURN a
+unsupported-literal	-	MATCH (a) WHERE a.x = 017 RETURN a
+literal-out-of-bounds	-	MATCH (a {k: 99999999999999999999999999999999999999999}) RETURN a
+undefined-variable	-	MATCH (a) RETURN b
+undefined-variable	-	MATCH (a) WHERE b.x = 1 RETURN a
+undefined-variable	-	MATCH (a) WHERE (a)-->(b) RETURN a
+order-by-unprojected	-	MATCH (p:Person) RETURN p ORDER BY p.age
+order-by-unprojected	-	MATCH (a)-[:t]->(b) RETURN a ORDER BY b
+not-well-designed	-	MATCH (a)-[:p]->(b) OPTIONAL MATCH (b)-[:q]->(c) OPTIONAL MATCH (c)-[:r]->(d) RETURN a
