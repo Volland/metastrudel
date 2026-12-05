@@ -180,3 +180,13 @@ button.copy { font: inherit; cursor: pointer; background: none; }
 .doi button.copy { font: 600 0.8rem var(--body); padding: 0.25rem 0.7rem; border-radius: 999px;
   border: 1.5px solid var(--line); color: var(--ink); }
 .btn.copy { font: 600 1rem var(--body); }
+
+/* article page: one reading column */
+.article { display: grid; gap: 1.15rem; max-width: 46rem; padding-block: 1rem 4rem; }
+.article > * { min-width: 0; }
+.article h2 { font-size: clamp(1.4rem, 2.6vw, 1.8rem); margin: 1.6rem 0 0; }
+.article p, .article li { max-width: 68ch; }
+.article ul, .article ol { margin: 0; padding-left: 1.4rem; display: grid; gap: 0.5rem; }
+.article li::marker { color: var(--pastry); font-weight: 600; }
+.article :not(pre) > code { background: var(--pastry-soft); padding: 0.08em 0.35em; border-radius: 5px; font-size: 0.9em; }
+.article td:first-child { color: var(--ink); width: 62%; }

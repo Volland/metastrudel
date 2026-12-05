@@ -32,7 +32,7 @@ On the first build, Lake fetches [lean-elpi](https://github.com/Volland/lean-elp
 | --- | --- |
 | `lean/Metastrudel/` | the Lean 4 specification and reference implementation: elements, typing rules, the FastChecker, queries, the codec and their proofs |
 | `crates/` | Rust crates: core model, identity, types, query engine, codec, an in-memory store, the λProlog (ELPI) front end, conformance suites, and the bridge to the Lean reference |
-| `docs/paper/` | the working paper, *Metastrudel: A Dependently Typed Metagraph Database* |
+| `docs/paper/` | the working papers: *Metastrudel: A Dependently Typed Metagraph Database*, and *Type-Checked Agent Memory* with its runnable case study in `docs/paper/agent-memory/` |
 | `CONTEXT.md` | the project's vocabulary: element, link, type, context, signature, layers |
 | `testvectors/` | test vectors shared by the Lean and Rust sides |
 | `openspec/` | change proposals and specifications |

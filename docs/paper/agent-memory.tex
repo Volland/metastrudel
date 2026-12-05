@@ -1,0 +1,451 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\DeclareUnicodeCharacter{03BB}{\ensuremath{\lambda}}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,tabularx}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=green!35!black,urlcolor=blue!50!black]{hyperref}
+
+\definecolor{cm}{RGB}{90,110,90}
+\lstdefinestyle{dsl}{
+  basicstyle=\ttfamily\footnotesize,
+  commentstyle=\color{cm}\itshape,
+  morecomment=[l]{\%},
+  columns=flexible, keepspaces=true,
+  frame=single, rulecolor=\color{black!25},
+  xleftmargin=1em, xrightmargin=1em
+}
+\lstdefinestyle{out}{
+  basicstyle=\ttfamily\scriptsize,
+  columns=flexible, keepspaces=true,
+  frame=single, rulecolor=\color{black!25},
+  xleftmargin=1em, xrightmargin=1em,
+  breaklines=true
+}
+
+\newcommand{\judg}[3]{#1 \vdash #2 : #3}
+\newcommand{\kw}[1]{\textsf{#1}}
+\newcommand{\lean}[1]{\texttt{#1}}
+
+\title{\textbf{Type-Checked Agent Memory}\\[0.4em]
+\large Contexts as belief scopes in a typed metagraph}
+\author{Volodymyr Pavlyshyn}
+\date{December 2026 \\ \small Working paper}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Long-term memory for language-model agents is usually a store that accepts whatever the agent writes: text chunks, extracted triples, or edges in a property graph.
+The agent is a writer that makes characteristic mistakes. It refers to entities that do not exist, puts a value of the wrong kind in a slot, records a second fact that contradicts the first, and loses track of which agent said what and when.
+Most memory systems find these mistakes at read time, if they find them at all.
+We argue that agent memory should be checked at write time by a type system, and that a typed metagraph is a data model in which this is natural.
+Using Metastrudel, a database whose kernel and type system are specified in Lean~4, we give a design with four parts:
+each agent's memory is a \emph{context}, and typing is judged inside it, so two agents can hold different beliefs under one schema;
+the schema is a parameterised \emph{signature} stored as data, so one definition of ``team memory'' serves a team of people and a team of bots;
+provenance and confidence are links on links, with no reification encoding;
+and a hypothesis is a context that the same checker judges before anything is acted on.
+A case study runs fifteen memory transactions for a small multi-agent team against the executable Lean reference.
+The eight malformed writes are rejected with a named rule and the offending elements, and the seven well-formed ones are accepted.
+The check is decidable, its cost depends on the contexts a write touches, and its soundness is a Lean theorem.
+We do not yet measure how often real language models produce each class of malformed write; that experiment is future work.
+\end{abstract}
+
+%=====================================================================
+\section{Introduction}
+%=====================================================================
+
+An agent that works for longer than one context window needs somewhere to keep what it has learned.
+The systems built for this purpose differ in what they store: MemGPT pages text in and out of the prompt~\cite{packer2023memgpt}, generative agents keep a stream of natural-language observations~\cite{park2023generative},
+Mem0 and A-MEM maintain extracted facts and notes~\cite{chhikara2025mem0,xu2025amem}, and GraphRAG, HippoRAG and Zep build knowledge graphs from text~\cite{edge2024graphrag,gutierrez2024hipporag,rasmussen2025zep}.
+They share one property. The writer is a language model, and the store accepts what it writes.
+
+A language model is an unusual database client. It is fluent in the schema it was shown and still produces, at some rate, writes that no careful programmer would:
+\begin{itemize}
+  \item \textbf{Reference to nothing.} A fact mentions an entity that was never created, because the name was plausible.
+  \item \textbf{Wrong kind.} A task is recorded as the assignee of another task; a confidence is 1.7; a status is \texttt{"finished"} where the vocabulary has \texttt{"done"}.
+  \item \textbf{Silent contradiction.} A new fact is added beside the old one it should have replaced, and both are retrieved later.
+  \item \textbf{Lost attribution.} Facts from several agents are merged into one graph, and it is no longer possible to say who believed what, or when.
+\end{itemize}
+Each such write is small. Their effect accumulates, because memory is read back into prompts: an error stored once is retrieved many times, and deliberate versions of the same errors are an attack surface~\cite{chen2024agentpoison}.
+
+Databases have a standard answer to bad writes, which is to reject them at commit.
+The answer is hard to apply to agent memory for two reasons.
+First, the things agents need to say are about statements as much as about entities: \emph{this assignment was claimed by the planner, with confidence 0.9}. In RDF this needs reification or RDF-star quoting~\cite{hartig2017}, and in a property graph an edge cannot be the endpoint of another edge, so the schema language has nothing to attach a rule to.
+Second, a multi-agent memory is not one consistent set of facts. Two agents may disagree, and both memories must remain usable. A global schema with a global cardinality rule cannot express ``at most one assignee per task \emph{in each agent's view}''.
+
+This paper shows that both difficulties go away in a typed metagraph where typing is relative to a context.
+We use Metastrudel~\cite{pavlyshyn2026metastrudel}, in which every link is an element that other links may point at, a \emph{context} is an element that groups others, and the central judgment is $\judg{M}{x}{T}$: $x$ has type $T$ inside context $M$.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item A design for agent memory on a typed metagraph (\S\ref{sec:design}): memory contexts as belief scopes, one parameterised signature for many kinds of team, statements about statements as ordinary typed links, belief revision as retract-and-assert over bitemporal history, and hypotheses as contexts.
+  \item A runnable case study (\S\ref{sec:case}): a fifteen-transaction multi-agent scenario executed on the Lean reference implementation, with every verdict and query answer reproduced from one script.
+  \item An account of what the type check guarantees and what it does not (\S\ref{sec:guarantees}), tied to the mechanised theorems of the underlying system.
+\end{enumerate}
+
+\paragraph{What this paper is not.} There is no language model in the loop. The malformed writes in the case study are written by hand, one per error class. We claim that each class is rejected and why; we do not claim a rejection rate on real agent output. \S\ref{sec:limits} describes the experiment that would measure it.
+
+%=====================================================================
+\section{Requirements}
+\label{sec:req}
+%=====================================================================
+
+We take five requirements from the failure classes above.
+
+\begin{description}
+  \item[R1 Write-time rejection.] A malformed write is refused before it becomes visible, with an explanation precise enough for the agent to repair it.
+  \item[R2 Scoped belief.] Each agent, session or task has its own view. A rule such as ``one assignee per task'' holds inside a view, and two views may disagree.
+  \item[R3 Statements about statements.] Who claimed a fact, how confidently, and from which source are first-class and are themselves typed.
+  \item[R4 Revision without loss.] Changing a belief does not erase the fact that it was held. ``What did the planner believe at step 300?'' has an answer.
+  \item[R5 Hypotheses.] An agent can ask whether a set of assumptions is consistent with its memory before acting on them.
+\end{description}
+
+A sixth, non-functional requirement decides whether the others are usable: the check must terminate and its cost must be predictable, since it sits on the write path of an interactive system.
+
+%=====================================================================
+\section{The model in brief}
+\label{sec:model}
+%=====================================================================
+
+This section summarises the parts of Metastrudel the design uses; the full definitions are in~\cite{pavlyshyn2026metastrudel}.
+
+\paragraph{Elements.} Everything stored is an \emph{element} with an id, a declared type, a home context and two time intervals (valid time and transaction time).
+An element is an \emph{atom}, which is pure identity, or a \emph{link} from a subject element to an object, which is an element or a primitive value.
+A link is an element, so it can be the subject of another link.
+
+\paragraph{Contexts and homes.} A \emph{context} is an atom that groups elements. Every element has exactly one \emph{home}, the context in which it was asserted, and the home never changes.
+An element is a \emph{member} of its home and of any context that holds a \kw{Membership} link to it.
+
+\paragraph{Signatures.} A \emph{signature} is a context whose members are types, link types and rules. Rules are links on link types: \kw{domain} (allowed subject), \kw{range} (allowed object) and \kw{card} (how many per subject).
+A signature may declare \emph{parameters}, which are type slots. A context becomes \emph{closed} by a \kw{conforms\_to} link to a signature, and that link carries one \emph{binding} per parameter. A binding is a link whose subject is the \kw{conforms\_to} link.
+
+\paragraph{Typing.} The judgment $\judg{M}{x}{T}$ holds when $T$ is reachable from $x$'s declared type through subtyping and through $M$'s bindings.
+For values, \emph{refinement types} narrow a primitive with decidable predicates: a minimum, a maximum, an enumeration, a length or a pattern.
+There is no type-level computation, which keeps every judgment decidable.
+
+\paragraph{Commits.} A transaction is a set of asserts and retracts judged as a whole. The kernel rules run first (references resolve, homes exist, layers are respected). The \emph{FastChecker} then judges the closed contexts the transaction can affect.
+A rejected commit changes nothing and returns every violation as a tuple of rule, elements and context.
+Elements are immutable: an update is a retract followed by an assert, and retracting an element retracts the links that depend on it.
+
+\paragraph{Queries.} A query is a conjunction of element patterns, comparisons and negations. A goal may be \emph{scoped} to a context, written $M \vdash G$: it is then answered from $M$'s members only. A query runs as of any past transaction time.
+
+%=====================================================================
+\section{Design: memory as typed contexts}
+\label{sec:design}
+%=====================================================================
+
+\subsection{One signature for the team's memory}
+
+The schema for the running example is one signature, \kw{TeamMemory}, with one parameter, \kw{Agent}.
+Figure~\ref{fig:sig} gives it in a compact notation; in the store it is 29 elements, all of them ordinary atoms and links homed in the signature.
+
+\begin{figure}[H]
+\begin{lstlisting}[style=dsl]
+signature TeamMemory [
+  param Agent,                              % who can be assigned work
+  type Person, type Bot, type Task,
+
+  type Status     refines Str  (one_of "open" "doing" "done"),
+  type Confidence refines Dec  (min_value 0, max_value 1),
+
+  link assignee   : Task     -> Agent       (card 0..1),
+  link status     : Task     -> Status      (card 0..1),
+
+  % statements about statements: the subject is an assignee link
+  link confidence : assignee -> Confidence  (card 0..1),
+  link claimed_by : assignee -> Agent
+].
+\end{lstlisting}
+\caption{The \kw{TeamMemory} signature. The notation is for reading; the case study asserts the same elements directly.}
+\label{fig:sig}
+\end{figure}
+
+Two things in the figure cannot be written in a schema language whose edges are second-class.
+The domain of \kw{confidence} is a link type, so the rule constrains links whose subject is a link.
+The range of \kw{assignee} is a parameter, so the rule has no fixed meaning until a context binds it.
+
+\subsection{Contexts as belief scopes (R2)}
+
+Each agent's memory is a context that conforms to \kw{TeamMemory}. The entities that the agents talk about (people, bots, tasks) live in a shared context, \textit{team}, and are referred to from the memory contexts; an endpoint outside a context is typed by its declared type and the context's bindings.
+
+\begin{lstlisting}[style=dsl]
+conforms humans  TeamMemory [Agent := Person].
+conforms planner TeamMemory [Agent := Bot].
+conforms coder   TeamMemory [Agent := Bot].
+\end{lstlisting}
+
+A fact that an agent remembers is a link homed in that agent's context. Three consequences follow from the model without further design.
+
+\emph{Rules are per view.} The cardinality rule on \kw{assignee} counts the member links of one context. The planner may hold ``$t_1$ is assigned to \textit{coder\_bot}'' while the coder holds ``$t_1$ is assigned to \textit{planner\_bot}''. Each memory satisfies ``at most one assignee per task'', and the store as a whole holds the disagreement without being inconsistent.
+
+\emph{Provenance is structural.} The home of a link is the context that asserted it and cannot change. ``Who said this?'' is the \textit{home} slot of the element pattern, with no extra bookkeeping by the agent.
+
+\emph{The same statement can be well typed in one context and ill typed in another.} $\judg{\mathit{humans}}{\mathit{alice}}{\kw{Agent}}$ holds and $\judg{\mathit{planner}}{\mathit{alice}}{\kw{Agent}}$ does not, because the two contexts bind \kw{Agent} differently. This is the narrow sense in which the type system is dependent: a type's meaning is indexed by a stored context.
+
+Sharing between views is explicit. An agent adopts another agent's fact by asserting a \kw{Membership} link from its own context to that fact; the fact keeps its original home, so adoption never launders provenance, and the adopting context's rules now apply to it.
+
+\subsection{Statements about statements (R3)}
+
+A confidence is a link of type \kw{confidence} whose subject is an \kw{assignee} link and whose object is a decimal.
+It is typed like any other link: the \kw{domain} rule requires the subject to be an \kw{assignee} link, and the \kw{range} rule requires the value to satisfy $0 \le v \le 1$.
+An agent that attaches a confidence to a task, or writes 1.7, is rejected by the same two rules that reject a wrong assignee.
+Retracting an assignment retracts the confidence and the claim attached to it in the same transaction, so no statement survives the thing it was about.
+
+\subsection{Revision over bitemporal history (R4)}
+
+Because elements are immutable, a revised belief is a retract of the old link and an assert of a new one in one transaction.
+The cardinality rule forces the agent to do this: asserting the new link beside the old one is a \kw{card} violation, which is exactly the ``silent contradiction'' failure turned into an error message.
+The retracted link stays in history with a closed transaction interval, and any query can run as of an earlier transaction.
+
+\subsection{Hypotheses as contexts (R5)}
+
+To ask ``what if'', an agent creates a new context, closes it under the same signature, adds \kw{Membership} links to the beliefs it wants to keep, and asserts the hypothetical facts there.
+The commit is the consistency check. If the hypothesis conflicts with the adopted beliefs, the commit is rejected and names the rule and the elements in conflict; if it is accepted, the context can be queried like any memory, compared with others by scoped negation, and later retracted or kept as a plan.
+The hypothesis never touches the agent's own memory context, so abandoning it requires no undo.
+
+%=====================================================================
+\section{Case study}
+\label{sec:case}
+%=====================================================================
+
+\subsection{Setup}
+
+The scenario is a team of one person (\textit{alice}), two bots (\textit{planner\_bot}, \textit{coder\_bot}) and three tasks ($t_1$, $t_2$, $t_3$), with the three memory contexts of \S\ref{sec:design}.
+The script \texttt{docs/paper/agent-memory/case\_study.py} builds fifteen transactions as one request and sends it to \texttt{metastrudel-ref}, the executable compiled from the Lean specification, with the FastChecker enabled.
+The reference is the normative implementation: the Rust stores are tested against its verdicts.
+The script prints the transcript in \texttt{transcript.txt}; everything quoted below is copied from it.
+
+\subsection{Write-time rejection (R1)}
+
+After the schema, the world and one well-typed belief are committed, the script submits eight malformed writes, each as its own transaction. Table~\ref{tab:verdicts} lists them.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}X l l}
+\toprule
+\textbf{Failure class} & \textbf{Write (in \textit{planner} unless stated)} & \textbf{Rule} & \textbf{Source} \\
+\midrule
+Wrong kind of entity & \kw{assignee} $t_2 \to t_1$ & \kw{range} & FastChecker \\
+Reference to nothing & \kw{assignee} $t_2 \to \mathit{ghost}$ & \kw{dangling-ref} & kernel \\
+Value outside vocabulary & \kw{status} $t_2$ = \texttt{"finished"} & \kw{range} & FastChecker \\
+Value out of bounds & \kw{confidence} on the assignment = 1.7 & \kw{range} & FastChecker \\
+Silent contradiction & second \kw{assignee} for $t_1$ & \kw{card} & FastChecker \\
+Statement about the wrong thing & \kw{confidence} on task $t_2$ & \kw{domain} & FastChecker \\
+Wrong for this context & \kw{assignee} $t_2 \to \mathit{alice}$ & \kw{range} & FastChecker \\
+Inconsistent hypothesis & \textit{whatif}: adopted belief + second \kw{assignee} for $t_1$ & \kw{card} & FastChecker \\
+\bottomrule
+\end{tabularx}
+\caption{The eight rejected transactions. Each left the store unchanged.}
+\label{tab:verdicts}
+\end{table}
+
+A violation names the rule, the context and the elements involved, including the rule element that was broken:
+
+\begin{lstlisting}[style=out]
+[tx 400] REJECT wrong kind: assignee t2 -> t1 (a task is not an agent)
+  rejected:
+    range (checker fast) in planner: bad: assignee t2 t1; assignee range Agent
+
+[tx 800] REJECT contradiction: a second assignee for t1 in the same memory
+  rejected:
+    card (checker fast) in planner: t1; assignee card 0..1
+\end{lstlisting}
+
+This is the information a repair loop needs. The rule element (\textit{assignee range Agent}) is itself stored data, so an agent can look up what the rule requires by querying the signature, and the error is stable across runs because violation sets have a canonical order.
+
+The seventh row is the context-dependent case. The planner's memory binds \kw{Agent} to \kw{Bot}, so assigning a task to \textit{alice} is a \kw{range} violation there. The identical statement is accepted in \textit{humans}, where \kw{Agent} is \kw{Person}:
+
+\begin{lstlisting}[style=out]
+[tx 200] world: entities and three closed memory contexts
+  humans |- alice : Agent  =>  true
+  humans |- coder_bot : Agent  =>  false
+  planner |- alice : Agent  =>  false
+  planner |- coder_bot : Agent  =>  true
+
+[tx 1000] REJECT in planner (Agent := Bot): assignee t2 -> alice
+  rejected:
+    range (checker fast) in planner: bad: planner assignee t2 alice; assignee range Agent
+
+[tx 1100] ACCEPT the same statement in humans (Agent := Person)
+  accepted: 1 asserted, 0 retracted
+\end{lstlisting}
+
+\subsection{Disagreement and attribution (R2, R3)}
+
+At transaction 1200 the coder records its own belief about $t_1$, which contradicts the planner's. The commit is accepted, and four queries are answered against the result:
+
+\begin{lstlisting}[style=out]
+[tx 1200] coder disagrees: in its memory, t1 is assigned to planner_bot
+  accepted: 2 asserted, 0 retracted
+  ?- planner |- assignee t1 X  =>  {coder_bot}
+  ?- coder |- assignee t1 X  =>  {planner_bot}
+  ?- All: assignee t1 X, said in context H  =>  {coder_bot, planner | planner_bot, coder}
+  ?- planner |- assignee t1 X with confidence C claimed by B  =>  {coder_bot, 0.9, planner_bot}
+\end{lstlisting}
+
+The scoped queries return each agent's view. The unscoped query returns both beliefs together with the context that holds each, read from the \textit{home} slot. The last query joins an assignment with the two links that point at it; no reified statement node or quoted triple is involved.
+
+\subsection{Revision (R4)}
+
+At transaction 1300 the planner changes its mind. The transaction retracts the old assignment and asserts a new one with a new confidence.
+
+\begin{lstlisting}[style=out]
+[tx 1300] planner revises its belief about t1 (retract, then assert)
+  accepted: 2 asserted, 3 retracted
+  ?- planner |- assignee t1 X (now)  =>  {planner_bot}
+  ?- planner |- assignee t1 X (as of tx 300)  =>  {coder_bot}
+  ?- planner |- confidence on any assignee link (now)  =>  {planner: assignee t1 planner_bot (revised), 0.6}
+\end{lstlisting}
+
+The script retracts one element and the store reports three: the old confidence and the old claim went with the assignment they described. The query as of transaction 300 still returns the earlier belief.
+
+\subsection{Hypotheses (R5)}
+
+The planner then tests two plans. Each creates the context \textit{whatif}, adopts the planner's current belief about $t_1$ by membership, and adds one hypothetical assignment.
+
+\begin{lstlisting}[style=out]
+[tx 1400] REJECT inconsistent plan: whatif = planner's belief + "t1 goes to coder_bot"
+  rejected:
+    card (checker fast) in whatif: t1; assignee card 0..1
+
+[tx 1500] ACCEPT consistent plan: whatif = planner's belief + "t3 goes to coder_bot"
+  accepted: 5 asserted, 0 retracted
+  ?- whatif |- assignee T X  =>  {t1, planner_bot | t3, coder_bot}
+  ?- tasks with no assignee in whatif  =>  {t2}
+  ?- tasks with no assignee in planner  =>  {t2 | t3}
+\end{lstlisting}
+
+The first plan conflicts with the adopted belief and is refused as a whole, so no trace of \textit{whatif} exists afterwards. The second is accepted. The last two queries use scoped negation to compare the plan with the memory it was derived from: under the plan only $t_2$ is unassigned, while the planner's memory itself is unchanged.
+
+\subsection{Summary}
+
+Fifteen transactions were submitted; seven were accepted and eight rejected, and every verdict matched the intended one.
+The rejections came from four rules (\kw{range} four times, \kw{card} twice, \kw{domain} and \kw{dangling-ref} once each), and no rule was written for the case study: all four are part of the kernel and the FastChecker, and the schema only supplied their parameters.
+
+%=====================================================================
+\section{What the check guarantees}
+\label{sec:guarantees}
+%=====================================================================
+
+The verdicts above are produced by code whose behaviour is stated and proved in Lean~\cite{moura2021lean4}. Three results from~\cite{pavlyshyn2026metastrudel} matter for agent memory.
+
+\paragraph{Every judgment is decidable.} Each kernel and typing rule is defined as a proposition and as a Boolean function with a theorem that they agree (for derived typing, \lean{typed\_check\_iff}). The check is a total function over finite lists: reachability, counting, interval tests and pattern matching by derivatives. It cannot loop on adversarial input, which matters when the input is generated text.
+
+\paragraph{The incremental check is exact.} The FastChecker re-judges only the contexts a transaction can affect. \lean{fastcheck\_sound} and \lean{fastcheck\_exact} state that it reports no violation exactly when every affected context conforms, and \lean{affected\_complete} states that judgments outside the affected set do not change. A write to one agent's memory therefore costs a check of that memory's context and signature, independent of how many other agents and memories the store holds.
+
+\paragraph{Every reachable memory is well typed.} \lean{commitChecked\_typedwf} states that any graph reached from the bootstrap prelude by a sequence of commits, the last of them made with the FastChecker, is well-formed and typed-well-formed. For an agent this is an invariant it can rely on when reading: in a closed context, every \kw{assignee} link points at an \kw{Agent} of that context, every \kw{confidence} lies in $[0,1]$, and no task has two assignees.
+At the time of writing the Lean modules that define the kernel, typing and the FastChecker contain no unfinished proofs; the project's open proof obligations are in the reasoning and codec layers, which this paper does not rely on.
+
+\paragraph{What is not guaranteed.} The type check establishes that a memory is \emph{well formed}, not that it is \emph{true}.
+``$t_1$ is assigned to \textit{coder\_bot}'' is accepted whether or not anyone assigned it.
+A fabricated entity that the agent first creates and then refers to passes \kw{dangling-ref}, since it now exists; closing a context limits this, because only types of the signature may be members, but it does not remove it.
+Types narrow the space of possible errors to those that are well formed, and attach to each fact the context that asserted it, which is what later verification needs.
+
+%=====================================================================
+\section{Related work}
+%=====================================================================
+
+\paragraph{Agent memory systems.}
+MemGPT~\cite{packer2023memgpt} and generative agents~\cite{park2023generative} store text and rely on retrieval and reflection; CoALA~\cite{sumers2024coala} organises such designs into working, episodic, semantic and procedural memory.
+Mem0~\cite{chhikara2025mem0} and A-MEM~\cite{xu2025amem} let the model decide to add, update or delete extracted memories, which makes the model responsible for consistency.
+GraphRAG~\cite{edge2024graphrag} and HippoRAG~\cite{gutierrez2024hipporag} build graphs for retrieval, not as a checked store.
+Zep's Graphiti~\cite{rasmussen2025zep} is the closest in data model: a temporal knowledge graph with bitemporal edges and edge invalidation, in which contradictions are detected by a language model at ingestion.
+Our design puts the corresponding checks in a decidable type system with a context-relative schema, and treats the contradiction rule as a cardinality constraint per view.
+
+\paragraph{Constraining model output.}
+Grammar- and schema-constrained decoding~\cite{willard2023guided} guarantees that a single output parses against a schema. It cannot see the store, so it cannot reject a reference to a missing entity or a second assignee. Commit-time typing is complementary: decoding constraints make writes syntactically valid, and the checker judges them against the memory they would enter.
+SHACL~\cite{shacl} validates RDF graphs against shapes stored as RDF and is sometimes used on model-built knowledge graphs; its shapes are global, where ours are bound per context and take parameters.
+
+\paragraph{Contexts and belief.}
+Treating contexts as first-class objects of a logic goes back to McCarthy~\cite{mccarthy1993context} and to multi-context systems~\cite{giunchiglia1994multilanguage}; named graphs brought a weaker form to RDF~\cite{carroll2005}.
+Truth maintenance systems~\cite{doyle1979tms} track which beliefs depend on which assumptions, and AGM theory~\cite{agm1985} characterises rational revision.
+Our contribution here is modest by comparison: contexts are data that a type system judges, revision is explicit retract-and-assert with history retained, and dependency tracking between beliefs is left to rules.
+
+\paragraph{Typed graph stores.}
+TypeDB~\cite{dorn2024typeql} and PG-Schema~\cite{angles2023pgschema} type entities, relations and edges, but neither can type a statement about a statement or relativise a rule to a subgraph. The comparison is developed in~\cite{pavlyshyn2026metastrudel}.
+
+%=====================================================================
+\section{Limitations and future work}
+\label{sec:limits}
+%=====================================================================
+
+\paragraph{No measurement on model output.} The case study shows that each error class is rejected. It does not show how often models commit each class, or how much a rejection message improves a retry.
+The experiment we plan gives one extraction task to several models with two back ends, an untyped graph and the typed store, and reports the share of writes rejected per rule, the share repaired within $k$ retries using the violation as feedback, and downstream answer accuracy on questions over the resulting memories.
+
+\paragraph{Schemas must be written.} The design assumes a signature exists. Open contexts, which only the kernel judges, give a gradual path: an agent can write freely into an open scratch context and promote facts into a closed one. How much schema is worth writing for a given agent is an empirical question we have not studied.
+
+\paragraph{Hypotheses are commits.} The what-if contexts of \S\ref{sec:design} are written to the store. The query language also defines scoped evaluation as hypothetical implication, and stored rules would let an agent derive consequences of a hypothesis without committing it; that layer exists in the system but is not exercised here.
+
+\paragraph{The reference is not a production store.} The run uses the executable Lean reference, which is written for clarity. Its verdicts are normative, and the Rust stores are tested against it on the project's shared test vectors, but this scenario was run on the reference only and we report no latency or throughput figures.
+
+\paragraph{Rules beyond the decidable fragment.} ``A task marked \texttt{done} must have had an assignee'' relates two links and is outside the FastChecker's rules. The system's answer is user rules run by a logic engine under a budget, with optional proof certificates; evaluating that on agent memory is future work.
+
+%=====================================================================
+\section{Conclusion}
+%=====================================================================
+
+Agent memory is written by a client that makes predictable kinds of mistakes, and the usual stores accept them.
+In a typed metagraph the four kinds we started from become four ordinary rule violations, reported at commit with the rule and the elements at fault.
+Making typing relative to a context is what lets this work for more than one agent: each memory is checked against the shared schema under its own bindings, agents may disagree without making the store inconsistent, provenance is a property of where a link lives, and a hypothesis is one more context for the same checker.
+The check is decidable and local, and its soundness is proved, so it can sit on the write path.
+What remains is to measure it against real model output.
+
+%=====================================================================
+\begin{thebibliography}{99}\small
+
+\bibitem{agm1985} C.~E.~Alchourr\'on, P.~G\"ardenfors, D.~Makinson. On the logic of theory change: partial meet contraction and revision functions. \emph{Journal of Symbolic Logic} 50(2):510--530, 1985.
+
+\bibitem{angles2023pgschema} R.~Angles, A.~Bonifati, S.~Dumbrava, G.~Fletcher, A.~Green, J.~Hidders, et al. PG-Schema: Schemas for property graphs. \emph{Proc.\ ACM Manag.\ Data} 1(2), 2023.
+
+\bibitem{carroll2005} J.~J.~Carroll, C.~Bizer, P.~Hayes, P.~Stickler. Named graphs, provenance and trust. \emph{WWW}, 2005.
+
+\bibitem{chen2024agentpoison} Z.~Chen, Z.~Xiang, C.~Xiao, D.~Song, B.~Li. AgentPoison: Red-teaming LLM agents via poisoning memory or knowledge bases. \emph{NeurIPS}, 2024.
+
+\bibitem{chhikara2025mem0} P.~Chhikara, D.~Khant, S.~Aryan, T.~Singh, D.~Yadav. Mem0: Building production-ready AI agents with scalable long-term memory. arXiv:2504.19413, 2025.
+
+\bibitem{dorn2024typeql} C.~Dorn, H.~Pribadi. TypeQL: A type-theoretic \& polymorphic query language. \emph{Proc.\ ACM Manag.\ Data} 2(2), 2024.
+
+\bibitem{doyle1979tms} J.~Doyle. A truth maintenance system. \emph{Artificial Intelligence} 12(3):231--272, 1979.
+
+\bibitem{edge2024graphrag} D.~Edge, H.~Trinh, N.~Cheng, J.~Bradley, A.~Chao, A.~Mody, S.~Truitt, J.~Larson. From local to global: A graph RAG approach to query-focused summarization. arXiv:2404.16130, 2024.
+
+\bibitem{giunchiglia1994multilanguage} F.~Giunchiglia, L.~Serafini. Multilanguage hierarchical logics, or: how we can do without modal logics. \emph{Artificial Intelligence} 65(1):29--70, 1994.
+
+\bibitem{gutierrez2024hipporag} B.~J.~Guti\'errez, Y.~Shu, Y.~Gu, M.~Yasunaga, Y.~Su. HippoRAG: Neurobiologically inspired long-term memory for large language models. \emph{NeurIPS}, 2024.
+
+\bibitem{hartig2017} O.~Hartig. Foundations of RDF$^\star$ and SPARQL$^\star$. \emph{Alberto Mendelzon Workshop (AMW)}, 2017.
+
+\bibitem{mccarthy1993context} J.~McCarthy. Notes on formalizing context. \emph{IJCAI}, 1993.
+
+\bibitem{moura2021lean4} L.~de~Moura, S.~Ullrich. The Lean 4 theorem prover and programming language. \emph{CADE}, 2021.
+
+\bibitem{packer2023memgpt} C.~Packer, S.~Wooders, K.~Lin, V.~Fang, S.~G.~Patil, I.~Stoica, J.~E.~Gonzalez. MemGPT: Towards LLMs as operating systems. arXiv:2310.08560, 2023.
+
+\bibitem{park2023generative} J.~S.~Park, J.~C.~O'Brien, C.~J.~Cai, M.~R.~Morris, P.~Liang, M.~S.~Bernstein. Generative agents: Interactive simulacra of human behavior. \emph{UIST}, 2023.
+
+\bibitem{pavlyshyn2026metastrudel} V.~Pavlyshyn. Metastrudel: A dependently typed metagraph database. Working paper, 2026.
+
+\bibitem{rasmussen2025zep} P.~Rasmussen, P.~Paliychuk, T.~Beauvais, J.~Ryan, D.~Chalef. Zep: A temporal knowledge graph architecture for agent memory. arXiv:2501.13956, 2025.
+
+\bibitem{shacl} H.~Knublauch, D.~Kontokostas (eds.). Shapes Constraint Language (SHACL). W3C Recommendation, 2017.
+
+\bibitem{sumers2024coala} T.~R.~Sumers, S.~Yao, K.~Narasimhan, T.~L.~Griffiths. Cognitive architectures for language agents. \emph{Transactions on Machine Learning Research}, 2024.
+
+\bibitem{willard2023guided} B.~T.~Willard, R.~Louf. Efficient guided generation for large language models. arXiv:2307.09702, 2023.
+
+\bibitem{xu2025amem} W.~Xu, Z.~Liang, K.~Mei, H.~Gao, J.~Tan, Y.~Zhang. A-MEM: Agentic memory for LLM agents. arXiv:2502.12110, 2025.
+
+\end{thebibliography}
+
+\end{document}

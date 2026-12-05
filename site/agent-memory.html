@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your agent's memory accepts anything. Type-check it. · Metastrudel</title>
+<meta name="description" content="Treat the agent as an untrusted database client: reject malformed memories at commit time with a type system. A worked multi-agent example on Metastrudel.">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="./"><img src="logo.svg" alt="">Metastrudel</a>
+  <nav class="nav" aria-label="Sections">
+    <a href="./">Home</a>
+    <a href="paper.html">Paper</a>
+    <a href="https://github.com/Volland/metastrudel">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<div class="wrap"><div class="paper-hero">
+  <p class="sub" style="margin:0">Article</p>
+  <h1>Your agent's memory accepts anything. Type-check it.</h1>
+  <p class="meta">Volodymyr Pavlyshyn · December 2026</p>
+</div></div>
+
+<div class="wrap">
+<article class="article">
+<p>Most long-term memory for AI agents works the same way: the model decides what to remember, and the store writes it down. The store may be a vector index, a list of extracted facts or a knowledge graph. In every case the writer is a language model, and nothing checks what it writes.</p>
+<p>That is a strange way to run a database. No one would give an intern direct write access to production with no constraints, and the intern does not invent customers.</p>
+<p>This article shows a different approach: treat the agent as an untrusted database client, and reject malformed memories at commit time with a type system. The examples run on <a href="https://github.com/Volland/metastrudel">Metastrudel</a>, a typed metagraph database whose type checker is specified and proved in Lean 4. Every verdict below is copied from a real run.</p>
+<h2>Four mistakes agents make when they write</h2>
+<p>Anyone who has read an agent's memory after a long session has seen these.</p>
+<ol>
+<li><strong>Reference to nothing.</strong> A fact mentions an entity that was never created. The name sounded right.</li>
+<li><strong>Wrong kind.</strong> A task is recorded as the assignee of another task. A confidence is 1.7. A status is <code>"finished"</code> when the vocabulary says <code>"done"</code>.</li>
+<li><strong>Silent contradiction.</strong> A new fact is stored next to the old one it should have replaced. Later, both are retrieved.</li>
+<li><strong>Lost attribution.</strong> Facts from several agents land in one graph, and you can no longer say who believed what, or when.</li>
+</ol>
+<p>Each mistake is small. The damage comes from repetition: memory is read back into prompts, so one bad write is retrieved many times.</p>
+<h2>Why a normal schema does not fix this</h2>
+<p>The obvious answer is a schema. Two things get in the way.</p>
+<p><strong>Agents talk about statements, not only about things.</strong> "The planner claimed this assignment, with confidence 0.9" is a statement about a statement. In a property graph an edge cannot point at another edge. In RDF you need reification or RDF-star quoting. Either way the schema language has nothing to hang a rule on.</p>
+<p><strong>A multi-agent memory is not one consistent set of facts.</strong> Two agents can disagree, and both memories have to stay usable. A global rule "one assignee per task" breaks the moment two agents hold different views. What you want is "one assignee per task <em>in each agent's view</em>".</p>
+<p>A typed metagraph handles both. Every link is an element, so links can point at links. And typing is judged inside a <strong>context</strong>: the question is never "is x a T?" but "is x a T <em>in context M</em>?"</p>
+<h2>The setup: a team with three memories</h2>
+<p>The example is a small team: one person (<code>alice</code>), two bots (<code>planner_bot</code>, <code>coder_bot</code>) and three tasks. The schema is one signature with one type parameter:</p>
+<pre><code>signature TeamMemory [
+  param Agent,                              % who can be assigned work
+  type Person, type Bot, type Task,
+
+  type Status     refines Str  (one_of &quot;open&quot; &quot;doing&quot; &quot;done&quot;),
+  type Confidence refines Dec  (min_value 0, max_value 1),
+
+  link assignee   : Task     -&gt; Agent       (card 0..1),
+  link status     : Task     -&gt; Status      (card 0..1),
+
+  % statements about statements: the subject is an assignee link
+  link confidence : assignee -&gt; Confidence  (card 0..1),
+  link claimed_by : assignee -&gt; Agent
+].
+</code></pre>
+<p>(The notation is for reading. In the store, this is 29 ordinary elements: the schema is data in the same graph.)</p>
+<p>Each memory is a context that conforms to the signature and says what <code>Agent</code> means there:</p>
+<pre><code>conforms humans  TeamMemory [Agent := Person].
+conforms planner TeamMemory [Agent := Bot].
+conforms coder   TeamMemory [Agent := Bot].
+</code></pre>
+<p>A fact an agent remembers is a link that lives in that agent's context.</p>
+<h2>Bad writes are rejected, with a reason</h2>
+<p>After one valid belief is stored (the planner remembers that <code>t1</code> is assigned to <code>coder_bot</code>, confidence 0.9), the planner tries eight malformed writes. All eight are rejected and leave the store unchanged.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What the agent tried</th>
+<th>Rule that rejected it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Assign a task to another task</td>
+<td><code>range</code></td>
+</tr>
+<tr>
+<td>Assign a task to <code>ghost</code>, which does not exist</td>
+<td><code>dangling-ref</code></td>
+</tr>
+<tr>
+<td>Set status to <code>"finished"</code></td>
+<td><code>range</code></td>
+</tr>
+<tr>
+<td>Set confidence to 1.7</td>
+<td><code>range</code></td>
+</tr>
+<tr>
+<td>Add a second assignee for <code>t1</code></td>
+<td><code>card</code></td>
+</tr>
+<tr>
+<td>Attach a confidence to a task instead of an assignment</td>
+<td><code>domain</code></td>
+</tr>
+<tr>
+<td>Assign a task to <code>alice</code> in the planner's memory</td>
+<td><code>range</code></td>
+</tr>
+<tr>
+<td>Propose a plan that contradicts what it already believes</td>
+<td><code>card</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The error is specific. It names the rule, the context and the elements, including the schema rule that was broken:</p>
+<pre><code>[tx 400] REJECT wrong kind: assignee t2 -&gt; t1 (a task is not an agent)
+  rejected:
+    range (checker fast) in planner: bad: assignee t2 t1; assignee range Agent
+
+[tx 800] REJECT contradiction: a second assignee for t1 in the same memory
+  rejected:
+    card (checker fast) in planner: t1; assignee card 0..1
+</code></pre>
+<p>That is what an agent needs to retry: what was wrong, where, and which rule to satisfy. The "silent contradiction" from the list above is now an error message. To change its mind, the agent has to retract the old fact.</p>
+<h2>The same sentence can be right in one memory and wrong in another</h2>
+<p>The seventh row is the interesting one. The planner's memory says agents are bots, so assigning a task to Alice is a type error there. The same statement is accepted in the humans' memory:</p>
+<pre><code>humans  |- alice : Agent      =&gt;  true
+planner |- alice : Agent      =&gt;  false
+
+[tx 1000] REJECT in planner (Agent := Bot): assignee t2 -&gt; alice
+[tx 1100] ACCEPT the same statement in humans (Agent := Person)
+</code></pre>
+<p>One schema, written once, with a different meaning per context. This is the small and decidable sense in which Metastrudel is dependently typed.</p>
+<h2>Agents can disagree without breaking the store</h2>
+<p>Now the coder records its own belief: <code>t1</code> is assigned to <code>planner_bot</code>. That contradicts the planner. The commit is accepted, because "one assignee per task" is counted inside each memory.</p>
+<pre><code>?- planner |- assignee t1 X   =&gt;  {coder_bot}
+?- coder   |- assignee t1 X   =&gt;  {planner_bot}
+?- All: assignee t1 X, said in context H
+                              =&gt;  {coder_bot, planner | planner_bot, coder}
+</code></pre>
+<p>Ask one agent and you get its view. Ask without a scope and you get both beliefs, each with the context that holds it. That last column is not a field the agent filled in. Every element has a permanent home, the context that asserted it, so "who said this?" always has an answer.</p>
+<p>Confidence and claims are ordinary links on the assignment link, so they join like anything else:</p>
+<pre><code>?- planner |- assignee t1 X with confidence C claimed by B
+                              =&gt;  {coder_bot, 0.9, planner_bot}
+</code></pre>
+<h2>Changing your mind keeps the history</h2>
+<p>Elements are immutable. To revise a belief, the planner retracts the old assignment and asserts a new one in one transaction.</p>
+<pre><code>[tx 1300] planner revises its belief about t1 (retract, then assert)
+  accepted: 2 asserted, 3 retracted
+  ?- planner |- assignee t1 X (now)            =&gt;  {planner_bot}
+  ?- planner |- assignee t1 X (as of tx 300)   =&gt;  {coder_bot}
+</code></pre>
+<p>The planner retracted one thing and the store reports three. The old confidence and the old claim went with the assignment they described, so no statement outlives the thing it was about. And the past is still there: "what did the planner believe at step 300?" is a query.</p>
+<h2>"What if" is just another context</h2>
+<p>Before acting, the planner wants to know whether a plan fits what it already believes. It creates a new context, adopts its current belief by a membership link, and adds the hypothetical fact. The commit is the consistency check.</p>
+<pre><code>[tx 1400] REJECT inconsistent plan: whatif = planner's belief + &quot;t1 goes to coder_bot&quot;
+  rejected:
+    card (checker fast) in whatif: t1; assignee card 0..1
+
+[tx 1500] ACCEPT consistent plan: whatif = planner's belief + &quot;t3 goes to coder_bot&quot;
+  ?- tasks with no assignee in whatif    =&gt;  {t2}
+  ?- tasks with no assignee in planner   =&gt;  {t2 | t3}
+</code></pre>
+<p>The first plan conflicts with a belief the planner holds, and is refused as a whole. The second is accepted, and can be compared with the real memory, which did not change.</p>
+<h2>What the check promises, and what it does not</h2>
+<p>The checker is not a heuristic. In the Lean specification each rule is a proposition, a function that decides it, and a theorem that the two agree. Three properties matter for an agent:</p>
+<ul>
+<li><strong>It always terminates.</strong> There is no search and no type-level computation, so generated input cannot make it loop.</li>
+<li><strong>It is local.</strong> A write to one memory re-checks the contexts that write can affect, not the whole store.</li>
+<li><strong>Every reachable memory is well typed.</strong> If commits go through the checker, an agent reading a closed context can rely on its rules: every assignee is an agent of that context, every confidence is between 0 and 1, no task has two assignees.</li>
+</ul>
+<p>What it does not promise is truth. "<code>t1</code> is assigned to <code>coder_bot</code>" is accepted whether or not anyone assigned it. Types remove the errors that are malformed and attach to each remaining fact the context that asserted it. Checking whether a well-formed fact is true is a different job, and it is much easier when you know who said it and when.</p>
+<h2>What is missing</h2>
+<p>Two honest limits.</p>
+<p>There is no language model in this experiment. The eight bad writes were written by hand, one per error class. The run shows each class is rejected. It does not show how often real models produce each class, or how well they repair a write after seeing the error. That measurement is the next step.</p>
+<p>The run uses the executable Lean reference, which is built to be correct and readable, not fast. There are no performance numbers yet.</p>
+<h2>Try it</h2>
+<p>The whole scenario is one script:</p>
+<pre><code class="language-sh">git clone https://github.com/Volland/metastrudel.git
+cd metastrudel/lean &amp;&amp; lake build metastrudel-ref &amp;&amp; cd ..
+python3 docs/paper/agent-memory/case_study.py
+</code></pre>
+<p>It prints the transcript quoted above. The longer version of this argument, with related work and the theorems, is the working paper <em>Type-Checked Agent Memory</em> in <a href="https://github.com/Volland/metastrudel/blob/main/docs/paper/agent-memory.pdf"><code>docs/paper/</code></a>. The data model behind it is described in <a href="https://doi.org/10.5281/zenodo.24754241"><em>Metastrudel: A Dependently Typed Metagraph Database</em></a> and in the book <a href="https://leanpub.com/metagraphforaiagents"><em>Metagraphs for AI Agents</em></a>.</p>
+</article>
+
+  <footer>
+    <span>Metastrudel, a typed metagraph database. Design by Volodymyr Pavlyshyn.</span>
+    <a href="https://github.com/Volland/metastrudel">github.com/Volland/metastrudel</a>
+  </footer>
+</div>
+</main>
+</body>
+</html>

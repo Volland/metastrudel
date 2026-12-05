@@ -1,0 +1,67 @@
+
+[tx 100] schema: signature TeamMemory<Agent>
+  accepted: 29 asserted, 0 retracted
+
+[tx 200] world: entities and three closed memory contexts
+  accepted: 16 asserted, 0 retracted
+  humans |- alice : Agent  =>  true
+  humans |- coder_bot : Agent  =>  false
+  planner |- alice : Agent  =>  false
+  planner |- coder_bot : Agent  =>  true
+
+[tx 300] planner remembers: t1 is assigned to coder_bot (confidence 0.9)
+  accepted: 4 asserted, 0 retracted
+
+[tx 400] REJECT wrong kind: assignee t2 -> t1 (a task is not an agent)
+  rejected:
+    range (checker fast) in planner: bad: assignee t2 t1; assignee range Agent
+
+[tx 500] REJECT hallucinated entity: assignee t2 -> ghost (no such element)
+  rejected:
+    dangling-ref (kernel): bad: assignee t2 ghost; ghost
+
+[tx 600] REJECT value outside the enumeration: status t2 = "finished"
+  rejected:
+    range (checker fast) in planner: bad: status t2 finished; status range Status
+
+[tx 700] REJECT out-of-range confidence: confidence(a1) = 1.7
+  rejected:
+    range (checker fast) in planner: bad: confidence(a1) 1.7; confidence range Confidence
+
+[tx 800] REJECT contradiction: a second assignee for t1 in the same memory
+  rejected:
+    card (checker fast) in planner: t1; assignee card 0..1
+
+[tx 900] REJECT statement about the wrong kind of thing: confidence on a task
+  rejected:
+    domain (checker fast) in planner: bad: confidence(t2) 0.5; confidence domain assignee
+
+[tx 1000] REJECT in planner (Agent := Bot): assignee t2 -> alice
+  rejected:
+    range (checker fast) in planner: bad: planner assignee t2 alice; assignee range Agent
+
+[tx 1100] ACCEPT the same statement in humans (Agent := Person)
+  accepted: 1 asserted, 0 retracted
+
+[tx 1200] coder disagrees: in its memory, t1 is assigned to planner_bot
+  accepted: 2 asserted, 0 retracted
+  ?- planner |- assignee t1 X  =>  {coder_bot}
+  ?- coder |- assignee t1 X  =>  {planner_bot}
+  ?- All: assignee t1 X, said in context H  =>  {coder_bot, planner | planner_bot, coder}
+  ?- planner |- assignee t1 X with confidence C claimed by B  =>  {coder_bot, 0.9, planner_bot}
+
+[tx 1300] planner revises its belief about t1 (retract, then assert)
+  accepted: 2 asserted, 3 retracted
+  ?- planner |- assignee t1 X (now)  =>  {planner_bot}
+  ?- planner |- assignee t1 X (as of tx 300)  =>  {coder_bot}
+  ?- planner |- confidence on any assignee link (now)  =>  {planner: assignee t1 planner_bot (revised), 0.6}
+
+[tx 1400] REJECT inconsistent plan: whatif = planner's belief + "t1 goes to coder_bot"
+  rejected:
+    card (checker fast) in whatif: t1; assignee card 0..1
+
+[tx 1500] ACCEPT consistent plan: whatif = planner's belief + "t3 goes to coder_bot"
+  accepted: 5 asserted, 0 retracted
+  ?- whatif |- assignee T X  =>  {t1, planner_bot | t3, coder_bot}
+  ?- tasks with no assignee in whatif  =>  {t2}
+  ?- tasks with no assignee in planner  =>  {t2 | t3}
