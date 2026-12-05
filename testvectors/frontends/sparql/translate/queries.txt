@@ -12,3 +12,4 @@ PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x WHERE { GRAPH ms:lib { ?x ms:
 PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x ?y WHERE { ?x ms:a ?y FILTER(?y < 3 || !BOUND(?x)) } ORDER BY DESC(?y) LIMIT 5 OFFSET 2
 PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x WHERE { ?x (ms:a|ms:b)/^ms:c ?y }
 PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x ?p WHERE { ?x ?p ms:o }
+PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x ?y ?w WHERE { ?x ms:p ?y . { ?x ms:q ?y } UNION { ?x ms:r ?w } }

@@ -90,7 +90,7 @@ def queries : List String := (queriesText.splitOn "\n").filter (!·.isEmpty)
 def rendered : String := "\n".intercalate (queries.map render)
 
 -- @tg: verifies:: [[openspec:frontends#Front-ends translate into the DSL]] {level: unit}
-#guard queries.length == 14
+#guard queries.length == 15
 #guard rendered == goldenText
 
 /-! ## Structure -/

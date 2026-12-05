@@ -325,9 +325,14 @@ def trElt : Nat → FEnv → List Goal → Elt → TM (List Goal × FEnv)
         match List.lookup v r.2 with
         | some f => !(f == tt)
         | none => true
+      -- a variable the outside binds that some branch leaves unbound does not join
+      -- as an equality: the left side goes into every branch (SPARQL's compatibility)
+      let distribute := vs.any fun v => fe.has v && flagged.contains v
+      let newVs := if distribute then vs.filter fun v => !fe.has v else vs
+      let sArgs ← if distribute then envArgsOf fe (fe.map (·.1)) else pure []
       let mut outFe := fe
-      let mut outerArgs : List QTerm := []
-      for v in vs do
+      let mut outerArgs : List QTerm := sArgs
+      for v in newVs do
         let x ← varOf v
         if flagged.contains v then
           let b ← match List.lookup v fe with
@@ -340,8 +345,8 @@ def trElt : Nat → FEnv → List Goal → Elt → TM (List Goal × FEnv)
           if !fe.has v then outFe := outFe ++ [(v, tt)]
       let mut cls : List (List QTerm × List Goal) := []
       for r in rs do
-        let mut hd : List QTerm := []
-        for v in vs do
+        let mut hd : List QTerm := sArgs
+        for v in newVs do
           let x ← varOf v
           let inner := List.lookup v r.2
           if flagged.contains v then
@@ -349,9 +354,9 @@ def trElt : Nat → FEnv → List Goal → Elt → TM (List Goal × FEnv)
             | some f => hd := hd ++ [if f == tt then tt else f, .var x]
             | none => hd := hd ++ [ff, ff]
           else hd := hd ++ [.var x]
-        cls := cls ++ [(hd, orderGoals r.1)]
+        cls := cls ++ [(hd, orderGoals (if distribute then acc ++ r.1 else r.1))]
       let j ← newDef cls outerArgs.length
-      return (acc ++ [callDef j outerArgs], outFe)
+      return ((if distribute then [] else acc) ++ [callDef j outerArgs], outFe)
     | .optional g _ => do
       let s := sharedVars fe g
       let newVs := ((inScope (patG g)).eraseDups).filter fun v => !fe.has v

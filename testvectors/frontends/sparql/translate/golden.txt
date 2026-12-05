@@ -61,3 +61,8 @@ ans(true, V0) :- aux1(V0, V1), match[_ _ #80002+ V2 V1].
 
 -- PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x ?p WHERE { ?x ?p ms:o }
 ans(true, V0, true, V1) :- match[_ _ V1 V0 #80000 link].
+
+-- PREFIX ms: <https://metastrudel.dev/ms#> SELECT ?x ?y ?w WHERE { ?x ms:p ?y . { ?x ms:q ?y } UNION { ?x ms:r ?w } }
+aux1(V0, V1, false, false) :- match[_ _ #80000+ V0 V1], match[_ _ #80001+ V0 V1].
+aux1(V0, V1, true, V2) :- match[_ _ #80000+ V0 V1], match[_ _ #80002+ V0 V2].
+ans(true, V0, true, V1, V2, V3) :- aux1(V0, V1, V2, V3).
