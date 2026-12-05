@@ -1589,3 +1589,5 @@ The fragment, ordered-safety and non-recursion properties of a translation are c
 - motivated_by:: [[decisions#One Reasoner trait over both engines]] {weight: secondary, note: "Rust passes the same filtered view"}
 
 `clausesOfPred` removes the stored clauses whose head Calls another predicate before it decodes, in Lean and in the Rust `clauses_of_pred`. `clausesOf_sound` therefore proves the decode in that filtered view. Stating it in the full view would need the decoder to be shown unchanged by removing other clause atoms (fuel `|g| + 1` is monotone, and an id has one type), which is not proved; the design only requires the type `q:Clause`, which excludes a `q:HypClause`.
+
+The stratification proofs of add-reasoning 2.2 live in `Datalog/Strata.lean`, not in `Datalog.lean`, so that the definitions of `stratify` stay where the other files read them; the definitions are unchanged.

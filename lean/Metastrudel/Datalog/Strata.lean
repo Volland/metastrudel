@@ -241,6 +241,7 @@ theorem lookup_map_mem {α β : Type} [BEq α] [LawfulBEq α] (N : List α) (f :
     · have := eq_of_beq hq; subst this; simp [hq] at h; exact h.symm
     · simp [hq] at h; exact ih h
 
+-- @tg: verifies:: [[openspec:reasoning#Stratification]] {level: proof}
 theorem stratify_complete (P : List DClause) : Stratified P → ∃ S, stratify P = .ok S := by
   intro hS
   unfold stratify
@@ -679,9 +680,372 @@ theorem dep_edge (P : List DClause) {k : Nat} (hk : k < (compsOf P).length) {e :
     rw [hb] at this
     exact absurd this (by simp)
 
+/-- Reachability between components along `depsAt`. -/
+inductive CRch (P : List DClause) : Nat → Nat → Prop
+  | refl (k : Nat) : CRch P k k
+  | step {k j m : Nat} : (∃ e ∈ depsAt P k, e.1 = j) → CRch P j m → CRch P k m
+
+theorem getD_mem_comps {P : List DClause} {k : Nat} (hk : k < (compsOf P).length) :
+    (compsOf P).getD k [] ∈ compsOf P := by
+  rw [getD_of_lt _ _ hk]; exact List.getElem_mem hk
+
+theorem mem_comp_of_getD {P : List DClause} {k : Nat} (hk : k < (compsOf P).length) {x : Id}
+    (hx : x ∈ (compsOf P).getD k []) : x ∈ nodes P :=
+  (sccs_facts P).sub _ (getD_mem_comps hk) x hx
+
+/-- Two nodes of one component reach each other. -/
+theorem comp_rch {P : List DClause} {k : Nat} (hk : k < (compsOf P).length) {a b : Id}
+    (ha : a ∈ (compsOf P).getD k []) (hb : b ∈ (compsOf P).getD k []) : Rch P a b := by
+  have hs := (sccs_facts P).eqv _ (getD_mem_comps hk) a ha b hb
+  exact (sameB_rch P (mem_comp_of_getD hk ha) (mem_comp_of_getD hk hb) hs).1
+
+theorem crch_nodes (P : List DClause) {k m : Nat} (h : CRch P k m) (hk : k < (compsOf P).length) :
+    ∃ x ∈ (compsOf P).getD k [], ∃ y ∈ (compsOf P).getD m [], Rch P x y := by
+  induction h with
+  | refl k =>
+    obtain ⟨x, hx⟩ := (sccs_facts P).ne _ (getD_mem_comps hk)
+    exact ⟨x, hx, x, hx, Or.inl rfl⟩
+  | step hs _ ih =>
+    obtain ⟨e, he, rfl⟩ := hs
+    obtain ⟨a, b, n, hm, ha, hb, _, _⟩ := dep_edge P hk he
+    obtain ⟨x', hx', y, hy, hxy⟩ := ih (dep_target_lt P hk he)
+    have hbx := comp_rch (dep_target_lt P hk he) hb hx'
+    exact ⟨a, ha, y, hy, Or.inr (Rch.plus_left (plus_of_dep ⟨n, hm⟩) (Rch.trans hbx hxy))⟩
+
+/-- The component graph is acyclic. -/
+theorem comp_acyclic (P : List DClause) {k : Nat} (hk : k < (compsOf P).length) {e : Nat × Bool}
+    (he : e ∈ depsAt P k) (hback : CRch P e.1 k) : False := by
+  obtain ⟨a, b, n, hm, ha, hb, hne, _⟩ := dep_edge P hk he
+  have hj := dep_target_lt P hk he
+  obtain ⟨x, hx, y, hy, hxy⟩ := crch_nodes P hback hj
+  have hbx := comp_rch hj hb hx
+  have hya := comp_rch hk hy ha
+  have hba : Rch P b a := Rch.trans hbx (Rch.trans hxy hya)
+  have hab : Rch P a b := Or.inr (plus_of_dep ⟨n, hm⟩)
+  have haN := mem_comp_of_getD hk ha
+  have hbN := mem_comp_of_getD hj hb
+  have hsame := rch_sameB P haN hbN hab hba
+  have hbk := (sccs_facts P).clo _ (getD_mem_comps hk) a ha b hbN hsame
+  rw [getD_of_lt _ _ hk] at hbk
+  rw [getD_of_lt _ _ hj] at hb
+  exact hne ((sccs_facts P).dis e.1 k hj hk b hb hbk)
+
+open Classical in
+/-- The number of components reachable from `k`: the rank that drops along every edge. -/
+noncomputable def crank (P : List DClause) (k : Nat) : Nat :=
+  ((List.range (compsOf P).length).filter fun m => decide (CRch P k m)).length
+
+theorem crank_le (P : List DClause) (k : Nat) : crank P k ≤ (compsOf P).length := by
+  unfold crank
+  exact Nat.le_trans (List.length_filter_le _ _) (by simp)
+
+theorem crank_lt (P : List DClause) {k : Nat} (hk : k < (compsOf P).length) {e : Nat × Bool}
+    (he : e ∈ depsAt P k) : crank P e.1 < crank P k := by
+  classical
+  unfold crank
+  have hsub : List.Sublist ((List.range (compsOf P).length).filter fun m => decide (CRch P e.1 m))
+      ((List.range (compsOf P).length).filter fun m => decide (CRch P k m)) :=
+    filter_sublist_filter _ _ (fun m hm => by
+      simp only [decide_eq_true_eq] at hm ⊢
+      exact CRch.step ⟨e, he, rfl⟩ hm) _
+  have hle := hsub.length_le
+  have hin : k ∈ (List.range (compsOf P).length).filter fun m => decide (CRch P k m) := by
+    simp [hk, CRch.refl]
+  have hnotin : k ∉ (List.range (compsOf P).length).filter fun m => decide (CRch P e.1 m) := by
+    intro h
+    simp only [List.mem_filter, decide_eq_true_eq] at h
+    exact comp_acyclic P hk he h.2
+  have hne : ((List.range (compsOf P).length).filter fun m => decide (CRch P e.1 m)).length ≠
+      ((List.range (compsOf P).length).filter fun m => decide (CRch P k m)).length := by
+    intro heq
+    have := hsub.eq_of_length heq
+    rw [this] at hnotin
+    exact hnotin hin
+  omega
+
+/-- After `K + 1` rounds, every component dependency `k → j` has `lv j + w ≤ lv k`. -/
+theorem lv_fix (P : List DClause) (w : Bool → Nat) :
+    ∀ k (hk : k < (compsOf P).length), ∀ e ∈ depsAt P k,
+      (relax (depsOf P) w ((depsOf P).length + 1) (List.replicate (depsOf P).length 0)).getD e.1 0 + w e.2 ≤
+        (relax (depsOf P) w ((depsOf P).length + 1) (List.replicate (depsOf P).length 0)).getD k 0 := by
+  intro k hk e he
+  have hkD : k < (depsOf P).length := by rw [depsOf_length]; exact hk
+  have hat : (depsOf P)[k] = depsAt P k := (getD_of_lt _ _ hkD).symm
+  have := relax_fixpoint (depsOf P) w (crank P)
+    (fun k' hk' e' he' => by
+      have hk'' : k' < (compsOf P).length := by rw [← depsOf_length]; exact hk'
+      have : e' ∈ depsAt P k' := by unfold depsAt; rw [getD_of_lt _ _ hk']; exact he'
+      rw [depsOf_length]; exact dep_target_lt P hk'' this)
+    (fun k' hk' e' he' => by
+      have hk'' : k' < (compsOf P).length := by rw [← depsOf_length]; exact hk'
+      have : e' ∈ depsAt P k' := by unfold depsAt; rw [getD_of_lt _ _ hk']; exact he'
+      exact crank_lt P hk'' this)
+    (fun k' _ => by rw [depsOf_length]; exact crank_le P k') k hkD e (by rw [hat]; exact he)
+  exact this
+
+/-! ## Positions among the non-empty levels -/
+
+/-- The number of non-empty levels below `l`. -/
+def posOf {α : Type} (f : Nat → α) (ne : α → Bool) (l : Nat) : Nat :=
+  ((List.range l).filter fun l' => ne (f l')).length
+
+theorem posOf_succ {α : Type} (f : Nat → α) (ne : α → Bool) (l : Nat) :
+    posOf f ne (l + 1) = posOf f ne l + (if ne (f l) = true then 1 else 0) := by
+  unfold posOf
+  rw [List.range_succ, List.filter_append, List.length_append]
+  by_cases h : ne (f l) = true <;> simp [h]
+
+theorem posOf_mono {α : Type} (f : Nat → α) (ne : α → Bool) {l1 l2 : Nat} (h : l1 ≤ l2) :
+    posOf f ne l1 ≤ posOf f ne l2 := by
+  induction h with
+  | refl => exact Nat.le_refl _
+  | step _ ih => rw [posOf_succ]; omega
+
+theorem posOf_lt {α : Type} (f : Nat → α) (ne : α → Bool) {l1 l2 : Nat} (h : l1 < l2)
+    (hne : ne (f l1) = true) : posOf f ne l1 < posOf f ne l2 := by
+  have h1 := posOf_mono f ne (Nat.succ_le_of_lt h)
+  rw [posOf_succ] at h1
+  simp [hne] at h1
+  omega
+
+/-- In the list of levels `f 0 … f (M-1)` without the empty ones, the one level `l0` that
+satisfies `pr` sits at index `posOf f ne l0`. -/
+theorem findIdx_levels {α : Type} (f : Nat → α) (ne pr : α → Bool) (l0 : Nat) :
+    ∀ (M : Nat), l0 < M → (∀ l, l < M → (pr (f l) = true ↔ l = l0)) → ne (f l0) = true →
+      (((List.range M).map f).filter ne).findIdx? pr = some (posOf f ne l0) := by
+  intro M
+  induction M with
+  | zero => intro h; exact absurd h (Nat.not_lt_zero _)
+  | succ M ih =>
+    intro hl0 hpr hne
+    rw [List.range_succ, List.map_append, List.filter_append, List.findIdx?_append]
+    by_cases hlt : l0 < M
+    · rw [ih hlt (fun l hl => hpr l (Nat.lt_succ_of_lt hl)) hne]
+      rfl
+    · have heq : l0 = M := by omega
+      subst heq
+      have hnone : (((List.range l0).map f).filter ne).findIdx? pr = none := by
+        rw [List.findIdx?_eq_none_iff]
+        intro x hx
+        obtain ⟨hxm, _⟩ := List.mem_filter.mp hx
+        obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hxm
+        have hlr := List.mem_range.mp hl
+        have := hpr l (Nat.lt_succ_of_lt hlr)
+        cases hp : pr (f l)
+        · rfl
+        · exfalso; have := this.mp hp; omega
+      rw [hnone]
+      have hA : (((List.range l0).map f).filter ne).length = posOf f ne l0 := by
+        unfold posOf; rw [List.filter_map, List.length_map]; rfl
+      have hB : (List.filter ne (List.map f [l0])).findIdx? pr = some 0 := by
+        have hp0 : pr (f l0) = true := (hpr l0 (Nat.lt_succ_self _)).mpr rfl
+        simp [hne, hp0, List.findIdx?_cons]
+      rw [hB, hA]
+      simp
+
+theorem foldl_max_le_aux (l : List Nat) (init : Nat) : init ≤ l.foldl max init := by
+  induction l generalizing init with
+  | nil => exact Nat.le_refl _
+  | cons x xs ih => exact Nat.le_trans (Nat.le_max_left _ _) (ih _)
+
+theorem mem_le_foldl_max (l : List Nat) (init : Nat) : ∀ x ∈ l, x ≤ l.foldl max init := by
+  induction l generalizing init with
+  | nil => intro x hx; simp at hx
+  | cons y ys ih =>
+    intro x hx
+    simp only [List.foldl_cons]
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact Nat.le_trans (Nat.le_max_right _ _) (foldl_max_le_aux ys _)
+    · exact ih _ x hx
+
+theorem getD_le_foldl_max (l : List Nat) (k : Nat) : l.getD k 0 ≤ l.foldl max 0 := by
+  by_cases hk : k < l.length
+  · rw [getD_of_lt _ _ hk]; exact mem_le_foldl_max l 0 _ (List.getElem_mem hk)
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
+    exact Nat.zero_le _
+
+/-- The stratum of a node is the number of non-empty levels below its component's level. -/
+theorem stratumOf_pos (C : List (List Id)) (lv order : List Nat)
+    (hord : ∀ i, i ∈ order ↔ i < C.length)
+    (hdis : ∀ (k k' : Nat) (hk : k < C.length) (hk' : k' < C.length) (x : Id), x ∈ C[k] → x ∈ C[k'] → k = k')
+    {k : Nat} (hk : k < C.length) {p : Id} (hp : p ∈ C[k]) :
+    stratumOf (((List.range (lv.foldl max 0 + 1)).map fun l =>
+        (order.filter (fun i => lv.getD i 0 == l)).map (C.getD · [])).filter (!·.isEmpty)) p =
+      some (posOf (fun l => (order.filter (fun i => lv.getD i 0 == l)).map (C.getD · []))
+        (fun x => !x.isEmpty) (lv.getD k 0)) ∧
+    (fun x : List (List Id) => !x.isEmpty) ((order.filter (fun i => lv.getD i 0 == lv.getD k 0)).map (C.getD · [])) = true := by
+  have hkord : k ∈ order := (hord k).mpr hk
+  have hne : (fun x : List (List Id) => !x.isEmpty)
+      ((order.filter (fun i => lv.getD i 0 == lv.getD k 0)).map (C.getD · [])) = true := by
+    have hmem : C.getD k [] ∈ (order.filter (fun i => lv.getD i 0 == lv.getD k 0)).map (C.getD · []) :=
+      List.mem_map.mpr ⟨k, List.mem_filter.mpr ⟨hkord, by simp⟩, rfl⟩
+    simp only [Bool.not_eq_true']
+    cases hl : (order.filter (fun i => lv.getD i 0 == lv.getD k 0)).map (C.getD · []) with
+    | nil => rw [hl] at hmem; simp at hmem
+    | cons _ _ => rfl
+  refine ⟨?_, hne⟩
+  unfold stratumOf
+  refine findIdx_levels (fun l => (order.filter (fun i => lv.getD i 0 == l)).map (C.getD · []))
+    (fun x => !x.isEmpty) (fun st => st.any (·.contains p)) (lv.getD k 0) _
+    (Nat.lt_succ_of_le (getD_le_foldl_max lv k)) ?_ hne
+  intro l _
+  constructor
+  · intro h
+    obtain ⟨x, hx, hxp⟩ := List.any_eq_true.mp h
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨hio, hil⟩ := List.mem_filter.mp hi
+    have hik := (hord i).mp hio
+    have hpi : p ∈ C[i] := by
+      have := List.contains_iff_mem.mp hxp
+      rwa [getD_of_lt _ _ hik] at this
+    have := hdis i k hik hk p hpi hp
+    subst this
+    exact (beq_iff_eq.mp hil).symm
+  · intro h
+    subst h
+    exact List.any_eq_true.mpr ⟨C.getD k [], List.mem_map.mpr ⟨k, List.mem_filter.mpr ⟨hkord, by simp⟩, rfl⟩,
+      List.contains_iff_mem.mpr (by rw [getD_of_lt _ _ hk]; exact hp)⟩
+
+theorem edge_source_mem_nodes (P : List DClause) {a b : Id} {n : Bool} (h : (a, b, n) ∈ edges P) :
+    a ∈ nodes P := by
+  unfold edges at h
+  rw [List.mem_flatMap] at h
+  obtain ⟨c, hc, hmem⟩ := h
+  by_cases hof : c.head = Eval.Builtin.of
+  · simp [hof] at hmem
+  · simp only [hof, if_false, List.mem_map] at hmem
+    obtain ⟨⟨q, n'⟩, _, heq⟩ := hmem
+    simp only [Prod.mk.injEq] at heq
+    obtain ⟨rfl, _, _⟩ := heq
+    unfold nodes sortIds
+    rw [List.mem_mergeSort, List.mem_eraseDups, List.mem_append]
+    exact Or.inl (List.mem_map.mpr ⟨c, List.mem_filter.mpr ⟨hc, by simpa using hof⟩, rfl⟩)
+
+/-- What `stratify P = .ok S` says. -/
+theorem stratify_ok_data (P : List DClause) (S : List (List (List Id))) (h : stratify P = .ok S) :
+    S = strataOf (compsOf P) (edges P) ∧
+    ∀ p q, (p, q, true) ∈ edges P → p ≠ q ∧ p ∉ Rfn P q := by
+  unfold stratify at h
+  simp only at h
+  split at h
+  · cases h
+  · next hfind =>
+    cases h
+    refine ⟨rfl, ?_⟩
+    intro p q hm
+    have hno := List.find?_eq_none.mp hfind (p, q, true) hm
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, true_and, List.contains_iff_mem,
+      not_or] at hno
+    exact hno
+
+/-- `strataOf` as levels of a level function `lv` and an order of the components. -/
+theorem strataOf_shape (C : List (List Id)) (E : List (Id × Id × Bool)) :
+    ∃ lv order : List Nat, (∀ i, i ∈ order ↔ i < C.length) ∧
+      lv = relax (compDeps C E) (fun n => if n then 1 else 0) (C.length + 1) (C.map fun _ => 0) ∧
+      strataOf C E = ((List.range (lv.foldl max 0 + 1)).map fun l =>
+        (order.filter (fun i => lv.getD i 0 == l)).map (C.getD · [])).filter (!·.isEmpty) := by
+  refine ⟨relax (compDeps C E) (fun n => if n then 1 else 0) (C.length + 1) (C.map fun _ => 0),
+    (List.range C.length).mergeSort fun i j =>
+      decide ((relax (compDeps C E) (fun _ => 1) (C.length + 1) (C.map fun _ => 0)).getD i 0 <
+          (relax (compDeps C E) (fun _ => 1) (C.length + 1) (C.map fun _ => 0)).getD j 0 ∨
+        ((relax (compDeps C E) (fun _ => 1) (C.length + 1) (C.map fun _ => 0)).getD i 0 =
+          (relax (compDeps C E) (fun _ => 1) (C.length + 1) (C.map fun _ => 0)).getD j 0 ∧ i ≤ j)),
+    ?_, rfl, rfl⟩
+  intro i
+  rw [List.mem_mergeSort, List.mem_range]
+
+theorem idx_of_mem (P : List DClause) {x : Id} (hx : x ∈ nodes P) :
+    (compsOf P).findIdx (·.contains x) < (compsOf P).length ∧
+      x ∈ (compsOf P).getD ((compsOf P).findIdx (·.contains x)) [] := by
+  obtain ⟨comp, hc, hxc⟩ := (sccs_facts P).cov x hx
+  have hlt : (compsOf P).findIdx (·.contains x) < (compsOf P).length :=
+    List.findIdx_lt_length_of_exists ⟨comp, hc, List.contains_iff_mem.mpr hxc⟩
+  refine ⟨hlt, ?_⟩
+  rw [getD_of_lt _ _ hlt]
+  exact List.contains_iff_mem.mp (List.findIdx_getElem (p := (·.contains x)) (xs := compsOf P) (w := hlt))
+
+/-- `stratify` returns valid strata: a callee's stratum is at most its caller's, and strictly
+below across a negation. -/
+theorem stratify_order (P : List DClause) (S : List (List (List Id))) (h : stratify P = .ok S) :
+    ∀ p q n, (p, q, n) ∈ edges P → ∃ i j, stratumOf S p = some i ∧ stratumOf S q = some j ∧
+      j ≤ i ∧ (n = true → j < i) := by
+  intro p q n hm
+  obtain ⟨hS, hneg⟩ := stratify_ok_data P S h
+  obtain ⟨lv, order, hord, hlv, hshape⟩ := strataOf_shape (compsOf P) (edges P)
+  rw [hshape] at hS
+  subst hS
+  have hpN := edge_source_mem_nodes P hm
+  have hqN := edge_target_mem_nodes P hm
+  obtain ⟨hkp, hpk⟩ := idx_of_mem P hpN
+  obtain ⟨hkq, hqk⟩ := idx_of_mem P hqN
+  have hdis := (sccs_facts P).dis
+  have hlvfix : lv = relax (depsOf P) (fun n => if n then 1 else 0) ((depsOf P).length + 1)
+      (List.replicate (depsOf P).length 0) := by
+    rw [hlv, depsOf_length, List.map_const']; rfl
+  have hpk' : p ∈ (compsOf P)[(compsOf P).findIdx (·.contains p)] := by
+    rwa [getD_of_lt _ _ hkp] at hpk
+  have hqk' : q ∈ (compsOf P)[(compsOf P).findIdx (·.contains q)] := by
+    rwa [getD_of_lt _ _ hkq] at hqk
+  obtain ⟨hi, hnei⟩ := stratumOf_pos (compsOf P) lv order hord hdis hkp hpk'
+  obtain ⟨hj, hnej⟩ := stratumOf_pos (compsOf P) lv order hord hdis hkq hqk'
+  refine ⟨_, _, hi, hj, ?_, ?_⟩
+  · -- j ≤ i
+    by_cases hsame : (compsOf P).findIdx (·.contains q) = (compsOf P).findIdx (·.contains p)
+    · rw [hsame]; exact Nat.le_refl _
+    · have hqnotp : (compsOf P)[(compsOf P).findIdx (·.contains p)].contains q = false := by
+        cases hc : (compsOf P)[(compsOf P).findIdx (·.contains p)].contains q
+        · rfl
+        · exfalso
+          exact hsame (hdis _ _ hkq hkp q hqk' (List.contains_iff_mem.mp hc))
+      have hed : ((compsOf P).findIdx (·.contains q), n) ∈ depsAt P ((compsOf P).findIdx (·.contains p)) :=
+        (mem_depsAt P hkp _).mpr ⟨p, q, n, hm, List.contains_iff_mem.mpr hpk', hqnotp, rfl⟩
+      have hfix := lv_fix P (fun n => if n then 1 else 0) _ hkp _ hed
+      rw [← hlvfix] at hfix
+      have hle : lv.getD ((compsOf P).findIdx (·.contains q)) 0 ≤ lv.getD ((compsOf P).findIdx (·.contains p)) 0 := by
+        simp only at hfix; omega
+      exact posOf_mono _ _ hle
+  · intro hn
+    subst hn
+    obtain ⟨hpq, hnr⟩ := hneg p q hm
+    have hsame : (compsOf P).findIdx (·.contains q) ≠ (compsOf P).findIdx (·.contains p) := by
+      intro heq
+      rw [heq] at hqk
+      have hs := (sccs_facts P).eqv _ (getD_mem_comps hkp) p hpk q hqk
+      simp only [sameB, Bool.or_eq_true, beq_iff_eq, Bool.and_eq_true, List.contains_iff_mem] at hs
+      rcases hs with h1 | ⟨_, h2⟩
+      · exact hpq h1.symm
+      · exact hnr h2
+    have hqnotp : (compsOf P)[(compsOf P).findIdx (·.contains p)].contains q = false := by
+      cases hc : (compsOf P)[(compsOf P).findIdx (·.contains p)].contains q
+      · rfl
+      · exfalso
+        exact hsame (hdis _ _ hkq hkp q hqk' (List.contains_iff_mem.mp hc))
+    have hed : ((compsOf P).findIdx (·.contains q), true) ∈ depsAt P ((compsOf P).findIdx (·.contains p)) :=
+      (mem_depsAt P hkp _).mpr ⟨p, q, true, hm, List.contains_iff_mem.mpr hpk', hqnotp, rfl⟩
+    have hfix := lv_fix P (fun n => if n then 1 else 0) _ hkp _ hed
+    rw [← hlvfix] at hfix
+    have hlt : lv.getD ((compsOf P).findIdx (·.contains q)) 0 < lv.getD ((compsOf P).findIdx (·.contains p)) 0 := by
+      simp only [if_true] at hfix; omega
+    exact posOf_lt _ _ hlt hnej
+
+-- @tg: verifies:: [[openspec:reasoning#Stratification]] {level: proof}
 theorem stratify_sound (P : List DClause) (S : List (List (List Id))) :
     stratify P = .ok S → Stratified P ∧
       ∀ p q n, (p, q, n) ∈ edges P → ∃ i j, stratumOf S p = some i ∧ stratumOf S q = some j ∧
-        j ≤ i ∧ (n = true → j < i) := fun h => ⟨stratify_stratified P S h, sorry⟩
+        j ≤ i ∧ (n = true → j < i) :=
+  fun h => ⟨stratify_stratified P S h, stratify_order P S h⟩
+
+/-- Stratification is decidable: `stratify` decides it. -/
+instance (P : List DClause) : Decidable (Stratified P) :=
+  match h : stratify P with
+  | .ok S => isTrue (stratify_stratified P S h)
+  | .error _ => isFalse (fun hs => by
+      obtain ⟨S, hS⟩ := stratify_complete P hs
+      rw [h] at hS
+      cases hS)
+
+-- @tg: verifies:: [[openspec:reasoning#Stratification#Negative cycle]] {level: unit}
+#guard decide (Stratified Examples.winP) == false
+#guard decide (Stratified Examples.lonelyP) == true
 
 end Metastrudel.Datalog
