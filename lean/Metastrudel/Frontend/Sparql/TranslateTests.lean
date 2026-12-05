@@ -1,5 +1,6 @@
 import Metastrudel.Frontend.Sparql.Translate
 import Metastrudel.Frontend.Sparql.ParseTests
+import Metastrudel.Datalog
 
 /-!
 # SPARQL translation: golden DSL text and structural checks
@@ -134,5 +135,30 @@ def ordered (c : Compiled) : Bool :=
      | .error _ => default) with
   | .error e => e.kind == .limit && e.limit == some ("program-clauses", 2)
   | .ok _ => false
+
+/-! ## The Datalog fragment (a corpus check, not yet the proof of `sparql_translate_fragment`) -/
+
+mutual
+def callsG : Goal → List Id
+  | .call p _ => [p]
+  | .or l r => callsL l ++ callsL r
+  | .not b | .pi _ b | .sigma _ b | .hyp _ b | .within _ b => callsL b
+  | .match_ _ => []
+def callsL : List Goal → List Id
+  | [] => []
+  | g :: gs => callsG g ++ callsL gs
+end
+
+/-- Every clause is in the Datalog fragment of M4, and no clause calls a predicate
+that the program defines at or after its own position (so it is non-recursive). -/
+def safeProgram (c : Compiled) : Bool :=
+  let heads := c.program.clauses.map Clause.pred
+  (c.program.clauses.zipIdx.all fun (cl, i) =>
+    (Metastrudel.Datalog.reason home cl).isNone &&
+    (callsL cl.body).all fun p => !(heads.drop i).contains p)
+
+-- @tg: verifies:: [[openspec:frontends#Translations are safe Datalog]] {level: unit}
+#guard queries.all fun s => (okOf s).all safeProgram
+#guard (lines acceptedCorpus).all fun s => match compileSrc s with | .ok c => safeProgram c | .error _ => false
 
 end Metastrudel.Frontend.Sparql.TranslateTests
