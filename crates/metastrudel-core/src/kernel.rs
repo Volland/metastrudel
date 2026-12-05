@@ -1736,6 +1736,148 @@ pub fn last_commit(g: &[Element]) -> Option<Timestamp> {
     (t > p::PRELUDE_TX.start).then_some(t)
 }
 
+/// The outcome of a zero-commit dry run ([`dry_run`] or [`dry_run_view`]):
+/// holds the validated candidate graph so callers can inspect the would-be
+/// [`crate::store::CommitResult`] and run read queries over its hypothetical
+/// [`crate::store::PostDeltaView`] without mutating the store.
+pub struct DryRun {
+    cand: Cand,
+    store: crate::store::StoreId,
+    last_commit: Option<Timestamp>,
+    last_checker: Option<String>,
+    changes: bool,
+    result: crate::store::CommitResult,
+}
+
+impl std::fmt::Debug for DryRun {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DryRun")
+            .field("store", &self.store)
+            .field("changes", &self.changes)
+            .field("result", &self.result)
+            .finish()
+    }
+}
+
+impl DryRun {
+    /// The commit result the delta would produce if committed.
+    pub fn result(&self) -> &crate::store::CommitResult {
+        &self.result
+    }
+    /// Whether the delta would assert or retract at least one Element.
+    pub fn changes(&self) -> bool {
+        self.changes
+    }
+    /// The validated candidate (`Cand`), including live sets before and after.
+    pub fn candidate(&self) -> &Cand {
+        &self.cand
+    }
+    /// A read-only view of the hypothetical post-delta state (`ReadView + Sync`),
+    /// suitable for running `metastrudel-query` or `Reasoner` queries without committing.
+    pub fn view(&self) -> crate::store::PostDeltaView<'_> {
+        crate::store::PostDeltaView::new(
+            &self.cand,
+            self.store,
+            self.last_commit,
+            self.last_checker.clone(),
+        )
+    }
+}
+
+fn build_dry_run(
+    g: &[Element],
+    c: Cand,
+    changes: bool,
+    store: crate::store::StoreId,
+    base: Option<Timestamp>,
+    last_checker: Option<String>,
+    checker: &dyn crate::store::Checker,
+) -> Result<DryRun, crate::store::CommitError> {
+    use crate::store::{CommitError, CommitResult, PostDeltaView};
+    let checker_delta = c.checker_delta();
+    let view = PostDeltaView::new(&c, store, base, last_checker.clone());
+    let vs = checker.check(&view, &checker_delta).map_err(CommitError::Check)?;
+    if !vs.is_empty() {
+        return Err(CommitError::Violations(sort_violations(vs)));
+    }
+    let name = checker.name().to_string();
+    let result = if !changes {
+        CommitResult {
+            tx: last_tx(g),
+            asserted: vec![],
+            retracted: vec![],
+            noops: c.noops.clone(),
+            checker: name,
+        }
+    } else {
+        CommitResult {
+            tx: c.t,
+            asserted: c.asserted(),
+            retracted: c.c.clone(),
+            noops: c.noops.clone(),
+            checker: name,
+        }
+    };
+    Ok(DryRun {
+        cand: c,
+        store,
+        last_commit: base,
+        last_checker,
+        changes,
+        result,
+    })
+}
+
+/// Evaluate a write transaction's delta against the kernel and `checker`
+/// without applying it or advancing transaction time. Drops `tx` immediately
+/// so the store's writer slot is released with nothing written, and never
+/// notifies `checker.committed`.
+///
+/// The verdict is identical to [`commit`] over the same transaction. On
+/// success, [`DryRun::view`] exposes the hypothetical post-delta graph for
+/// read-only queries (e.g. agent "what-if" hypothesis checks).
+// @tg: implements:: [[decisions#Zero-commit dry runs expose the post-delta view]]
+pub fn dry_run<T: crate::store::WriteTx>(
+    tx: T,
+    checker: &dyn crate::store::Checker,
+) -> Result<DryRun, crate::store::CommitError> {
+    use crate::store::CommitError;
+    let g = tx.snapshot().map_err(CommitError::Storage)?;
+    let (c, changes) =
+        evaluate(tx.hash(), &g, tx.delta(), tx.clock_now()).map_err(CommitError::Violations)?;
+    let store = tx.store_id();
+    let base = last_commit(&g);
+    let last_checker = tx.last_checker();
+    drop(tx);
+    build_dry_run(&g, c, changes, store, base, last_checker, checker)
+}
+
+/// Lock-free hypothetical evaluation of `delta` over any [`crate::store::ReadView`]
+/// (including historical `AsOf` views), without opening a write transaction.
+///
+/// Judges against the Elements visible in `view` (not retracted history) with
+/// `last_checker = None`, so stateful checkers run a full check. When sharing a
+/// cached checker such as `FastChecker::new()` with live commits, pass an
+/// uncached checker (`FastChecker::without_cache()`) to avoid disturbing its
+/// cache.
+// @tg: implements:: [[decisions#Zero-commit dry runs expose the post-delta view]]
+pub fn dry_run_view(
+    view: &dyn crate::store::ReadView,
+    hash: HashFn,
+    delta: &[Op],
+    clock: Timestamp,
+    checker: &dyn crate::store::Checker,
+) -> Result<DryRun, crate::store::CommitError> {
+    use crate::store::{CommitError, StoreId};
+    let mut g = view
+        .scan_all(&ScanPattern::default())
+        .map_err(CommitError::Storage)?;
+    g.sort_by_key(|e| (e.tx.start, e.id));
+    let (c, changes) = evaluate(hash, &g, delta, clock).map_err(CommitError::Violations)?;
+    let base = last_commit(&g);
+    build_dry_run(&g, c, changes, StoreId::fresh(), base, None, checker)
+}
+
 /// The single commit driver (design D6): normalise, cascade, check the kernel
 /// rules over one post-delta view, run the checker over the same view, then
 /// let the store apply the checked delta. Nothing is written on any violation,
@@ -2034,5 +2176,61 @@ mod tests {
             cascade(&g, &[Id(70001)]),
             vec![Id(70001), Id(70010), Id(70011)]
         );
+    }
+
+    #[test]
+    fn dry_run_view_validates_and_exposes_hypothetical_post_delta_view() {
+        use crate::store::{IndexKey, NoopChecker, ReadView, Scan, Stats};
+        struct SliceView(Vec<Element>);
+        impl Stats for SliceView {
+            fn versions(&self) -> u64 {
+                self.0.len() as u64
+            }
+            fn estimate(&self, _: &ScanPattern) -> u64 {
+                self.0.len() as u64
+            }
+            fn distinct(&self, _: IndexKey) -> u64 {
+                1
+            }
+        }
+        impl ReadView for SliceView {
+            fn as_of(&self) -> AsOf {
+                AsOf::Tx(100)
+            }
+            fn get(&self, id: Id) -> Result<Option<Element>, crate::store::StoreError> {
+                Ok(self.0.iter().find(|e| e.id == id).cloned())
+            }
+            fn scan<'a>(&'a self, p: &ScanPattern) -> Scan<'a> {
+                let v = Present::new(self.0.clone());
+                let rows: Vec<Element> = self
+                    .0
+                    .iter()
+                    .filter(|e| matches(&v, p, e))
+                    .cloned()
+                    .collect();
+                Box::new(rows.into_iter().map(Ok))
+            }
+        }
+
+        let h: HashFn = crate::identity::blake3;
+        let base = crate::vocab::base();
+        let view = SliceView(base.clone());
+        let ty = Id(70_100);
+        let inst = Id(70_101);
+        let delta = vec![atom(ty.0, p::ROOT, p::TYPE), atom(inst.0, p::ROOT, ty)];
+
+        let preview = dry_run_view(&view, h, &delta, 200, &NoopChecker).unwrap();
+        assert!(preview.changes());
+        assert_eq!(preview.result().asserted.len(), 2);
+        assert!(preview.view().get(inst).unwrap().is_some());
+        // Original view is untouched
+        assert!(view.get(inst).unwrap().is_none());
+
+        // Dangling reference is rejected cleanly
+        let bad = vec![link(70_102, p::MEMBERSHIP, Id(99_999), Term::Ref(p::ROOT))];
+        let err = dry_run_view(&view, h, &bad, 200, &NoopChecker)
+            .err()
+            .expect("dangling ref must be rejected");
+        assert!(matches!(err, crate::store::CommitError::Violations(vs) if vs.iter().any(|v| v.rule == "dangling-ref")));
     }
 }

@@ -5,6 +5,8 @@
 //! and for a format 3 vector (a divergence with compaction, reopen or retain
 //! steps, add-persistent-stores 9.2), to `testvectors/v3/regressions/NAME.json`.
 
+mod agent_bench;
+
 use std::io::Read;
 use std::path::PathBuf;
 
@@ -12,8 +14,9 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("save-vector") => save_vector(&args[1..]),
+        Some("agent-bench-serve") => agent_bench::serve(),
         _ => {
-            eprintln!("usage: cargo xtask save-vector [LOG|-] [--name NAME]");
+            eprintln!("usage: cargo xtask <save-vector [LOG|-] [--name NAME] | agent-bench-serve>");
             std::process::exit(2)
         }
     }

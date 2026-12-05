@@ -15,6 +15,6 @@ pub mod types;
 pub mod vocab;
 
 pub use identity::{HashFn, KeyEntry};
-pub use kernel::{CheckedDelta, Delta, Op, Rule, RuleId, Source, TypingRuleId, Violation};
+pub use kernel::{CheckedDelta, Delta, DryRun, Op, Rule, RuleId, Source, TypingRuleId, Violation};
 pub use store::*;
 pub use types::*;

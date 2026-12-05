@@ -1618,3 +1618,23 @@ A node is an Atom of the scope, one typing atom per label and one link per prope
 - motivated_by:: [[decisions#Reasoning vectors cover what the Datalog reference decides]] {weight: secondary}
 
 The view is a list of Elements evaluated in scope All; the stratum fold of `naive` is repeated over that list (`tpOn`), because `naive` takes a Graph. The reference reads a constant predicate, a relationship type and a property key as itself or any subtype (the recorded deviation `subtype-predicate`), and a property access gives one row per Value, so the test data is single-valued. The 39 queries are guards, so a change that breaks the agreement fails `lake build`. This is evidence, not the theorems `sparql_translate_sound` and `cypher_translate_sound` (5.4, 5.5).
+
+## Zero-commit dry runs expose the post-delta view
+
+`kernel::dry_run` and `kernel::dry_run_view` evaluate a delta through the kernel and Checker without applying it or advancing transaction time, returning a `DryRun` whose `PostDeltaView` supports read-only queries over the hypothetical state.
+
+- motivated_by:: [[decisions#One commit driver in metastrudel-core]] {weight: primary, note: "hypothetical checks reuse the exact commit pipeline without mutating the store"}
+- motivated_by:: [[tg.md/adr/0033-violation-model-and-post-delta-view]] {weight: secondary, note: "PostDeltaView already implements ReadView + Sync"}
+
+`dry_run` drops its `WriteTx` before running the Checker and never calls `apply` or `Checker::committed`. `dry_run_view` runs lock-free over any `ReadView` (including historical `AsOf` views) so agent "what-if" checks do not contend on the single writer slot or pollute transaction history.
+
+## Schema export and repair diagnostics stay in metastrudel-types
+
+Closed-context JSON Schema export (`ContextSchema`) and violation repair diagnostics (`RepairDiagnostic`) live in `metastrudel-types` with no extra dependencies, resolving `Parameter` bindings, refinements and conflicting live links.
+
+- motivated_by:: [[decisions#FastChecker crate]] {weight: primary, note: "metastrudel-types depends on metastrudel-core only"}
+- motivated_by:: [[tg.md/adr/0005-parameterised-signatures]] {weight: secondary, note: "tool schemas and range errors must resolve Parameters inside the target Context"}
+- motivated_by:: [[tg.md/adr/0035-typing-violations-and-rule-ids]] {weight: secondary, note: "repair hints enrich the canonical violation set without changing its wire contract"}
+
+Both modules format deterministic JSON directly without adding `serde` to `metastrudel-types`. `diagnose` inspects the pre-delta `Present` and rejected `Delta` to surface exact conflicting live link ids for `card` violations, enabling single-retry retract-and-assert belief revision.
+
