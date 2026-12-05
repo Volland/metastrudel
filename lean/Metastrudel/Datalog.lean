@@ -471,10 +471,181 @@ instance {ε α : Type} [BEq ε] [BEq α] : BEq (Except ε α) :=
 def stratumOf (S : List (List (List Id))) (p : Id) : Option Nat :=
   S.findIdx? (fun st => st.any (·.contains p))
 
+theorem filter_sublist_filter {α : Type} (p q : α → Bool) (h : ∀ a, p a = true → q a = true) :
+    ∀ l : List α, List.Sublist (l.filter p) (l.filter q)
+  | [] => List.Sublist.slnil
+  | a :: l => by
+    have ih := filter_sublist_filter p q h l
+    cases hpa : p a <;> cases hqa : q a
+    · simpa [List.filter_cons, hpa, hqa] using ih
+    · simpa [List.filter_cons, hpa, hqa] using ih.cons a
+    · exact absurd (h a hpa) (by simp [hqa])
+    · simpa [List.filter_cons, hpa, hqa] using ih.cons₂ a
+
+/-- With fuel above the number of unseen nodes, the breadth-first closure is a closed set
+that contains its seed. `frontier` holds the nodes whose successors are not yet read. -/
+theorem closure_closed (succ : Id → List Id) (N : List Id) (hN : ∀ x y, y ∈ succ x → y ∈ N) :
+    ∀ (fuel : Nat) (seen frontier : List Id),
+      (∀ x ∈ frontier, x ∈ seen) →
+      (∀ x ∈ seen, x ∉ frontier → ∀ y ∈ succ x, y ∈ seen) →
+      (∀ x ∈ seen, x ∈ N) →
+      (N.filter fun x => !seen.contains x).length < fuel →
+      (∀ x ∈ seen, x ∈ closure succ fuel seen frontier) ∧
+      (∀ x ∈ closure succ fuel seen frontier, ∀ y ∈ succ x, y ∈ closure succ fuel seen frontier) := by
+  intro fuel
+  induction fuel with
+  | zero => intro seen frontier _ _ _ hm; exact absurd hm (Nat.not_lt_zero _)
+  | succ n ih =>
+    intro seen frontier hf hcl hNs hm
+    unfold closure
+    dsimp only
+    generalize hnx : List.filter (fun x => !seen.contains x) (List.flatMap succ frontier).eraseDups = next
+    have hmem : ∀ y, y ∈ next ↔ (∃ f ∈ frontier, y ∈ succ f) ∧ y ∉ seen := by
+      intro y
+      rw [← hnx, List.mem_filter, List.mem_eraseDups, List.mem_flatMap]
+      simp
+    split
+    · next hemp =>
+      refine ⟨fun x hx => hx, ?_⟩
+      intro x hx y hy
+      by_cases hxf : x ∈ frontier
+      · by_cases hys : y ∈ seen
+        · exact hys
+        · exfalso
+          have : y ∈ next := (hmem y).mpr ⟨⟨x, hxf, hy⟩, hys⟩
+          rw [List.isEmpty_iff.mp hemp] at this
+          simp at this
+      · exact hcl x hx hxf y hy
+    · next hne =>
+      have hnext : ∀ y ∈ next, y ∈ N := by
+        intro y hy
+        obtain ⟨⟨f, _, hyf⟩, _⟩ := (hmem y).mp hy
+        exact hN f y hyf
+      have hlt : (N.filter fun x => !(seen ++ next).contains x).length < n := by
+        have hsub : List.Sublist (N.filter fun x => !(seen ++ next).contains x) (N.filter fun x => !seen.contains x) :=
+          filter_sublist_filter _ _ (fun a ha => by simp at ha ⊢; exact ha.1) N
+        have hle := hsub.length_le
+        have hne' : next ≠ [] := fun h => by simp [h] at hne
+        obtain ⟨y0, hy0⟩ := List.exists_mem_of_ne_nil next hne'
+        have hy0N := hnext y0 hy0
+        have hy0s : y0 ∉ seen := ((hmem y0).mp hy0).2
+        have hin : y0 ∈ N.filter fun x => !seen.contains x := by simp [hy0N, hy0s]
+        have hnotin : y0 ∉ N.filter fun x => !(seen ++ next).contains x := by simp [hy0]
+        have hneq : (N.filter fun x => !(seen ++ next).contains x).length ≠
+            (N.filter fun x => !seen.contains x).length := by
+          intro heq
+          have := hsub.eq_of_length heq
+          rw [this] at hnotin
+          exact hnotin hin
+        omega
+      obtain ⟨hs, hc⟩ := ih (seen ++ next) next (fun x hx => List.mem_append_right _ hx)
+        (by
+          intro x hx hxn y hy
+          have hxs : x ∈ seen := by
+            rcases List.mem_append.mp hx with h | h
+            · exact h
+            · exact absurd h hxn
+          by_cases hxf : x ∈ frontier
+          · by_cases hys : y ∈ seen
+            · exact List.mem_append_left _ hys
+            · exact List.mem_append_right _ ((hmem y).mpr ⟨⟨x, hxf, hy⟩, hys⟩)
+          · exact List.mem_append_left _ (hcl x hxs hxf y hy))
+        (by
+          intro x hx
+          rcases List.mem_append.mp hx with h | h
+          · exact hNs x h
+          · exact hnext x h)
+        hlt
+      exact ⟨fun x hx => hs x (List.mem_append_left _ hx), hc⟩
+
+theorem edge_target_mem_nodes (P : List DClause) {a b : Id} {n : Bool} (h : (a, b, n) ∈ edges P) :
+    b ∈ nodes P := by
+  unfold nodes sortIds
+  rw [List.mem_mergeSort, List.mem_eraseDups, List.mem_append]
+  exact Or.inr (List.mem_map.mpr ⟨(a, b, n), h, rfl⟩)
+
+theorem succs_mem_nodes (P : List DClause) (x y : Id) (h : y ∈ succs (edges P) x) : y ∈ nodes P := by
+  unfold succs at h
+  rw [List.mem_filterMap] at h
+  obtain ⟨⟨a, b, n⟩, hm, he⟩ := h
+  by_cases hax : a = x
+  · simp only [hax, if_true, Option.some.injEq] at he
+    subst he
+    exact edge_target_mem_nodes P hm
+  · simp [hax] at he
+
+/-- With the fuel `stratify` uses, the nodes reachable from `p` form a closed set that holds
+every successor of `p`. -/
+theorem reachable_closed (P : List DClause) (p : Id) :
+    (∀ y ∈ succs (edges P) p, y ∈ reachable (edges P) ((nodes P).length + 1) p) ∧
+    ∀ x ∈ reachable (edges P) ((nodes P).length + 1) p, ∀ y ∈ succs (edges P) x,
+      y ∈ reachable (edges P) ((nodes P).length + 1) p := by
+  unfold reachable
+  have key := closure_closed (succs (edges P)) (nodes P) (succs_mem_nodes P) ((nodes P).length + 1)
+    (succs (edges P) p).eraseDups (succs (edges P) p).eraseDups (fun x hx => hx)
+    (fun x hx hxn => absurd hx hxn)
+    (fun x hx => succs_mem_nodes P p x (List.mem_eraseDups.mp hx))
+    (Nat.lt_succ_of_le (List.length_filter_le _ _))
+  exact ⟨fun y hy => key.1 y (List.mem_eraseDups.mpr hy), key.2⟩
+
+theorem closed_reach (P : List DClause) (R : List Id)
+    (hcl : ∀ x ∈ R, ∀ y ∈ succs (edges P) x, y ∈ R) {y a : Id} (hy : y ∈ R)
+    (h : DependsStar P y a) : a ∈ R := by
+  induction h with
+  | refl => exact hy
+  | step hd _ ih =>
+    obtain ⟨n, hn⟩ := hd
+    refine ih (hcl _ hy _ ?_)
+    unfold succs
+    rw [List.mem_filterMap]
+    exact ⟨_, hn, by simp⟩
+
+theorem lookup_map_some {α β : Type} [BEq α] [LawfulBEq α] (N : List α) (f : α → β) (b : α)
+    (hb : b ∈ N) : (N.map fun p => (p, f p)).lookup b = some (f b) := by
+  induction N with
+  | nil => simp at hb
+  | cons q rest ih =>
+    simp only [List.map_cons, List.lookup]
+    by_cases hq : b == q
+    · have := eq_of_beq hq; subst this; simp
+    · have hne : b ≠ q := fun h => hq (by simp [h])
+      simp only [hq]
+      exact ih (by simpa [hne] using hb)
+
+/-- A rule base that `stratify` accepts is stratified. -/
+theorem stratify_stratified (P : List DClause) (S : List (List (List Id)))
+    (h : stratify P = .ok S) : Stratified P := by
+  intro a b hneg hdep
+  unfold stratify at h
+  simp only at h
+  split at h
+  · cases h
+  · next hfind =>
+    have hno := List.find?_eq_none.mp hfind (a, b, true) hneg
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, true_and, List.contains_iff_mem,
+      not_or] at hno
+    obtain ⟨hab, hnc⟩ := hno
+    cases hdep with
+    | refl => exact hab rfl
+    | step hd hrest =>
+      rename_i y
+      apply hnc
+      have hbN := edge_target_mem_nodes P hneg
+      rw [lookup_map_some (nodes P) (fun p => reachable (edges P) ((nodes P).length + 1) p) b hbN]
+      simp only [Option.getD_some]
+      have hcl := reachable_closed P b
+      obtain ⟨n, hn⟩ := hd
+      have hy : y ∈ reachable (edges P) ((nodes P).length + 1) b := by
+        refine hcl.1 y ?_
+        unfold succs
+        rw [List.mem_filterMap]
+        exact ⟨_, hn, by simp⟩
+      exact closed_reach P _ hcl.2 hy hrest
+
 theorem stratify_sound (P : List DClause) (S : List (List (List Id))) :
     stratify P = .ok S → Stratified P ∧
       ∀ p q n, (p, q, n) ∈ edges P → ∃ i j, stratumOf S p = some i ∧ stratumOf S q = some j ∧
-        j ≤ i ∧ (n = true → j < i) := sorry
+        j ≤ i ∧ (n = true → j < i) := fun h => ⟨stratify_stratified P S h, sorry⟩
 
 theorem DependsStar.trans {P : List DClause} {p q r : Id} (h : DependsStar P p q) :
     DependsStar P q r → DependsStar P p r := by
