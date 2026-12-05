@@ -1581,3 +1581,11 @@ A path modifier, `FROM`, a variable class and `OPTIONAL` inside `MINUS` are reco
 `translate` is total by fuel (two units per nesting level, `4 * depth + 16`), so the proofs of 3.3 are inductions on it. Definitions are created callee-first, which lets `nameDefs` replace placeholder ids by the ids already assigned, renumber each clause by binding order and hash it. An optional part adds `left_i`, `ex_i` and `opt_i`, with S the variables of the enclosing pattern that the part mentions; the enclosing clause keeps the left side's own goals and then calls `opt_i`, so the variables of the left side outside S stay bound, which the design's `left_i(S), opt_i(...)` form would lose. Goals are ordered positive, comparison, negation in every clause. A union gives its variables a flag when some branch leaves one unbound; a variable the outside already binds takes the outside's flag. Known gaps for the soundness proofs (5.4): a union variable that an earlier pattern binds and a branch leaves unbound is not compatible with every row, as SPARQL's join would make it, and the source variable names (`q:hints`) are dropped from `Compiled`.
 
 The fragment, ordered-safety and non-recursion properties of a translation are checked by `#guard` on the golden queries and the accepted corpus (`TranslateTests.safeProgram`); `sparql_translate_fragment`, `sparql_translate_rename` and `translate_guarded` stay open in task 3.3.
+
+## The rule base's clauses decode in the view clausesOfPred reads
+
+`ruleBase_noHyp` says a rule-base clause is a live `q:Clause` of its home that decodes in the sub-view `clausesOfPred` reads, not in the whole view (add-reasoning 2.6).
+
+- motivated_by:: [[decisions#One Reasoner trait over both engines]] {weight: secondary, note: "Rust passes the same filtered view"}
+
+`clausesOfPred` removes the stored clauses whose head Calls another predicate before it decodes, in Lean and in the Rust `clauses_of_pred`. `clausesOf_sound` therefore proves the decode in that filtered view. Stating it in the full view would need the decoder to be shown unchanged by removing other clause atoms (fuel `|g| + 1` is monotone, and an id has one type), which is not proved; the design only requires the type `q:Clause`, which excludes a `q:HypClause`.

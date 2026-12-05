@@ -182,11 +182,19 @@ theorem foldlM_inv {α β ε : Type} (f : β → α → Except ε β) (I : β �
 def HomedWith (V : List Element) (c : RClause) : Prop :=
   (PS.find V c.clause.pred).map (·.home) = some c.home
 
-/-- Every clause `collectRound` reads over no supplied clauses is homed with its predicate. -/
-theorem collectRound_home (V : List Element) (todo : List Id) (rs : List RClause)
-    (h : collectRound V [] todo = .ok rs) : ∀ c ∈ rs, HomedWith V c := by
+/-- What a rule-base clause satisfies when read by `clausesOfPred` from a stored
+predicate, whatever the property. -/
+def StepGood (V : List Element) (Good : RClause → Prop) : Prop :=
+  ∀ (p hm : Id) (cs : List Query.Clause) (c0 : Query.Clause),
+    predHome V [] p = some hm → isRulePred V p = true → clausesOfPred V hm p = .ok cs →
+    c0 ∈ cs → Good ⟨hm, c0⟩
+
+/-- Every clause `collectRound` reads over no supplied clauses satisfies `Good`. -/
+theorem collectRound_good (V : List Element) (Good : RClause → Prop) (hG : StepGood V Good)
+    (todo : List Id) (rs : List RClause)
+    (h : collectRound V [] todo = .ok rs) : ∀ c ∈ rs, Good c := by
   unfold collectRound at h
-  refine foldlM_inv _ (fun acc => ∀ c ∈ acc, HomedWith V c) ?_ todo [] rs (by simp) h
+  refine foldlM_inv _ (fun acc => ∀ c ∈ acc, Good c) ?_ todo [] rs (by simp) h
   intro acc p acc' hacc hstep c hc
   cases hp : predHome V [] p with
   | none =>
@@ -206,10 +214,7 @@ theorem collectRound_home (V : List Element) (todo : List Id) (rs : List RClause
         · rcases List.mem_append.mp hc with hc | hc
           · exact hacc c hc
           · obtain ⟨c0, hc0, rfl⟩ := List.mem_map.mp hc
-            have hpred : c0.pred = p := (Query.clausesOf_sound (H := blake3) (h := hm) hco hc0).1
-            unfold HomedWith
-            simp only [hpred]
-            simpa [predHome, hrp] using hp
+            exact hG p hm cs c0 hp hrp hco hc0
         · simp at hc
     · simp only [hrp, Bool.false_eq_true, if_false] at hstep
       simp only [Bool.not_eq_true] at hrp
@@ -218,10 +223,10 @@ theorem collectRound_home (V : List Element) (todo : List Id) (rs : List RClause
       cases hstep
       exact hacc c hc
 
-theorem collect_home (V : List Element) (n : Nat) :
+theorem collect_good (V : List Element) (Good : RClause → Prop) (hG : StepGood V Good) (n : Nat) :
     ∀ (todo done : List Id) (acc acc' : List RClause) (done' : List Id),
-      (∀ c ∈ acc, HomedWith V c) → collect V [] n todo done acc = .ok (acc', done') →
-      ∀ c ∈ acc', HomedWith V c := by
+      (∀ c ∈ acc, Good c) → collect V [] n todo done acc = .ok (acc', done') →
+      ∀ c ∈ acc', Good c := by
   induction n with
   | zero =>
     intro todo done acc acc' done' hacc hc
@@ -241,13 +246,13 @@ theorem collect_home (V : List Element) (n : Nat) :
         intro c hc'
         rcases List.mem_append.mp hc' with hc' | hc'
         · exact hacc c hc'
-        · exact collectRound_home V _ cs hr c hc'
+        · exact collectRound_good V Good hG _ cs hr c hc'
 
--- @tg: verifies:: [[openspec:reasoning#Predicate definitions are homed with their predicate]] {level: proof}
-/-- Every clause in a rule base has its predicate's home. -/
-theorem ruleBase_home (g : Graph) (a : AsOf) (goal : Query.Clause) (R : RuleBase) (c : RClause) :
-    ruleBase g a goal = .ok R → c ∈ R.clauses →
-      (PS.find (Eval.View g a) c.clause.pred).map (·.home) = some c.home := by
+/-- Every clause of a rule base (over no supplied clauses) satisfies `Good`,
+when each clause `clausesOfPred` reads does. -/
+theorem ruleBase_good (g : Graph) (a : AsOf) (goal : Query.Clause) (R : RuleBase) (c : RClause)
+    (Good : RClause → Prop) (hG : StepGood (Eval.View g a) Good) :
+    ruleBase g a goal = .ok R → c ∈ R.clauses → Good c := by
   intro hr hc
   unfold ruleBase ruleBaseV ruleBaseVWith at hr
   simp only [bind, Except.bind, pure, Except.pure] at hr
@@ -256,14 +261,39 @@ theorem ruleBase_home (g : Graph) (a : AsOf) (goal : Query.Clause) (R : RuleBase
   · next r hcol =>
     obtain ⟨cs, preds⟩ := r
     cases hr
-    exact collect_home _ _ _ _ _ _ _ (by simp) hcol c hc
+    exact collect_good _ Good hG _ _ _ _ _ _ (by simp) hcol c hc
 
-/-- No clause in a rule base is a `q:HypClause`: each is a live `q:Clause`
-of its home that decodes to it (from the codec's `clausesOf_sound`). -/
+-- @tg: verifies:: [[openspec:reasoning#Predicate definitions are homed with their predicate]] {level: proof}
+/-- Every clause in a rule base has its predicate's home. -/
+theorem ruleBase_home (g : Graph) (a : AsOf) (goal : Query.Clause) (R : RuleBase) (c : RClause) :
+    ruleBase g a goal = .ok R → c ∈ R.clauses →
+      (PS.find (Eval.View g a) c.clause.pred).map (·.home) = some c.home := by
+  refine ruleBase_good g a goal R c (HomedWith _) ?_
+  intro p hm cs c0 hp hrp hco hc0
+  have hpred : c0.pred = p := (Query.clausesOf_sound (H := blake3) (h := hm) hco hc0).1
+  unfold HomedWith
+  simp only [hpred]
+  simpa [predHome, hrp] using hp
+
+-- @tg: verifies:: [[openspec:reasoning#Hypothetical clauses are not rules]] {level: proof}
+/-- No clause in a rule base is a `q:HypClause`: each is a live `q:Clause` of
+its home, and it decodes to the clause in a sub-view of the view, the one
+`clausesOfPred` reads (the view without the stored clauses of other predicates;
+design.md states only the type `q:Clause`). From the codec's `clausesOf_sound`. -/
 theorem ruleBase_noHyp (g : Graph) (a : AsOf) (goal : Query.Clause) (R : RuleBase) (c : RClause) :
     ruleBase g a goal = .ok R → c ∈ R.clauses →
       ∃ e ∈ Eval.View g a, e.live = true ∧ e.home = c.home ∧ e.type = Q.Clause ∧
-        Query.decodeClause blake3 c.home e.id (Eval.View g a) = .ok c.clause := sorry
+        ∃ V' : List Element, (∀ x ∈ V', x ∈ Eval.View g a) ∧
+          Query.decodeClause blake3 c.home e.id V' = .ok c.clause := by
+  refine ruleBase_good g a goal R c (fun c => ∃ e ∈ Eval.View g a, e.live = true ∧ e.home = c.home ∧
+    e.type = Q.Clause ∧ ∃ V' : List Element, (∀ x ∈ V', x ∈ Eval.View g a) ∧
+      Query.decodeClause blake3 c.home e.id V' = .ok c.clause) ?_
+  intro p hm cs c0 hp hrp hco hc0
+  unfold clausesOfPred at hco
+  obtain ⟨_, e, he, hl, hh, ht, hd⟩ := Query.clausesOf_sound (H := blake3) (h := hm) hco hc0
+  have hsub : ∀ x ∈ (Eval.View g a).filter (fun e => !(((Query.clauseHeads blake3 hm (Eval.View g a)).filter
+      (·.2 != p)).map (·.1)).contains e.id), x ∈ Eval.View g a := fun x hx => (List.mem_filter.mp hx).1
+  exact ⟨e, hsub e he, hl, hh, ht, _, hsub, hd⟩
 
 /-! ## The dependency graph of a rule base -/
 
