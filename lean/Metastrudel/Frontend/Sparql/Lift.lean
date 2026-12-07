@@ -31,6 +31,12 @@ structure LS where
   names : List (Nat × String)
   /-- value variable ↦ the flag term that says whether it is bound -/
   flagFor : List (Nat × QTerm)
+  /-- Cypher property accesses: the value variable, the owner variable and the key. -/
+  accesses : List (Nat × Nat × Id) := []
+  /-- How an Element is named in the lifted source (Cypher has no id literal). -/
+  idName : Id → String := fun x => "i" ++ Query.idHex x
+  /-- The names handed out, with the Elements they stand for (the name table to translate with). -/
+  used : List (String × Id) := []
 
 abbrev LM := StateT LS Option
 
