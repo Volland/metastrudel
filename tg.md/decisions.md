@@ -1645,3 +1645,12 @@ Both modules format deterministic JSON directly without adding `serde` to `metas
 - motivated_by:: [[tg.md/adr/0064-external-predicates-are-prelude-links]] {weight: primary}
 
 M1's `Typing.parseMode` reads `commit N` loosely (any digits), because the FastChecker only needs a budget; this one is the grammar a commit must meet: one ASCII space, case-sensitive kind, no sign or leading zero, `1 ≤ N ≤ 10,000,000` for `commit` and `1 ≤ N ≤ 1,000,000,000` for `offline`. A Link is touched when it or one of its `chk:mode` Links is asserted by the delta, and `external-shape` needs exactly one mode object that parses. `Judge` takes the frame type as a parameter until `Check/Frame.lean` (task 1.4) defines `Frame`.
+
+## A Frame keeps valid intervals only, and a checker violation needs its own rule reference
+
+`Check/Frame.lean` defines the judging view as a list of Elements with a canonical transaction interval, and the ElpiChecker's violations cannot be written until a rule reference for checker rules exists (add-certified-checking 1.4, 1.2).
+
+- motivated_by:: [[tg.md/adr/0062-external-rules-read-a-judging-view]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0070-verdict-currency-by-frame-digest]] {weight: secondary}
+
+The digest is blake3 over the concatenated storage encodings of the Frame in id order, under the domain `metastrudel.check.frame`; `encodeFrame_injective` needs the Elements to lie within the encoding bounds (`Element.Ok`), which every stored Element does. The rule homes are those of the clauses of M4's rule base for the checking predicate. `Violation.rule` is a `RuleRef`, which today names kernel and typing rules only, so `external-fails`, `external-budget`, `external-error` and the other checker rules (tasks 1.2, 1.3, 10.3) wait for a decision on extending `RuleRef` in the kernel, its Rust mirror and the violation vectors.
