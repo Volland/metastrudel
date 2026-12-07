@@ -1638,3 +1638,11 @@ Closed-context JSON Schema export (`ContextSchema`) and violation repair diagnos
 
 Both modules format deterministic JSON directly without adding `serde` to `metastrudel-types`. `diagnose` inspects the pre-delta `Present` and rejected `Delta` to surface exact conflicting live link ids for `card` violations, enabling single-retry retract-and-assert belief revision.
 
+## Lifting reads a program as any source that translates to it
+
+`Sparql.lift` returns a query whose translation is the same program, not the query that was translated, because several sources give one program (add-query-frontends 3.4).
+
+- motivated_by:: [[tg.md/adr/0089-front-end-queries-run-unstored]] {weight: primary, note: "the program is what is stored"}
+- motivated_by:: [[decisions#SPARQL translation names its predicates from the home and keeps the optional part's left side]] {weight: secondary}
+
+A distributed union is a union whose branches repeat the left side, `MINUS` and `FILTER NOT EXISTS` give the same goal, a Kleene disjunction over a binder is a union of the same clauses, and a single-clause definition is a group `{ … }` when its body has no variable outside its head and an existence test otherwise. IRIs are printed as `urn:metastrudel:id:` IRIs, which resolve without a name table; the printer of `render` can use `q:Name` atoms later. Flag knowledge is scoped: inside an optional part or a union branch the variables it binds are certain, so their flags are forgotten while its body is lifted. The shape's variable index is the parse order of the source and is not part of the identity, so `sameCompiled` leaves it out. `translate (lift c) = c` is checked on the golden and accepted corpora; its proof (`sparql_lift_translate`) is open.
