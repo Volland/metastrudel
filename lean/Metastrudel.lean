@@ -81,6 +81,7 @@ import Metastrudel.Pattern
 import Metastrudel.Sig
 import Metastrudel.Typing
 import Metastrudel.FastCheck
+import Metastrudel.Check.External
 import Metastrudel.ViewWf
 import Metastrudel.Compaction
 import Metastrudel.CheckSmallTyping

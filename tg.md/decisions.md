@@ -1638,3 +1638,10 @@ Closed-context JSON Schema export (`ContextSchema`) and violation repair diagnos
 
 Both modules format deterministic JSON directly without adding `serde` to `metastrudel-types`. `diagnose` inspects the pre-delta `Present` and rejected `Delta` to surface exact conflicting live link ids for `card` violations, enabling single-retry retract-and-assert belief revision.
 
+## The External mode is parsed exactly, and its link type is a parameter
+
+`Check/External.lean` parses the mode Str by the exact grammar of design D1 and checks the shape of every touched `external` Link, with the `chk:mode` link type passed in because the `chk:` ids are not fixed yet (add-certified-checking 1.1).
+
+- motivated_by:: [[tg.md/adr/0064-external-predicates-are-prelude-links]] {weight: primary}
+
+M1's `Typing.parseMode` reads `commit N` loosely (any digits), because the FastChecker only needs a budget; this one is the grammar a commit must meet: one ASCII space, case-sensitive kind, no sign or leading zero, `1 ≤ N ≤ 10,000,000` for `commit` and `1 ≤ N ≤ 1,000,000,000` for `offline`. A Link is touched when it or one of its `chk:mode` Links is asserted by the delta, and `external-shape` needs exactly one mode object that parses. `Judge` takes the frame type as a parameter until `Check/Frame.lean` (task 1.4) defines `Frame`.
