@@ -405,6 +405,24 @@ fn optional_without_a_match_or_failing_its_filter_leaves_the_variable_unbound() 
     run_on(&v, SP, ALL, "SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a FILTER(?a > 40) } }", &[&[R(alice), Null], &[R(bob), Null]]);
 }
 
+// Two variables an OPTIONAL left unbound are never equal: the comparison is unknown, and
+// the row is dropped. Found by mutation checking of add-query-frontends 8.2: without the
+// flag guards the two unbound values compare equal.
+// @tg: verifies:: [[openspec:frontends#Filters use three-valued logic#Unknown under OR]] {level: differential}
+#[test]
+fn two_unbound_variables_are_not_equal() {
+    let mut b = B::new();
+    let (person, age, shoe) = (b.schema("Person", TYPE), b.schema("age", ATTRIBUTE), b.schema("shoe", ATTRIBUTE));
+    let (alice, bob) = (b.indiv("alice", person, ROOT), b.indiv("bob", person, ROOT));
+    b.link(age, bob, int(30), ROOT);
+    b.link(shoe, bob, int(30), ROOT);
+    run_on(
+        &b.view(), SP, ALL,
+        "SELECT ?x WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } OPTIONAL { ?x ms:shoe ?s } FILTER(?a = ?s) }",
+        &[&[R(bob)]],
+    );
+}
+
 // @tg: verifies:: [[openspec:frontends#Optional patterns compile to presence masks#Filter inside OPTIONAL uses an outer variable]] {level: differential}
 #[test]
 fn filter_inside_optional_uses_an_outer_variable() {
