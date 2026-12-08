@@ -12,6 +12,7 @@ libfuzzer-sys = "0.4"
 metastrudel-core = { path = "../crates/metastrudel-core" }
 metastrudel-lean-sys = { path = "../crates/metastrudel-lean-sys" }
 metastrudel-codec = { path = "../crates/metastrudel-codec" }
+metastrudel-frontends = { path = "../crates/metastrudel-frontends" }
 
 [workspace]
 members = ["."]
@@ -26,6 +27,20 @@ bench = false
 [[bin]]
 name = "codec_abi"
 path = "fuzz_targets/codec_abi.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frontend_parse_sparql"
+path = "fuzz_targets/frontend_parse_sparql.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frontend_parse_cypher"
+path = "fuzz_targets/frontend_parse_cypher.rs"
 test = false
 doc = false
 bench = false

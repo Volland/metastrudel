@@ -650,3 +650,21 @@ mod assemble_diff {
         }
     }
 }
+
+// @tg: verifies:: [[openspec:frontends#First fault is reported]] {level: integration}
+#[test]
+fn nul_in_source_is_a_syntax_error_not_a_codec_failure() {
+    // Found by fuzzing (task 7.5): a NUL echoed into an error message shifted the
+    // NUL-separated error fields and surfaced as `Codec(Internal)`.
+    let pool = metastrudel_lean_sys::pool().unwrap();
+    for lang in [metastrudel_frontends::Lang::Sparql, metastrudel_frontends::Lang::Cypher] {
+        for src in ["\0", "a\0b", "SELECT \0", "MATCH (x) RETURN \0"] {
+            match metastrudel_frontends::ffi::names(pool, lang, src) {
+                Err(metastrudel_frontends::CompileError::Frontend(e)) => {
+                    assert!(!e.message.contains('\0'), "{lang:?} {src:?}");
+                }
+                other => panic!("{lang:?} {src:?}: expected a FrontendError, got {other:?}"),
+            }
+        }
+    }
+}

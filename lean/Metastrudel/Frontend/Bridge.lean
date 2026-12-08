@@ -123,9 +123,13 @@ def errorIds (e : FrontendError) : List Id :=
    nat (if e.limit.isSome then 1 else 0), nat ((e.limit.map (·.2)).getD 0),
    nat (if e.subject.isSome then 1 else 0)]
 
+/-- The error strings are NUL-separated, so a NUL inside one (source text echoed into a message)
+would shift the fields; it is shown as `␀` (U+2400) instead. -/
+def noNul (s : String) : String := s.map fun c => if c == '\x00' then '␀' else c
+
 def errorPayloads (e : FrontendError) : List Payload :=
   [.ids (errorIds e),
-   .text (joinNul [e.message, e.subject.getD "", (e.limit.map (·.1)).getD ""])]
+   .text (joinNul [noNul e.message, noNul (e.subject.getD ""), noNul ((e.limit.map (·.1)).getD "")])]
 
 def errorOfPayloads : List Payload → Option FrontendError
   | [.ids ns, .text t] =>

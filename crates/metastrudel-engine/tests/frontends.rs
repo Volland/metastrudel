@@ -10,7 +10,7 @@ use metastrudel_store_redb::RedbStore;
 use metastrudel_core::types::{AsOf, Id, NewElement, Scope, Term, Value};
 use metastrudel_core::vocab::{Q_LIBRARY, Q_NAME};
 use metastrudel_engine::frontend::{
-    run_frontend, FrontendOutput, FrontendRunError, FrontendRunOptions,
+    run_compiled, run_frontend, FrontendOutput, FrontendRunError, FrontendRunOptions,
 };
 use metastrudel_frontends::{Lang, RunErrorKind, SparqlFrontend};
 use metastrudel_id::SystemClock;
@@ -306,5 +306,118 @@ fn sparql_and_cypher_modifiers_agree_on_second_store_redb() {
         let a = run_frontend(lang, q, lib, Scope::All, &mem_view, FrontendRunOptions::default()).unwrap();
         let b = run_frontend(lang, q, lib, Scope::All, &redb_view, FrontendRunOptions::default()).unwrap();
         assert_eq!(a.to_json(), b.to_json(), "MemStore and RedbStore must agree on {q}");
+    }
+}
+
+/// A view whose scans fail with a store fault after `after` results; `Sync`, so it
+/// can be run by `run_compiled`.
+struct FaultyView<V> {
+    inner: V,
+    after: usize,
+}
+
+impl<V: metastrudel_core::ReadView> metastrudel_core::Stats for FaultyView<V> {
+    fn versions(&self) -> u64 {
+        self.inner.versions()
+    }
+    fn estimate(&self, p: &metastrudel_core::ScanPattern) -> u64 {
+        self.inner.estimate(p)
+    }
+    fn distinct(&self, key: metastrudel_core::IndexKey) -> u64 {
+        self.inner.distinct(key)
+    }
+}
+
+impl<V: metastrudel_core::ReadView> metastrudel_core::ReadView for FaultyView<V> {
+    fn as_of(&self) -> AsOf {
+        self.inner.as_of()
+    }
+    fn get(
+        &self,
+        id: Id,
+    ) -> Result<Option<metastrudel_core::Element>, metastrudel_core::StoreError> {
+        if self.after == 0 {
+            return Err(injected());
+        }
+        self.inner.get(id)
+    }
+    fn scan<'a>(&'a self, p: &metastrudel_core::ScanPattern) -> metastrudel_core::Scan<'a> {
+        let mut inner = self.inner.scan(p);
+        let mut n = 0;
+        let mut failed = false;
+        Box::new(std::iter::from_fn(move || {
+            if failed {
+                return None;
+            }
+            if n == self.after {
+                failed = true;
+                return Some(Err(injected()));
+            }
+            let r = inner.next()?;
+            if r.is_ok() {
+                n += 1;
+            }
+            Some(r)
+        }))
+    }
+}
+
+fn injected() -> metastrudel_core::StoreError {
+    metastrudel_core::StoreError::Storage {
+        op: "read",
+        cause: "injected".into(),
+        applied: metastrudel_core::Applied::No,
+    }
+}
+
+// @tg: verifies:: [[openspec:frontends#Results carry the run outcome#Store fault ends the run]] {level: integration}
+#[test]
+fn store_fault_returns_failed_outcome_error_without_rows_or_boolean() {
+    let f = build_fixture();
+    let view = f.store.view(AsOf::Now).unwrap();
+    let cases: [(Lang, &str); 3] = [
+        (Lang::Sparql, "SELECT ?x WHERE { ?x a ms:Person . ?x ms:knows ?y }"),
+        (Lang::Sparql, "ASK { ?x a ms:Person . ?x ms:knows ?y }"),
+        (Lang::Cypher, "MATCH (x:Person)-[:knows]->(y) RETURN x"),
+    ];
+    for (lang, q) in cases {
+        // Compile on the healthy view, then run on views that fail after 0..4 reads.
+        let compiled = match lang {
+            Lang::Sparql => SparqlFrontend::new().unwrap().compile_request(q, f.lib, &view),
+            Lang::Cypher => metastrudel_frontends::CypherFrontend::new()
+                .unwrap()
+                .compile_request(q, f.lib, &view),
+        }
+        .unwrap();
+        let healthy = run_compiled(
+            compiled.clone(),
+            f.lib,
+            Scope::All,
+            &view,
+            FrontendRunOptions::default(),
+        )
+        .unwrap();
+        let mut saw_failed = false;
+        for after in 0..4 {
+            let faulty = FaultyView { inner: f.store.view(AsOf::Now).unwrap(), after };
+            match run_compiled(
+                compiled.clone(),
+                f.lib,
+                Scope::All,
+                &faulty,
+                FrontendRunOptions::default(),
+            ) {
+                // A fault must never be turned into an answer: success only if the
+                // run read nothing past the fault and matches the healthy result.
+                Ok(out) => assert_eq!(out.to_json(), healthy.to_json(), "{q} after {after}"),
+                Err(FrontendRunError::Run(r)) => {
+                    assert_eq!(r.kind, RunErrorKind::Outcome, "{q} after {after}");
+                    assert_eq!(r.outcome.as_deref(), Some("failed"), "{q} after {after}");
+                    saw_failed = true;
+                }
+                Err(other) => panic!("{q} after {after}: unexpected {other:?}"),
+            }
+        }
+        assert!(saw_failed, "no injected fault surfaced as a failed outcome for {q}");
     }
 }
