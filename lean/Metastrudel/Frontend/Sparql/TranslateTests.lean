@@ -115,6 +115,15 @@ def ordered (c : Compiled) : Bool :=
 #guard (okOf (PFX ++ "SELECT ?x ?y WHERE { ?x ms:a ?y } ORDER BY DESC(?y) LIMIT 5 OFFSET 2")).all fun c =>
   c.modifiers == { order := [(1, .desc)], offset := 2, limit := some 5 }
 
+-- @tg: verifies:: [[openspec:frontends#Existence patterns#Optional inside EXISTS is dropped]] {level: unit}
+-- An optional part inside EXISTS no filter reads is dropped: the auxiliary predicate has one goal.
+#guard (okOf (PFX ++ "ASK { ms:alice a ms:Person FILTER EXISTS { ms:alice ms:age ?a OPTIONAL { ?a ms:unit ?u } } }")).all fun c =>
+  let aux := c.program.clauses.filter fun cl => cl.pred != c.entry
+  aux.length == 1 && aux.all fun cl => cl.body.length == 1
+-- and kept when a filter of the group mentions its variable.
+#guard ((okOf (PFX ++ "ASK { ms:alice a ms:Person FILTER EXISTS { ms:alice ms:age ?a OPTIONAL { ?a ms:unit ?u } FILTER(!BOUND(?u)) } }")).map
+    fun c => c.program.clauses.length).getD 0 > 2
+
 -- Renaming every variable consistently does not change the program (D8).
 #guard (okOf (PFX ++ "SELECT ?x ?a WHERE { ?x ms:min ?m OPTIONAL { ?x ms:age ?a FILTER(?a > ?m) } }")).map
     (·.program) ==

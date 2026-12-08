@@ -421,3 +421,66 @@ fn store_fault_returns_failed_outcome_error_without_rows_or_boolean() {
         assert!(saw_failed, "no injected fault surfaced as a failed outcome for {q}");
     }
 }
+
+// @tg: verifies:: [[openspec:frontends#Translations are safe Datalog#OPTIONAL with a filter routes to Datalog]] {level: integration}
+#[test]
+fn optional_with_a_filter_routes_to_datalog_without_floundering_notes() {
+    use metastrudel_core::reason::route::{notes, route, Route};
+    use metastrudel_core::reason::{RClause, RuleBase};
+
+    let f = build_fixture();
+    let view = f.store.view(AsOf::Now).unwrap();
+    let sp = SparqlFrontend::new().unwrap();
+    let compiled = sp
+        .compile_request(
+            "SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a FILTER(?a > 17) } }",
+            f.lib,
+            &view,
+        )
+        .unwrap();
+    let clauses: Vec<RClause> = compiled
+        .program
+        .clauses
+        .iter()
+        .cloned()
+        .map(|clause| RClause { clause, home: f.lib })
+        .collect();
+    let rb = RuleBase::from_clauses(metastrudel_frontends::query_clause(&compiled), clauses);
+    let routes = route(&rb);
+    assert!(!routes.is_empty());
+    assert!(routes.iter().all(|(_, r)| *r == Route::Datalog), "{routes:?}");
+    assert!(notes(&rb).iter().all(|n| n.name() != "floundering-risk"), "{:?}", notes(&rb));
+}
+
+// @tg: verifies:: [[openspec:frontends#Names resolve to one Element#Names resolve in the home library]] {level: integration}
+#[test]
+fn names_resolve_in_the_home_library_only() {
+    let store = MemStore::open(Arc::new(SystemClock), blake3);
+    let (lib, team7) = (Id(80_100), Id(80_300));
+    let (p1, p2) = (Id(80_200), Id(80_201));
+    let (a1, a2) = (Id(81_001), Id(81_002));
+    let mut ops = vec![
+        Op::Assert(atom(lib.0, prelude::ROOT, Q_LIBRARY)),
+        Op::Assert(atom(team7.0, prelude::ROOT, prelude::CONTEXT)),
+        Op::Assert(atom(p1.0, prelude::ROOT, prelude::TYPE)),
+        Op::Assert(atom(p2.0, prelude::ROOT, prelude::TYPE)),
+        Op::Assert(atom(a1.0, team7, p1)),
+        Op::Assert(atom(a2.0, team7, p2)),
+    ];
+    // `Person` in lib targets P1, and `Person` in team7 targets P2
+    ops.extend(qname(lib, "Person", p1).into_iter().map(Op::Assert));
+    ops.extend(qname(team7, "Person", p2).into_iter().map(Op::Assert));
+    commit_ops(&store, ops);
+    let view = store.view(AsOf::Now).unwrap();
+    let out = run_frontend(
+        Lang::Cypher,
+        "MATCH (p:Person) RETURN p",
+        lib,
+        Scope::Ctx(team7),
+        &view,
+        FrontendRunOptions::default(),
+    )
+    .expect("no ambiguous-name error");
+    let FrontendOutput::Rows { rows, .. } = out else { panic!("expected rows") };
+    assert_eq!(rows, vec![vec![Some(Term::Ref(a1))]], "the label resolves to P1");
+}

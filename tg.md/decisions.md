@@ -1659,6 +1659,10 @@ The reference replays the view's commit through the Lean kernel and takes about 
 
 The generators add `ORDER BY` over selected columns with `LIMIT`, `OFFSET` or `SKIP`, and the differential then compares the whole row sequence with the reference's `refSeq`, so order, offset and limit all count; without `ORDER BY` it compares row sets. The scenario tests (task 8.3) run fixed queries on one fixed view and require both the reference and the engine to return written-down rows, which also catches a bug the two implementations share.
 
+A scenario whose GIVEN differs from that fixture builds a small view of its own with the builder `B` of `frontend_scenarios.rs` and runs through the same reference-and-engine check. An `ASK` there is one empty row when true and none when false. Each scenario test carries a `verifies` edge to its scenario (add-query-frontends 10), and `tg trace frontends --gaps` lists the scenarios still without one.
+
+The scenario with a filter inside `EXISTS` found that `Sparql.Ref` ignored that filter, and the one with an optional part inside `EXISTS` found that the translator kept the part, which ADR 0069 says to drop when no filter reads it. Both are fixed (`dropOptionals` in `Sparql/Translate.lean`). The generators never put a filter inside `EXISTS`, so only a scenario written from the spec text caught them.
+
 ## Conformance manifests follow from rules and change only by review
 
 The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).

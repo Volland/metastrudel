@@ -278,6 +278,7 @@ def isRecursive (q : Query.Program) : Bool :=
   let reach := close preds.length edges.eraseDups
   reach.any fun (a, b) => a == b
 
+-- @tg: implements:: [[openspec:frontends#Rendering outside the image]]
 /-- The first construct outside a front-end translation's image (design D9). -/
 def notExpressibleReason (q : Query.Program) (entry : Id) (shape : ResultShape) : Option Construct :=
   if hasPiClauses q.clauses then some .pi

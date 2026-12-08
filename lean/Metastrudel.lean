@@ -56,6 +56,7 @@ import Metastrudel.Frontend.Cypher.Translate
 import Metastrudel.Frontend.Cypher.TranslateTests
 import Metastrudel.Frontend.Sparql.Ref
 import Metastrudel.Frontend.Sparql.RefTests
+import Metastrudel.Frontend.Cypher.RefTests
 import Metastrudel.Frontend.Cypher.Ref
 import Metastrudel.Frontend.DiffTests
 import Metastrudel.Frontend.Bridge

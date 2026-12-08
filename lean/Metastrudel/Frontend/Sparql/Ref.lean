@@ -141,7 +141,9 @@ def evalExpr : Nat → Ctx → List Triple → Sol → Sparql.Expr → Tri
       | _, _ => .unknown
     | .bound v _ => .ofBool (List.lookup v μ).isSome
     | .exists neg gp _ =>
-      let ne := !(evalElts n c g [μ] gp).isEmpty
+      -- the group's own filters apply to its solutions, as for `evalGroup`
+      let inner := (evalElts n c g [μ] gp).filter fun m => (filtersOf gp).all fun f => evalExpr n c g m f == .true
+      let ne := !inner.isEmpty
       .ofBool (if neg then !ne else ne)
 
 /-- The patterns of a group, left to right (its filters not yet applied). -/

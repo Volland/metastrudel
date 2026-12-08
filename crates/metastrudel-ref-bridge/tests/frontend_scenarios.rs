@@ -47,7 +47,12 @@ fn golden(rows: &[&[C]]) -> BTreeSet<String> {
 }
 
 fn run(lang: Lang, scope: Scope, query: &str, want: &[&[C]]) {
-    let view = g::fixture();
+    run_on(&g::fixture(), lang, scope, query, want)
+}
+
+/// Run `query` over `view` through the reference and the engine; both must return
+/// exactly the golden rows. An `ASK` is the one empty row when true, no row when false.
+fn run_on(view: &g::View, lang: Lang, scope: Scope, query: &str, want: &[&[C]]) {
     let scope_j = match scope {
         Scope::All => json!("all"),
         Scope::Ctx(c) => id_j(c),
@@ -78,7 +83,10 @@ fn run(lang: Lang, scope: Scope, query: &str, want: &[&[C]]) {
     commit(tx, &NoopChecker).unwrap();
     let v = store.view(AsOf::Now).unwrap();
     let out = run_frontend(lang, query, g::LIB, scope, &v, FrontendRunOptions::default()).unwrap();
-    let FrontendOutput::Rows { rows, .. } = out else { panic!("{query}: expected rows") };
+    let rows = match out {
+        FrontendOutput::Rows { rows, .. } => rows,
+        FrontendOutput::Ask { answer, .. } => if answer { vec![vec![]] } else { vec![] },
+    };
     let got: Vec<String> = rows
         .iter()
         .map(|r| J::Array(r.iter().map(|c| c.as_ref().map(term_j).unwrap_or(J::Null)).collect()).to_string())
@@ -180,6 +188,7 @@ fn optional_patterns_compile_to_presence_masks() {
 }
 
 // @tg: verifies:: [[openspec:frontends#Optional patterns are well-designed]] {level: differential}
+// @tg: verifies:: [[openspec:frontends#Optional patterns are well-designed#Unbound test after OPTIONAL is accepted]] {level: differential}
 #[test]
 fn well_designed_cases() {
     run(SP, ALL, "SELECT ?x WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } FILTER(!BOUND(?a)) }", &[&[R(CAROL)]]);
@@ -223,4 +232,284 @@ fn answers_are_sets() {
     // alice knows two people, but she is one answer.
     run(SP, ALL, "SELECT ?x WHERE { ?x ms:knows ?y }", &[&[R(ALICE)], &[R(BOB)], &[R(CAROL)]]);
     run(CY, ALL, "MATCH (x)-[:knows]->(y) RETURN x", &[&[R(ALICE)], &[R(BOB)], &[R(CAROL)]]);
+}
+
+/* ---------- scenarios with a view of their own (task 10) ---------- */
+
+/// A small view built for one scenario: a library, types named in it, individuals
+/// and Links. Schema is homed in Root; individuals and Links where the scenario says.
+struct B {
+    ops: Vec<Op>,
+    next: u128,
+}
+
+const ROOT: Id = metastrudel_core::prelude::ROOT;
+const NONE: &[C] = &[];
+
+impl B {
+    fn new() -> B {
+        B { ops: vec![g::atom(g::LIB, ROOT, metastrudel_core::vocab::Q_LIBRARY)], next: 0 }
+    }
+    fn id(&mut self) -> u128 {
+        self.next += 1;
+        96_000 + self.next
+    }
+    fn ctx(&mut self, c: Id) {
+        self.ops.push(g::atom(c, ROOT, metastrudel_core::prelude::CONTEXT));
+    }
+    /// A named schema Element of `kind` (`TYPE`, `LINK_TYPE`, `ATTRIBUTE`).
+    fn schema(&mut self, name: &str, kind: Id) -> Id {
+        let id = Id(self.id());
+        self.ops.push(g::atom(id, ROOT, kind));
+        self.ops.extend(g::qname(g::LIB, name, id));
+        id
+    }
+    fn indiv(&mut self, name: &str, ty: Id, home: Id) -> Id {
+        let id = Id(self.id());
+        self.ops.push(g::atom(id, home, ty));
+        self.ops.extend(g::qname(g::LIB, name, id));
+        id
+    }
+    fn link(&mut self, ty: Id, s: Id, o: Term, home: Id) -> Id {
+        let id = self.id();
+        self.ops.push(g::link(id, home, ty, s, o));
+        Id(id)
+    }
+    fn sub(&mut self, sub: Id, sup: Id) {
+        self.link(metastrudel_core::prelude::SUB_OF, sub, Term::Ref(sup), ROOT);
+    }
+    fn view(self) -> g::View {
+        g::View { ops: self.ops, n: 0, scope: Scope::All }
+    }
+}
+
+use metastrudel_core::types::Term;
+use metastrudel_core::prelude::{ATTRIBUTE, LINK_TYPE, TYPE};
+
+fn int(n: i64) -> Term {
+    Term::Val(metastrudel_core::Value::Int(n))
+}
+fn str_(s: &str) -> Term {
+    Term::Val(metastrudel_core::Value::Str(s.into()))
+}
+
+// @tg: verifies:: [[openspec:frontends#Patterns map to Links#Relationship binds the Link]] {level: differential}
+#[test]
+fn relationship_binds_the_link() {
+    let mut b = B::new();
+    let (laptop, person, owner) = (b.schema("Laptop", TYPE), b.schema("Person", TYPE), b.schema("owner", LINK_TYPE));
+    let e = b.indiv("laptop7", laptop, ROOT);
+    let alice = b.indiv("alice", person, ROOT);
+    let l1 = b.link(owner, e, Term::Ref(alice), ROOT);
+    run_on(&b.view(), CY, ALL, "MATCH (e)-[r:owner]->(p) RETURN r", &[&[R(l1)]]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Patterns map to Links#Variable predicate skips typing]] {level: differential}
+#[test]
+fn variable_predicate_skips_typing() {
+    let mut b = B::new();
+    let (person, name) = (b.schema("Person", TYPE), b.schema("name", ATTRIBUTE));
+    let alice = b.indiv("alice", person, ROOT);
+    b.link(name, alice, str_("Alice"), ROOT);
+    run_on(&b.view(), SP, ALL, "SELECT ?p WHERE { ms:alice ?p ?o }", &[&[R(name)]]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Patterns map to Links#Variable predicate with a link subtype]] {level: differential}
+#[test]
+fn variable_predicate_with_a_link_subtype() {
+    let mut b = B::new();
+    let (person, knows, friend) = (b.schema("Person", TYPE), b.schema("knows", LINK_TYPE), b.schema("friend", LINK_TYPE));
+    b.sub(friend, knows);
+    let (alice, bob) = (b.indiv("alice", person, ROOT), b.indiv("bob", person, ROOT));
+    b.link(friend, alice, Term::Ref(bob), ROOT);
+    run_on(&b.view(), SP, ALL, "SELECT ?p WHERE { ms:alice ms:knows ?o . ms:alice ?p ?o }", &[&[R(friend)]]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Cypher relationship patterns#Relationship uniqueness within a MATCH]] {level: differential}
+#[test]
+fn relationship_uniqueness_within_a_match() {
+    let mut b = B::new();
+    let (person, knows) = (b.schema("Person", TYPE), b.schema("knows", LINK_TYPE));
+    let (alice, bob) = (b.indiv("alice", person, ROOT), b.indiv("bob", person, ROOT));
+    b.link(knows, alice, Term::Ref(bob), ROOT);
+    run_on(&b.view(), CY, ALL, "MATCH (a)-[r1:knows]-(b)-[r2:knows]-(c) RETURN a, c", &[]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Property paths expand into patterns#Sequence path]] {level: differential}
+#[test]
+fn sequence_path() {
+    let mut b = B::new();
+    let (person, knows) = (b.schema("Person", TYPE), b.schema("knows", LINK_TYPE));
+    let (alice, bob, carol) = (b.indiv("alice", person, ROOT), b.indiv("bob", person, ROOT), b.indiv("carol", person, ROOT));
+    b.link(knows, alice, Term::Ref(bob), ROOT);
+    b.link(knows, bob, Term::Ref(carol), ROOT);
+    run_on(&b.view(), SP, ALL, "SELECT ?z WHERE { ms:alice ms:knows/ms:knows ?z }", &[&[R(carol)]]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Class and label patterns are derived typing#Subtype matches a class]] {level: differential}
+#[test]
+fn subtype_matches_a_class() {
+    let mut b = B::new();
+    b.ctx(g::TEAM42);
+    let (person, employee) = (b.schema("Person", TYPE), b.schema("Employee", TYPE));
+    b.sub(employee, person);
+    let bob = b.indiv("bob", employee, g::TEAM42);
+    run_on(&b.view(), CY, Scope::Ctx(g::TEAM42), "MATCH (p:Person) RETURN p", &[&[R(bob)]]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Class and label patterns are derived typing#Two labels]] {level: differential}
+#[test]
+fn two_labels() {
+    let mut b = B::new();
+    let (person, employee, manager) = (b.schema("Person", TYPE), b.schema("Employee", TYPE), b.schema("Manager", TYPE));
+    b.sub(manager, employee);
+    b.sub(manager, person);
+    let carol = b.indiv("carol", manager, ROOT);
+    run_on(&b.view(), CY, ALL, "MATCH (m:Employee:Person) RETURN m", &[&[R(carol)]]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Class and label patterns are derived typing#Non-members are not typed]] {level: differential}
+#[test]
+fn non_members_are_not_typed() {
+    let mut b = B::new();
+    b.ctx(g::TEAM7);
+    b.ctx(g::TEAM42);
+    let person = b.schema("Person", TYPE);
+    b.indiv("bob", person, g::TEAM7);
+    let eve = b.indiv("eve", person, g::TEAM42);
+    run_on(&b.view(), SP, Scope::Ctx(g::TEAM42), "SELECT ?x WHERE { ?x a ms:Person }", &[&[R(eve)]]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Cypher properties are Attribute links#Missing property is null]] {level: differential}
+#[test]
+fn missing_property_is_null() {
+    let mut b = B::new();
+    let (person, name, age) = (b.schema("Person", TYPE), b.schema("name", ATTRIBUTE), b.schema("age", ATTRIBUTE));
+    let alice = b.indiv("alice", person, ROOT);
+    b.link(name, alice, str_("Alice"), ROOT);
+    let _ = age;
+    run_on(&b.view(), CY, ALL, "MATCH (p:Person) RETURN p.name, p.age", &[&[S("Alice"), Null]]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Optional patterns compile to presence masks#Optional with no match leaves the variable unbound]] {level: differential}
+// @tg: verifies:: [[openspec:frontends#Optional patterns compile to presence masks#Filter inside OPTIONAL]] {level: differential}
+#[test]
+fn optional_without_a_match_or_failing_its_filter_leaves_the_variable_unbound() {
+    let mut b = B::new();
+    let (person, age) = (b.schema("Person", TYPE), b.schema("age", ATTRIBUTE));
+    let (alice, bob) = (b.indiv("alice", person, ROOT), b.indiv("bob", person, ROOT));
+    b.link(age, bob, int(30), ROOT);
+    let v = b.view();
+    run_on(&v, SP, ALL, "SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } }", &[&[R(alice), Null], &[R(bob), I(30)]]);
+    // bob's age fails the filter, so his row stays, unbound, and is not absent
+    run_on(&v, SP, ALL, "SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a FILTER(?a > 40) } }", &[&[R(alice), Null], &[R(bob), Null]]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Optional patterns compile to presence masks#Filter inside OPTIONAL uses an outer variable]] {level: differential}
+#[test]
+fn filter_inside_optional_uses_an_outer_variable() {
+    let mut b = B::new();
+    let (person, age, min) = (b.schema("Person", TYPE), b.schema("age", ATTRIBUTE), b.schema("min", ATTRIBUTE));
+    let (alice, bob) = (b.indiv("alice", person, ROOT), b.indiv("bob", person, ROOT));
+    b.link(min, alice, int(18), ROOT);
+    b.link(age, alice, int(30), ROOT);
+    b.link(min, bob, int(40), ROOT);
+    b.link(age, bob, int(30), ROOT);
+    run_on(
+        &b.view(), SP, ALL,
+        "SELECT ?x ?a WHERE { ?x ms:min ?m OPTIONAL { ?x ms:age ?a FILTER(?a > ?m) } }",
+        &[&[R(alice), I(30)], &[R(bob), Null]],
+    );
+}
+
+// @tg: verifies:: [[openspec:frontends#Absence patterns#NOT EXISTS in an open context]] {level: differential}
+#[test]
+fn not_exists_in_an_open_context() {
+    let mut b = B::new();
+    b.ctx(g::TEAM42);
+    let (person, manager) = (b.schema("Person", TYPE), b.schema("manager", LINK_TYPE));
+    let (alice, bob) = (b.indiv("alice", person, g::TEAM42), b.indiv("bob", person, g::TEAM42));
+    b.link(manager, alice, Term::Ref(bob), g::TEAM42);
+    run_on(
+        &b.view(), SP, Scope::Ctx(g::TEAM42),
+        "SELECT ?x WHERE { ?x a ms:Person FILTER NOT EXISTS { ?x ms:manager ?m } }",
+        &[&[R(bob)]],
+    );
+}
+
+// @tg: verifies:: [[openspec:frontends#Existence patterns#Optional inside EXISTS is kept when a filter reads it]] {level: differential}
+#[test]
+fn optional_inside_exists_is_kept_when_a_filter_reads_it() {
+    let mut b = B::new();
+    let (person, age, unit, thing) = (b.schema("Person", TYPE), b.schema("age", LINK_TYPE), b.schema("unit", LINK_TYPE), b.schema("Thing", TYPE));
+    let alice = b.indiv("alice", person, ROOT);
+    let a1 = b.indiv("a1", thing, ROOT);
+    b.link(age, alice, Term::Ref(a1), ROOT);
+    let u = b.indiv("u1", thing, ROOT);
+    b.link(unit, a1, Term::Ref(u), ROOT);
+    let v = b.view();
+    run_on(
+        &v, SP, ALL,
+        "ASK { ms:alice a ms:Person FILTER EXISTS { ms:alice ms:age ?a OPTIONAL { ?a ms:unit ?u } FILTER(!BOUND(?u)) } }",
+        &[],
+    );
+    // without the filter the optional part changes nothing: the EXISTS holds
+    run_on(
+        &v, SP, ALL,
+        "ASK { ms:alice a ms:Person FILTER EXISTS { ms:alice ms:age ?a OPTIONAL { ?a ms:unit ?u } } }",
+        &[NONE],
+    );
+}
+
+// @tg: verifies:: [[openspec:frontends#Filters use three-valued logic#Unknown under OR]] {level: differential}
+// @tg: verifies:: [[openspec:frontends#Filters use three-valued logic#Unknown under NOT]] {level: differential}
+#[test]
+fn unknown_under_or_and_not() {
+    let mut b = B::new();
+    let (person, age, name) = (b.schema("Person", TYPE), b.schema("age", ATTRIBUTE), b.schema("name", ATTRIBUTE));
+    let alice = b.indiv("alice", person, ROOT);
+    b.link(name, alice, str_("Alice"), ROOT);
+    let bob = b.indiv("bob", person, ROOT);
+    b.link(age, bob, int(40), ROOT);
+    let v = b.view();
+    // alice's age is unknown, and unknown OR true is true
+    run_on(&v, CY, ALL, "MATCH (p:Person) WHERE p.age > 30 OR p.name = \"Alice\" RETURN p", &[&[R(alice)], &[R(bob)]]);
+    // NOT unknown is unknown, so alice is not returned
+    run_on(&v, CY, ALL, "MATCH (p:Person) WHERE NOT p.age > 30 RETURN p", &[]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Comparisons follow closed primitives#No numeric promotion]] {level: differential}
+#[test]
+fn no_numeric_promotion() {
+    let mut b = B::new();
+    let (item, price) = (b.schema("Item", TYPE), b.schema("price", ATTRIBUTE));
+    let (dec_item, int_item) = (b.indiv("decItem", item, ROOT), b.indiv("intItem", item, ROOT));
+    b.link(price, dec_item, Term::Val(metastrudel_core::Value::dec(50, 1)), ROOT);
+    b.link(price, int_item, int(5), ROOT);
+    run_on(&b.view(), SP, ALL, "SELECT ?i WHERE { ?i ms:price ?p FILTER(?p = 5) }", &[&[R(int_item)]]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Comparisons follow closed primitives#Ordering across primitives is unknown]] {level: differential}
+#[test]
+fn ordering_across_primitives_is_unknown() {
+    let mut b = B::new();
+    let (item, code) = (b.schema("Item", TYPE), b.schema("code", ATTRIBUTE));
+    let x = b.indiv("x", item, ROOT);
+    b.link(code, x, str_("7"), ROOT);
+    let v = b.view();
+    run_on(&v, CY, ALL, "MATCH (x) WHERE x.code < 10 RETURN x", &[]);
+    run_on(&v, CY, ALL, "MATCH (x) WHERE NOT x.code < 10 RETURN x", &[]);
+}
+
+// @tg: verifies:: [[openspec:frontends#Answers are sets#Duplicate witnesses give one row]] {level: differential}
+#[test]
+fn duplicate_witnesses_give_one_row() {
+    let mut b = B::new();
+    let (person, laptop, owner) = (b.schema("Person", TYPE), b.schema("Laptop", TYPE), b.schema("owner", LINK_TYPE));
+    let alice = b.indiv("alice", person, ROOT);
+    for n in ["laptop1", "laptop2"] {
+        let l = b.indiv(n, laptop, ROOT);
+        b.link(owner, l, Term::Ref(alice), ROOT);
+    }
+    run_on(&b.view(), CY, ALL, "MATCH (p)<-[:owner]-(e) RETURN p", &[&[R(alice)]]);
 }

@@ -112,6 +112,7 @@ fn expect_fe(res: Result<Compiled, CompileError>) -> metastrudel_frontends::Fron
 }
 
 // @tg: verifies:: [[openspec:frontends#Compile errors#Undefined Cypher variable]] {level: unit}
+// @tg: verifies:: [[openspec:frontends#Rendering outside the image#A recursive rule is not expressible]] {level: unit}
 #[test]
 fn all_fourteen_error_kinds_are_produced() {
     let (store, lib) = fixture_store();
@@ -667,4 +668,163 @@ fn nul_in_source_is_a_syntax_error_not_a_codec_failure() {
             }
         }
     }
+}
+
+/* ---------- scenarios of the compile requirements (task 10) ---------- */
+
+use metastrudel_core::query::{Codec, MatchPat, Slot};
+
+/// Every Match of a goal list, however deeply nested.
+fn matches_of<'a>(goals: &'a [Goal], out: &mut Vec<&'a MatchPat>) {
+    for g in goals {
+        match g {
+            Goal::Match(m) => out.push(m),
+            Goal::Call(..) => {}
+            Goal::Or(a, b) => {
+                matches_of(a, out);
+                matches_of(b, out);
+            }
+            Goal::Not(b) | Goal::Pi(_, b) | Goal::Sigma(_, b) | Goal::Within(_, b) => matches_of(b, out),
+            Goal::Hyp(_, b) => matches_of(b, out),
+        }
+    }
+}
+
+/// The fixture store with the extra names the scenarios use.
+fn scenario_store() -> (MemStore, Id) {
+    let (store, lib) = fixture_store();
+    let (age, unit, homepage, owns) = (Id(70_300), Id(70_301), Id(70_302), Id(70_303));
+    let mut ops = vec![
+        Op::Assert(atom(age.0, prelude::ROOT, prelude::LINK_TYPE)),
+        Op::Assert(atom(unit.0, prelude::ROOT, prelude::LINK_TYPE)),
+        Op::Assert(atom(homepage.0, prelude::ROOT, prelude::ATTRIBUTE)),
+        Op::Assert(atom(owns.0, prelude::ROOT, prelude::LINK_TYPE)),
+        Op::Assert(atom(70_310, prelude::ROOT, Id(70_200))),
+    ];
+    for (sym, t) in [("age", age), ("unit", unit), ("homepage", homepage), ("owns", owns), ("alice", Id(70_310))] {
+        ops.extend(qname(lib, sym, t).into_iter().map(Op::Assert));
+    }
+    commit_ops(&store, ops);
+    (store, lib)
+}
+
+// @tg: verifies:: [[openspec:frontends#Front-ends translate into the DSL#A SPARQL query is stored as q: elements]] {level: unit}
+// @tg: verifies:: [[openspec:frontends#Front-ends translate into the DSL#Translation equals the hand-written DSL]] {level: unit}
+#[test]
+fn stored_query_is_q_elements_and_equals_its_printed_dsl() {
+    let (store, lib) = scenario_store();
+    let view = store.view(AsOf::Now).unwrap();
+    let sp = SparqlFrontend::new().unwrap();
+    let compiled = sp
+        .compile_request("SELECT ?x ?y WHERE { ?x ms:owns ?y }", lib, &view)
+        .unwrap();
+    let (root, els) = sp.store_compiled(&compiled, lib).unwrap();
+    assert!(!els.is_empty());
+    for e in &els {
+        assert_eq!(e.home, lib, "every element of the QueryGraph is homed in lib");
+        assert!((32768..33000).contains(&e.ty.0), "{:?} is typed by the q: vocabulary", e.ty);
+    }
+
+    // the DSL text printed for it, compiled by the DSL front-end with home lib
+    let codec = metastrudel_codec::LeanCodec::new().unwrap();
+    let names = metastrudel_codec::names(&view, lib).unwrap();
+    let text = codec.print(&compiled.program, &names, lib, &compiled.locals, &[]).unwrap();
+    let (program, locals, _hints) = codec.parse(&text, &names, lib).unwrap();
+    let again = codec.encode(lib, &program, &locals).unwrap();
+    assert_eq!(metastrudel_codec::root_of(&again), Some(root), "same root id for {text}");
+}
+
+// @tg: verifies:: [[openspec:frontends#IRIs denote Elements#Literal id IRI]] {level: unit}
+#[test]
+fn literal_id_iri_is_a_reference_and_skips_the_name_resolver() {
+    let (store, lib) = scenario_store();
+    let view = store.view(AsOf::Now).unwrap();
+    let sp = SparqlFrontend::new().unwrap();
+    // an id no q:Name atom names: only the literal-id rule can resolve it
+    let id = Id(0x0186b3d2c4e5f6a7b8c9d0e1f2a3b4c5);
+    let src = format!("ASK {{ <urn:metastrudel:id:{:032x}> ms:name ?n }}", id.0);
+    let compiled = sp.compile_request(&src, lib, &view).unwrap();
+    let mut ms = vec![];
+    for c in &compiled.program.clauses {
+        matches_of(&c.body, &mut ms);
+    }
+    assert!(
+        ms.iter().any(|m| m.subject == Some(Slot::Const(id))),
+        "the subject slot is a reference to the id: {ms:?}"
+    );
+    // the same IRI spelt as an unnamed IRI is unknown
+    let e = expect_fe(sp.compile_request("ASK { <urn:metastrudel:name:nobody> ms:name ?n }", lib, &view));
+    assert_eq!(e.kind, ErrorKind::UnknownName);
+}
+
+// @tg: verifies:: [[openspec:frontends#IRIs denote Elements#An IRI object is never a Value]] {level: unit}
+#[test]
+fn an_iri_object_is_never_a_value() {
+    let (store, lib) = scenario_store();
+    let view = store.view(AsOf::Now).unwrap();
+    let sp = SparqlFrontend::new().unwrap();
+    let e = expect_fe(sp.compile_request(
+        "SELECT ?x WHERE { ?x ms:homepage <http://example.org/> }",
+        lib,
+        &view,
+    ));
+    assert_eq!(e.kind, ErrorKind::UnknownName);
+
+    let compiled = sp
+        .compile_request(
+            "SELECT ?x WHERE { ?x ms:homepage \"http://example.org/\"^^xsd:anyURI }",
+            lib,
+            &view,
+        )
+        .unwrap();
+    let mut ms = vec![];
+    for c in &compiled.program.clauses {
+        matches_of(&c.body, &mut ms);
+    }
+    assert!(
+        ms.iter().any(|m| m.object == Some(Slot::Val(Value::Iri("http://example.org/".into())))),
+        "the object is the Iri Value: {ms:?}"
+    );
+}
+
+// @tg: verifies:: [[openspec:frontends#Existence patterns#Optional inside EXISTS is dropped]] {level: unit}
+#[test]
+fn optional_inside_exists_is_dropped_when_no_filter_reads_it() {
+    let (store, lib) = scenario_store();
+    let view = store.view(AsOf::Now).unwrap();
+    let sp = SparqlFrontend::new().unwrap();
+    let compiled = sp
+        .compile_request(
+            "ASK { ms:alice a ms:Person FILTER EXISTS { ms:alice ms:age ?a OPTIONAL { ?a ms:unit ?u } } }",
+            lib,
+            &view,
+        )
+        .unwrap();
+    let aux: Vec<&Clause> = compiled.program.clauses.iter().filter(|c| c.pred != compiled.entry).collect();
+    assert_eq!(aux.len(), 1, "one auxiliary clause: {aux:?}");
+    assert_eq!(aux[0].body.len(), 1, "the single body goal `age alice A`: {:?}", aux[0].body);
+    let mut ms = vec![];
+    matches_of(&aux[0].body, &mut ms);
+    assert_eq!(ms.len(), 1);
+    assert_eq!(ms[0].subject, Some(Slot::Const(Id(70_310))));
+}
+
+// @tg: verifies:: [[openspec:frontends#Variable names do not change identity#Renamed query has the same id]] {level: unit}
+#[test]
+fn renamed_variables_give_the_same_root_id() {
+    let (store, lib) = fixture_store();
+    let view = store.view(AsOf::Now).unwrap();
+    let sp = SparqlFrontend::new().unwrap();
+    let root = |src: &str| {
+        let c = sp.compile_request(src, lib, &view).unwrap();
+        sp.store_compiled(&c, lib).unwrap().0
+    };
+    assert_eq!(
+        root("SELECT ?a WHERE { ?a ms:name ?b }"),
+        root("SELECT ?x WHERE { ?x ms:name ?y }")
+    );
+    assert_ne!(
+        root("SELECT ?a WHERE { ?a ms:name ?b }"),
+        root("SELECT ?a WHERE { ?a ms:knows ?b }")
+    );
 }

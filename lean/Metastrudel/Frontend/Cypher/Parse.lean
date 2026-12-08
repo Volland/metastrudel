@@ -115,6 +115,7 @@ def nest {α} (act : P α) : P α := do
   modify fun t => { t with depth := s.depth }
   return r
 
+-- @tg: implements:: [[openspec:frontends#Front-ends are read-only]]
 /-- Keywords that start an excluded clause. -/
 def clauseConstruct : String → Option Construct
   | "WITH" => some .with_ | "UNWIND" => some .unwind | "CALL" => some .call
@@ -124,6 +125,7 @@ def clauseConstruct : String → Option Construct
   | "FOREACH" => some .foreach
   | _ => none
 
+-- @tg: implements:: [[openspec:frontends#Aggregation is rejected]]
 /-- Function names that are their own construct. -/
 def aggregateConstruct : String → Option Construct
   | "COUNT" => some .count | "COLLECT" => some .collect | "SUM" => some .sum

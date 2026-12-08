@@ -340,6 +340,7 @@ fn canon_cell(c: &Option<metastrudel_core::types::Term>, iris: &BTreeMap<Id, Str
     })
 }
 
+// @tg: implements:: [[openspec:frontends#SPARQL conformance corpus]]
 fn run_test(t: &J) -> Verdict {
     if matches!(t["group"].as_str(), Some("csv-tsv-res" | "json-res")) {
         // These tests are about the serialisation of results, which the rows comparison does not cover.

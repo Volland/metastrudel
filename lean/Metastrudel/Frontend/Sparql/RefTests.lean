@@ -87,5 +87,9 @@ def v (n : Int) : Option Term := some (.val (.int n))
 -- EXISTS and NOT EXISTS
 #guard rows "SELECT ?x WHERE { ?x a ms:Person FILTER EXISTS { ?x ms:age ?a } }" == some [[r alice], [r bob]]
 #guard rows "SELECT ?x WHERE { ?x a ms:Person FILTER NOT EXISTS { ?x ms:age ?a } }" == some [[r carol]]
+-- a filter inside EXISTS applies to the group: alice's age is bound, so `!BOUND(?a)` fails
+#guard rows "SELECT ?x WHERE { ?x a ms:Person FILTER EXISTS { ?x ms:age ?a FILTER(!BOUND(?a)) } }" == some []
+#guard rows "SELECT ?x WHERE { ?x a ms:Person FILTER EXISTS { ?x ms:age ?a FILTER(?a > 20) } }" == some [[r alice]]
+#guard rows "SELECT ?x WHERE { ?x a ms:Person FILTER NOT EXISTS { ?x ms:age ?a FILTER(?a > 20) } }" == some [[r bob], [r carol]]
 
 end Metastrudel.Frontend.Sparql.RefTests

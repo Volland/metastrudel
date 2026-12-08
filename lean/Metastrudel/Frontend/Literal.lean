@@ -437,6 +437,7 @@ def fault? (r : LitM Value) (f : LitFault) : Bool := match r with | .error g => 
 #guard ok? (sparqlLiteral (.typed "P2D" (xsd "dayTimeDuration"))) (.duration 172800000000)
 #guard ok? (sparqlLiteral (.typed "AQID" (xsd "base64Binary"))) (.bytes [1, 2, 3])
 #guard ok? (sparqlLiteral (.typed "AQ==" (xsd "base64Binary"))) (.bytes [1])
+-- @tg: verifies:: [[openspec:frontends#IRIs denote Elements#An IRI object is never a Value]] {level: unit}
 #guard ok? (sparqlLiteral (.typed "http://example.org/" (xsd "anyURI"))) (.iriOf "http://example.org/")
 -- SPARQL rejections.
 #guard fault? (sparqlLiteral (.double "1e3")) .unsupported
@@ -460,9 +461,11 @@ def fault? (r : LitM Value) (f : LitFault) : Bool := match r with | .error g => 
 #guard ok? (cypherLiteral (.decimal "1.50")) (.dec 15 1)
 #guard ok? (cypherLiteral (.string "x")) (.ofString "x")
 #guard ok? (cypherLiteral (.bool false)) (.bool false)
+-- @tg: verifies:: [[openspec:frontends#Literals map to Primitives#Cypher datetime literal]] {level: unit}
 #guard ok? (cypherLiteral (.call "datetime" "2026-01-01T00:00:00Z")) (.time 1767225600000000)
 #guard ok? (cypherLiteral (.call "duration" "PT1H")) (.duration 3600000000)
 -- Decimal literal is exact: Cypher `1.50` is the DSL's `metastrudel.dec "1.50"`.
+-- @tg: verifies:: [[openspec:frontends#Literals map to Primitives#Decimal literal is exact]] {level: unit}
 #guard ok? (cypherLiteral (.decimal "1.50")) ((Query.parseDecText "1.50").getD (.int 0))
 -- Cypher rejections.
 #guard fault? (cypherLiteral (.integer "0x1F")) .unsupported
@@ -471,6 +474,7 @@ def fault? (r : LitM Value) (f : LitFault) : Bool := match r with | .error g => 
 #guard fault? (cypherLiteral .null) .unsupported
 #guard fault? (cypherLiteral (.call "datetime" "2026-01-01T00:00:00")) .unsupported
 #guard fault? (cypherLiteral (.call "duration" "P1M")) .unsupported
+-- @tg: verifies:: [[openspec:frontends#Unsupported literals are rejected#Integer out of range]] {level: unit}
 #guard fault? (cypherLiteral (.integer "9223372036854775808")) .outOfBounds
 #guard ok? (cypherLiteral (.integer "-9223372036854775808")) (.int (-(2 ^ 63)))
 
@@ -481,8 +485,10 @@ def resIs (r e : Except NameFault Id) : Bool :=
   | .error a, .error b => a == b
   | _, _ => false
 def alice : Id := ⟨0x0186b3d2c4e5f6a7b8c9d0e1f2a3b4c5⟩
+-- @tg: verifies:: [[openspec:frontends#IRIs denote Elements#Literal id IRI]] {level: unit}
 #guard resIs (resolveIri [] "urn:metastrudel:id:0186b3d2c4e5f6a7b8c9d0e1f2a3b4c5") (.ok alice)
 #guard resIs (resolveIri [] (idIri alice)) (.ok alice)
+-- @tg: verifies:: [[openspec:frontends#IRIs denote Elements#An IRI object is never a Value]] {level: unit}
 #guard resIs (resolveIri [] "http://example.org/") (.error .unknown)
 #guard resIs (resolveIri [("http://example.org/", ⟨70001⟩, ⟨8⟩)] "http://example.org/") (.ok ⟨70001⟩)
 #guard resIs (resolveIri [("Person", ⟨70001⟩, ⟨2⟩)] "urn:metastrudel:name:Person") (.ok ⟨70001⟩)

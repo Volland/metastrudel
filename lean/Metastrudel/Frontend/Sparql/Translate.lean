@@ -60,6 +60,7 @@ def failG : Goal := .call Eval.Builtin.fail []
 
 def fresh : TM Nat := modifyGet fun s => (s.next, { s with next := s.next + 1 })
 
+-- @tg: implements:: [[openspec:frontends#Variable names do not change identity]]
 /-- The value variable of a source variable. -/
 def varOf (v : String) : TM Nat := do
   match List.lookup v (← get).vars with
@@ -100,11 +101,13 @@ def isVal : QTerm → Bool
   | .val _ => true
   | _ => false
 
+-- @tg: implements:: [[openspec:frontends#Patterns map to Links]]
 /-- `p S O`: a Link of type p or a subtype from S to O (a Value is never a subject). -/
 def linkGoal (p : Id) (s o : QTerm) : Goal :=
   if isVal s then failG
   else .match_ ⟨none, none, some (.const p), some (slotOf s), some (slotOf o), true, none⟩
 
+-- @tg: implements:: [[openspec:frontends#Patterns map to Links]]
 /-- `q.match _ _ P _ S O q.link`: P binds the declared type. -/
 def varPredGoal (p s o : QTerm) : Goal :=
   if isVal s then failG
@@ -114,6 +117,7 @@ def varPredGoal (p s o : QTerm) : Goal :=
 def elGoal (x : QTerm) : Goal :=
   if isVal x then failG else .match_ ⟨some (slotOf x), none, none, none, none, false, none⟩
 
+-- @tg: implements:: [[openspec:frontends#Class and label patterns are derived typing]]
 /-- `C X`: the typing atom, the Call `of q.here X C`. -/
 def ofGoal (x : QTerm) (c : Id) : Goal := .call Eval.Builtin.of [.const Eval.Builtin.here, x, .const c]
 
@@ -121,6 +125,7 @@ def metaContext : Id := (List.lookup "meta.context" Query.shippedNames).getD 0
 
 /-! ## Paths and flags -/
 
+-- @tg: implements:: [[openspec:frontends#Property paths expand into patterns]]
 /-- A path between two terms (design D4): a sequence joins on a fresh variable,
 `^p` swaps the ends, and `p1|p2` is an auxiliary predicate with one clause per side. -/
 def trPath : Path → QTerm → QTerm → TM (List Goal)
@@ -244,6 +249,7 @@ def goalRank : Goal → Nat
   | .call p _ => if isCmpPred p then 1 else 0
   | _ => 0
 
+-- @tg: implements:: [[openspec:frontends#Translations are safe Datalog]]
 /-- Positive goals first, then comparisons, then negations (design D5), so that
 ordered safety (A8) holds by construction. -/
 def orderGoals (gs : List Goal) : List Goal :=
@@ -267,6 +273,16 @@ def envArgsOf (fe : FEnv) (vs : List String) : TM (List QTerm) := do
     | none => out := out ++ [.var x]
   return out
 
+-- @tg: implements:: [[openspec:frontends#Existence patterns]]
+/-- The optional parts of an `EXISTS` group that no filter of the group mentions are
+dropped (design D5): such a part cannot change whether the group has a solution. A filter
+mentions a variable when it uses it, nested `EXISTS` groups included. -/
+def dropOptionals (g : List Elt) : List Elt :=
+  let used := (g.filterMap fun | .filter e => some e | _ => none).flatMap fun e => (leavesE e).flatMap leafVars
+  g.filter fun
+    | .optional gp _ => (groupVars gp).any used.contains
+    | _ => true
+
 /-- The variables of `fe` that `g` mentions, in `fe` order. -/
 def sharedVars (fe : FEnv) (g : List Elt) : List String :=
   let gv := groupVars g
@@ -274,6 +290,7 @@ def sharedVars (fe : FEnv) (g : List Elt) : List String :=
 
 /-! ## Patterns -/
 
+-- @tg: implements:: [[openspec:frontends#Optional patterns compile to presence masks]]
 /-- An optional part over the goals `acc` (design D5): `S` the shared variables, `newVs` the
 variables the part binds, `qg` its goals (with its filter) and `feQ` their flags. Adds
 `left_i`, `ex_i` and `opt_i`, and gives each new variable the flag of the part. -/
@@ -319,7 +336,8 @@ def trExpr : Nat → FEnv → Sparql.Expr → TM Frontend.Expr
     | .not e => do return .not (← trExpr n fe e)
     | .cmp op a b _ => do return .cmp op (← opOf a) (← opOf b)
     | .bound v _ => do return .bound (← varOf v)
-    | .exists neg g _ => do
+    | .exists neg g0 _ => do
+      let g := dropOptionals g0
       let s := sharedVars fe g
       let sArgs ← valArgs s
       let (qg, _) ← trElts n [] g
@@ -327,6 +345,9 @@ def trExpr : Nat → FEnv → Sparql.Expr → TM Frontend.Expr
       let a ← modifyGet fun st => (st.atoms.size, { st with atoms := st.atoms.push (callDef j sArgs) })
       return if neg then .not (.atom a) else .atom a
 
+-- @tg: implements:: [[openspec:frontends#GRAPH is a scope]]
+-- @tg: implements:: [[openspec:frontends#Absence patterns]]
+-- @tg: implements:: [[openspec:frontends#Existence patterns]]
 /-- One non-filter element: the goals of the group so far, extended, and the
 environment. -/
 def trElt : Nat → FEnv → List Goal → Elt → TM (List Goal × FEnv)
@@ -496,6 +517,7 @@ def modifiersOf (q : Sparql.Query) : Modifiers :=
     offset := q.offset.getD 0
     limit := q.limit }
 
+-- @tg: implements:: [[openspec:frontends#SPARQL semantic preservation]]
 -- @tg: implements:: [[openspec:frontends#Front-ends translate into the DSL]]
 /-- A checked SPARQL query as a Compiled query (design D1, D4–D6, D8). The hash
 `H` and the home `h` fix the ids of the entry and the auxiliary predicates. -/

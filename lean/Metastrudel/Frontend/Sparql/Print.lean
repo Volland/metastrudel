@@ -91,6 +91,7 @@ def orderText (k : OrderKey) : String :=
   | .asc => "ASC(" ++ varText k.var ++ ")"
   | .desc => "DESC(" ++ varText k.var ++ ")"
 
+-- @tg: implements:: [[openspec:frontends#Printing back]]
 /-- The text of a query. -/
 def print (q : Query) : String :=
   let head := match q.form with

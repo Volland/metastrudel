@@ -77,6 +77,7 @@ pub struct FrontendRunOptions {
 
 // @tg: implements:: [[openspec:frontends#Front-end queries run unstored]]
 // @tg: implements:: [[openspec:frontends#Results carry the run outcome]]
+// @tg: implements:: [[openspec:frontends#Requests carry scope and time]]
 /// Compile `src` in `lang` against `view` (using `home` as the name-resolution library)
 /// and run it unstored over `view` in `scope`, applying request modifiers and checking
 /// the run outcome. Nothing is committed.
@@ -105,6 +106,7 @@ pub fn run_frontend<V: ReadView + Sync>(
     run_compiled(compiled, home, scope, view, opts)
 }
 
+// @tg: implements:: [[openspec:frontends#Answers are sets]]
 /// Run an already-compiled front-end query unstored over `view` in `scope` (design D12).
 pub fn run_compiled(
     compiled: Compiled,

@@ -81,6 +81,7 @@ impl InnerFrontend {
 
     // @tg: implements:: [[openspec:frontends#Front-ends translate into the DSL]]
     // @tg: implements:: [[openspec:frontends#Names resolve to one Element]]
+    // @tg: implements:: [[openspec:frontends#Front-ends are read-only]]
     /// Compile a request against `view`, resolving `q:Name` atoms in `home` and
     /// value classes in `view` without committing anything.
     fn compile_request(
@@ -119,6 +120,7 @@ impl InnerFrontend {
         ffi::compile(self.pool, self.lang, home, names, value_classes, src)
     }
 
+    // @tg: implements:: [[openspec:frontends#Rendering outside the image]]
     fn render_compiled(
         &self,
         compiled: &Compiled,

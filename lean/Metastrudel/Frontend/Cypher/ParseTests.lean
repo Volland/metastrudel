@@ -91,6 +91,7 @@ def spanOfConstruct (src : String) : Option (Pos × Pos) :=
 #guard constructsOf "MATCH (a) WHERE a.x = [1] RETURN a" == some ["list"]
 #guard constructsOf "MATCH (a) WHERE a.x = {k: 1} RETURN a" == some ["map-expression"]
 #guard constructsOf "MATCH (a) WHERE toString(a.x) = 'q' RETURN a" == some ["function"]
+-- @tg: verifies:: [[openspec:frontends#Aggregation is rejected#count is rejected]] {level: unit}
 #guard constructsOf "MATCH (a) RETURN count(a)" == some ["count"]
 #guard constructsOf "MATCH (a) RETURN collect(a.x)" == some ["collect"]
 #guard constructsOf "MATCH (a) RETURN sum(a.x)" == some ["sum"]

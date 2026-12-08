@@ -104,6 +104,7 @@ def singleText (s : Single) : String :=
     (match s.skip with | some (n, _) => s!" SKIP {n}" | none => "") ++
     (match s.limit with | some (n, _) => s!" LIMIT {n}" | none => "")
 
+-- @tg: implements:: [[openspec:frontends#Printing back]]
 /-- The text of a query. -/
 def print (q : Query) : String :=
   singleText q.first ++ String.join (q.rest.map fun (all, s) =>

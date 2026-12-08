@@ -258,6 +258,7 @@ fn rows_agree(got: &Rows, want: &Rows, ordered: bool) -> bool {
     g == w
 }
 
+// @tg: implements:: [[openspec:frontends#Cypher conformance corpus]]
 fn run_test(t: &J) -> Verdict {
     let exp = &t["expected"];
     if exp["kind"] == "error" && exp["detail"] != "UndefinedVariable" {

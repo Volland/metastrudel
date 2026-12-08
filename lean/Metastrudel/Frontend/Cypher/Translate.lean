@@ -59,6 +59,7 @@ def atomGoal (x : QTerm) : Goal :=
 
 /-! ## Patterns -/
 
+-- @tg: implements:: [[openspec:frontends#Class and label patterns are derived typing]]
 def trNode (n : NodePat) : TM (List Goal) := do
   let x ← varOf (nodeName n)
   let mut gs : List Goal := [atomGoal (.var x)]
@@ -68,6 +69,7 @@ def trNode (n : NodePat) : TM (List Goal) := do
     gs := gs ++ [linkGoal (← nameId p.key.name) (.var x) (.val (cyLitValue p.value))]
   return gs
 
+-- @tg: implements:: [[openspec:frontends#Patterns map to Links]]
 /-- A relationship between the node variables `a` and `b`: a Match on `link`, or an
 auxiliary predicate with a clause per direction and type. Returns its goals and the
 relationship variable. -/
@@ -108,6 +110,7 @@ def trPath (p : PathPat) : TM (List Goal × List Nat) := do
     prev := nx
   return (gs, rels)
 
+-- @tg: implements:: [[openspec:frontends#Cypher relationship patterns]]
 /-- Two relationship variables of one `MATCH` never bind the same Link. -/
 def uniqueness : List Nat → List Goal
   | [] => []
@@ -132,6 +135,7 @@ where
     | .prop v k => [(v.name, k.name)]
     | _ => []
 
+-- @tg: implements:: [[openspec:frontends#Cypher properties are Attribute links]]
 /-- The implicit optional part of `v.k` (design D5): `left_i(S)`, `opt_i`, `ex_i` over
 `k V K, K =< K`, guarded by `v`'s flag. A repeated access reuses the first. -/
 def access (fe : FEnv) (acc : List Goal) (v k : String) : TM (List Goal × FEnv) := do
@@ -174,6 +178,8 @@ def trExpr (fe : FEnv) : Expr → TM Frontend.Expr
     let a ← modifyGet fun st => (st.atoms.size, { st with atoms := st.atoms.push (callDef j sArgs) })
     return .atom a
 
+-- @tg: implements:: [[openspec:frontends#Absence patterns]]
+-- @tg: implements:: [[openspec:frontends#Existence patterns]]
 /-- The `WHERE` of a clause over the goals so far: the property accesses first, then the
 Kleene filter. -/
 def applyCond (fe : FEnv) (acc : List Goal) (e : Expr) : TM (List Goal × FEnv) := do
@@ -206,6 +212,7 @@ def trMatchPlain (fe : FEnv) (acc : List Goal) (m : MatchClause) : TM (List Goal
   | some e => applyCond fe' acc' e
   | none => return (orderGoals acc', fe')
 
+-- @tg: implements:: [[openspec:frontends#Optional patterns compile to presence masks]]
 def trClause (fe : FEnv) (acc : List Goal) (m : MatchClause) : TM (List Goal × FEnv) := do
   if !m.optional then trMatchPlain fe acc m
   else
@@ -271,6 +278,7 @@ def modifiers (s : Single) (cols : List Col) : Modifiers :=
     offset := (s.skip.map (·.1)).getD 0
     limit := s.limit.map (·.1) }
 
+-- @tg: implements:: [[openspec:frontends#Cypher semantic preservation]]
 -- @tg: implements:: [[openspec:frontends#Front-ends translate into the DSL]]
 /-- A checked Cypher query as a Compiled query (design D1, D4–D6, D8). The hash `H` and
 the home `h` fix the ids of the entry and the auxiliary predicates. -/

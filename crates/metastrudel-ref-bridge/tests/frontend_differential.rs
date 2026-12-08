@@ -156,12 +156,14 @@ fn check(lang: Lang) {
 }
 
 // @tg: verifies:: [[openspec:frontends#SPARQL semantic preservation]] {level: differential}
+// @tg: verifies:: [[openspec:frontends#SPARQL semantic preservation#Generated SPARQL queries agree with the reference]] {level: differential}
 #[test]
 fn sparql_engine_matches_the_reference() {
     check(Lang::Sparql);
 }
 
 // @tg: verifies:: [[openspec:frontends#Cypher semantic preservation]] {level: differential}
+// @tg: verifies:: [[openspec:frontends#Cypher semantic preservation#Generated Cypher queries agree with the reference]] {level: differential}
 #[test]
 fn cypher_engine_matches_the_reference() {
     check(Lang::Cypher);
@@ -256,6 +258,7 @@ proptest! {
     }
 
     // @tg: verifies:: [[openspec:frontends#Auxiliary predicates are private to their query]] {level: differential}
+    // @tg: verifies:: [[openspec:frontends#Auxiliary predicates are private to their query#A second query leaves the first unchanged]] {level: differential}
     // Compiling and storing Q2 into the library leaves Q1's rows unchanged.
     #[test]
     fn storing_a_second_query_leaves_the_first_unchanged(

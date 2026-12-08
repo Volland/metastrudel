@@ -93,6 +93,7 @@ def rejectedOk (line : String) : Bool :=
 #guard (errOf "MATCH (n:Age) RETURN n").any fun e => e.kind == .valueClass && e.subject == some "Age"
 
 -- the projected sort key rule
+-- @tg: verifies:: [[openspec:frontends#Result order#Sort key not projected]] {level: unit}
 #guard kindIs "MATCH (p:Person) RETURN p ORDER BY p.age" .orderByUnprojected
 #guard (run "MATCH (p:Person) RETURN p, p.age ORDER BY p.age").toBool
 #guard (run "MATCH (a) RETURN a.k AS z ORDER BY z").toBool

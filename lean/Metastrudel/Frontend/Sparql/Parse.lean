@@ -111,6 +111,7 @@ def eatSym (s : String) : P Bool := do
 def eatKw (k : String) : P Bool := do
   if ← atKw k then let _ ← advance; return true else return false
 
+-- @tg: implements:: [[openspec:frontends#Front-ends are read-only]]
 /-- Keywords that start an excluded construct, wherever they appear. -/
 def kwConstruct : String → Option Construct
   | "INSERT" => some .insert_ | "DELETE" => some .delete_ | "LOAD" => some .load
@@ -121,6 +122,7 @@ def kwConstruct : String → Option Construct
   | "HAVING" => some .having
   | _ => none
 
+-- @tg: implements:: [[openspec:frontends#Aggregation is rejected]]
 def aggregates : List String := ["COUNT", "SUM", "MIN", "MAX", "AVG", "SAMPLE", "GROUP_CONCAT"]
 
 /-- Expand a prefixed name. -/
