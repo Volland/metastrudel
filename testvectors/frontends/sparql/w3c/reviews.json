@@ -1,0 +1,8 @@
+{
+  "sparql10/solution-seq/limit-1": {"status": "pass", "note": "ORDER BY over mixed Primitives, but the sliced rows do not depend on the mixed order"},
+  "sparql10/solution-seq/limit-3": {"status": "pass", "note": "ORDER BY over mixed Primitives, but the sliced rows do not depend on the mixed order"},
+  "sparql10/solution-seq/offset-3": {"status": "pass", "note": "ORDER BY over mixed Primitives, but the sliced rows do not depend on the mixed order"},
+  "sparql10/solution-seq/slice-3": {"status": "pass", "note": "ORDER BY over mixed Primitives, but the sliced rows do not depend on the mixed order"},
+  "sparql10/sort/dawg-sort-4": {"status": "pass", "note": "data mixes Primitives, the sorted column does not"},
+  "sparql10/sort/dawg-sort-5": {"status": "pass", "note": "data mixes Primitives, the sorted column does not"}
+}

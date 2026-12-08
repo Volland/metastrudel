@@ -1,0 +1,5 @@
+{
+  "clauses/return-orderby/ReturnOrderBy2#13": {"status": "excluded", "reason": "unsupported-construct", "note": "TCK UndefinedVariable; the front-end reports order-by-unprojected (spec Compile errors)"},
+  "clauses/return-orderby/ReturnOrderBy6#4": {"status": "excluded", "reason": "unsupported-construct", "note": "TCK UndefinedVariable; the query uses count, which the subset rejects before it reads the variable"},
+  "expressions/comparison/Comparison1#17": {"status": "excluded", "reason": "unsupported-construct", "note": "TCK UndefinedVariable; the front-end reports unknown-name for the property key, there being no key of that name"}
+}

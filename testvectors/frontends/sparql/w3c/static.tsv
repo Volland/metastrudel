@@ -1,0 +1,436 @@
+skipped	sparql10/algebra/join-combo-1	SetupNotLoadable("http://example/p is both a predicate and a resource")
+skipped	sparql10/algebra/join-combo-2	SetupNotLoadable("http://example/p is both a predicate and a resource")
+rejected	sparql10/algebra/join-scope-1	not-well-designed X: not-well-designed ?X
+rejected	sparql10/algebra/nested-opt-1	not-well-designed v: not-well-designed ?v
+rejected	sparql10/algebra/nested-opt-2	not-well-designed w: not-well-designed ?w
+rejected	sparql10/algebra/opt-filter-3	unknown-name http://example/x: name <http://example/x>
+skipped	sparql10/ask/ask-1	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/ask/ask-4	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/ask/ask-7	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/ask/ask-8	SetupNotLoadable("http://example/p has resource and literal objects")
+rejected	sparql10/basic/base-prefix-6	unknown-name http://example.com/xxx/abcdef: name <http://example.com/xxx/abcdef>
+rejected	sparql10/basic/bgp-no-match	unknown-name http://xmlns.com/foaf/0.1/Womble: name <http://xmlns.com/foaf/0.1/Womble>
+rejected	sparql10/basic/list-1	unsupported Collection : collection
+rejected	sparql10/basic/list-2	unsupported Collection : collection
+rejected	sparql10/basic/list-3	unsupported Collection : collection
+rejected	sparql10/basic/list-4	unsupported Collection : collection
+skipped	sparql10/basic/quotes-1	UnsupportedLiteral("datatype http://example.org/ns#someType")
+skipped	sparql10/basic/quotes-2	UnsupportedLiteral("datatype http://example.org/ns#someType")
+skipped	sparql10/basic/quotes-3	UnsupportedLiteral("datatype http://example.org/ns#someType")
+skipped	sparql10/basic/quotes-4	UnsupportedLiteral("datatype http://example.org/ns#someType")
+rejected	sparql10/basic/term-3	unsupported VariableClass : variable-class
+skipped	sparql10/boolean-effective-value/dawg-bev-1	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/boolean-effective-value/dawg-bev-2	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/boolean-effective-value/dawg-bev-3	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/boolean-effective-value/dawg-bev-4	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/boolean-effective-value/dawg-bev-5	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/boolean-effective-value/dawg-bev-6	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/boolean-effective-value/dawg-boolean-literal	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/cast/cast-bool	SetupNotLoadable("http://example.org/p has resource and literal objects")
+skipped	sparql10/cast/cast-dT	SetupNotLoadable("http://example.org/p has resource and literal objects")
+skipped	sparql10/cast/cast-dbl	SetupNotLoadable("http://example.org/p has resource and literal objects")
+skipped	sparql10/cast/cast-dec	SetupNotLoadable("http://example.org/p has resource and literal objects")
+skipped	sparql10/cast/cast-flt	SetupNotLoadable("http://example.org/p has resource and literal objects")
+skipped	sparql10/cast/cast-int	SetupNotLoadable("http://example.org/p has resource and literal objects")
+skipped	sparql10/cast/cast-str	SetupNotLoadable("http://example.org/p has resource and literal objects")
+rejected	sparql10/construct/construct-1	unsupported Construct : CONSTRUCT
+rejected	sparql10/construct/construct-2	unsupported Construct : CONSTRUCT
+rejected	sparql10/construct/construct-3	unsupported Construct : CONSTRUCT
+rejected	sparql10/construct/construct-4	unsupported Construct : CONSTRUCT
+skipped	sparql10/construct/construct-5	SetupNotLoadable("http://example/p has resource and literal objects")
+rejected	sparql10/dataset/dawg-dataset-01	unsupported From : FROM
+rejected	sparql10/dataset/dawg-dataset-02	unsupported FromNamed : FROM NAMED
+rejected	sparql10/dataset/dawg-dataset-03	unsupported FromNamed : FROM NAMED
+rejected	sparql10/dataset/dawg-dataset-04	unsupported From : FROM
+rejected	sparql10/dataset/dawg-dataset-05	unsupported From : FROM
+rejected	sparql10/dataset/dawg-dataset-06	unsupported From : FROM
+rejected	sparql10/dataset/dawg-dataset-07	unsupported From : FROM
+rejected	sparql10/dataset/dawg-dataset-08	unsupported From : FROM
+rejected	sparql10/dataset/dawg-dataset-09b	unsupported From : FROM
+rejected	sparql10/dataset/dawg-dataset-10b	unsupported From : FROM
+rejected	sparql10/dataset/dawg-dataset-11	unsupported From : FROM
+rejected	sparql10/dataset/dawg-dataset-12b	unsupported From : FROM
+skipped	sparql10/distinct/distinct-1	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/distinct/distinct-2	UnsupportedLiteral("language tag on \"ABC\"")
+skipped	sparql10/distinct/distinct-9	SetupNotLoadable("http://example/p2 has resource and literal objects")
+skipped	sparql10/distinct/no-distinct-1	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/distinct/no-distinct-2	UnsupportedLiteral("language tag on \"ABC\"")
+skipped	sparql10/distinct/no-distinct-9	SetupNotLoadable("http://example/p2 has resource and literal objects")
+rejected	sparql10/expr-builtin/case-insensitive-booleans	unsupported SelectExpression : select-expression
+skipped	sparql10/expr-builtin/dawg-datatype-1	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-datatype-2	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-datatype-3	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-isBlank-1	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-isIRI-1	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-isLiteral-1	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-isURI-1	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-lang-1	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-lang-2	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-lang-3	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-langMatches-1	UnsupportedLiteral("language tag on \"abc\"")
+skipped	sparql10/expr-builtin/dawg-langMatches-2	UnsupportedLiteral("language tag on \"abc\"")
+skipped	sparql10/expr-builtin/dawg-langMatches-3	UnsupportedLiteral("language tag on \"abc\"")
+skipped	sparql10/expr-builtin/dawg-langMatches-4	UnsupportedLiteral("language tag on \"abc\"")
+skipped	sparql10/expr-builtin/dawg-langMatches-basic	UnsupportedLiteral("language tag on \"abc\"")
+skipped	sparql10/expr-builtin/dawg-str-1	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-str-2	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-str-3	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-builtin/dawg-str-4	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-builtin/lang-case-insensitive-eq	UnsupportedLiteral("language tag on \"xyz\"")
+skipped	sparql10/expr-builtin/lang-case-insensitive-ne	UnsupportedLiteral("language tag on \"xyz\"")
+skipped	sparql10/expr-builtin/sameTerm-eq	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-builtin/sameTerm-not-eq	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-builtin/sameTerm-simple	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-1	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-2	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-2-1	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-2-2	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-3	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-4	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-5	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-bool	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-dateTime	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql10/expr-equals/eq-float	SetupNotLoadable("http://example.org/things#pr has resource and literal objects")
+skipped	sparql10/expr-equals/eq-graph-1	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-graph-2	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-graph-3	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-graph-4	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+skipped	sparql10/expr-equals/eq-graph-5	SetupNotLoadable("http://example.org/things#p has resource and literal objects")
+rejected	sparql10/expr-ops/add-literals	unsupported Arithmetic : arithmetic
+skipped	sparql10/expr-ops/add-numbers-cast	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#float")
+skipped	sparql10/expr-ops/dateTime-ge-2	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql10/expr-ops/dateTime-gt-2	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql10/expr-ops/dateTime-le-2	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql10/expr-ops/dateTime-lt-2	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql10/expr-ops/divide-numbers-cast	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#float")
+rejected	sparql10/expr-ops/minus-1	unsupported Arithmetic : arithmetic
+rejected	sparql10/expr-ops/mul-1	unsupported Arithmetic : arithmetic
+skipped	sparql10/expr-ops/multiply-numbers-cast	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#float")
+rejected	sparql10/expr-ops/plus-1	unsupported Arithmetic : arithmetic
+skipped	sparql10/expr-ops/subtract-numbers-cast	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#float")
+rejected	sparql10/expr-ops/unminus-1	unsupported UnaryMinus : unary-minus
+skipped	sparql10/expr-ops/unminus-2	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#float")
+skipped	sparql10/expr-ops/unplus-2	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#float")
+rejected	sparql10/graph/graph-exist	unknown-name data-g1.ttl: name <data-g1.ttl>
+rejected	sparql10/graph/graph-nested-3	unknown-name data-nested-g1.ttl: name <data-nested-g1.ttl>
+rejected	sparql10/graph/graph-nested-4	unknown-name data-nested-g1.ttl: name <data-nested-g1.ttl>
+rejected	sparql10/graph/graph-not-exist	unknown-name http://example.org/unknown: name <http://example.org/unknown>
+skipped	sparql10/graph/graph-optional	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/graph/graph-variable-join	SetupNotLoadable("http://example/p has resource and literal objects")
+rejected	sparql10/i18n/kanji-1	unsupported BlankPropertyList : blank-property-list
+rejected	sparql10/i18n/kanji-2	unsupported BlankPropertyList : blank-property-list
+rejected	sparql10/i18n/normalization-1	unsupported BlankPropertyList : blank-property-list
+skipped	sparql10/open-world/date-4	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#date")
+skipped	sparql10/open-world/open-cmp-01	SetupNotLoadable("http://example/v1 has resource and literal objects")
+skipped	sparql10/open-world/open-cmp-02	SetupNotLoadable("http://example/v1 has resource and literal objects")
+skipped	sparql10/open-world/open-eq-01	UnsupportedLiteral("datatype http://example/t#type1")
+skipped	sparql10/open-world/open-eq-02	UnsupportedLiteral("datatype http://example/t#type1")
+skipped	sparql10/open-world/open-eq-03	UnsupportedLiteral("datatype http://example/t#type1")
+skipped	sparql10/open-world/open-eq-04	UnsupportedLiteral("datatype http://example/t#type1")
+skipped	sparql10/open-world/open-eq-05	UnsupportedLiteral("datatype http://example/t#type1")
+skipped	sparql10/open-world/open-eq-06	UnsupportedLiteral("datatype http://example/t#type1")
+skipped	sparql10/open-world/open-eq-07	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/open-world/open-eq-08	SetupNotLoadable("http://example/q has resource and literal objects")
+skipped	sparql10/open-world/open-eq-09	SetupNotLoadable("http://example/q has resource and literal objects")
+skipped	sparql10/open-world/open-eq-10	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/open-world/open-eq-11	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/open-world/open-eq-12	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql10/reduced/reduced-2	UnsupportedLiteral("language tag on \"ABC\"")
+skipped	sparql10/regex/dawg-regex-001	SetupNotLoadable("http://www.w3.org/1999/02/22-rdf-syntax-ns#value has resource and literal objects")
+skipped	sparql10/regex/dawg-regex-002	SetupNotLoadable("http://www.w3.org/1999/02/22-rdf-syntax-ns#value has resource and literal objects")
+skipped	sparql10/regex/dawg-regex-003	SetupNotLoadable("http://www.w3.org/1999/02/22-rdf-syntax-ns#value has resource and literal objects")
+skipped	sparql10/regex/dawg-regex-004	SetupNotLoadable("http://www.w3.org/1999/02/22-rdf-syntax-ns#value has resource and literal objects")
+rejected	sparql10/regex/regex-case-insensitive	unsupported Function : function
+rejected	sparql10/regex/regex-char-class-expression	unsupported Function : function
+rejected	sparql10/regex/regex-dot	unsupported Function : function
+rejected	sparql10/regex/regex-dot-all	unsupported Function : function
+rejected	sparql10/regex/regex-ignore-whitespaces	unsupported Function : function
+rejected	sparql10/regex/regex-ignore-whitespaces-class-expression	unsupported Function : function
+rejected	sparql10/regex/regex-negative-char-class-expression	unsupported Function : function
+rejected	sparql10/regex/regex-no-metacharacters	unsupported Function : function
+rejected	sparql10/regex/regex-no-metacharacters-case-insensitive	unsupported Function : function
+rejected	sparql10/regex/regex-quantifier-counted-exact	unsupported Function : function
+rejected	sparql10/regex/regex-quantifier-counted-lower-bound	unsupported Function : function
+rejected	sparql10/regex/regex-quantifier-counted-lower-upper-bounds	unsupported Function : function
+rejected	sparql10/regex/regex-quantifier-one-or-more	unsupported Function : function
+rejected	sparql10/regex/regex-quantifier-optional	unsupported Function : function
+rejected	sparql10/regex/regex-quantifier-zero-or-more	unsupported Function : function
+rejected	sparql10/regex/regex-start-end	unsupported Function : function
+rejected	sparql10/regex/regex-start-end-multiline	unsupported Function : function
+skipped	sparql10/sort/dawg-sort-6	SetupNotLoadable("http://example.org/things#address has resource and literal objects")
+skipped	sparql10/sort/dawg-sort-7	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#float")
+skipped	sparql10/sort/dawg-sort-8	SetupNotLoadable("http://example.org/things#empId has resource and literal objects")
+rejected	sparql10/sort/dawg-sort-builtin	unsupported OrderExpression : order-expression
+rejected	sparql10/sort/dawg-sort-function	syntax : expected a sort key
+rejected	sparql10/sort/dawg-sort-numbers	unsupported OrderExpression : order-expression
+rejected	sparql10/sort/sort-not-projected	order-by-unprojected o: sort key ?o is not projected
+skipped	sparql10/triple-match/dawg-triple-pattern-003	SetupNotLoadable("http://example.org/data/x is both a predicate and a resource")
+skipped	sparql10/type-promotion/type-promotion-01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-03	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-04	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-05	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-06	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-07	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-08	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-09	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-10	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-11	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-12	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-13	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-14	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-15	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-16	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-17	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-18	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-19	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-20	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-21	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-22	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-23	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-24	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-25	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-26	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-27	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-28	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-29	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql10/type-promotion/type-promotion-30	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-avg-01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-avg-02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+rejected	sparql11/aggregates/agg-avg-03	unsupported SelectExpression : select-expression
+skipped	sparql11/aggregates/agg-avg-distinct	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-count-distinct	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-count-rows-distinct	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+rejected	sparql11/aggregates/agg-empty-group-count-1	unsupported SelectExpression : select-expression
+rejected	sparql11/aggregates/agg-empty-group-count-2	unsupported SelectExpression : select-expression
+rejected	sparql11/aggregates/agg-empty-group-count-graph	unsupported Subquery : subquery
+rejected	sparql11/aggregates/agg-empty-group-max-1	unsupported SelectExpression : select-expression
+rejected	sparql11/aggregates/agg-empty-group-max-2	unsupported SelectExpression : select-expression
+skipped	sparql11/aggregates/agg-err-01	SetupNotLoadable("http://example.com/data/#p has resource and literal objects")
+skipped	sparql11/aggregates/agg-err-02	SetupNotLoadable("http://example.com/data/#p has resource and literal objects")
+skipped	sparql11/aggregates/agg-group-builtin	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-group-fn	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+rejected	sparql11/aggregates/agg-groupconcat-01	unsupported Subquery : subquery
+rejected	sparql11/aggregates/agg-groupconcat-02	unsupported SelectExpression : select-expression
+rejected	sparql11/aggregates/agg-groupconcat-03	unsupported Subquery : subquery
+rejected	sparql11/aggregates/agg-groupconcat-04	unsupported Subquery : subquery
+rejected	sparql11/aggregates/agg-groupconcat-05	unsupported Subquery : subquery
+rejected	sparql11/aggregates/agg-groupconcat-06	unsupported Subquery : subquery
+rejected	sparql11/aggregates/agg-groupconcat-distinct	unsupported Subquery : subquery
+skipped	sparql11/aggregates/agg-max-01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-max-02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-max-distinct	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-min-01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-min-02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-min-distinct	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-multiple-having	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-sample-01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-sample-distinct	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-sum-01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-sum-02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+skipped	sparql11/aggregates/agg-sum-distinct	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#double")
+rejected	sparql11/aggregates/agg01	unsupported SelectExpression : select-expression
+rejected	sparql11/aggregates/agg02	unsupported SelectExpression : select-expression
+rejected	sparql11/aggregates/agg03	unsupported SelectExpression : select-expression
+rejected	sparql11/aggregates/agg04	unsupported SelectExpression : select-expression
+rejected	sparql11/aggregates/agg05	unsupported SelectExpression : select-expression
+rejected	sparql11/aggregates/agg06	unsupported SelectExpression : select-expression
+rejected	sparql11/aggregates/agg07	unsupported SelectExpression : select-expression
+rejected	sparql11/aggregates/agg08b	unsupported SelectExpression : select-expression
+rejected	sparql11/bind/bind01	unsupported Bind : BIND
+rejected	sparql11/bind/bind02	unsupported Bind : BIND
+rejected	sparql11/bind/bind03	unsupported Bind : BIND
+rejected	sparql11/bind/bind04	unsupported Bind : BIND
+rejected	sparql11/bind/bind05	unsupported Bind : BIND
+rejected	sparql11/bind/bind06	unsupported Bind : BIND
+rejected	sparql11/bind/bind07	unsupported Bind : BIND
+rejected	sparql11/bind/bind08	unsupported Bind : BIND
+rejected	sparql11/bind/bind10	unsupported Bind : BIND
+rejected	sparql11/bind/bind11	unsupported Bind : BIND
+rejected	sparql11/bindings/graph	unsupported Values : VALUES
+rejected	sparql11/bindings/graph-from-named-1	unsupported FromNamed : FROM NAMED
+rejected	sparql11/bindings/graph-from-named-2	unsupported FromNamed : FROM NAMED
+rejected	sparql11/bindings/graph-from-named-3	unsupported FromNamed : FROM NAMED
+rejected	sparql11/bindings/graph-no-var	unsupported Values : VALUES
+rejected	sparql11/bindings/inline1	unsupported Values : VALUES
+rejected	sparql11/bindings/inline2	unsupported Subquery : subquery
+rejected	sparql11/bindings/values-ask	unsupported Values : VALUES
+rejected	sparql11/bindings/values-construct	unsupported Construct : CONSTRUCT
+rejected	sparql11/bindings/values-construct-group-by	unsupported Construct : CONSTRUCT
+rejected	sparql11/bindings/values-construct-limit	unsupported Construct : CONSTRUCT
+rejected	sparql11/bindings/values-distinct	unsupported Values : VALUES
+rejected	sparql11/bindings/values-group-by-join	unsupported SelectExpression : select-expression
+rejected	sparql11/bindings/values-group-by-projection	unsupported GroupBy : GROUP BY
+rejected	sparql11/bindings/values-group-by-select-expression	unsupported SelectExpression : select-expression
+rejected	sparql11/bindings/values-group-order-by	unsupported SelectExpression : select-expression
+rejected	sparql11/bindings/values-no-vars-no-rows	unsupported Values : VALUES
+rejected	sparql11/bindings/values-no-vars-two-rows	unsupported Values : VALUES
+rejected	sparql11/bindings/values-offset-limit	unsupported Values : VALUES
+rejected	sparql11/bindings/values-order-by	unsupported OrderExpression : order-expression
+rejected	sparql11/bindings/values-select-star	unsupported Values : VALUES
+rejected	sparql11/bindings/values-subquery-offset-limit	unsupported Subquery : subquery
+rejected	sparql11/bindings/values1	unsupported Values : VALUES
+rejected	sparql11/bindings/values2	unsupported Values : VALUES
+rejected	sparql11/bindings/values3	unsupported Values : VALUES
+rejected	sparql11/bindings/values4	unsupported Values : VALUES
+rejected	sparql11/bindings/values5	unsupported Values : VALUES
+rejected	sparql11/bindings/values6	unsupported Values : VALUES
+rejected	sparql11/bindings/values7	unsupported Values : VALUES
+rejected	sparql11/bindings/values8	unsupported Values : VALUES
+skipped	sparql11/cast/cast-bool	SetupNotLoadable("http://example.org/p has resource and literal objects")
+skipped	sparql11/cast/cast-decimal	SetupNotLoadable("http://example.org/p has resource and literal objects")
+skipped	sparql11/cast/cast-double	SetupNotLoadable("http://example.org/p has resource and literal objects")
+skipped	sparql11/cast/cast-float	SetupNotLoadable("http://example.org/p has resource and literal objects")
+skipped	sparql11/cast/cast-int	SetupNotLoadable("http://example.org/p has resource and literal objects")
+skipped	sparql11/cast/cast-string	SetupNotLoadable("http://example.org/p has resource and literal objects")
+rejected	sparql11/construct/constructlist	unsupported Construct : CONSTRUCT
+rejected	sparql11/construct/constructwhere01	unsupported Construct : CONSTRUCT
+rejected	sparql11/construct/constructwhere02	unsupported Construct : CONSTRUCT
+rejected	sparql11/construct/constructwhere03	unsupported Construct : CONSTRUCT
+rejected	sparql11/construct/constructwhere04	unsupported Construct : CONSTRUCT
+skipped	sparql11/csv-tsv-res/csv01	result-format
+skipped	sparql11/csv-tsv-res/csv02	result-format
+skipped	sparql11/csv-tsv-res/csv03	result-format
+skipped	sparql11/csv-tsv-res/csv04	result-format
+skipped	sparql11/csv-tsv-res/tsv01	result-format
+skipped	sparql11/csv-tsv-res/tsv02	result-format
+skipped	sparql11/csv-tsv-res/tsv03	result-format
+skipped	sparql11/exists/exists-graph-variable	SetupNotLoadable("http://www.w3.org/2009/sparql/docs/tests/data-sparql11/exists/exists-graph-variable.ttl is both a graph and a resource")
+rejected	sparql11/exists/exists03	unknown-name exists02.ttl: name <exists02.ttl>
+skipped	sparql11/functions/abs01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/bnode01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/bnode02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/ceil01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/coalesce-empty	unsupported SelectExpression : select-expression
+rejected	sparql11/functions/coalesce01	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/concat-empty	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/concat-single	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/concat01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/concat02	UnsupportedLiteral("language tag on \"english\"")
+skipped	sparql11/functions/contains01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/day	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/encode01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/encode01-non-bmp	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/ends01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/floor01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/hours	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/if01	UnsupportedLiteral("language tag on \"english\"")
+skipped	sparql11/functions/if02	UnsupportedLiteral("language tag on \"english\"")
+skipped	sparql11/functions/in01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/in02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/iri01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/iri02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/isnumeric01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/lcase01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/lcase01-non-bmp	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/length01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/length01-non-bmp	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/md5-01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/md5-02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/minutes	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/month	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/notin01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/notin02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/now01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/plus-1-corrected	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql11/functions/plus-2-corrected	SetupNotLoadable("http://example/p has resource and literal objects")
+skipped	sparql11/functions/rand01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/replace-case-insensitive	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/replace01	UnsupportedLiteral("language tag on \"Français\"")
+skipped	sparql11/functions/replace02	UnsupportedLiteral("language tag on \"Français\"")
+skipped	sparql11/functions/replace03	UnsupportedLiteral("language tag on \"Français\"")
+skipped	sparql11/functions/round01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/seconds	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/sha1-01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/sha1-02	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/sha256-01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/sha256-02	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/sha384-01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/sha384-02	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/sha512-01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/sha512-02	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/starts01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/strafter01a	UnsupportedLiteral("language tag on \"english\"")
+skipped	sparql11/functions/strafter02	UnsupportedLiteral("language tag on \"abc\"")
+skipped	sparql11/functions/strbefore01a	UnsupportedLiteral("language tag on \"english\"")
+skipped	sparql11/functions/strbefore02	UnsupportedLiteral("language tag on \"abc\"")
+skipped	sparql11/functions/strdt01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/strdt02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/strdt03-rdf11	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/strlang01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/strlang02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/strlang03-rdf11	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/strlang04	unsupported SelectExpression : select-expression
+rejected	sparql11/functions/struuid01	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/substring01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/substring01-non-bmp	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/substring02	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/substring02-non-bmp	unsupported SelectExpression : select-expression
+skipped	sparql11/functions/timezone	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/tz	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+skipped	sparql11/functions/ucase01	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/functions/ucase01-non-bmp	unsupported SelectExpression : select-expression
+rejected	sparql11/functions/uuid01	unsupported SelectExpression : select-expression
+rejected	sparql11/functions/uuid02	unsupported Bind : BIND
+skipped	sparql11/functions/year	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#dateTime")
+rejected	sparql11/grouping/group01	unsupported GroupBy : GROUP BY
+rejected	sparql11/grouping/group03	unsupported SelectExpression : select-expression
+rejected	sparql11/grouping/group04	unsupported SelectExpression : select-expression
+rejected	sparql11/grouping/group05	unsupported GroupBy : GROUP BY
+skipped	sparql11/json-res/jsonres01	result-format
+skipped	sparql11/json-res/jsonres02	result-format
+skipped	sparql11/json-res/jsonres03	result-format
+skipped	sparql11/json-res/jsonres04	result-format
+rejected	sparql11/negation/full-minuend	unsupported OptionalInMinus : optional-in-minus
+rejected	sparql11/negation/partial-minuend	unsupported OptionalInMinus : optional-in-minus
+rejected	sparql11/negation/set-equals-1	unsupported Function : function
+rejected	sparql11/negation/subset-01	unsupported SelectExpression : select-expression
+rejected	sparql11/negation/subset-02	unsupported SelectExpression : select-expression
+rejected	sparql11/negation/subset-03	unsupported SelectExpression : select-expression
+rejected	sparql11/negation/subset-by-exclusion-minus-1	unsupported VariableClass : variable-class
+skipped	sparql11/negation/temporal-proximity-by-exclusion-nex-1	UnsupportedLiteral("datatype http://www.w3.org/2001/XMLSchema#date")
+rejected	sparql11/project-expression/projexp01	unsupported SelectExpression : select-expression
+rejected	sparql11/project-expression/projexp02	unsupported SelectExpression : select-expression
+rejected	sparql11/project-expression/projexp03	unsupported SelectExpression : select-expression
+rejected	sparql11/project-expression/projexp04	unsupported SelectExpression : select-expression
+skipped	sparql11/project-expression/projexp05	SetupNotLoadable("http://www.example.org/schema#p has resource and literal objects")
+rejected	sparql11/project-expression/projexp06	unsupported SelectExpression : select-expression
+rejected	sparql11/project-expression/projexp07	unsupported SelectExpression : select-expression
+rejected	sparql11/property-path/nps_a	unsupported PathNeg : path-!
+rejected	sparql11/property-path/nps_a_inverse	unsupported PathNeg : path-!
+rejected	sparql11/property-path/nps_direct_and_inverse	unsupported PathNeg : path-!
+rejected	sparql11/property-path/nps_inverse	unsupported PathNeg : path-!
+rejected	sparql11/property-path/pp02	unsupported PathStar : path-*
+rejected	sparql11/property-path/pp10	unsupported PathNeg : path-!
+rejected	sparql11/property-path/pp12	unsupported PathPlus : path-+
+rejected	sparql11/property-path/pp14	unsupported PathStar : path-*
+rejected	sparql11/property-path/pp16	unsupported PathStar : path-*
+rejected	sparql11/property-path/pp21	unsupported PathPlus : path-+
+rejected	sparql11/property-path/pp23	unsupported PathPlus : path-+
+rejected	sparql11/property-path/pp25	unsupported PathPlus : path-+
+rejected	sparql11/property-path/pp28a	unsupported PathOpt : path-?
+rejected	sparql11/property-path/pp34	unsupported PathStar : path-*
+rejected	sparql11/property-path/pp35	unsupported PathStar : path-*
+rejected	sparql11/property-path/pp36	unsupported PathStar : path-*
+rejected	sparql11/property-path/pp37	unsupported PathStar : path-*
+rejected	sparql11/property-path/values_and_path	unsupported Values : VALUES
+rejected	sparql11/property-path/zero_or_more_set_end	unsupported PathStar : path-*
+rejected	sparql11/property-path/zero_or_more_set_start	unsupported PathStar : path-*
+rejected	sparql11/property-path/zero_or_one_set_end	unsupported PathOpt : path-?
+rejected	sparql11/property-path/zero_or_one_set_start	unsupported PathOpt : path-?
+skipped	sparql11/subquery/subquery01	SetupNotLoadable("http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq01.rdf is both a graph and a resource")
+skipped	sparql11/subquery/subquery02	SetupNotLoadable("http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq01.rdf is both a graph and a resource")
+skipped	sparql11/subquery/subquery03	SetupNotLoadable("http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq01.rdf is both a graph and a resource")
+skipped	sparql11/subquery/subquery04	SetupNotLoadable("http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq01.rdf is both a graph and a resource")
+skipped	sparql11/subquery/subquery05	SetupNotLoadable("http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq05.rdf is both a graph and a resource")
+rejected	sparql11/subquery/subquery06	unsupported Subquery : subquery
+skipped	sparql11/subquery/subquery07	SetupNotLoadable("http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq05.rdf is both a graph and a resource")
+rejected	sparql11/subquery/subquery08	unsupported Subquery : subquery
+rejected	sparql11/subquery/subquery09	unsupported Subquery : subquery
+rejected	sparql11/subquery/subquery10	unsupported Subquery : subquery
+rejected	sparql11/subquery/subquery11	unsupported BlankPropertyList : blank-property-list
+rejected	sparql11/subquery/subquery12	unsupported Construct : CONSTRUCT
+rejected	sparql11/subquery/subquery13	unsupported BlankPropertyList : blank-property-list
+rejected	sparql11/subquery/subquery14	unsupported Construct : CONSTRUCT
+rejected	sparql11/subquery/subquery15	unsupported Subquery : subquery
+rejected	sparql11/subquery/subquery16	unsupported Subquery : subquery

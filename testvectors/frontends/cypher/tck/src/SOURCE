@@ -1,0 +1,1 @@
+opencypher/openCypher commit 677cbafabb8c3c5eed458fd3b1ec0daec8d67d23, tck/features of design D10 and tck/graphs. clauses/optional-match does not exist in this TCK version; OPTIONAL MATCH scenarios are in clauses/match (Match7).

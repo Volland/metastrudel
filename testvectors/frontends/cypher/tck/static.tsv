@@ -1,0 +1,742 @@
+rejected	clauses/match-where/MatchWhere1#1	unsupported LabelExpression : label-expression
+rejected	clauses/match-where/MatchWhere1#11	unsupported Function : function
+rejected	clauses/match-where/MatchWhere1#12	unsupported NamedPath : named-path
+rejected	clauses/match-where/MatchWhere1#13	unsupported NamedPath : named-path
+skipped	clauses/match-where/MatchWhere1#14	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	clauses/match-where/MatchWhere1#15	TCK error "InvalidAggregation" has no counterpart error kind
+rejected	clauses/match-where/MatchWhere1#2	unsupported LabelExpression : label-expression
+rejected	clauses/match-where/MatchWhere1#6	unsupported Parameter : parameter
+rejected	clauses/match-where/MatchWhere1#7	unsupported Function : function
+rejected	clauses/match-where/MatchWhere1#9	unsupported Parameter : parameter
+rejected	clauses/match-where/MatchWhere2#2	unsupported Parameter : parameter
+rejected	clauses/match-where/MatchWhere4#2	unsupported VariableLength : variable-length
+rejected	clauses/match-where/MatchWhere5#2	unsupported LabelExpression : label-expression
+rejected	clauses/match-where/MatchWhere6#1	unsupported LabelExpression : label-expression
+rejected	clauses/match-where/MatchWhere6#2	unsupported LabelExpression : label-expression
+rejected	clauses/match-where/MatchWhere6#5	unsupported With : WITH
+rejected	clauses/match-where/MatchWhere6#8	not-well-designed y: not-well-designed y
+skipped	clauses/match/Match1#10.1	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.10	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.11	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.12	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.13	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.14	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.15	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.16	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.17	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.18	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.19	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.2	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.20	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.3	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.4	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.5	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.6	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.7	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.8	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#10.9	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#11.1	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#11.2	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#11.3	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#11.4	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#11.5	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#11.6	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#11.7	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#11.8	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#6	TCK error "InvalidParameterUse" has no counterpart error kind
+skipped	clauses/match/Match1#7.1	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#7.10	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#7.11	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#7.2	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#7.3	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#7.4	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#7.5	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#7.6	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#7.7	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#7.8	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#7.9	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.1	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.10	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.11	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.12	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.13	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.14	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.15	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.16	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.2	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.3	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.4	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.5	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.6	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.7	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.8	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#8.9	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.1	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.10	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.11	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.12	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.13	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.14	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.15	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.16	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.17	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.18	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.19	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.2	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.20	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.21	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.22	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.23	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.24	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.25	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.3	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.4	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.5	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.6	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.7	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.8	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match1#9.9	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.1	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.10	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.11	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.12	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.13	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.14	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.15	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.16	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.17	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.18	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.19	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.2	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.3	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.4	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.5	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.6	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.7	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.8	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#10.9	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.1	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.10	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.11	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.12	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.13	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.14	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.15	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.16	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.17	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.2	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.3	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.4	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.5	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.6	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.7	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.8	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#11.9	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#12.1	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#12.2	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#12.3	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#12.4	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#12.5	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#12.6	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#12.7	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#12.8	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#13.1	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#13.2	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#13.3	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#13.4	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#13.5	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#13.6	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#13.7	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#13.8	TCK error "VariableTypeConflict" has no counterpart error kind
+rejected	clauses/match/Match2#3	unsupported Function : function
+rejected	clauses/match/Match2#4	unsupported Function : function
+rejected	clauses/match/Match2#7	unsupported With : WITH
+skipped	clauses/match/Match2#8	TCK error "InvalidParameterUse" has no counterpart error kind
+skipped	clauses/match/Match2#9.1	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.10	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.11	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.12	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.13	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.14	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.15	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.16	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.17	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.18	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.19	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.2	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.20	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.21	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.22	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.23	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.24	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.25	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.26	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.3	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.4	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.5	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.6	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.7	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.8	TCK error "VariableTypeConflict" has no counterpart error kind
+skipped	clauses/match/Match2#9.9	TCK error "VariableTypeConflict" has no counterpart error kind
+rejected	clauses/match/Match3#19	syntax : expected a relationship with one direction
+rejected	clauses/match/Match3#24	unsupported With : WITH
+rejected	clauses/match/Match3#25	unsupported With : WITH
+rejected	clauses/match/Match3#26	unsupported With : WITH
+rejected	clauses/match/Match3#27	unsupported With : WITH
+rejected	clauses/match/Match3#28	unsupported With : WITH
+skipped	clauses/match/Match3#29	TCK error "RelationshipUniquenessViolation" has no counterpart error kind
+skipped	clauses/match/Match3#30	TCK error "VariableTypeConflict" has no counterpart error kind
+rejected	clauses/match/Match4#1	unsupported VariableLength : variable-length
+skipped	clauses/match/Match4#10	TCK error "InvalidRelationshipPattern" has no counterpart error kind
+rejected	clauses/match/Match4#2	unsupported VariableLength : variable-length
+rejected	clauses/match/Match4#3	unsupported VariableLength : variable-length
+skipped	clauses/match/Match4#4	setup-not-loadable: "clause 'WITH *\\nUNWIN'"
+rejected	clauses/match/Match4#5	unsupported VariableLength : variable-length
+rejected	clauses/match/Match4#6	unsupported VariableLength : variable-length
+rejected	clauses/match/Match4#7	unsupported NamedPath : named-path
+rejected	clauses/match/Match4#8	unsupported With : WITH
+skipped	clauses/match/Match4#9	TCK error "InvalidRelationshipPattern" has no counterpart error kind
+rejected	clauses/match/Match5#1	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#10	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#11	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#12	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#13	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#14	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#15	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#16	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#17	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#18	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#19	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#2	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#20	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#21	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#22	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#23	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#24	unsupported VariableLength : variable-length
+skipped	clauses/match/Match5#25	setup-not-loadable: "statement is not CREATE"
+skipped	clauses/match/Match5#26	setup-not-loadable: "statement is not CREATE"
+skipped	clauses/match/Match5#27	setup-not-loadable: "statement is not CREATE"
+skipped	clauses/match/Match5#28	setup-not-loadable: "statement is not CREATE"
+skipped	clauses/match/Match5#29	setup-not-loadable: "statement is not CREATE"
+rejected	clauses/match/Match5#3	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#4	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#5	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#6	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#7	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#8	unsupported VariableLength : variable-length
+rejected	clauses/match/Match5#9	unsupported VariableLength : variable-length
+rejected	clauses/match/Match6#1	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#10	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#11	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#12	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#13	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#14	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#15	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#16	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#17	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#18	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#19	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#2	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#20	unsupported NamedPath : named-path
+skipped	clauses/match/Match6#21.1	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.10	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.11	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.12	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.13	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.14	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.2	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.3	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.4	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.5	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.6	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.7	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.8	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#21.9	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.1	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.10	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.11	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.12	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.13	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.14	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.15	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.2	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.3	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.4	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.5	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.6	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.7	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.8	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#22.9	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.1	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.10	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.11	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.12	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.13	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.14	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.15	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.16	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.17	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.18	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.19	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.2	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.20	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.3	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.4	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.5	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.6	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.7	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.8	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#23.9	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.1	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.10	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.11	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.12	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.13	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.14	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.15	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.16	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.17	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.18	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.19	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.2	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.20	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.3	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.4	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.5	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.6	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.7	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.8	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#24.9	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#25.1	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#25.2	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#25.3	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#25.4	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#25.5	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#25.6	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#25.7	TCK error "VariableAlreadyBound" has no counterpart error kind
+skipped	clauses/match/Match6#25.8	TCK error "VariableAlreadyBound" has no counterpart error kind
+rejected	clauses/match/Match6#3	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#4	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#5	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#6	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#7	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#8	unsupported NamedPath : named-path
+rejected	clauses/match/Match6#9	unsupported NamedPath : named-path
+rejected	clauses/match/Match7#10	unsupported With : WITH
+rejected	clauses/match/Match7#12	unsupported VariableLength : variable-length
+rejected	clauses/match/Match7#13	unsupported VariableLength : variable-length
+rejected	clauses/match/Match7#14	unsupported VariableLength : variable-length
+rejected	clauses/match/Match7#15	unsupported VariableLength : variable-length
+rejected	clauses/match/Match7#16	unsupported NamedPath : named-path
+rejected	clauses/match/Match7#17	unsupported In : IN
+rejected	clauses/match/Match7#18	unsupported NamedPath : named-path
+rejected	clauses/match/Match7#19	unsupported NamedPath : named-path
+rejected	clauses/match/Match7#2	unknown-name NOT_EXIST: name NOT_EXIST
+rejected	clauses/match/Match7#20	unsupported NamedPath : named-path
+rejected	clauses/match/Match7#21	unsupported With : WITH
+rejected	clauses/match/Match7#22	unsupported With : WITH
+rejected	clauses/match/Match7#25	unsupported LabelExpression : label-expression
+rejected	clauses/match/Match7#26	not-well-designed x: not-well-designed x
+rejected	clauses/match/Match7#27	unsupported With : WITH
+rejected	clauses/match/Match7#28	unknown-name NonExistent: name NonExistent
+rejected	clauses/match/Match7#29	unsupported Count : count
+rejected	clauses/match/Match7#30	unsupported Count : count
+rejected	clauses/match/Match7#31	unsupported Count : count
+rejected	clauses/match/Match7#4	unsupported With : WITH
+rejected	clauses/match/Match7#5	unsupported With : WITH
+rejected	clauses/match/Match7#6	unsupported With : WITH
+rejected	clauses/match/Match8#1	unsupported With : WITH
+rejected	clauses/match/Match8#2	read-only Merge : MERGE
+rejected	clauses/match/Match8#3	unsupported With : WITH
+rejected	clauses/match/Match9#1	unsupported VariableLength : variable-length
+rejected	clauses/match/Match9#2	unsupported VariableLength : variable-length
+rejected	clauses/match/Match9#3	unsupported VariableLength : variable-length
+rejected	clauses/match/Match9#4	unsupported VariableLength : variable-length
+rejected	clauses/match/Match9#5	unsupported VariableLength : variable-length
+rejected	clauses/match/Match9#6	unsupported With : WITH
+rejected	clauses/match/Match9#7	unsupported With : WITH
+rejected	clauses/match/Match9#8	unsupported VariableLength : variable-length
+rejected	clauses/match/Match9#9	unsupported In : IN
+rejected	clauses/return-orderby/ReturnOrderBy1#1	unsupported Unwind : UNWIND
+rejected	clauses/return-orderby/ReturnOrderBy1#10	unsupported Unwind : UNWIND
+rejected	clauses/return-orderby/ReturnOrderBy1#11	unsupported NamedPath : named-path
+rejected	clauses/return-orderby/ReturnOrderBy1#12	unsupported NamedPath : named-path
+rejected	clauses/return-orderby/ReturnOrderBy1#2	unsupported Unwind : UNWIND
+rejected	clauses/return-orderby/ReturnOrderBy1#3	unsupported Unwind : UNWIND
+rejected	clauses/return-orderby/ReturnOrderBy1#4	unsupported Unwind : UNWIND
+rejected	clauses/return-orderby/ReturnOrderBy1#5	unsupported Unwind : UNWIND
+rejected	clauses/return-orderby/ReturnOrderBy1#6	unsupported Unwind : UNWIND
+rejected	clauses/return-orderby/ReturnOrderBy1#7	unsupported Unwind : UNWIND
+rejected	clauses/return-orderby/ReturnOrderBy1#8	unsupported Unwind : UNWIND
+rejected	clauses/return-orderby/ReturnOrderBy1#9	unsupported Unwind : UNWIND
+rejected	clauses/return-orderby/ReturnOrderBy2#1	order-by-unprojected n: sort key n is not projected
+rejected	clauses/return-orderby/ReturnOrderBy2#10	order-by-unprojected n: sort key n is not projected
+rejected	clauses/return-orderby/ReturnOrderBy2#11	unsupported Count : count
+rejected	clauses/return-orderby/ReturnOrderBy2#12	unsupported NamedPath : named-path
+skipped	clauses/return-orderby/ReturnOrderBy2#14	TCK error "InvalidAggregation" has no counterpart error kind
+rejected	clauses/return-orderby/ReturnOrderBy2#2	order-by-unprojected n: sort key n is not projected
+rejected	clauses/return-orderby/ReturnOrderBy2#3	unsupported Max : max
+rejected	clauses/return-orderby/ReturnOrderBy2#4	order-by-unprojected a: sort key a is not projected
+rejected	clauses/return-orderby/ReturnOrderBy2#5	unknown-name name: name name
+rejected	clauses/return-orderby/ReturnOrderBy2#6	unsupported Count : count
+rejected	clauses/return-orderby/ReturnOrderBy2#7	unsupported Count : count
+rejected	clauses/return-orderby/ReturnOrderBy2#8	order-by-unprojected n: sort key n is not projected
+rejected	clauses/return-orderby/ReturnOrderBy3#1	unsupported Count : count
+rejected	clauses/return-orderby/ReturnOrderBy4#1	unsupported With : WITH
+rejected	clauses/return-orderby/ReturnOrderBy4#2	unsupported With : WITH
+rejected	clauses/return-orderby/ReturnOrderBy5#1	unsupported Arithmetic : arithmetic
+rejected	clauses/return-orderby/ReturnOrderBy6#1	unsupported Avg : avg
+rejected	clauses/return-orderby/ReturnOrderBy6#2	unsupported Count : count
+rejected	clauses/return-orderby/ReturnOrderBy6#3	unsupported Count : count
+skipped	clauses/return-orderby/ReturnOrderBy6#5	TCK error "AmbiguousAggregationExpression" has no counterpart error kind
+rejected	clauses/return-skip-limit/ReturnSkipLimit1#1	order-by-unprojected n: sort key n is not projected
+skipped	clauses/return-skip-limit/ReturnSkipLimit1#10	TCK error "NonConstantExpression" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit1#11	TCK error "NegativeIntegerArgument" has no counterpart error kind
+rejected	clauses/return-skip-limit/ReturnSkipLimit1#2	unsupported Parameter : parameter
+skipped	clauses/return-skip-limit/ReturnSkipLimit1#3	setup-not-loadable: "statement is not CREATE"
+skipped	clauses/return-skip-limit/ReturnSkipLimit1#5	TCK error "NonConstantExpression" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit1#6	TCK error "NegativeIntegerArgument" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit1#7	TCK error "NegativeIntegerArgument" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit1#8	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit1#9	TCK error "InvalidArgumentType" has no counterpart error kind
+rejected	clauses/return-skip-limit/ReturnSkipLimit2#1	unsupported Unwind : UNWIND
+skipped	clauses/return-skip-limit/ReturnSkipLimit2#10	TCK error "NegativeIntegerArgument" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit2#11	TCK error "NegativeIntegerArgument" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit2#12	TCK error "NegativeIntegerArgument" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit2#13	TCK error "NegativeIntegerArgument" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit2#14	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit2#15	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit2#16	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	clauses/return-skip-limit/ReturnSkipLimit2#17	TCK error "InvalidArgumentType" has no counterpart error kind
+rejected	clauses/return-skip-limit/ReturnSkipLimit2#2	order-by-unprojected n: sort key n is not projected
+rejected	clauses/return-skip-limit/ReturnSkipLimit2#4	order-by-unprojected p: sort key p is not projected
+rejected	clauses/return-skip-limit/ReturnSkipLimit2#5	unknown-name Person: name Person
+skipped	clauses/return-skip-limit/ReturnSkipLimit2#6	setup-not-loadable: "statement is not CREATE"
+rejected	clauses/return-skip-limit/ReturnSkipLimit2#8	unsupported Count : count
+skipped	clauses/return-skip-limit/ReturnSkipLimit2#9	TCK error "NonConstantExpression" has no counterpart error kind
+rejected	clauses/return-skip-limit/ReturnSkipLimit3#1	order-by-unprojected n: sort key n is not projected
+rejected	clauses/return-skip-limit/ReturnSkipLimit3#2	unsupported Parameter : parameter
+skipped	clauses/return-skip-limit/ReturnSkipLimit3#3	setup-not-loadable: "statement is not CREATE"
+skipped	clauses/return/Return1#1	unsupported-literal: "list"
+rejected	clauses/return/Return2#1	syntax : expected MATCH
+rejected	clauses/return/Return2#10	unsupported Count : count
+rejected	clauses/return/Return2#12	unsupported List : list
+rejected	clauses/return/Return2#13	unsupported MapExpression : map-expression
+skipped	clauses/return/Return2#14	update: the scenario checks side effects
+skipped	clauses/return/Return2#15	TCK error "DeletedEntityAccess" has no counterpart error kind
+skipped	clauses/return/Return2#16	TCK error "DeletedEntityAccess" has no counterpart error kind
+skipped	clauses/return/Return2#17	TCK error "DeletedEntityAccess" has no counterpart error kind
+skipped	clauses/return/Return2#18	TCK error "UnknownFunction" has no counterpart error kind
+rejected	clauses/return/Return2#3	unknown-name name: name name
+rejected	clauses/return/Return2#5	unknown-name name2: name name2
+rejected	clauses/return/Return2#6	unsupported Arithmetic : arithmetic
+skipped	clauses/return/Return2#7	unsupported-literal: "list"
+rejected	clauses/return/Return2#8	syntax : expected a variable or a property
+skipped	clauses/return/Return2#9	unsupported-literal: "list"
+rejected	clauses/return/Return3#1	syntax : expected end of query
+skipped	clauses/return/Return3#2	unsupported-literal: "list"
+rejected	clauses/return/Return4#1	unsupported With : WITH
+skipped	clauses/return/Return4#10	TCK error "ColumnNameConflict" has no counterpart error kind
+rejected	clauses/return/Return4#11	unsupported With : WITH
+rejected	clauses/return/Return4#4	unsupported Count : count
+rejected	clauses/return/Return4#5	unsupported NamedPath : named-path
+rejected	clauses/return/Return4#6	unsupported NamedPath : named-path
+rejected	clauses/return/Return4#7	unsupported NamedPath : named-path
+skipped	clauses/return/Return4#8	setup-not-loadable: "statement is not CREATE"
+rejected	clauses/return/Return4#9	unsupported Function : function
+skipped	clauses/return/Return5#1	unsupported-literal: "list"
+skipped	clauses/return/Return5#3	unsupported-literal: "list"
+skipped	clauses/return/Return5#4	unsupported-literal: "list"
+skipped	clauses/return/Return5#5	unsupported-literal: "list"
+rejected	clauses/return/Return6#1	unsupported Count : count
+rejected	clauses/return/Return6#10	unsupported Count : count
+skipped	clauses/return/Return6#11	setup-not-loadable: "statement is not CREATE"
+rejected	clauses/return/Return6#12	unsupported Count : count
+rejected	clauses/return/Return6#13	unsupported NamedPath : named-path
+skipped	clauses/return/Return6#14	TCK error "NestedAggregation" has no counterpart error kind
+skipped	clauses/return/Return6#15	TCK error "NonConstantExpression" has no counterpart error kind
+rejected	clauses/return/Return6#16	unsupported With : WITH
+rejected	clauses/return/Return6#17	unsupported Parameter : parameter
+rejected	clauses/return/Return6#18	unsupported With : WITH
+rejected	clauses/return/Return6#19	unsupported Arithmetic : arithmetic
+rejected	clauses/return/Return6#2	unsupported Count : count
+skipped	clauses/return/Return6#20	TCK error "AmbiguousAggregationExpression" has no counterpart error kind
+skipped	clauses/return/Return6#21	TCK error "AmbiguousAggregationExpression" has no counterpart error kind
+skipped	clauses/return/Return6#3	unsupported-literal: "list"
+skipped	clauses/return/Return6#4	setup-not-loadable: "statement is not CREATE"
+skipped	clauses/return/Return6#5	setup-not-loadable: "statement is not CREATE"
+rejected	clauses/return/Return6#6	unsupported MapExpression : map-expression
+rejected	clauses/return/Return6#7	unsupported Count : count
+rejected	clauses/return/Return6#8	unsupported NamedPath : named-path
+rejected	clauses/return/Return6#9	unsupported Count : count
+rejected	clauses/return/Return7#1	unsupported NamedPath : named-path
+skipped	clauses/return/Return7#2	TCK error "NoVariablesInScope" has no counterpart error kind
+rejected	clauses/return/Return8#1	unsupported With : WITH
+rejected	clauses/union/Union1#1	syntax : expected MATCH
+rejected	clauses/union/Union1#2	syntax : expected MATCH
+rejected	clauses/union/Union1#3	unsupported Unwind : UNWIND
+skipped	clauses/union/Union1#5	TCK error "DifferentColumnsInUnion" has no counterpart error kind
+rejected	clauses/union/Union2#1	syntax : expected MATCH
+rejected	clauses/union/Union2#2	syntax : expected MATCH
+rejected	clauses/union/Union2#3	unsupported Unwind : UNWIND
+skipped	clauses/union/Union2#5	TCK error "DifferentColumnsInUnion" has no counterpart error kind
+skipped	clauses/union/Union3#1	TCK error "InvalidClauseComposition" has no counterpart error kind
+skipped	clauses/union/Union3#2	TCK error "InvalidClauseComposition" has no counterpart error kind
+rejected	expressions/boolean/Boolean1#1	syntax : expected MATCH
+rejected	expressions/boolean/Boolean1#2	syntax : expected MATCH
+rejected	expressions/boolean/Boolean1#3	syntax : expected MATCH
+rejected	expressions/boolean/Boolean1#4	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean1#5	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean1#6	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean1#7	unsupported Unwind : UNWIND
+skipped	expressions/boolean/Boolean1#8.1	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.10	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.11	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.12	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.13	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.14	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.15	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.16	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.17	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.18	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.19	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.2	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.20	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.21	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.22	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.23	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.3	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.4	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.5	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.6	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.7	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.8	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean1#8.9	TCK error "InvalidArgumentType" has no counterpart error kind
+rejected	expressions/boolean/Boolean2#1	syntax : expected MATCH
+rejected	expressions/boolean/Boolean2#2	syntax : expected MATCH
+rejected	expressions/boolean/Boolean2#3	syntax : expected MATCH
+rejected	expressions/boolean/Boolean2#4	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean2#5	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean2#6	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean2#7	unsupported Unwind : UNWIND
+skipped	expressions/boolean/Boolean2#8.1	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.10	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.11	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.12	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.13	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.14	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.15	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.16	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.17	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.18	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.19	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.2	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.20	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.21	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.22	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.23	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.3	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.4	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.5	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.6	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.7	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.8	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean2#8.9	TCK error "InvalidArgumentType" has no counterpart error kind
+rejected	expressions/boolean/Boolean3#1	syntax : expected MATCH
+rejected	expressions/boolean/Boolean3#2	syntax : expected MATCH
+rejected	expressions/boolean/Boolean3#3	syntax : expected MATCH
+rejected	expressions/boolean/Boolean3#4	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean3#5	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean3#6	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean3#7	unsupported Unwind : UNWIND
+skipped	expressions/boolean/Boolean3#8.1	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.10	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.11	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.12	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.13	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.14	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.15	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.16	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.17	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.18	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.19	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.2	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.20	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.21	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.22	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.23	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.3	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.4	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.5	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.6	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.7	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.8	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean3#8.9	TCK error "InvalidArgumentType" has no counterpart error kind
+rejected	expressions/boolean/Boolean4#1	syntax : expected MATCH
+rejected	expressions/boolean/Boolean4#2	syntax : expected MATCH
+skipped	expressions/boolean/Boolean4#4.1	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.10	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.11	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.12	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.13	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.14	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.15	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.16	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.17	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.18	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.19	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.2	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.20	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.21	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.22	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.23	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.24	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.25	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.26	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.27	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.28	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.29	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.3	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.30	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.31	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.32	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.33	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.34	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.35	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.36	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.37	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.38	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.39	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.4	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.40	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.41	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.42	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.43	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.44	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.45	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.46	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.47	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.48	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.49	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.5	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.6	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.7	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.8	TCK error "InvalidArgumentType" has no counterpart error kind
+skipped	expressions/boolean/Boolean4#4.9	TCK error "InvalidArgumentType" has no counterpart error kind
+rejected	expressions/boolean/Boolean5#1	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean5#2	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean5#3	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean5#4	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean5#5	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean5#6	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean5#7	unsupported Unwind : UNWIND
+rejected	expressions/boolean/Boolean5#8	unsupported Unwind : UNWIND
+rejected	expressions/comparison/Comparison1#1	unsupported With : WITH
+rejected	expressions/comparison/Comparison1#14	unsupported NamedPath : named-path
+rejected	expressions/comparison/Comparison1#15	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#16	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#2	unsupported With : WITH
+rejected	expressions/comparison/Comparison1#3	unsupported With : WITH
+rejected	expressions/comparison/Comparison1#4	unsupported With : WITH
+rejected	expressions/comparison/Comparison1#5	unsupported With : WITH
+rejected	expressions/comparison/Comparison1#6.1	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#6.2	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#6.3	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#6.4	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#6.5	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#6.6	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.1	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.10	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.11	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.12	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.13	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.14	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.15	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.16	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.2	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.3	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.4	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.5	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.6	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.7	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.8	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#7.9	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#8.1	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#8.2	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#8.3	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#8.4	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#9.1	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#9.2	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#9.3	syntax : expected MATCH
+rejected	expressions/comparison/Comparison1#9.4	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#3.1	unsupported NamedPath : named-path
+rejected	expressions/comparison/Comparison2#3.2	unsupported NamedPath : named-path
+rejected	expressions/comparison/Comparison2#3.3	unsupported NamedPath : named-path
+rejected	expressions/comparison/Comparison2#3.4	unsupported NamedPath : named-path
+rejected	expressions/comparison/Comparison2#4.1	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#4.2	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#4.3	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#4.4	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#4.5	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#5.1	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#5.2	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#5.3	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#5.4	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#6.1	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#6.2	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#6.3	syntax : expected MATCH
+rejected	expressions/comparison/Comparison2#6.4	syntax : expected MATCH
+skipped	expressions/comparison/Comparison3#1	setup-not-loadable: "statement is not CREATE"
+skipped	expressions/comparison/Comparison3#2	setup-not-loadable: "statement is not CREATE"
+skipped	expressions/comparison/Comparison3#3	setup-not-loadable: "statement is not CREATE"
+skipped	expressions/comparison/Comparison3#4	setup-not-loadable: "statement is not CREATE"
+skipped	expressions/comparison/Comparison3#5	setup-not-loadable: "statement is not CREATE"
+skipped	expressions/comparison/Comparison3#6	setup-not-loadable: "statement is not CREATE"
+skipped	expressions/comparison/Comparison3#7	setup-not-loadable: "statement is not CREATE"
+skipped	expressions/comparison/Comparison3#8	setup-not-loadable: "statement is not CREATE"
+rejected	expressions/comparison/Comparison3#9	syntax : expected RETURN
+rejected	expressions/comparison/Comparison4#1	syntax : expected RETURN
+rejected	expressions/null/Null1#1	syntax : expected end of query
+rejected	expressions/null/Null1#2	syntax : expected end of query
+rejected	expressions/null/Null1#3	syntax : expected end of query
+rejected	expressions/null/Null1#4	syntax : expected MATCH
+rejected	expressions/null/Null1#5.1	unsupported With : WITH
+rejected	expressions/null/Null1#5.10	unsupported With : WITH
+rejected	expressions/null/Null1#5.11	unsupported With : WITH
+rejected	expressions/null/Null1#5.12	unsupported With : WITH
+rejected	expressions/null/Null1#5.2	unsupported With : WITH
+rejected	expressions/null/Null1#5.3	unsupported With : WITH
+rejected	expressions/null/Null1#5.4	unsupported With : WITH
+rejected	expressions/null/Null1#5.5	unsupported With : WITH
+rejected	expressions/null/Null1#5.6	unsupported With : WITH
+rejected	expressions/null/Null1#5.7	unsupported With : WITH
+rejected	expressions/null/Null1#5.8	unsupported With : WITH
+rejected	expressions/null/Null1#5.9	unsupported With : WITH
+rejected	expressions/null/Null1#6	syntax : expected end of query
+rejected	expressions/null/Null2#1	syntax : expected end of query
+rejected	expressions/null/Null2#2	syntax : expected end of query
+rejected	expressions/null/Null2#3	syntax : expected end of query
+rejected	expressions/null/Null2#4	syntax : expected MATCH
+rejected	expressions/null/Null2#5.1	unsupported With : WITH
+rejected	expressions/null/Null2#5.10	unsupported With : WITH
+rejected	expressions/null/Null2#5.11	unsupported With : WITH
+rejected	expressions/null/Null2#5.12	unsupported With : WITH
+rejected	expressions/null/Null2#5.2	unsupported With : WITH
+rejected	expressions/null/Null2#5.3	unsupported With : WITH
+rejected	expressions/null/Null2#5.4	unsupported With : WITH
+rejected	expressions/null/Null2#5.5	unsupported With : WITH
+rejected	expressions/null/Null2#5.6	unsupported With : WITH
+rejected	expressions/null/Null2#5.7	unsupported With : WITH
+rejected	expressions/null/Null2#5.8	unsupported With : WITH
+rejected	expressions/null/Null2#5.9	unsupported With : WITH
+rejected	expressions/null/Null2#6	syntax : expected end of query
+rejected	expressions/null/Null3#1	syntax : expected MATCH
+rejected	expressions/null/Null3#2	syntax : expected MATCH
+rejected	expressions/null/Null3#3	syntax : expected MATCH
+rejected	expressions/null/Null3#4.1	syntax : expected MATCH
+rejected	expressions/null/Null3#4.2	syntax : expected MATCH
+rejected	expressions/null/Null3#4.3	syntax : expected MATCH
+rejected	expressions/null/Null3#4.4	syntax : expected MATCH
+rejected	expressions/null/Null3#4.5	syntax : expected MATCH
+rejected	expressions/null/Null3#4.6	syntax : expected MATCH
+rejected	expressions/null/Null3#4.7	syntax : expected MATCH

@@ -1658,3 +1658,15 @@ The front-end differential asks `metastrudel-ref` for the reference rows of a ge
 The reference replays the view's commit through the Lean kernel and takes about 4 seconds a case, so the default is 50 cases and `DIFF_CASES` raises it. The generators are interpreters over random choices, as the M0 commit generator is, so a failing case shrinks with its choices. Compilation of 1,000 generated queries per language is checked in Rust alone, which is fast. The slicing and storing properties of task 8.4 need no reference and run 1,000 cases.
 
 The generators add `ORDER BY` over selected columns with `LIMIT`, `OFFSET` or `SKIP`, and the differential then compares the whole row sequence with the reference's `refSeq`, so order, offset and limit all count; without `ORDER BY` it compares row sets. The scenario tests (task 8.3) run fixed queries on one fixed view and require both the reference and the engine to return written-down rows, which also catches a bug the two implementations share.
+
+## Conformance manifests follow from rules and change only by review
+
+The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).
+
+- motivated_by:: [[decisions#Front-end differentials run the engine against the reference on generated views]] {weight: secondary}
+
+A normaliser (`tools/w3c_sparql_prep.py`, `tools/tck_cypher_prep.py`) turns the vendored files into one JSON corpus each, so the Rust job reads no Turtle, RDF/XML or Gherkin. What the front-end decides without evaluating, namely that the test-only loader cannot represent a test or that the compiler rejects its query, is written to `static.tsv`. A classifier (`tools/w3c_sparql_classify.py`, `tools/tck_cypher_classify.py`) applies the ordered rules of design D10 to the corpus and `static.tsv` and writes the manifest with its per-group pins. The classification of a test that a run contradicts is changed in `reviews.json`, with a note, and the classifier applies it. `scripts/frontend-conformance.sh` fails when a manifest differs from what the rules derive, and then runs both suites.
+
+The loaders keep schema apart from data. For SPARQL the default graph is a Context that is the request scope, each named graph a Context homed in it, and types, link types, Attributes and names are homed in the same scope so that derived typing sees them. For Cypher the nodes, relationships and properties are homed in a data Context that is the request scope and the schema is homed in Root, so `MATCH (n)` returns nodes and no type atom. Typing still reaches across homes there.
+
+Two deviation reasons were added to the closed list by the first runs: `nested-graph`, because a `GRAPH` inside a `GRAPH` reads Contexts that are members of the outer graph (ADR 0046), and `unknown-name`, because a name that no data holds is an error and not an empty answer.

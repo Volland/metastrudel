@@ -194,7 +194,7 @@ Source variable names become `q:hints`. `translate` commutes with consistent ren
 ### D10. Test corpora
 
 - **W3C SPARQL 1.1** (`data-sparql11` and `data-r2`, query evaluation tests only), vendored with its licence into `testvectors/frontends/sparql/w3c/`. A test-only loader turns RDF data into Elements: each IRI resource is an Atom named by its IRI, each predicate a link type named by its IRI, each `rdf:type` set a synthetic type that is `sub_of` every class of the resource (ADR 0007), each named graph a Context. Tests whose data uses unsupported literals are `excluded`. Expected `pass` groups: `basic`, `triple-match`, `optional` and `optional-filter` (well-designed cases), `bound`, `distinct`, `graph` (when the dataset comes from the manifest, not from `FROM`), `negation` (`NOT EXISTS`, `MINUS`), `solution-seq` and `sort` without mixed numeric types, `boolean-effective-value` for supported operators, `exists`. Expected `deviation` or `excluded`: `aggregates`, `bind`, `bindings`, `construct`, `functions`, `grouping`, `project-expression`, `property-path` (recursive), `subquery`, `service`, `type-promotion`, `open-world`, `i18n`, `expr-equals` (promotion), `csv-tsv-res`, `json-res`, `syntax-update-*`, `update-*`, `entailment`.
-- **openCypher TCK** features `clauses/match`, `clauses/match-where`, `clauses/optional-match`, `clauses/return`, `clauses/return-orderby`, `clauses/return-skip-limit`, `clauses/union`, `expressions/boolean`, `expressions/comparison`, `expressions/null`. The setup loader asserts an Atom per node (a synthetic type `sub_of` each label for multi-label nodes), a Link per relationship and an Attribute link per property; graphs with float, list or map properties are `excluded`. Scenarios whose expected rows repeat are `deviation` (set semantics), those with `WITH`, `UNWIND`, aggregation or variable length are `excluded`.
+- **openCypher TCK** features `clauses/match` (which holds the `OPTIONAL MATCH` scenarios: the vendored TCK has no `clauses/optional-match`), `clauses/match-where`, `clauses/return`, `clauses/return-orderby`, `clauses/return-skip-limit`, `clauses/union`, `expressions/boolean`, `expressions/comparison`, `expressions/null`. The setup loader asserts an Atom per node (a synthetic type `sub_of` each label for multi-label nodes), a Link per relationship and an Attribute link per property; graphs with float, list or map properties are `excluded`. Scenarios whose expected rows repeat are `deviation` (set semantics), those with `WITH`, `UNWIND`, aggregation or variable length are `excluded`.
 
 Results are compared as each suite compares them: as multisets, and as sequences when the query has `ORDER BY` (W3C `sort` and `solution-seq`; TCK `in order`). So a test whose expected rows repeat fails under our set semantics and is classified `deviation` with reason `bag`, and an ordered test cannot pass by having the right set.
 
@@ -210,6 +210,10 @@ Deviation reasons (closed list):
 | `subtype-predicate` (a constant predicate matches subtypes) | 0090 |
 | `not-well-designed` (including `optional-var-in-absence`) | 0069 |
 | `multi-valued-property` | 0066 |
+| `nested-graph` (a `GRAPH` inside a `GRAPH` reads Contexts that are members of the outer graph, not of the request scope) | 0046 |
+| `unknown-name` (a query IRI, label, type or key that no data names is an error, not an empty answer) | 0041 |
+
+`nested-graph` and `unknown-name` were added to the closed list at task 9.1 and 9.2, when the first run of the suites found tests that only they describe.
 
 Exclusion reasons (closed list): `unsupported-construct`, `unsupported-literal`, `dataset-clause` (`FROM`, `FROM NAMED`), `update`, `result-format`, `setup-not-loadable`.
 

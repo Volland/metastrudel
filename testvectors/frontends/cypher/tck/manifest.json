@@ -1,0 +1,5660 @@
+{
+ "pins": {
+  "clauses/match": {
+   "deviation": 2,
+   "excluded": 340,
+   "pass": 39,
+   "tests": 381
+  },
+  "clauses/match-where": {
+   "excluded": 17,
+   "pass": 17,
+   "tests": 34
+  },
+  "clauses/return": {
+   "deviation": 2,
+   "excluded": 53,
+   "pass": 8,
+   "tests": 63
+  },
+  "clauses/return-orderby": {
+   "deviation": 1,
+   "excluded": 33,
+   "pass": 1,
+   "tests": 35
+  },
+  "clauses/return-skip-limit": {
+   "deviation": 1,
+   "excluded": 27,
+   "pass": 3,
+   "tests": 31
+  },
+  "clauses/union": {
+   "excluded": 10,
+   "pass": 2,
+   "tests": 12
+  },
+  "expressions/boolean": {
+   "excluded": 149,
+   "pass": 1,
+   "tests": 150
+  },
+  "expressions/comparison": {
+   "excluded": 66,
+   "pass": 6,
+   "tests": 72
+  },
+  "expressions/null": {
+   "excluded": 44,
+   "tests": 44
+  }
+ },
+ "rules": 1,
+ "tests": [
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match1#1"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match1#2"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match1#3"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match1#4"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match1#5"
+  },
+  {
+   "detail": "TCK error \"InvalidParameterUse\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#6"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#7.1"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#7.2"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#7.3"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#7.4"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#7.5"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#7.6"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#7.7"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#7.8"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#7.9"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#7.10"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#7.11"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.1"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.2"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.3"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.4"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.5"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.6"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.7"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.8"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.9"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.10"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.11"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.12"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.13"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.14"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.15"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#8.16"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.1"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.2"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.3"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.4"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.5"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.6"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.7"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.8"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.9"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.10"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.11"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.12"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.13"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.14"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.15"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.16"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.17"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.18"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.19"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.20"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.21"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.22"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.23"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.24"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#9.25"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.1"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.2"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.3"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.4"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.5"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.6"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.7"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.8"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.9"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.10"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.11"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.12"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.13"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.14"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.15"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.16"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.17"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.18"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.19"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#10.20"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#11.1"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#11.2"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#11.3"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#11.4"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#11.5"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#11.6"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#11.7"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match1#11.8"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match2#1"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match2#2"
+  },
+  {
+   "detail": "unsupported Function ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#3"
+  },
+  {
+   "detail": "unsupported Function ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#4"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match2#5"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match2#6"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#7"
+  },
+  {
+   "detail": "TCK error \"InvalidParameterUse\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#8"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.1"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.2"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.3"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.4"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.5"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.6"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.7"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.8"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.9"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.10"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.11"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.12"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.13"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.14"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.15"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.16"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.17"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.18"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.19"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.20"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.21"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.22"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.23"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.24"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.25"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#9.26"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.1"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.2"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.3"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.4"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.5"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.6"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.7"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.8"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.9"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.10"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.11"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.12"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.13"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.14"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.15"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.16"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.17"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.18"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#10.19"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.1"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.2"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.3"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.4"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.5"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.6"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.7"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.8"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.9"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.10"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.11"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.12"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.13"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.14"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.15"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.16"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#11.17"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#12.1"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#12.2"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#12.3"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#12.4"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#12.5"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#12.6"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#12.7"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#12.8"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#13.1"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#13.2"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#13.3"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#13.4"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#13.5"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#13.6"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#13.7"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match2#13.8"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#1"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#2"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#3"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#4"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#5"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#6"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#7"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#8"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#9"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#10"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#11"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#12"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#13"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#14"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#15"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#16"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#17"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#18"
+  },
+  {
+   "detail": "syntax ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match3#19"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#20"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#21"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#22"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match3#23"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match3#24"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match3#25"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match3#26"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match3#27"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match3#28"
+  },
+  {
+   "detail": "TCK error \"RelationshipUniquenessViolation\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match3#29"
+  },
+  {
+   "detail": "TCK error \"VariableTypeConflict\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match3#30"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match4#1"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match4#2"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match4#3"
+  },
+  {
+   "detail": "setup-not-loadable: \"clause 'WITH *\\\\nUNWIN'\"",
+   "group": "clauses/match",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/match/Match4#4"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match4#5"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match4#6"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match4#7"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match4#8"
+  },
+  {
+   "detail": "TCK error \"InvalidRelationshipPattern\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match4#9"
+  },
+  {
+   "detail": "TCK error \"InvalidRelationshipPattern\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match4#10"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#1"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#2"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#3"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#4"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#5"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#6"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#7"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#8"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#9"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#10"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#11"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#12"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#13"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#14"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#15"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#16"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#17"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#18"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#19"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#20"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#21"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#22"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#23"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match5#24"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/match",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/match/Match5#25"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/match",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/match/Match5#26"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/match",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/match/Match5#27"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/match",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/match/Match5#28"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/match",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/match/Match5#29"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#1"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#2"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#3"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#4"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#5"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#6"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#7"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#8"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#9"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#10"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#11"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#12"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#13"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#14"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#15"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#16"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#17"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#18"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#19"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#20"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.1"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.2"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.3"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.4"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.5"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.6"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.7"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.8"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.9"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.10"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.11"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.12"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.13"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#21.14"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.1"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.2"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.3"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.4"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.5"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.6"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.7"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.8"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.9"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.10"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.11"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.12"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.13"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.14"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#22.15"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.1"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.2"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.3"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.4"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.5"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.6"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.7"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.8"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.9"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.10"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.11"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.12"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.13"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.14"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.15"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.16"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.17"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.18"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.19"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#23.20"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.1"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.2"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.3"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.4"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.5"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.6"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.7"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.8"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.9"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.10"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.11"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.12"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.13"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.14"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.15"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.16"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.17"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.18"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.19"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#24.20"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#25.1"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#25.2"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#25.3"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#25.4"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#25.5"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#25.6"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#25.7"
+  },
+  {
+   "detail": "TCK error \"VariableAlreadyBound\" has no counterpart error kind",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match6#25.8"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match7#1"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name NOT_EXIST",
+   "group": "clauses/match",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "clauses/match/Match7#2"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match7#3"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#4"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#5"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#6"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match7#7"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match7#8"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match7#9"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#10"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match7#11"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#12"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#13"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#14"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#15"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#16"
+  },
+  {
+   "detail": "unsupported In ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#17"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#18"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#19"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#20"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#21"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#22"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match7#23"
+  },
+  {
+   "group": "clauses/match",
+   "status": "pass",
+   "test": "clauses/match/Match7#24"
+  },
+  {
+   "detail": "unsupported LabelExpression ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#25"
+  },
+  {
+   "detail": "not-well-designed x",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#26"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#27"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name NonExistent",
+   "group": "clauses/match",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "clauses/match/Match7#28"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#29"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#30"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match7#31"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match8#1"
+  },
+  {
+   "detail": "read-only Merge ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match8#2"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match8#3"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match9#1"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match9#2"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match9#3"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match9#4"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match9#5"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match9#6"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match9#7"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match9#8"
+  },
+  {
+   "detail": "unsupported In ",
+   "group": "clauses/match",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match/Match9#9"
+  },
+  {
+   "detail": "unsupported LabelExpression ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere1#1"
+  },
+  {
+   "detail": "unsupported LabelExpression ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere1#2"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere1#3"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere1#4"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere1#5"
+  },
+  {
+   "detail": "unsupported Parameter ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere1#6"
+  },
+  {
+   "detail": "unsupported Function ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere1#7"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere1#8"
+  },
+  {
+   "detail": "unsupported Parameter ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere1#9"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere1#10"
+  },
+  {
+   "detail": "unsupported Function ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere1#11"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere1#12"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere1#13"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere1#14"
+  },
+  {
+   "detail": "TCK error \"InvalidAggregation\" has no counterpart error kind",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere1#15"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere2#1"
+  },
+  {
+   "detail": "unsupported Parameter ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere2#2"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere3#1"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere3#2"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere3#3"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere4#1"
+  },
+  {
+   "detail": "unsupported VariableLength ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere4#2"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere5#1"
+  },
+  {
+   "detail": "unsupported LabelExpression ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere5#2"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere5#3"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere5#4"
+  },
+  {
+   "detail": "unsupported LabelExpression ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere6#1"
+  },
+  {
+   "detail": "unsupported LabelExpression ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere6#2"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere6#3"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere6#4"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere6#5"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere6#6"
+  },
+  {
+   "group": "clauses/match-where",
+   "status": "pass",
+   "test": "clauses/match-where/MatchWhere6#7"
+  },
+  {
+   "detail": "not-well-designed y",
+   "group": "clauses/match-where",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/match-where/MatchWhere6#8"
+  },
+  {
+   "detail": "unsupported-literal: \"list\"",
+   "group": "clauses/return",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "clauses/return/Return1#1"
+  },
+  {
+   "group": "clauses/return",
+   "status": "pass",
+   "test": "clauses/return/Return1#2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return2#1"
+  },
+  {
+   "group": "clauses/return",
+   "status": "pass",
+   "test": "clauses/return/Return2#2"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name name",
+   "group": "clauses/return",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "clauses/return/Return2#3"
+  },
+  {
+   "group": "clauses/return",
+   "status": "pass",
+   "test": "clauses/return/Return2#4"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name name2",
+   "group": "clauses/return",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "clauses/return/Return2#5"
+  },
+  {
+   "detail": "unsupported Arithmetic ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return2#6"
+  },
+  {
+   "detail": "unsupported-literal: \"list\"",
+   "group": "clauses/return",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "clauses/return/Return2#7"
+  },
+  {
+   "detail": "syntax ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return2#8"
+  },
+  {
+   "detail": "unsupported-literal: \"list\"",
+   "group": "clauses/return",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "clauses/return/Return2#9"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return2#10"
+  },
+  {
+   "group": "clauses/return",
+   "status": "pass",
+   "test": "clauses/return/Return2#11"
+  },
+  {
+   "detail": "unsupported List ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return2#12"
+  },
+  {
+   "detail": "unsupported MapExpression ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return2#13"
+  },
+  {
+   "group": "clauses/return",
+   "reason": "update",
+   "status": "excluded",
+   "test": "clauses/return/Return2#14"
+  },
+  {
+   "detail": "TCK error \"DeletedEntityAccess\" has no counterpart error kind",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return2#15"
+  },
+  {
+   "detail": "TCK error \"DeletedEntityAccess\" has no counterpart error kind",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return2#16"
+  },
+  {
+   "detail": "TCK error \"DeletedEntityAccess\" has no counterpart error kind",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return2#17"
+  },
+  {
+   "detail": "TCK error \"UnknownFunction\" has no counterpart error kind",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return2#18"
+  },
+  {
+   "detail": "syntax ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return3#1"
+  },
+  {
+   "detail": "unsupported-literal: \"list\"",
+   "group": "clauses/return",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "clauses/return/Return3#2"
+  },
+  {
+   "group": "clauses/return",
+   "status": "pass",
+   "test": "clauses/return/Return3#3"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return4#1"
+  },
+  {
+   "group": "clauses/return",
+   "status": "pass",
+   "test": "clauses/return/Return4#2"
+  },
+  {
+   "group": "clauses/return",
+   "status": "pass",
+   "test": "clauses/return/Return4#3"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return4#4"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return4#5"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return4#6"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return4#7"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/return",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/return/Return4#8"
+  },
+  {
+   "detail": "unsupported Function ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return4#9"
+  },
+  {
+   "detail": "TCK error \"ColumnNameConflict\" has no counterpart error kind",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return4#10"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return4#11"
+  },
+  {
+   "detail": "unsupported-literal: \"list\"",
+   "group": "clauses/return",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "clauses/return/Return5#1"
+  },
+  {
+   "group": "clauses/return",
+   "status": "pass",
+   "test": "clauses/return/Return5#2"
+  },
+  {
+   "detail": "unsupported-literal: \"list\"",
+   "group": "clauses/return",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "clauses/return/Return5#3"
+  },
+  {
+   "detail": "unsupported-literal: \"list\"",
+   "group": "clauses/return",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "clauses/return/Return5#4"
+  },
+  {
+   "detail": "unsupported-literal: \"list\"",
+   "group": "clauses/return",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "clauses/return/Return5#5"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#1"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#2"
+  },
+  {
+   "detail": "unsupported-literal: \"list\"",
+   "group": "clauses/return",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "clauses/return/Return6#3"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/return",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/return/Return6#4"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/return",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/return/Return6#5"
+  },
+  {
+   "detail": "unsupported MapExpression ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#6"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#7"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#8"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#9"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#10"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/return",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/return/Return6#11"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#12"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#13"
+  },
+  {
+   "detail": "TCK error \"NestedAggregation\" has no counterpart error kind",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#14"
+  },
+  {
+   "detail": "TCK error \"NonConstantExpression\" has no counterpart error kind",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#15"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#16"
+  },
+  {
+   "detail": "unsupported Parameter ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#17"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#18"
+  },
+  {
+   "detail": "unsupported Arithmetic ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#19"
+  },
+  {
+   "detail": "TCK error \"AmbiguousAggregationExpression\" has no counterpart error kind",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#20"
+  },
+  {
+   "detail": "TCK error \"AmbiguousAggregationExpression\" has no counterpart error kind",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return6#21"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return7#1"
+  },
+  {
+   "detail": "TCK error \"NoVariablesInScope\" has no counterpart error kind",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return7#2"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/return",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return/Return8#1"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#1"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#2"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#3"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#4"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#5"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#6"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#7"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#8"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#9"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#10"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#11"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy1#12"
+  },
+  {
+   "detail": "order-by-unprojected n",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#1"
+  },
+  {
+   "detail": "order-by-unprojected n",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#2"
+  },
+  {
+   "detail": "unsupported Max ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#3"
+  },
+  {
+   "detail": "order-by-unprojected a",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#4"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name name",
+   "group": "clauses/return-orderby",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "clauses/return-orderby/ReturnOrderBy2#5"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#6"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#7"
+  },
+  {
+   "detail": "order-by-unprojected n",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#8"
+  },
+  {
+   "group": "clauses/return-orderby",
+   "status": "pass",
+   "test": "clauses/return-orderby/ReturnOrderBy2#9"
+  },
+  {
+   "detail": "order-by-unprojected n",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#10"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#11"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#12"
+  },
+  {
+   "detail": "TCK UndefinedVariable; the front-end reports order-by-unprojected (spec Compile errors)",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#13"
+  },
+  {
+   "detail": "TCK error \"InvalidAggregation\" has no counterpart error kind",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy2#14"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy3#1"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy4#1"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy4#2"
+  },
+  {
+   "detail": "unsupported Arithmetic ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy5#1"
+  },
+  {
+   "detail": "unsupported Avg ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy6#1"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy6#2"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy6#3"
+  },
+  {
+   "detail": "TCK UndefinedVariable; the query uses count, which the subset rejects before it reads the variable",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy6#4"
+  },
+  {
+   "detail": "TCK error \"AmbiguousAggregationExpression\" has no counterpart error kind",
+   "group": "clauses/return-orderby",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-orderby/ReturnOrderBy6#5"
+  },
+  {
+   "detail": "order-by-unprojected n",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit1#1"
+  },
+  {
+   "detail": "unsupported Parameter ",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit1#2"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/return-skip-limit",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit1#3"
+  },
+  {
+   "group": "clauses/return-skip-limit",
+   "status": "pass",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit1#4"
+  },
+  {
+   "detail": "TCK error \"NonConstantExpression\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit1#5"
+  },
+  {
+   "detail": "TCK error \"NegativeIntegerArgument\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit1#6"
+  },
+  {
+   "detail": "TCK error \"NegativeIntegerArgument\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit1#7"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit1#8"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit1#9"
+  },
+  {
+   "detail": "TCK error \"NonConstantExpression\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit1#10"
+  },
+  {
+   "detail": "TCK error \"NegativeIntegerArgument\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit1#11"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#1"
+  },
+  {
+   "detail": "order-by-unprojected n",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#2"
+  },
+  {
+   "group": "clauses/return-skip-limit",
+   "status": "pass",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#3"
+  },
+  {
+   "detail": "order-by-unprojected p",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#4"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name Person",
+   "group": "clauses/return-skip-limit",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#5"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/return-skip-limit",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#6"
+  },
+  {
+   "group": "clauses/return-skip-limit",
+   "status": "pass",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#7"
+  },
+  {
+   "detail": "unsupported Count ",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#8"
+  },
+  {
+   "detail": "TCK error \"NonConstantExpression\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#9"
+  },
+  {
+   "detail": "TCK error \"NegativeIntegerArgument\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#10"
+  },
+  {
+   "detail": "TCK error \"NegativeIntegerArgument\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#11"
+  },
+  {
+   "detail": "TCK error \"NegativeIntegerArgument\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#12"
+  },
+  {
+   "detail": "TCK error \"NegativeIntegerArgument\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#13"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#14"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#15"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#16"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit2#17"
+  },
+  {
+   "detail": "order-by-unprojected n",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit3#1"
+  },
+  {
+   "detail": "unsupported Parameter ",
+   "group": "clauses/return-skip-limit",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit3#2"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "clauses/return-skip-limit",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "clauses/return-skip-limit/ReturnSkipLimit3#3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "clauses/union",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/union/Union1#1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "clauses/union",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/union/Union1#2"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/union",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/union/Union1#3"
+  },
+  {
+   "group": "clauses/union",
+   "status": "pass",
+   "test": "clauses/union/Union1#4"
+  },
+  {
+   "detail": "TCK error \"DifferentColumnsInUnion\" has no counterpart error kind",
+   "group": "clauses/union",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/union/Union1#5"
+  },
+  {
+   "detail": "syntax ",
+   "group": "clauses/union",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/union/Union2#1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "clauses/union",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/union/Union2#2"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "clauses/union",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/union/Union2#3"
+  },
+  {
+   "group": "clauses/union",
+   "status": "pass",
+   "test": "clauses/union/Union2#4"
+  },
+  {
+   "detail": "TCK error \"DifferentColumnsInUnion\" has no counterpart error kind",
+   "group": "clauses/union",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/union/Union2#5"
+  },
+  {
+   "detail": "TCK error \"InvalidClauseComposition\" has no counterpart error kind",
+   "group": "clauses/union",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/union/Union3#1"
+  },
+  {
+   "detail": "TCK error \"InvalidClauseComposition\" has no counterpart error kind",
+   "group": "clauses/union",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "clauses/union/Union3#2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#3"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#4"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#5"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#6"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#7"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.1"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.2"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.3"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.4"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.5"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.6"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.7"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.8"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.9"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.10"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.11"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.12"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.13"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.14"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.15"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.16"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.17"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.18"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.19"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.20"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.21"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.22"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean1#8.23"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#3"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#4"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#5"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#6"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#7"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.1"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.2"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.3"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.4"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.5"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.6"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.7"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.8"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.9"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.10"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.11"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.12"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.13"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.14"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.15"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.16"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.17"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.18"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.19"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.20"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.21"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.22"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean2#8.23"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#3"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#4"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#5"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#6"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#7"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.1"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.2"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.3"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.4"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.5"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.6"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.7"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.8"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.9"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.10"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.11"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.12"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.13"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.14"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.15"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.16"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.17"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.18"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.19"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.20"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.21"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.22"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean3#8.23"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#2"
+  },
+  {
+   "group": "expressions/boolean",
+   "status": "pass",
+   "test": "expressions/boolean/Boolean4#3"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.1"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.2"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.3"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.4"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.5"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.6"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.7"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.8"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.9"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.10"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.11"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.12"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.13"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.14"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.15"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.16"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.17"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.18"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.19"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.20"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.21"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.22"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.23"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.24"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.25"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.26"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.27"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.28"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.29"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.30"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.31"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.32"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.33"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.34"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.35"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.36"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.37"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.38"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.39"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.40"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.41"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.42"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.43"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.44"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.45"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.46"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.47"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.48"
+  },
+  {
+   "detail": "TCK error \"InvalidArgumentType\" has no counterpart error kind",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean4#4.49"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean5#1"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean5#2"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean5#3"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean5#4"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean5#5"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean5#6"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean5#7"
+  },
+  {
+   "detail": "unsupported Unwind ",
+   "group": "expressions/boolean",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/boolean/Boolean5#8"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#1"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#2"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#3"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#4"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#5"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#6.1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#6.2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#6.3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#6.4"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#6.5"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#6.6"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.4"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.5"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.6"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.7"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.8"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.9"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.10"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.11"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.12"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.13"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.14"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.15"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#7.16"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#8.1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#8.2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#8.3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#8.4"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#9.1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#9.2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#9.3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#9.4"
+  },
+  {
+   "group": "expressions/comparison",
+   "status": "pass",
+   "test": "expressions/comparison/Comparison1#10"
+  },
+  {
+   "group": "expressions/comparison",
+   "status": "pass",
+   "test": "expressions/comparison/Comparison1#11"
+  },
+  {
+   "group": "expressions/comparison",
+   "status": "pass",
+   "test": "expressions/comparison/Comparison1#12"
+  },
+  {
+   "group": "expressions/comparison",
+   "status": "pass",
+   "test": "expressions/comparison/Comparison1#13"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#14"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#15"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#16"
+  },
+  {
+   "detail": "TCK UndefinedVariable; the front-end reports unknown-name for the property key, there being no key of that name",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison1#17"
+  },
+  {
+   "group": "expressions/comparison",
+   "status": "pass",
+   "test": "expressions/comparison/Comparison2#1"
+  },
+  {
+   "group": "expressions/comparison",
+   "status": "pass",
+   "test": "expressions/comparison/Comparison2#2"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#3.1"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#3.2"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#3.3"
+  },
+  {
+   "detail": "unsupported NamedPath ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#3.4"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#4.1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#4.2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#4.3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#4.4"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#4.5"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#5.1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#5.2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#5.3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#5.4"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#6.1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#6.2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#6.3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison2#6.4"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "expressions/comparison",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison3#1"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "expressions/comparison",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison3#2"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "expressions/comparison",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison3#3"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "expressions/comparison",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison3#4"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "expressions/comparison",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison3#5"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "expressions/comparison",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison3#6"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "expressions/comparison",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison3#7"
+  },
+  {
+   "detail": "setup-not-loadable: \"statement is not CREATE\"",
+   "group": "expressions/comparison",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison3#8"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison3#9"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/comparison",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/comparison/Comparison4#1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#4"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.1"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.2"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.3"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.4"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.5"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.6"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.7"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.8"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.9"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.10"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.11"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#5.12"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null1#6"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#4"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.1"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.2"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.3"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.4"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.5"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.6"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.7"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.8"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.9"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.10"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.11"
+  },
+  {
+   "detail": "unsupported With ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#5.12"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null2#6"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null3#1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null3#2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null3#3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null3#4.1"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null3#4.2"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null3#4.3"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null3#4.4"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null3#4.5"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null3#4.6"
+  },
+  {
+   "detail": "syntax ",
+   "group": "expressions/null",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "expressions/null/Null3#4.7"
+  }
+ ]
+}

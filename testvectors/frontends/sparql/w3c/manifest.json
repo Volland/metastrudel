@@ -1,0 +1,3785 @@
+{
+ "pins": {
+  "sparql10/algebra": {
+   "deviation": 1,
+   "excluded": 5,
+   "pass": 8,
+   "tests": 14
+  },
+  "sparql10/ask": {
+   "excluded": 4,
+   "tests": 4
+  },
+  "sparql10/basic": {
+   "deviation": 2,
+   "excluded": 9,
+   "pass": 17,
+   "tests": 28
+  },
+  "sparql10/bnode-coreference": {
+   "pass": 1,
+   "tests": 1
+  },
+  "sparql10/boolean-effective-value": {
+   "excluded": 7,
+   "tests": 7
+  },
+  "sparql10/bound": {
+   "pass": 1,
+   "tests": 1
+  },
+  "sparql10/cast": {
+   "excluded": 7,
+   "tests": 7
+  },
+  "sparql10/construct": {
+   "excluded": 5,
+   "tests": 5
+  },
+  "sparql10/dataset": {
+   "excluded": 12,
+   "tests": 12
+  },
+  "sparql10/distinct": {
+   "deviation": 2,
+   "excluded": 6,
+   "pass": 3,
+   "tests": 11
+  },
+  "sparql10/expr-builtin": {
+   "excluded": 25,
+   "tests": 25
+  },
+  "sparql10/expr-equals": {
+   "excluded": 15,
+   "tests": 15
+  },
+  "sparql10/expr-ops": {
+   "excluded": 15,
+   "pass": 3,
+   "tests": 18
+  },
+  "sparql10/graph": {
+   "deviation": 6,
+   "excluded": 2,
+   "pass": 13,
+   "tests": 21
+  },
+  "sparql10/i18n": {
+   "excluded": 3,
+   "pass": 2,
+   "tests": 5
+  },
+  "sparql10/open-world": {
+   "excluded": 15,
+   "tests": 15
+  },
+  "sparql10/optional": {
+   "pass": 7,
+   "tests": 7
+  },
+  "sparql10/optional-filter": {
+   "pass": 5,
+   "tests": 5
+  },
+  "sparql10/reduced": {
+   "deviation": 1,
+   "excluded": 1,
+   "tests": 2
+  },
+  "sparql10/regex": {
+   "excluded": 21,
+   "tests": 21
+  },
+  "sparql10/solution-seq": {
+   "deviation": 9,
+   "pass": 4,
+   "tests": 13
+  },
+  "sparql10/sort": {
+   "excluded": 7,
+   "pass": 7,
+   "tests": 14
+  },
+  "sparql10/triple-match": {
+   "excluded": 1,
+   "pass": 3,
+   "tests": 4
+  },
+  "sparql10/type-promotion": {
+   "excluded": 30,
+   "tests": 30
+  },
+  "sparql11/aggregates": {
+   "excluded": 42,
+   "tests": 42
+  },
+  "sparql11/bind": {
+   "excluded": 10,
+   "tests": 10
+  },
+  "sparql11/bindings": {
+   "excluded": 30,
+   "tests": 30
+  },
+  "sparql11/cast": {
+   "excluded": 6,
+   "tests": 6
+  },
+  "sparql11/construct": {
+   "excluded": 5,
+   "tests": 5
+  },
+  "sparql11/csv-tsv-res": {
+   "excluded": 7,
+   "tests": 7
+  },
+  "sparql11/exists": {
+   "deviation": 1,
+   "excluded": 1,
+   "pass": 4,
+   "tests": 6
+  },
+  "sparql11/functions": {
+   "excluded": 76,
+   "tests": 76
+  },
+  "sparql11/grouping": {
+   "excluded": 4,
+   "tests": 4
+  },
+  "sparql11/json-res": {
+   "excluded": 4,
+   "tests": 4
+  },
+  "sparql11/negation": {
+   "excluded": 8,
+   "pass": 4,
+   "tests": 12
+  },
+  "sparql11/project-expression": {
+   "excluded": 7,
+   "tests": 7
+  },
+  "sparql11/property-path": {
+   "deviation": 2,
+   "excluded": 22,
+   "pass": 9,
+   "tests": 33
+  },
+  "sparql11/subquery": {
+   "excluded": 16,
+   "tests": 16
+  }
+ },
+ "rules": 1,
+ "tests": [
+  {
+   "group": "sparql10/algebra",
+   "status": "pass",
+   "test": "sparql10/algebra/filter-nested-1"
+  },
+  {
+   "group": "sparql10/algebra",
+   "status": "pass",
+   "test": "sparql10/algebra/filter-nested-2"
+  },
+  {
+   "group": "sparql10/algebra",
+   "status": "pass",
+   "test": "sparql10/algebra/filter-place-1"
+  },
+  {
+   "group": "sparql10/algebra",
+   "status": "pass",
+   "test": "sparql10/algebra/filter-place-2"
+  },
+  {
+   "group": "sparql10/algebra",
+   "status": "pass",
+   "test": "sparql10/algebra/filter-place-3"
+  },
+  {
+   "group": "sparql10/algebra",
+   "status": "pass",
+   "test": "sparql10/algebra/filter-scope-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p is both a predicate and a resource\")",
+   "group": "sparql10/algebra",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/algebra/join-combo-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p is both a predicate and a resource\")",
+   "group": "sparql10/algebra",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/algebra/join-combo-2"
+  },
+  {
+   "detail": "not-well-designed X: not-well-designed ?X",
+   "group": "sparql10/algebra",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/algebra/join-scope-1"
+  },
+  {
+   "detail": "not-well-designed v: not-well-designed ?v",
+   "group": "sparql10/algebra",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/algebra/nested-opt-1"
+  },
+  {
+   "detail": "not-well-designed w: not-well-designed ?w",
+   "group": "sparql10/algebra",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/algebra/nested-opt-2"
+  },
+  {
+   "group": "sparql10/algebra",
+   "status": "pass",
+   "test": "sparql10/algebra/opt-filter-1"
+  },
+  {
+   "group": "sparql10/algebra",
+   "status": "pass",
+   "test": "sparql10/algebra/opt-filter-2"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name http",
+   "group": "sparql10/algebra",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "sparql10/algebra/opt-filter-3"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/ask",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/ask/ask-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/ask",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/ask/ask-4"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/ask",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/ask/ask-7"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/ask",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/ask/ask-8"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/base-prefix-1"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/base-prefix-2"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/base-prefix-3"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/base-prefix-4"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/base-prefix-5"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name http",
+   "group": "sparql10/basic",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "sparql10/basic/base-prefix-6"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name http",
+   "group": "sparql10/basic",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "sparql10/basic/bgp-no-match"
+  },
+  {
+   "detail": "Collection",
+   "group": "sparql10/basic",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/basic/list-1"
+  },
+  {
+   "detail": "Collection",
+   "group": "sparql10/basic",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/basic/list-2"
+  },
+  {
+   "detail": "Collection",
+   "group": "sparql10/basic",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/basic/list-3"
+  },
+  {
+   "detail": "Collection",
+   "group": "sparql10/basic",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/basic/list-4"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/prefix-name-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://example.org/ns#someType\")",
+   "group": "sparql10/basic",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/basic/quotes-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://example.org/ns#someType\")",
+   "group": "sparql10/basic",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/basic/quotes-2"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://example.org/ns#someType\")",
+   "group": "sparql10/basic",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/basic/quotes-3"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://example.org/ns#someType\")",
+   "group": "sparql10/basic",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/basic/quotes-4"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/spoo-1"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/term-1"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/term-2"
+  },
+  {
+   "detail": "VariableClass",
+   "group": "sparql10/basic",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/basic/term-3"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/term-4"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/term-5"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/term-6"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/term-7"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/term-8"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/term-9"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/var-1"
+  },
+  {
+   "group": "sparql10/basic",
+   "status": "pass",
+   "test": "sparql10/basic/var-2"
+  },
+  {
+   "group": "sparql10/bnode-coreference",
+   "status": "pass",
+   "test": "sparql10/bnode-coreference/dawg-bnode-coref-001"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/boolean-effective-value",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/boolean-effective-value/dawg-bev-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/boolean-effective-value",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/boolean-effective-value/dawg-bev-2"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/boolean-effective-value",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/boolean-effective-value/dawg-bev-3"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/boolean-effective-value",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/boolean-effective-value/dawg-bev-4"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/boolean-effective-value",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/boolean-effective-value/dawg-bev-5"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/boolean-effective-value",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/boolean-effective-value/dawg-bev-6"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/boolean-effective-value",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/boolean-effective-value/dawg-boolean-literal"
+  },
+  {
+   "group": "sparql10/bound",
+   "status": "pass",
+   "test": "sparql10/bound/dawg-bound-query-001"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql10/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/cast/cast-bool"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql10/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/cast/cast-dT"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql10/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/cast/cast-dbl"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql10/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/cast/cast-dec"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql10/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/cast/cast-flt"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql10/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/cast/cast-int"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql10/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/cast/cast-str"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql10/construct",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/construct/construct-1"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql10/construct",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/construct/construct-2"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql10/construct",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/construct/construct-3"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql10/construct",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/construct/construct-4"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql10/construct",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/construct/construct-5"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-01"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-02"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-03"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-04"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-05"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-06"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-07"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-08"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-09b"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-10b"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-11"
+  },
+  {
+   "group": "sparql10/dataset",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql10/dataset/dawg-dataset-12b"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/distinct",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/distinct/distinct-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"ABC\\\"\")",
+   "group": "sparql10/distinct",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/distinct/distinct-2"
+  },
+  {
+   "group": "sparql10/distinct",
+   "status": "pass",
+   "test": "sparql10/distinct/distinct-3"
+  },
+  {
+   "group": "sparql10/distinct",
+   "status": "pass",
+   "test": "sparql10/distinct/distinct-4"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p2 has resource and literal objects\")",
+   "group": "sparql10/distinct",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/distinct/distinct-9"
+  },
+  {
+   "group": "sparql10/distinct",
+   "status": "pass",
+   "test": "sparql10/distinct/distinct-star-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/distinct",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/distinct/no-distinct-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"ABC\\\"\")",
+   "group": "sparql10/distinct",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/distinct/no-distinct-2"
+  },
+  {
+   "adr": "0067",
+   "group": "sparql10/distinct",
+   "reason": "bag",
+   "status": "deviation",
+   "test": "sparql10/distinct/no-distinct-3"
+  },
+  {
+   "adr": "0067",
+   "group": "sparql10/distinct",
+   "reason": "bag",
+   "status": "deviation",
+   "test": "sparql10/distinct/no-distinct-4"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p2 has resource and literal objects\")",
+   "group": "sparql10/distinct",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/distinct/no-distinct-9"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql10/expr-builtin",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/case-insensitive-booleans"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-datatype-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-datatype-2"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-datatype-3"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-isBlank-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-isIRI-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-isLiteral-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-isURI-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-lang-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-lang-2"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-lang-3"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"abc\\\"\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-langMatches-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"abc\\\"\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-langMatches-2"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"abc\\\"\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-langMatches-3"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"abc\\\"\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-langMatches-4"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"abc\\\"\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-langMatches-basic"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-str-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-str-2"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-str-3"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/dawg-str-4"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"xyz\\\"\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/lang-case-insensitive-eq"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"xyz\\\"\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/lang-case-insensitive-ne"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/sameTerm-eq"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/sameTerm-not-eq"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-builtin",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-builtin/sameTerm-simple"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-2"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-2-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-2-2"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-3"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-4"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-5"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-bool"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql10/expr-equals",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-dateTime"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#pr has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-float"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-graph-1"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-graph-2"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-graph-3"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-graph-4"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#p has resource and literal objects\")",
+   "group": "sparql10/expr-equals",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/expr-equals/eq-graph-5"
+  },
+  {
+   "detail": "Arithmetic",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/add-literals"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#float\")",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/add-numbers-cast"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/dateTime-ge-2"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/dateTime-gt-2"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/dateTime-le-2"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/dateTime-lt-2"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#float\")",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/divide-numbers-cast"
+  },
+  {
+   "group": "sparql10/expr-ops",
+   "status": "pass",
+   "test": "sparql10/expr-ops/ge-1"
+  },
+  {
+   "group": "sparql10/expr-ops",
+   "status": "pass",
+   "test": "sparql10/expr-ops/le-1"
+  },
+  {
+   "detail": "Arithmetic",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/minus-1"
+  },
+  {
+   "detail": "Arithmetic",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/mul-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#float\")",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/multiply-numbers-cast"
+  },
+  {
+   "detail": "Arithmetic",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/plus-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#float\")",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/subtract-numbers-cast"
+  },
+  {
+   "detail": "UnaryMinus",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/unminus-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#float\")",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/unminus-2"
+  },
+  {
+   "group": "sparql10/expr-ops",
+   "status": "pass",
+   "test": "sparql10/expr-ops/unplus-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#float\")",
+   "group": "sparql10/expr-ops",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/expr-ops/unplus-2"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/dawg-graph-01"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/dawg-graph-02"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/dawg-graph-03"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/dawg-graph-04"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/dawg-graph-05"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/dawg-graph-06"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/dawg-graph-07"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/dawg-graph-08"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/dawg-graph-09"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/dawg-graph-10b"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/dawg-graph-11"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/graph-empty"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name data-g1.ttl",
+   "group": "sparql10/graph",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "sparql10/graph/graph-exist"
+  },
+  {
+   "adr": "0046",
+   "group": "sparql10/graph",
+   "reason": "nested-graph",
+   "status": "deviation",
+   "test": "sparql10/graph/graph-nested-1"
+  },
+  {
+   "adr": "0046",
+   "group": "sparql10/graph",
+   "reason": "nested-graph",
+   "status": "deviation",
+   "test": "sparql10/graph/graph-nested-2"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name data-nested-g1.ttl",
+   "group": "sparql10/graph",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "sparql10/graph/graph-nested-3"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name data-nested-g1.ttl",
+   "group": "sparql10/graph",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "sparql10/graph/graph-nested-4"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name http",
+   "group": "sparql10/graph",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "sparql10/graph/graph-not-exist"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/graph",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/graph/graph-optional"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/graph",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/graph/graph-variable-join"
+  },
+  {
+   "group": "sparql10/graph",
+   "status": "pass",
+   "test": "sparql10/graph/graph-variable-scope"
+  },
+  {
+   "detail": "BlankPropertyList",
+   "group": "sparql10/i18n",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/i18n/kanji-1"
+  },
+  {
+   "detail": "BlankPropertyList",
+   "group": "sparql10/i18n",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/i18n/kanji-2"
+  },
+  {
+   "detail": "BlankPropertyList",
+   "group": "sparql10/i18n",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/i18n/normalization-1"
+  },
+  {
+   "group": "sparql10/i18n",
+   "status": "pass",
+   "test": "sparql10/i18n/normalization-2"
+  },
+  {
+   "group": "sparql10/i18n",
+   "status": "pass",
+   "test": "sparql10/i18n/normalization-3"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#date\")",
+   "group": "sparql10/open-world",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/open-world/date-4"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/v1 has resource and literal objects\")",
+   "group": "sparql10/open-world",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-cmp-01"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/v1 has resource and literal objects\")",
+   "group": "sparql10/open-world",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-cmp-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://example/t#type1\")",
+   "group": "sparql10/open-world",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://example/t#type1\")",
+   "group": "sparql10/open-world",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://example/t#type1\")",
+   "group": "sparql10/open-world",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-03"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://example/t#type1\")",
+   "group": "sparql10/open-world",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-04"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://example/t#type1\")",
+   "group": "sparql10/open-world",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-05"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://example/t#type1\")",
+   "group": "sparql10/open-world",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-06"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/open-world",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-07"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/q has resource and literal objects\")",
+   "group": "sparql10/open-world",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-08"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/q has resource and literal objects\")",
+   "group": "sparql10/open-world",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-09"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/open-world",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-10"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/open-world",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-11"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql10/open-world",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/open-world/open-eq-12"
+  },
+  {
+   "group": "sparql10/optional-filter",
+   "status": "pass",
+   "test": "sparql10/optional-filter/dawg-optional-filter-001"
+  },
+  {
+   "group": "sparql10/optional-filter",
+   "status": "pass",
+   "test": "sparql10/optional-filter/dawg-optional-filter-002"
+  },
+  {
+   "group": "sparql10/optional-filter",
+   "status": "pass",
+   "test": "sparql10/optional-filter/dawg-optional-filter-003"
+  },
+  {
+   "group": "sparql10/optional-filter",
+   "status": "pass",
+   "test": "sparql10/optional-filter/dawg-optional-filter-004"
+  },
+  {
+   "group": "sparql10/optional-filter",
+   "status": "pass",
+   "test": "sparql10/optional-filter/dawg-optional-filter-005-not-simplified"
+  },
+  {
+   "group": "sparql10/optional",
+   "status": "pass",
+   "test": "sparql10/optional/dawg-optional-001"
+  },
+  {
+   "group": "sparql10/optional",
+   "status": "pass",
+   "test": "sparql10/optional/dawg-optional-002"
+  },
+  {
+   "group": "sparql10/optional",
+   "status": "pass",
+   "test": "sparql10/optional/dawg-optional-complex-1"
+  },
+  {
+   "group": "sparql10/optional",
+   "status": "pass",
+   "test": "sparql10/optional/dawg-optional-complex-2"
+  },
+  {
+   "group": "sparql10/optional",
+   "status": "pass",
+   "test": "sparql10/optional/dawg-optional-complex-3"
+  },
+  {
+   "group": "sparql10/optional",
+   "status": "pass",
+   "test": "sparql10/optional/dawg-optional-complex-4"
+  },
+  {
+   "group": "sparql10/optional",
+   "status": "pass",
+   "test": "sparql10/optional/dawg-union-001"
+  },
+  {
+   "adr": "0067",
+   "group": "sparql10/reduced",
+   "reason": "bag",
+   "status": "deviation",
+   "test": "sparql10/reduced/reduced-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"ABC\\\"\")",
+   "group": "sparql10/reduced",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/reduced/reduced-2"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.w3.org/1999/02/22-rdf-syntax-ns#value has resource and literal objects\")",
+   "group": "sparql10/regex",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/regex/dawg-regex-001"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.w3.org/1999/02/22-rdf-syntax-ns#value has resource and literal objects\")",
+   "group": "sparql10/regex",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/regex/dawg-regex-002"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.w3.org/1999/02/22-rdf-syntax-ns#value has resource and literal objects\")",
+   "group": "sparql10/regex",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/regex/dawg-regex-003"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.w3.org/1999/02/22-rdf-syntax-ns#value has resource and literal objects\")",
+   "group": "sparql10/regex",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/regex/dawg-regex-004"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-case-insensitive"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-char-class-expression"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-dot"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-dot-all"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-ignore-whitespaces"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-ignore-whitespaces-class-expression"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-negative-char-class-expression"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-no-metacharacters"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-no-metacharacters-case-insensitive"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-quantifier-counted-exact"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-quantifier-counted-lower-bound"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-quantifier-counted-lower-upper-bounds"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-quantifier-one-or-more"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-quantifier-optional"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-quantifier-zero-or-more"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-start-end"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql10/regex",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/regex/regex-start-end-multiline"
+  },
+  {
+   "detail": "ORDER BY over mixed Primitives, but the sliced rows do not depend on the mixed order",
+   "group": "sparql10/solution-seq",
+   "status": "pass",
+   "test": "sparql10/solution-seq/limit-1"
+  },
+  {
+   "adr": "0067",
+   "group": "sparql10/solution-seq",
+   "reason": "bag",
+   "status": "deviation",
+   "test": "sparql10/solution-seq/limit-2"
+  },
+  {
+   "detail": "ORDER BY over mixed Primitives, but the sliced rows do not depend on the mixed order",
+   "group": "sparql10/solution-seq",
+   "status": "pass",
+   "test": "sparql10/solution-seq/limit-3"
+  },
+  {
+   "adr": "0068",
+   "group": "sparql10/solution-seq",
+   "reason": "mixed-type-order",
+   "status": "deviation",
+   "test": "sparql10/solution-seq/limit-4"
+  },
+  {
+   "adr": "0067",
+   "group": "sparql10/solution-seq",
+   "reason": "bag",
+   "status": "deviation",
+   "test": "sparql10/solution-seq/offset-1"
+  },
+  {
+   "adr": "0067",
+   "group": "sparql10/solution-seq",
+   "reason": "bag",
+   "status": "deviation",
+   "test": "sparql10/solution-seq/offset-2"
+  },
+  {
+   "detail": "ORDER BY over mixed Primitives, but the sliced rows do not depend on the mixed order",
+   "group": "sparql10/solution-seq",
+   "status": "pass",
+   "test": "sparql10/solution-seq/offset-3"
+  },
+  {
+   "adr": "0068",
+   "group": "sparql10/solution-seq",
+   "reason": "mixed-type-order",
+   "status": "deviation",
+   "test": "sparql10/solution-seq/offset-4"
+  },
+  {
+   "adr": "0068",
+   "group": "sparql10/solution-seq",
+   "reason": "mixed-type-order",
+   "status": "deviation",
+   "test": "sparql10/solution-seq/slice-1"
+  },
+  {
+   "adr": "0068",
+   "group": "sparql10/solution-seq",
+   "reason": "mixed-type-order",
+   "status": "deviation",
+   "test": "sparql10/solution-seq/slice-2"
+  },
+  {
+   "detail": "ORDER BY over mixed Primitives, but the sliced rows do not depend on the mixed order",
+   "group": "sparql10/solution-seq",
+   "status": "pass",
+   "test": "sparql10/solution-seq/slice-3"
+  },
+  {
+   "adr": "0067",
+   "group": "sparql10/solution-seq",
+   "reason": "bag",
+   "status": "deviation",
+   "test": "sparql10/solution-seq/slice-4"
+  },
+  {
+   "adr": "0068",
+   "group": "sparql10/solution-seq",
+   "reason": "mixed-type-order",
+   "status": "deviation",
+   "test": "sparql10/solution-seq/slice-5"
+  },
+  {
+   "group": "sparql10/sort",
+   "status": "pass",
+   "test": "sparql10/sort/dawg-sort-1"
+  },
+  {
+   "group": "sparql10/sort",
+   "status": "pass",
+   "test": "sparql10/sort/dawg-sort-10"
+  },
+  {
+   "group": "sparql10/sort",
+   "status": "pass",
+   "test": "sparql10/sort/dawg-sort-2"
+  },
+  {
+   "group": "sparql10/sort",
+   "status": "pass",
+   "test": "sparql10/sort/dawg-sort-3"
+  },
+  {
+   "detail": "data mixes Primitives, the sorted column does not",
+   "group": "sparql10/sort",
+   "status": "pass",
+   "test": "sparql10/sort/dawg-sort-4"
+  },
+  {
+   "detail": "data mixes Primitives, the sorted column does not",
+   "group": "sparql10/sort",
+   "status": "pass",
+   "test": "sparql10/sort/dawg-sort-5"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#address has resource and literal objects\")",
+   "group": "sparql10/sort",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/sort/dawg-sort-6"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#float\")",
+   "group": "sparql10/sort",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/sort/dawg-sort-7"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/things#empId has resource and literal objects\")",
+   "group": "sparql10/sort",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/sort/dawg-sort-8"
+  },
+  {
+   "group": "sparql10/sort",
+   "status": "pass",
+   "test": "sparql10/sort/dawg-sort-9"
+  },
+  {
+   "detail": "OrderExpression",
+   "group": "sparql10/sort",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/sort/dawg-sort-builtin"
+  },
+  {
+   "detail": "syntax : expected a sort key",
+   "group": "sparql10/sort",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/sort/dawg-sort-function"
+  },
+  {
+   "detail": "OrderExpression",
+   "group": "sparql10/sort",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/sort/dawg-sort-numbers"
+  },
+  {
+   "detail": "order-by-unprojected o: sort key ?o is not projected",
+   "group": "sparql10/sort",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql10/sort/sort-not-projected"
+  },
+  {
+   "group": "sparql10/triple-match",
+   "status": "pass",
+   "test": "sparql10/triple-match/dawg-triple-pattern-001"
+  },
+  {
+   "group": "sparql10/triple-match",
+   "status": "pass",
+   "test": "sparql10/triple-match/dawg-triple-pattern-002"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/data/x is both a predicate and a resource\")",
+   "group": "sparql10/triple-match",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql10/triple-match/dawg-triple-pattern-003"
+  },
+  {
+   "group": "sparql10/triple-match",
+   "status": "pass",
+   "test": "sparql10/triple-match/dawg-triple-pattern-004"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-03"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-04"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-05"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-06"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-07"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-08"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-09"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-10"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-11"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-12"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-13"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-14"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-15"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-16"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-17"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-18"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-19"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-20"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-21"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-22"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-23"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-24"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-25"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-26"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-27"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-28"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-29"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql10/type-promotion",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql10/type-promotion/type-promotion-30"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-avg-01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-avg-02"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-avg-03"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-avg-distinct"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-count-distinct"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-count-rows-distinct"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-empty-group-count-1"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-empty-group-count-2"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-empty-group-count-graph"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-empty-group-max-1"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-empty-group-max-2"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.com/data/#p has resource and literal objects\")",
+   "group": "sparql11/aggregates",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-err-01"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.com/data/#p has resource and literal objects\")",
+   "group": "sparql11/aggregates",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-err-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-group-builtin"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-group-fn"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-groupconcat-01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-groupconcat-02"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-groupconcat-03"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-groupconcat-04"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-groupconcat-05"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-groupconcat-06"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-groupconcat-distinct"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-max-01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-max-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-max-distinct"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-min-01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-min-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-min-distinct"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-multiple-having"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-sample-01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-sample-distinct"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-sum-01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-sum-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#double\")",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg-sum-distinct"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg02"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg03"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg04"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg05"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg06"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg07"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/aggregates",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/aggregates/agg08b"
+  },
+  {
+   "detail": "Bind",
+   "group": "sparql11/bind",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bind/bind01"
+  },
+  {
+   "detail": "Bind",
+   "group": "sparql11/bind",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bind/bind02"
+  },
+  {
+   "detail": "Bind",
+   "group": "sparql11/bind",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bind/bind03"
+  },
+  {
+   "detail": "Bind",
+   "group": "sparql11/bind",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bind/bind04"
+  },
+  {
+   "detail": "Bind",
+   "group": "sparql11/bind",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bind/bind05"
+  },
+  {
+   "detail": "Bind",
+   "group": "sparql11/bind",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bind/bind06"
+  },
+  {
+   "detail": "Bind",
+   "group": "sparql11/bind",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bind/bind07"
+  },
+  {
+   "detail": "Bind",
+   "group": "sparql11/bind",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bind/bind08"
+  },
+  {
+   "detail": "Bind",
+   "group": "sparql11/bind",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bind/bind10"
+  },
+  {
+   "detail": "Bind",
+   "group": "sparql11/bind",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bind/bind11"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/graph"
+  },
+  {
+   "group": "sparql11/bindings",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql11/bindings/graph-from-named-1"
+  },
+  {
+   "group": "sparql11/bindings",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql11/bindings/graph-from-named-2"
+  },
+  {
+   "group": "sparql11/bindings",
+   "reason": "dataset-clause",
+   "status": "excluded",
+   "test": "sparql11/bindings/graph-from-named-3"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/graph-no-var"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/inline1"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/inline2"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-ask"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-construct"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-construct-group-by"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-construct-limit"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-distinct"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-group-by-join"
+  },
+  {
+   "detail": "GroupBy",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-group-by-projection"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-group-by-select-expression"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-group-order-by"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-no-vars-no-rows"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-no-vars-two-rows"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-offset-limit"
+  },
+  {
+   "detail": "OrderExpression",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-order-by"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-select-star"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values-subquery-offset-limit"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values1"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values2"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values3"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values4"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values5"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values6"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values7"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/bindings",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/bindings/values8"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql11/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/cast/cast-bool"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql11/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/cast/cast-decimal"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql11/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/cast/cast-double"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql11/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/cast/cast-float"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql11/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/cast/cast-int"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example.org/p has resource and literal objects\")",
+   "group": "sparql11/cast",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/cast/cast-string"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql11/construct",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/construct/constructlist"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql11/construct",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/construct/constructwhere01"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql11/construct",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/construct/constructwhere02"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql11/construct",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/construct/constructwhere03"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql11/construct",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/construct/constructwhere04"
+  },
+  {
+   "group": "sparql11/csv-tsv-res",
+   "reason": "result-format",
+   "status": "excluded",
+   "test": "sparql11/csv-tsv-res/csv01"
+  },
+  {
+   "group": "sparql11/csv-tsv-res",
+   "reason": "result-format",
+   "status": "excluded",
+   "test": "sparql11/csv-tsv-res/csv02"
+  },
+  {
+   "group": "sparql11/csv-tsv-res",
+   "reason": "result-format",
+   "status": "excluded",
+   "test": "sparql11/csv-tsv-res/csv03"
+  },
+  {
+   "group": "sparql11/csv-tsv-res",
+   "reason": "result-format",
+   "status": "excluded",
+   "test": "sparql11/csv-tsv-res/csv04"
+  },
+  {
+   "group": "sparql11/csv-tsv-res",
+   "reason": "result-format",
+   "status": "excluded",
+   "test": "sparql11/csv-tsv-res/tsv01"
+  },
+  {
+   "group": "sparql11/csv-tsv-res",
+   "reason": "result-format",
+   "status": "excluded",
+   "test": "sparql11/csv-tsv-res/tsv02"
+  },
+  {
+   "group": "sparql11/csv-tsv-res",
+   "reason": "result-format",
+   "status": "excluded",
+   "test": "sparql11/csv-tsv-res/tsv03"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.w3.org/2009/sparql/docs/tests/data-sparql11/exists/exists-graph-variable.ttl is both a graph and a resource\")",
+   "group": "sparql11/exists",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/exists/exists-graph-variable"
+  },
+  {
+   "group": "sparql11/exists",
+   "status": "pass",
+   "test": "sparql11/exists/exists01"
+  },
+  {
+   "group": "sparql11/exists",
+   "status": "pass",
+   "test": "sparql11/exists/exists02"
+  },
+  {
+   "adr": "0041",
+   "detail": "unknown-name exists02.ttl",
+   "group": "sparql11/exists",
+   "reason": "unknown-name",
+   "status": "deviation",
+   "test": "sparql11/exists/exists03"
+  },
+  {
+   "group": "sparql11/exists",
+   "status": "pass",
+   "test": "sparql11/exists/exists04"
+  },
+  {
+   "group": "sparql11/exists",
+   "status": "pass",
+   "test": "sparql11/exists/exists05"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/abs01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/bnode01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/bnode02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/ceil01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/coalesce-empty"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/coalesce01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/concat-empty"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/concat-single"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/concat01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"english\\\"\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/concat02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/contains01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/day"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/encode01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/encode01-non-bmp"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/ends01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/floor01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/hours"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"english\\\"\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/if01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"english\\\"\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/if02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/in01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/in02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/iri01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/iri02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/isnumeric01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/lcase01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/lcase01-non-bmp"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/length01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/length01-non-bmp"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/md5-01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/md5-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/minutes"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/month"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/notin01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/notin02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/now01"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql11/functions",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/functions/plus-1-corrected"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://example/p has resource and literal objects\")",
+   "group": "sparql11/functions",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/functions/plus-2-corrected"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/rand01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/replace-case-insensitive"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"Fran\u00e7ais\\\"\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/replace01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"Fran\u00e7ais\\\"\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/replace02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"Fran\u00e7ais\\\"\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/replace03"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/round01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/seconds"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/sha1-01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/sha1-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/sha256-01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/sha256-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/sha384-01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/sha384-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/sha512-01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/sha512-02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/starts01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"english\\\"\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/strafter01a"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"abc\\\"\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/strafter02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"english\\\"\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/strbefore01a"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"language tag on \\\"abc\\\"\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/strbefore02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/strdt01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/strdt02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/strdt03-rdf11"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/strlang01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/strlang02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/strlang03-rdf11"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/strlang04"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/struuid01"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/substring01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/substring01-non-bmp"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/substring02"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/substring02-non-bmp"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/timezone"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/tz"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/ucase01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/ucase01-non-bmp"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/uuid01"
+  },
+  {
+   "detail": "Bind",
+   "group": "sparql11/functions",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/functions/uuid02"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#dateTime\")",
+   "group": "sparql11/functions",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/functions/year"
+  },
+  {
+   "detail": "GroupBy",
+   "group": "sparql11/grouping",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/grouping/group01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/grouping",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/grouping/group03"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/grouping",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/grouping/group04"
+  },
+  {
+   "detail": "GroupBy",
+   "group": "sparql11/grouping",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/grouping/group05"
+  },
+  {
+   "group": "sparql11/json-res",
+   "reason": "result-format",
+   "status": "excluded",
+   "test": "sparql11/json-res/jsonres01"
+  },
+  {
+   "group": "sparql11/json-res",
+   "reason": "result-format",
+   "status": "excluded",
+   "test": "sparql11/json-res/jsonres02"
+  },
+  {
+   "group": "sparql11/json-res",
+   "reason": "result-format",
+   "status": "excluded",
+   "test": "sparql11/json-res/jsonres03"
+  },
+  {
+   "group": "sparql11/json-res",
+   "reason": "result-format",
+   "status": "excluded",
+   "test": "sparql11/json-res/jsonres04"
+  },
+  {
+   "group": "sparql11/negation",
+   "status": "pass",
+   "test": "sparql11/negation/exists-01"
+  },
+  {
+   "group": "sparql11/negation",
+   "status": "pass",
+   "test": "sparql11/negation/exists-02"
+  },
+  {
+   "detail": "OptionalInMinus",
+   "group": "sparql11/negation",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/negation/full-minuend"
+  },
+  {
+   "group": "sparql11/negation",
+   "status": "pass",
+   "test": "sparql11/negation/graph-minus"
+  },
+  {
+   "detail": "OptionalInMinus",
+   "group": "sparql11/negation",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/negation/partial-minuend"
+  },
+  {
+   "detail": "Function",
+   "group": "sparql11/negation",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/negation/set-equals-1"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/negation",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/negation/subset-01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/negation",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/negation/subset-02"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/negation",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/negation/subset-03"
+  },
+  {
+   "detail": "VariableClass",
+   "group": "sparql11/negation",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/negation/subset-by-exclusion-minus-1"
+  },
+  {
+   "group": "sparql11/negation",
+   "status": "pass",
+   "test": "sparql11/negation/subset-by-exclusion-nex-1"
+  },
+  {
+   "detail": "UnsupportedLiteral(\"datatype http://www.w3.org/2001/XMLSchema#date\")",
+   "group": "sparql11/negation",
+   "reason": "unsupported-literal",
+   "status": "excluded",
+   "test": "sparql11/negation/temporal-proximity-by-exclusion-nex-1"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/project-expression",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/project-expression/projexp01"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/project-expression",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/project-expression/projexp02"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/project-expression",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/project-expression/projexp03"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/project-expression",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/project-expression/projexp04"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.example.org/schema#p has resource and literal objects\")",
+   "group": "sparql11/project-expression",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/project-expression/projexp05"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/project-expression",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/project-expression/projexp06"
+  },
+  {
+   "detail": "SelectExpression",
+   "group": "sparql11/project-expression",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/project-expression/projexp07"
+  },
+  {
+   "detail": "PathNeg",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/nps_a"
+  },
+  {
+   "detail": "PathNeg",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/nps_a_inverse"
+  },
+  {
+   "detail": "PathNeg",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/nps_direct_and_inverse"
+  },
+  {
+   "detail": "PathNeg",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/nps_inverse"
+  },
+  {
+   "group": "sparql11/property-path",
+   "status": "pass",
+   "test": "sparql11/property-path/pp01"
+  },
+  {
+   "detail": "PathStar",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp02"
+  },
+  {
+   "group": "sparql11/property-path",
+   "status": "pass",
+   "test": "sparql11/property-path/pp03"
+  },
+  {
+   "group": "sparql11/property-path",
+   "status": "pass",
+   "test": "sparql11/property-path/pp06"
+  },
+  {
+   "group": "sparql11/property-path",
+   "status": "pass",
+   "test": "sparql11/property-path/pp07"
+  },
+  {
+   "group": "sparql11/property-path",
+   "status": "pass",
+   "test": "sparql11/property-path/pp08"
+  },
+  {
+   "group": "sparql11/property-path",
+   "status": "pass",
+   "test": "sparql11/property-path/pp09"
+  },
+  {
+   "detail": "PathNeg",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp10"
+  },
+  {
+   "adr": "0067",
+   "group": "sparql11/property-path",
+   "reason": "bag",
+   "status": "deviation",
+   "test": "sparql11/property-path/pp11"
+  },
+  {
+   "detail": "PathPlus",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp12"
+  },
+  {
+   "detail": "PathStar",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp14"
+  },
+  {
+   "detail": "PathStar",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp16"
+  },
+  {
+   "detail": "PathPlus",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp21"
+  },
+  {
+   "detail": "PathPlus",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp23"
+  },
+  {
+   "detail": "PathPlus",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp25"
+  },
+  {
+   "detail": "PathOpt",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp28a"
+  },
+  {
+   "group": "sparql11/property-path",
+   "status": "pass",
+   "test": "sparql11/property-path/pp30"
+  },
+  {
+   "adr": "0067",
+   "group": "sparql11/property-path",
+   "reason": "bag",
+   "status": "deviation",
+   "test": "sparql11/property-path/pp31"
+  },
+  {
+   "group": "sparql11/property-path",
+   "status": "pass",
+   "test": "sparql11/property-path/pp32"
+  },
+  {
+   "group": "sparql11/property-path",
+   "status": "pass",
+   "test": "sparql11/property-path/pp33"
+  },
+  {
+   "detail": "PathStar",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp34"
+  },
+  {
+   "detail": "PathStar",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp35"
+  },
+  {
+   "detail": "PathStar",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp36"
+  },
+  {
+   "detail": "PathStar",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/pp37"
+  },
+  {
+   "detail": "Values",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/values_and_path"
+  },
+  {
+   "detail": "PathStar",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/zero_or_more_set_end"
+  },
+  {
+   "detail": "PathStar",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/zero_or_more_set_start"
+  },
+  {
+   "detail": "PathOpt",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/zero_or_one_set_end"
+  },
+  {
+   "detail": "PathOpt",
+   "group": "sparql11/property-path",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/property-path/zero_or_one_set_start"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq01.rdf is both a graph and a resource\")",
+   "group": "sparql11/subquery",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery01"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq01.rdf is both a graph and a resource\")",
+   "group": "sparql11/subquery",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery02"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq01.rdf is both a graph and a resource\")",
+   "group": "sparql11/subquery",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery03"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq01.rdf is both a graph and a resource\")",
+   "group": "sparql11/subquery",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery04"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq05.rdf is both a graph and a resource\")",
+   "group": "sparql11/subquery",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery05"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/subquery",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery06"
+  },
+  {
+   "detail": "SetupNotLoadable(\"http://www.w3.org/2009/sparql/docs/tests/data-sparql11/subquery/sq05.rdf is both a graph and a resource\")",
+   "group": "sparql11/subquery",
+   "reason": "setup-not-loadable",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery07"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/subquery",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery08"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/subquery",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery09"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/subquery",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery10"
+  },
+  {
+   "detail": "BlankPropertyList",
+   "group": "sparql11/subquery",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery11"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql11/subquery",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery12"
+  },
+  {
+   "detail": "BlankPropertyList",
+   "group": "sparql11/subquery",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery13"
+  },
+  {
+   "detail": "CONSTRUCT or DESCRIBE result",
+   "group": "sparql11/subquery",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery14"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/subquery",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery15"
+  },
+  {
+   "detail": "Subquery",
+   "group": "sparql11/subquery",
+   "reason": "unsupported-construct",
+   "status": "excluded",
+   "test": "sparql11/subquery/subquery16"
+  }
+ ]
+}
