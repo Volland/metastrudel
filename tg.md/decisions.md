@@ -1648,3 +1648,11 @@ The calls from Rust to the Lean front-end send and receive the payloads of the c
 `names` takes `[ids [lang], text src]` and returns the names the query uses, so Rust can look up their `q:Name` atoms in the view. `compile` takes `[ids [lang], id home, nameTable, ids valueClasses, text src]` and returns `[program, locals, id entry, ids layout, text columns]`, where the layout ids carry the shape's variable indices and the request modifiers and the columns are NUL-separated names. A fault in phase 1 to 5 is status 5 with `[ids numbers, text strings]`, the kind and construct being their index in `ErrorKind.all` and `Construct.all`. Reusing `ids` and `text` keeps the ABI version at 1 and the wire decoders of both sides unchanged.
 
 The error strings are NUL-separated like the columns, so the Lean side shows a NUL inside one as `␀` (U+2400): source text echoed into a message, such as an unexpected character, would otherwise shift the fields and reach Rust as `Codec(Internal)`. Fuzzing of the two parsers found this (add-query-frontends 7.5).
+
+## Front-end differentials run the engine against the reference on generated views
+
+The front-end differential asks `metastrudel-ref` for the reference rows of a generated query on a generated view and requires the Datalog engine's row set to equal them, and the reference's translated run to agree (add-query-frontends 8.1, 8.2).
+
+- motivated_by:: [[decisions#Translations are checked against the reference evaluators inside Lean]] {weight: primary}
+
+The reference replays the view's commit through the Lean kernel and takes about 4 seconds a case, so the default is 50 cases and `DIFF_CASES` raises it. The generators are interpreters over random choices, as the M0 commit generator is, so a failing case shrinks with its choices. Compilation of 1,000 generated queries per language is checked in Rust alone, which is fast. The slicing and storing properties of task 8.4 need no reference and run 1,000 cases.

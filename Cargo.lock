@@ -774,6 +774,7 @@ dependencies = [
  "metastrudel-codec",
  "metastrudel-core",
  "metastrudel-engine",
+ "metastrudel-frontends",
  "metastrudel-id",
  "metastrudel-reason-datalog",
  "metastrudel-store-conformance",
