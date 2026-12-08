@@ -2075,7 +2075,7 @@ def adultRefAge : List Op :=
 -- every typing violation has source `checker "fast"` and a typing rule id
 #guard (live [twoRanges, [link 72412 team42 18 team42 (ref fleet)]]).map (fun S =>
   (allTypingViolations holdsAll S).all fun v => v.source == .checker "fast" &&
-    match v.rule with | .typing _ => true | .kernel _ => false) == some true
+    match v.rule with | .typing _ => true | .kernel _ => false | .checker _ => false) == some true
 
 /-! ### External refinements without an ElpiChecker (design D8)
 

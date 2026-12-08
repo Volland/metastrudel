@@ -109,4 +109,21 @@ For `domain`, `range` and `card` a row instance is one failing rule Link. `allow
 
 ## Category tx
 
-Reserved for M6: the checker rule ids of `metastrudel-tx`'s composed checker and its guards. It is empty until M6 adds its ids here (ADR 0035 amendment).
+The checker rule ids of `metastrudel-tx`: eight, in the table below, as `CheckerRuleId` in Lean and Rust.
+
+The tx guard (source `checker("tx")`) covers `ledger-write`, `ledger-scope`, `external-shape`, `external-predicate` and `external-unavailable`; the ElpiChecker (source `checker("elpi")`) covers `external-fails`, `external-budget` and `external-error`. The kernel, typing and checker name sets are disjoint, so a rule name is unambiguous.
+
+The ElpiChecker's violations are one per obligation and rule, naming the carrier, then the refined type and the checking predicate sorted by id, with the Context. The guard's violations on an `external` Link name the Link, then the checking predicate, with no Context.
+
+| Rule id | Primary Element | Related Elements | Context |
+|---|---|---|---|
+| `external-shape` | the `external` Link | the checking predicate | — |
+| `external-predicate` | the `external` Link | the checking predicate | — |
+| `external-unavailable` | the `external` Link, or the carrier of a commit-mode obligation | the checking predicate (or the refined type and the predicate) | — (or the Context) |
+| `external-fails` | the carrier | the refined type and the checking predicate, sorted | the Context |
+| `external-budget` | the carrier | the refined type and the checking predicate, sorted | the Context |
+| `external-error` | the carrier | the refined type and the checking predicate, sorted | the Context |
+| `ledger-write` | the client Link | its Ledger-homed endpoint | — |
+| `ledger-scope` | the asserted Element not homed in `chk:Ledger` | — | — |
+
+- decided_by:: [[tg.md/adr/0064-external-predicates-are-prelude-links]] {aspect: "external predicates are prelude Links with a mode"}

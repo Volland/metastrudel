@@ -154,13 +154,59 @@ impl TypingRuleId {
     }
 }
 
-/// The rule a violation names: a kernel rule or a typing rule (`RuleRef` in
-/// Lean, add-typing design D8). The two name sets are disjoint, so a rule
+/// Checker rule ids of category `tx` in `tg.md/typing-rules.md`: the guard and the
+/// ElpiChecker of `metastrudel-tx` (add-certified-checking, `CheckerRuleId` in Lean).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum CheckerRuleId {
+    ExternalShape,
+    ExternalPredicate,
+    ExternalFails,
+    ExternalBudget,
+    ExternalError,
+    ExternalUnavailable,
+    LedgerWrite,
+    LedgerScope,
+}
+
+impl CheckerRuleId {
+    pub const ALL: [CheckerRuleId; 8] = [
+        CheckerRuleId::ExternalShape,
+        CheckerRuleId::ExternalPredicate,
+        CheckerRuleId::ExternalFails,
+        CheckerRuleId::ExternalBudget,
+        CheckerRuleId::ExternalError,
+        CheckerRuleId::ExternalUnavailable,
+        CheckerRuleId::LedgerWrite,
+        CheckerRuleId::LedgerScope,
+    ];
+    pub fn name(self) -> &'static str {
+        match self {
+            CheckerRuleId::ExternalShape => "external-shape",
+            CheckerRuleId::ExternalPredicate => "external-predicate",
+            CheckerRuleId::ExternalFails => "external-fails",
+            CheckerRuleId::ExternalBudget => "external-budget",
+            CheckerRuleId::ExternalError => "external-error",
+            CheckerRuleId::ExternalUnavailable => "external-unavailable",
+            CheckerRuleId::LedgerWrite => "ledger-write",
+            CheckerRuleId::LedgerScope => "ledger-scope",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<CheckerRuleId> {
+        CheckerRuleId::ALL.iter().copied().find(|r| r.name() == s)
+    }
+    pub fn index(self) -> u128 {
+        self as u128
+    }
+}
+
+/// The rule a violation names: a kernel, typing or checker rule (`RuleRef` in
+/// Lean, add-typing design D8). The name sets are disjoint, so a rule
 /// name in JSON is unambiguous.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Rule {
     Kernel(RuleId),
     Typing(TypingRuleId),
+    Checker(CheckerRuleId),
 }
 
 impl Rule {
@@ -168,18 +214,21 @@ impl Rule {
         match self {
             Rule::Kernel(r) => r.name(),
             Rule::Typing(r) => r.name(),
+            Rule::Checker(r) => r.name(),
         }
     }
     pub fn from_name(s: &str) -> Option<Rule> {
         RuleId::from_name(s)
             .map(Rule::Kernel)
             .or_else(|| TypingRuleId::from_name(s).map(Rule::Typing))
+            .or_else(|| CheckerRuleId::from_name(s).map(Rule::Checker))
     }
-    /// Kernel rules first, in `RuleId::ALL` order, then typing rules.
+    /// Kernel rules first, in `RuleId::ALL` order, then typing rules, then checker rules.
     pub fn index(self) -> u128 {
         match self {
             Rule::Kernel(r) => r.index(),
             Rule::Typing(r) => RuleId::ALL.len() as u128 + r.index(),
+            Rule::Checker(r) => (RuleId::ALL.len() + TypingRuleId::ALL.len()) as u128 + r.index(),
         }
     }
 }
@@ -193,6 +242,12 @@ impl From<RuleId> for Rule {
 impl From<TypingRuleId> for Rule {
     fn from(r: TypingRuleId) -> Rule {
         Rule::Typing(r)
+    }
+}
+
+impl From<CheckerRuleId> for Rule {
+    fn from(r: CheckerRuleId) -> Rule {
+        Rule::Checker(r)
     }
 }
 
@@ -1946,6 +2001,27 @@ pub fn commit<T: crate::store::WriteTx>(
 mod tests {
     use super::*;
     use crate::identity::{content_id, key_link_id, weak8};
+
+    // @tg: verifies:: [[openspec:certified-checking#Checking rule ids]] {level: unit}
+    #[test]
+    fn rule_names_are_disjoint_and_indices_continue() {
+        let all: Vec<Rule> = RuleId::ALL
+            .iter()
+            .map(|r| Rule::Kernel(*r))
+            .chain(TypingRuleId::ALL.iter().map(|r| Rule::Typing(*r)))
+            .chain(CheckerRuleId::ALL.iter().map(|r| Rule::Checker(*r)))
+            .collect();
+        let mut names: Vec<&str> = all.iter().map(|r| r.name()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), all.len(), "a rule name is unique across the three sets");
+        for (i, r) in all.iter().enumerate() {
+            assert_eq!(r.index(), i as u128, "{}", r.name());
+            assert_eq!(Rule::from_name(r.name()), Some(*r));
+        }
+        assert_eq!(CheckerRuleId::ALL.len(), 8);
+        assert_eq!(Rule::Checker(CheckerRuleId::ExternalShape).index(), 30);
+    }
 
     fn atom(id: u128, home: Id, ty: Id) -> Op {
         Op::Assert(NewElement {

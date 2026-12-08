@@ -379,20 +379,43 @@ def TypingRuleId.name : TypingRuleId → String
 
 def TypingRuleId.index (r : TypingRuleId) : Nat := (TypingRuleId.all.idxOf r)
 
-/-- The rule a violation names: a kernel rule or a typing rule (design D8). -/
+/-- Checker rule ids of category `tx` in `tg.md/typing-rules.md`: the guard and the ElpiChecker of
+`metastrudel-tx` ([[tg.md/adr/0064-external-predicates-are-prelude-links]], add-certified-checking). -/
+inductive CheckerRuleId
+  | externalShape | externalPredicate | externalFails | externalBudget | externalError
+  | externalUnavailable | ledgerWrite | ledgerScope
+  deriving DecidableEq, Repr, Hashable, Inhabited
+
+def CheckerRuleId.all : List CheckerRuleId :=
+  [.externalShape, .externalPredicate, .externalFails, .externalBudget, .externalError,
+   .externalUnavailable, .ledgerWrite, .ledgerScope]
+
+def CheckerRuleId.name : CheckerRuleId → String
+  | .externalShape => "external-shape" | .externalPredicate => "external-predicate"
+  | .externalFails => "external-fails" | .externalBudget => "external-budget"
+  | .externalError => "external-error" | .externalUnavailable => "external-unavailable"
+  | .ledgerWrite => "ledger-write" | .ledgerScope => "ledger-scope"
+
+def CheckerRuleId.index (r : CheckerRuleId) : Nat := (CheckerRuleId.all.idxOf r)
+
+/-- The rule a violation names: a kernel rule, a typing rule (design D8) or a checker rule of
+`metastrudel-tx`. -/
 inductive RuleRef
   | kernel (r : RuleId)
   | typing (r : TypingRuleId)
+  | checker (r : CheckerRuleId)
   deriving DecidableEq, Repr, Hashable, Inhabited
 
 def RuleRef.name : RuleRef → String
   | .kernel r => r.name
   | .typing r => r.name
+  | .checker r => r.name
 
-/-- Kernel rules first, in `RuleId.all` order, then typing rules. -/
+/-- Kernel rules first, in `RuleId.all` order, then typing rules, then checker rules. -/
 def RuleRef.index : RuleRef → Nat
   | .kernel r => r.index
   | .typing r => RuleId.all.length + r.index
+  | .checker r => RuleId.all.length + TypingRuleId.all.length + r.index
 
 /-- The kernel and typing rule names are disjoint, so a rule name in JSON is unambiguous. -/
 theorem ruleNames_disjoint :
@@ -401,6 +424,11 @@ theorem ruleNames_disjoint :
 
 #guard (RuleId.all.map RuleId.name).all fun n => !(TypingRuleId.all.map TypingRuleId.name).contains n
 #guard TypingRuleId.all.length == 10 && (TypingRuleId.all.map TypingRuleId.name).eraseDups.length == 10
+#guard CheckerRuleId.all.length == 8 && (CheckerRuleId.all.map CheckerRuleId.name).eraseDups.length == 8
+-- the three name sets are disjoint, so a rule name is unambiguous
+#guard (CheckerRuleId.all.map CheckerRuleId.name).all fun n =>
+  !(RuleId.all.map RuleId.name).contains n && !(TypingRuleId.all.map TypingRuleId.name).contains n
+#guard (RuleId.all.length, TypingRuleId.all.length) == (20, 10)
 
 /-- Who reported a violation (ADR 0033). -/
 inductive Source

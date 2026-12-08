@@ -865,12 +865,15 @@ theorem base_rinv : RInv base where
 /-! ## Sorting kernel violations -/
 
 def RuleRef.ofIndex (n : Nat) : RuleRef :=
-  if n < 20 then .kernel (RuleId.all.getD n .unknownId) else .typing (TypingRuleId.all.getD (n - 20) .allowedType)
+  if n < 20 then .kernel (RuleId.all.getD n .unknownId)
+  else if n < 30 then .typing (TypingRuleId.all.getD (n - 20) .allowedType)
+  else .checker (CheckerRuleId.all.getD (n - 30) .externalShape)
 
 theorem RuleRef.ofIndex_index (r : RuleRef) : RuleRef.ofIndex r.index = r := by
   cases r with
   | kernel r => cases r <;> rfl
   | typing r => cases r <;> rfl
+  | checker r => cases r <;> rfl
 
 theorem RuleRef.index_inj {a b : RuleRef} (h : a.index = b.index) : a = b := by
   rw [← RuleRef.ofIndex_index a, ← RuleRef.ofIndex_index b, h]

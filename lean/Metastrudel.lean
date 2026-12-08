@@ -83,6 +83,7 @@ import Metastrudel.Typing
 import Metastrudel.FastCheck
 import Metastrudel.Check.External
 import Metastrudel.Check.Frame
+import Metastrudel.Check.Elpi
 import Metastrudel.ViewWf
 import Metastrudel.Compaction
 import Metastrudel.CheckSmallTyping

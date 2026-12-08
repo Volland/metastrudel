@@ -1654,3 +1654,11 @@ M1's `Typing.parseMode` reads `commit N` loosely (any digits), because the FastC
 - motivated_by:: [[tg.md/adr/0070-verdict-currency-by-frame-digest]] {weight: secondary}
 
 The digest is blake3 over the concatenated storage encodings of the Frame in id order, under the domain `metastrudel.check.frame`; `encodeFrame_injective` needs the Elements to lie within the encoding bounds (`Element.Ok`), which every stored Element does. The rule homes are those of the clauses of M4's rule base for the checking predicate. `Violation.rule` is a `RuleRef`, which today names kernel and typing rules only, so `external-fails`, `external-budget`, `external-error` and the other checker rules (tasks 1.2, 1.3, 10.3) wait for a decision on extending `RuleRef` in the kernel, its Rust mirror and the violation vectors.
+
+## Checker rules are a third case of RuleRef
+
+`RuleRef` gained a `checker` case holding a `CheckerRuleId`, so the ElpiChecker's and the tx guard's violations can name `external-fails` and the other seven rule ids that M5 reports.
+
+- motivated_by:: [[tg.md/decisions#A Frame keeps valid intervals only, and a checker violation needs its own rule reference]] {weight: primary}
+
+The kernel, typing and checker name sets are disjoint, so a rule name in JSON is unambiguous, and the index continues from the typing rules at 30 (`RuleRef.index_inj` covers all three). `elpiViolations` takes its obligations as a set: `commitObs` removes repeats and keeps the commit-mode ones, `commitSum` adds their budgets, and over `maxCommitSteps` every commit-mode obligation is reported `external-budget` unjudged. The Rust mirror is `Rule::Checker(CheckerRuleId)` in `metastrudel-core::kernel`; category `tx` of `tg.md/typing-rules.md` lists the ids and `scripts/check-rule-ids.sh` compares them with the Lean list.
