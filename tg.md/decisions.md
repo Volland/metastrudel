@@ -1656,3 +1656,5 @@ The front-end differential asks `metastrudel-ref` for the reference rows of a ge
 - motivated_by:: [[decisions#Translations are checked against the reference evaluators inside Lean]] {weight: primary}
 
 The reference replays the view's commit through the Lean kernel and takes about 4 seconds a case, so the default is 50 cases and `DIFF_CASES` raises it. The generators are interpreters over random choices, as the M0 commit generator is, so a failing case shrinks with its choices. Compilation of 1,000 generated queries per language is checked in Rust alone, which is fast. The slicing and storing properties of task 8.4 need no reference and run 1,000 cases.
+
+The generators add `ORDER BY` over selected columns with `LIMIT`, `OFFSET` or `SKIP`, and the differential then compares the whole row sequence with the reference's `refSeq`, so order, offset and limit all count; without `ORDER BY` it compares row sets. The scenario tests (task 8.3) run fixed queries on one fixed view and require both the reference and the engine to return written-down rows, which also catches a bug the two implementations share.

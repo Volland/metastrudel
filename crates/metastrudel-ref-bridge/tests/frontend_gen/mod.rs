@@ -34,15 +34,15 @@ pub struct View {
     pub scope: Scope,
 }
 
-fn atom(id: Id, home: Id, ty: Id) -> Op {
+pub fn atom(id: Id, home: Id, ty: Id) -> Op {
     Op::Assert(NewElement { id, home, ty, link: None, valid: None })
 }
 
-fn link(id: u128, home: Id, ty: Id, s: Id, o: Term) -> Op {
+pub fn link(id: u128, home: Id, ty: Id, s: Id, o: Term) -> Op {
     Op::Assert(NewElement { id: Id(id), home, ty, link: Some((s, o)), valid: None })
 }
 
-fn qname(home: Id, symbol: &str, target: Id) -> Vec<Op> {
+pub fn qname(home: Id, symbol: &str, target: Id) -> Vec<Op> {
     let es = [
         KeyEntry { ty: q::SYMBOL, object: Term::Val(Value::Str(symbol.into())), subs: vec![] },
         KeyEntry { ty: q::TARGET, object: Term::Ref(target), subs: vec![] },
@@ -242,8 +242,29 @@ pub fn sparql(c: &mut Choices, n: usize) -> String {
     let body = sp.group(0, false, &mut bound);
     bound.dedup();
     let cols: Vec<String> = bound.into_iter().filter(|_| sp.c.chance(60)).collect();
-    let cols = if cols.is_empty() { "?x".to_string() } else { cols.join(" ") };
-    format!("SELECT {cols} WHERE {{ {body}}}")
+    let cols = if cols.is_empty() { vec!["?x".to_string()] } else { cols };
+    let mut mods = String::new();
+    if sp.c.chance(40) {
+        // ORDER BY keys are selected columns, with a direction; slicing follows.
+        let keys: Vec<String> = (0..1 + sp.c.next(2))
+            .map(|_| {
+                let v = cols[sp.c.next(cols.len())].clone();
+                match sp.c.next(3) {
+                    0 => format!("DESC({v})"),
+                    1 => format!("ASC({v})"),
+                    _ => v,
+                }
+            })
+            .collect();
+        mods += &format!(" ORDER BY {}", keys.join(" "));
+        match sp.c.next(4) {
+            0 => mods += &format!(" LIMIT {}", 1 + sp.c.next(5)),
+            1 => mods += &format!(" LIMIT {} OFFSET {}", 1 + sp.c.next(5), sp.c.next(4)),
+            2 => mods += &format!(" OFFSET {}", sp.c.next(4)),
+            _ => {}
+        }
+    }
+    format!("SELECT {} WHERE {{ {body}}}{mods}", cols.join(" "))
 }
 
 /* ---------- Cypher ---------- */
@@ -315,5 +336,92 @@ pub fn cypher(c: &mut Choices, n: usize) -> String {
         returns.push("x".into());
     }
     q += &format!(" RETURN {}", returns.join(", "));
+    if c.chance(40) {
+        let keys: Vec<String> = (0..1 + c.next(2))
+            .map(|_| {
+                let r = returns[c.next(returns.len())].clone();
+                match c.next(3) {
+                    0 => format!("{r} DESC"),
+                    1 => format!("{r} ASC"),
+                    _ => r,
+                }
+            })
+            .collect();
+        q += &format!(" ORDER BY {}", keys.join(", "));
+        match c.next(4) {
+            0 => q += &format!(" LIMIT {}", 1 + c.next(5)),
+            1 => q += &format!(" SKIP {} LIMIT {}", c.next(4), 1 + c.next(5)),
+            2 => q += &format!(" SKIP {}", c.next(4)),
+            _ => {}
+        }
+    }
     q
+}
+
+/* ---------- the fixed fixture of the scenario tests (task 8.3) ---------- */
+
+pub const ROBOT: Id = Id(80_205);
+pub const PARENT: Id = Id(80_206);
+pub const NICK: Id = Id(80_207);
+pub const ALICE: Id = Id(81_000);
+pub const BOB: Id = Id(81_001);
+pub const CAROL: Id = Id(81_002);
+pub const DAN: Id = Id(81_003);
+pub const EVE: Id = Id(81_004);
+/// Contexts named `team7` and `team42`.
+pub const TEAM7: Id = CTX[0];
+pub const TEAM42: Id = CTX[1];
+
+/// Five individuals: alice (30), bob (15, in team7), carol (no age), dan (a Robot)
+/// and eve (40, in team42); `knows`: alice to bob and carol, bob to carol, carol to
+/// alice; `parent`: alice to eve; alice has two `nick`s (a multi-valued property).
+pub fn fixture() -> View {
+    let (r, t7, t42) = (p::ROOT, TEAM7, TEAM42);
+    let mut ops = vec![
+        atom(LIB, r, Q_LIBRARY),
+        atom(PERSON, r, p::TYPE),
+        atom(ROBOT, r, p::TYPE),
+        atom(KNOWS, r, p::LINK_TYPE),
+        atom(PARENT, r, p::LINK_TYPE),
+        atom(AGE, r, p::ATTRIBUTE),
+        atom(NAME, r, p::ATTRIBUTE),
+        atom(NICK, r, p::ATTRIBUTE),
+    ];
+    for cx in CTX {
+        ops.push(atom(cx, r, p::CONTEXT));
+    }
+    for (id, ty, h) in [(ALICE, PERSON, r), (BOB, PERSON, t7), (CAROL, PERSON, r), (DAN, ROBOT, r), (EVE, PERSON, t42)] {
+        ops.push(atom(id, h, ty));
+    }
+    let s = |x: &str| Term::Val(Value::Str(x.into()));
+    let i = |n: i64| Term::Val(Value::Int(n));
+    for (k, (ty, a, b, h)) in [
+        (KNOWS, ALICE, Term::Ref(BOB), r),
+        (KNOWS, ALICE, Term::Ref(CAROL), r),
+        (KNOWS, BOB, Term::Ref(CAROL), t7),
+        (KNOWS, CAROL, Term::Ref(ALICE), r),
+        (PARENT, ALICE, Term::Ref(EVE), r),
+        (AGE, ALICE, i(30), r),
+        (AGE, BOB, i(15), t7),
+        (AGE, EVE, i(40), t42),
+        (NAME, ALICE, s("Alice"), r),
+        (NAME, BOB, s("Bob"), t7),
+        (NAME, CAROL, s("Carol"), r),
+        (NAME, EVE, s("Eve"), t42),
+        (NICK, ALICE, s("al"), r),
+        (NICK, ALICE, s("ally"), r),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        ops.push(link(95_000 + k as u128, h, ty, a, b));
+    }
+    for (sym, id) in [
+        ("Person", PERSON), ("Robot", ROBOT), ("knows", KNOWS), ("parent", PARENT),
+        ("age", AGE), ("name", NAME), ("nick", NICK), ("team7", TEAM7), ("team42", TEAM42),
+        ("alice", ALICE), ("bob", BOB), ("carol", CAROL), ("dan", DAN), ("eve", EVE),
+    ] {
+        ops.extend(qname(LIB, sym, id));
+    }
+    View { ops, n: 5, scope: Scope::All }
 }

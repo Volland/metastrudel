@@ -32,6 +32,7 @@ static RUN: AtomicUsize = AtomicUsize::new(0);
 static SKIPPED: AtomicUsize = AtomicUsize::new(0);
 static NONEMPTY: AtomicUsize = AtomicUsize::new(0);
 static NULLS: AtomicUsize = AtomicUsize::new(0);
+static ORDERED: AtomicUsize = AtomicUsize::new(0);
 
 fn cases() -> u32 {
     std::env::var("DIFF_CASES").ok().and_then(|s| s.parse().ok()).unwrap_or(50)
@@ -104,12 +105,23 @@ fn run_case(lang: Lang, ch: &[u32]) -> Result<(), String> {
         FrontendOutput::Rows { rows, .. } => rows,
         FrontendOutput::Ask { .. } => return Err("unexpected ASK".into()),
     };
-    let got: BTreeSet<String> = rows
+    let got_seq: Vec<String> = rows
         .iter()
         .map(|r| {
             J::Array(r.iter().map(|c| c.as_ref().map(term_j).unwrap_or(J::Null)).collect()).to_string()
         })
         .collect();
+    if reply["ordered"] == json!(true) {
+        // With ORDER BY the sequence is the answer: order, offset and limit all count.
+        ORDERED.fetch_add(1, Relaxed);
+        let want_seq: Vec<String> =
+            reply["refSeq"].as_array().unwrap().iter().map(|r| r.to_string()).collect();
+        if got_seq != want_seq {
+            return Err(format!("ordered rows differ from the reference\nengine: {got_seq:?}\nref:    {want_seq:?}\n{}", ctx()));
+        }
+        return Ok(());
+    }
+    let got: BTreeSet<String> = got_seq.into_iter().collect();
     let want = rows_set(&reply["refSet"]);
     RUN.fetch_add(1, Relaxed);
     if !want.is_empty() {
@@ -135,8 +147,8 @@ fn check(lang: Lang) {
     let strategy = prop::collection::vec(any::<u32>(), 120..=240);
     let r = runner.run(&strategy, |ch| run_case(lang, &ch).map_err(TestCaseError::fail));
     eprintln!(
-        "{lang:?}: {} compared, {} with rows, {} with unbound cells, {} skipped (kernel-invalid view)",
-        RUN.swap(0, Relaxed), NONEMPTY.swap(0, Relaxed), NULLS.swap(0, Relaxed), SKIPPED.swap(0, Relaxed)
+        "{lang:?} finished; counts so far over both languages (the tests share them): {} compared as sets, {} as ordered sequences, {} with rows, {} with unbound cells, {} skipped (kernel-invalid view)",
+        RUN.swap(0, Relaxed), ORDERED.swap(0, Relaxed), NONEMPTY.swap(0, Relaxed), NULLS.swap(0, Relaxed), SKIPPED.swap(0, Relaxed)
     );
     if let Err(e) = r {
         panic!("{e}");
