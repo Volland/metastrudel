@@ -58,6 +58,8 @@ import Metastrudel.Frontend.Sparql.Ref
 import Metastrudel.Frontend.Sparql.RefTests
 import Metastrudel.Frontend.Cypher.Ref
 import Metastrudel.Frontend.DiffTests
+import Metastrudel.Frontend.Bridge
+import Metastrudel.Frontend.EvalRef
 
 
 import Metastrudel.ScenarioTests

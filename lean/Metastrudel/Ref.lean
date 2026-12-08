@@ -6,6 +6,7 @@ import Metastrudel.QueryVectors
 import Metastrudel.CompactionVectors
 import Metastrudel.ReasonVectors
 import Metastrudel.CheckSmallReasoning
+import Metastrudel.Frontend.EvalRef
 
 /-!
 # `metastrudel-ref`: the executable Lean reference
@@ -107,6 +108,14 @@ def gen (args : List String) : IO UInt32 := do
     writeJson (out3 / n.capability / Vectors.slug n.requirement / (Vectors.slug n.scenario ++ ".json"))
       (vectorJ n.capability n.requirement n.scenario n.request)
   IO.println s!"wrote {CompactionVectors.all.length} compaction vectors to {out3}"
+  -- front-end evaluation vectors (add-query-frontends task 6.2)
+  let outFe : System.FilePath := (argOf args "--out-frontends").getD ((out.parent.getD ".") / "frontends" / "eval").toString
+  for (name, r) in Frontend.EvalRef.vectors do
+    let j := Frontend.EvalRef.vectorJ name r
+    if (j.getObjValD "expected").getObjValD "agree" != Json.bool true then
+      bad := bad ++ [s!"frontend-eval:{name}"]
+    writeJson (outFe / (name ++ ".json")) j
+  IO.println s!"wrote {Frontend.EvalRef.vectors.length} frontend-eval vectors to {outFe}"
   unless bad.isEmpty do
     IO.eprintln s!"error: a fixture or GIVEN commit was rejected in: {bad}"
     return 1
@@ -117,9 +126,15 @@ partial def serveLoop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit :
   if line.isEmpty then return
   let line := String.ofList (line.toList.filter fun c => c != '\n' && c != '\r')
   if !line.isEmpty then
-    let reply := match Json.parse line >>= parseRequest with
-      | .ok r => Datalog.Solve.runAll r
+    let reply := match Json.parse line with
       | .error e => Json.mkObj [("format", (formatVersion : Nat)), ("error", Json.str e)]
+      | .ok j =>
+        if j.getObjValD "kind" == Json.str "frontend-eval" then
+          Frontend.EvalRef.serveJson j
+        else
+          match parseRequest j with
+          | .ok r => Datalog.Solve.runAll r
+          | .error e => Json.mkObj [("format", (formatVersion : Nat)), ("error", Json.str e)]
     stdout.putStrLn reply.compress
     stdout.flush
   serveLoop stdin stdout

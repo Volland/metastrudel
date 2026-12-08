@@ -10,7 +10,15 @@ publish.workspace = true
 metastrudel-core.workspace = true
 metastrudel-types.workspace = true
 metastrudel-reason-datalog.workspace = true
+metastrudel-codec.workspace = true
+metastrudel-query.workspace = true
+metastrudel-frontends.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 metastrudel-store-mem.workspace = true
+metastrudel-store-redb = { path = "../metastrudel-store-redb" }
 metastrudel-store-conformance.workspace = true
+metastrudel-id.workspace = true
+smol_str.workspace = true
+tempfile.workspace = true

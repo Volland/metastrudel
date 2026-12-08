@@ -1,0 +1,65 @@
+{
+  "head": {
+    "vars": [
+      "r",
+      "b",
+      "i",
+      "d",
+      "s",
+      "by",
+      "t",
+      "du",
+      "ir",
+      "u"
+    ]
+  },
+  "results": {
+    "bindings": [
+      {
+        "b": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+          "type": "literal",
+          "value": "true"
+        },
+        "by": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#base64Binary",
+          "type": "literal",
+          "value": "AQID"
+        },
+        "d": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#decimal",
+          "type": "literal",
+          "value": "1.5"
+        },
+        "du": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dayTimeDuration",
+          "type": "literal",
+          "value": "P1DT1H1M1.5S"
+        },
+        "i": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+          "type": "literal",
+          "value": "-42"
+        },
+        "ir": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#anyURI",
+          "type": "literal",
+          "value": "https://example.org/x"
+        },
+        "r": {
+          "type": "uri",
+          "value": "urn:metastrudel:id:0000000000000000000000000000001a"
+        },
+        "s": {
+          "type": "literal",
+          "value": "hi"
+        },
+        "t": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "1970-01-01T00:00:00Z"
+        }
+      }
+    ]
+  }
+}

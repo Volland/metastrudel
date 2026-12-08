@@ -20,6 +20,8 @@
 //! on `metastrudel-types`; the reasoner crates themselves depend on the core
 //! only (`scripts/check-reasoner-deps.sh`).
 
+pub mod frontend;
+
 use metastrudel_core::query::engine::{builtin, cmp, CmpOp};
 use metastrudel_core::query::Codec;
 use metastrudel_core::reason::route::{notes, route};

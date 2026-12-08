@@ -1,0 +1,310 @@
+//! End-to-end integration tests for unstored SPARQL & Cypher execution, time travel,
+//! storing, modifiers and outcome handling (tasks 7.4, 7.6, 7.7).
+
+use metastrudel_codec::q;
+use metastrudel_core::identity::{blake3, content_id, key_link_id, KeyEntry};
+use metastrudel_core::kernel::Op;
+use metastrudel_core::prelude;
+use metastrudel_core::store::{NoopChecker, OpenDurable, OpenStore, Store, WriteTx};
+use metastrudel_store_redb::RedbStore;
+use metastrudel_core::types::{AsOf, Id, NewElement, Scope, Term, Value};
+use metastrudel_core::vocab::{Q_LIBRARY, Q_NAME};
+use metastrudel_engine::frontend::{
+    run_frontend, FrontendOutput, FrontendRunError, FrontendRunOptions,
+};
+use metastrudel_frontends::{Lang, RunErrorKind, SparqlFrontend};
+use metastrudel_id::SystemClock;
+use metastrudel_store_mem::{commit, MemStore};
+use serde_json::json;
+use smol_str::SmolStr;
+use std::sync::Arc;
+
+fn atom(id: u128, home: Id, ty: Id) -> NewElement {
+    NewElement { id: Id(id), home, ty, link: None, valid: None }
+}
+
+fn link(id: u128, home: Id, ty: Id, subj: Id, obj: Term) -> NewElement {
+    NewElement { id: Id(id), home, ty, link: Some((subj, obj)), valid: None }
+}
+
+fn qname(home: Id, symbol: &str, target: Id) -> Vec<NewElement> {
+    let es = [
+        KeyEntry { ty: q::SYMBOL, object: Term::Val(Value::Str(symbol.into())), subs: vec![] },
+        KeyEntry { ty: q::TARGET, object: Term::Ref(target), subs: vec![] },
+    ];
+    let n = content_id(blake3, home, Q_NAME, &es);
+    let mut out = vec![NewElement { id: n, home, ty: Q_NAME, link: None, valid: None }];
+    for e in es {
+        out.push(NewElement {
+            id: key_link_id(blake3, n, &e),
+            home,
+            ty: e.ty,
+            link: Some((n, e.object.clone())),
+            valid: None,
+        });
+    }
+    out
+}
+
+fn commit_ops(store: &MemStore, ops: Vec<Op>) {
+    let mut tx = store.write().unwrap();
+    for op in ops {
+        match op {
+            Op::Assert(e) => tx.put(e),
+            Op::Retract(id) => tx.retract(id),
+        }
+    }
+    commit(tx, &NoopChecker).expect("commit succeeds");
+}
+
+struct GraphFixture {
+    store: MemStore,
+    lib: Id,
+    alice: Id,
+    bob: Id,
+    carol: Id,
+    age_ty: Id,
+    t1: i64,
+}
+
+fn build_fixture() -> GraphFixture {
+    let store = MemStore::open(Arc::new(SystemClock), blake3);
+    let lib = Id(80_100);
+    let person = Id(80_200);
+    let knows = Id(80_201);
+    let name_ty = Id(80_202);
+    let age_ty = Id(80_203);
+    let alice = Id(81_001);
+    let bob = Id(81_002);
+    let carol = Id(81_003);
+
+    let mut ops = vec![
+        Op::Assert(atom(lib.0, prelude::ROOT, Q_LIBRARY)),
+        Op::Assert(atom(person.0, prelude::ROOT, prelude::TYPE)),
+        Op::Assert(atom(knows.0, prelude::ROOT, prelude::LINK_TYPE)),
+        Op::Assert(atom(name_ty.0, prelude::ROOT, prelude::ATTRIBUTE)),
+        Op::Assert(atom(age_ty.0, prelude::ROOT, prelude::ATTRIBUTE)),
+        // Data at t1: alice (age 30) knows bob (age 15); carol has no age
+        Op::Assert(atom(alice.0, prelude::ROOT, person)),
+        Op::Assert(atom(bob.0, prelude::ROOT, person)),
+        Op::Assert(atom(carol.0, prelude::ROOT, person)),
+        Op::Assert(link(82_001, prelude::ROOT, knows, alice, Term::Ref(bob))),
+        Op::Assert(link(82_002, prelude::ROOT, name_ty, alice, Term::Val(Value::Str(SmolStr::new("Alice"))))),
+        Op::Assert(link(82_003, prelude::ROOT, name_ty, bob, Term::Val(Value::Str(SmolStr::new("Bob"))))),
+        Op::Assert(link(82_004, prelude::ROOT, age_ty, alice, Term::Val(Value::Int(30)))),
+        Op::Assert(link(82_005, prelude::ROOT, age_ty, bob, Term::Val(Value::Int(15)))),
+    ];
+    for (sym, target) in [
+        ("Person", person),
+        ("knows", knows),
+        ("name", name_ty),
+        ("age", age_ty),
+        ("alice", alice),
+        ("bob", bob),
+        ("carol", carol),
+    ] {
+        ops.extend(qname(lib, sym, target).into_iter().map(Op::Assert));
+    }
+    commit_ops(&store, ops);
+    let t1 = store.last_commit();
+
+    // Commit at t2: carol gets age 25
+    commit_ops(
+        &store,
+        vec![Op::Assert(link(82_006, prelude::ROOT, age_ty, carol, Term::Val(Value::Int(25))))],
+    );
+
+    GraphFixture { store, lib, alice, bob, carol, age_ty, t1 }
+}
+
+// @tg: verifies:: [[openspec:frontends#Front-end queries run unstored#Compile and run commit nothing]] {level: integration}
+// @tg: verifies:: [[openspec:frontends#Front-end queries run unstored#Unstored run as of the past]] {level: integration}
+// @tg: verifies:: [[openspec:frontends#Requests carry scope and time#Time travel]] {level: integration}
+#[test]
+fn unstored_sparql_and_cypher_run_with_time_travel_and_zero_commits() {
+    let f = build_fixture();
+    let before = f.store.last_commit();
+    let _ = f.age_ty;
+
+    // 1. SPARQL SELECT with OPTIONAL + ORDER BY at Now (carol has age 25)
+    let now_view = f.store.view(AsOf::Now).unwrap();
+    let out = run_frontend(
+        Lang::Sparql,
+        "SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } } ORDER BY ?a",
+        f.lib,
+        Scope::All,
+        &now_view,
+        FrontendRunOptions::default(),
+    )
+    .expect("SPARQL query runs unstored");
+    let FrontendOutput::Rows { rows, .. } = &out else { panic!("expected Rows") };
+    assert_eq!(
+        rows,
+        &vec![
+            vec![Some(Term::Ref(f.bob)), Some(Term::Val(Value::Int(15)))],
+            vec![Some(Term::Ref(f.carol)), Some(Term::Val(Value::Int(25)))],
+            vec![Some(Term::Ref(f.alice)), Some(Term::Val(Value::Int(30)))],
+        ]
+    );
+
+    // 2. Time travel: same query as of t1 (carol's age is unbound -> SPARQL puts unbound first!)
+    let past_view = f.store.view(AsOf::Tx(f.t1)).unwrap();
+    let past_out = run_frontend(
+        Lang::Sparql,
+        "SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } } ORDER BY ?a",
+        f.lib,
+        Scope::All,
+        &past_view,
+        FrontendRunOptions::default(),
+    )
+    .expect("past SPARQL query runs unstored");
+    let FrontendOutput::Rows { rows: past_rows, .. } = &past_out else { panic!("expected Rows") };
+    assert_eq!(
+        past_rows,
+        &vec![
+            vec![Some(Term::Ref(f.carol)), None],
+            vec![Some(Term::Ref(f.bob)), Some(Term::Val(Value::Int(15)))],
+            vec![Some(Term::Ref(f.alice)), Some(Term::Val(Value::Int(30)))],
+        ]
+    );
+
+    // 3. SPARQL ASK
+    let ask_out = run_frontend(
+        Lang::Sparql,
+        "ASK { ms:alice ms:knows ms:bob }",
+        f.lib,
+        Scope::All,
+        &now_view,
+        FrontendRunOptions::default(),
+    )
+    .expect("SPARQL ASK runs");
+    assert_eq!(ask_out.to_json(), json!({"head": {}, "boolean": true}));
+
+    // 4. Cypher MATCH + property access + ORDER BY + LIMIT
+    let cy_out = run_frontend(
+        Lang::Cypher,
+        "MATCH (p:Person) RETURN p, p.age ORDER BY p.age DESC LIMIT 2",
+        f.lib,
+        Scope::All,
+        &now_view,
+        FrontendRunOptions::default(),
+    )
+    .expect("Cypher query runs unstored");
+    let FrontendOutput::Rows { rows: cy_rows, .. } = &cy_out else { panic!("expected Rows") };
+    assert_eq!(
+        cy_rows,
+        &vec![
+            vec![Some(Term::Ref(f.alice)), Some(Term::Val(Value::Int(30)))],
+            vec![Some(Term::Ref(f.carol)), Some(Term::Val(Value::Int(25)))],
+        ]
+    );
+
+    // Zero commits happened across all 4 unstored runs!
+    assert_eq!(f.store.last_commit(), before);
+
+    // 5. Explicit store_compiled makes one commit
+    let sp = SparqlFrontend::new().unwrap();
+    let compiled = sp
+        .compile_request("SELECT ?x WHERE { ?x a ms:Person }", f.lib, &now_view)
+        .unwrap();
+    let (_, els) = sp.store_compiled(&compiled, f.lib).unwrap();
+    commit_ops(&f.store, els.into_iter().map(Op::Assert).collect());
+    assert!(f.store.last_commit() > before);
+}
+
+// @tg: verifies:: [[openspec:frontends#Results carry the run outcome#Exhausted solve is an error, not false]] {level: integration}
+#[test]
+fn exhausted_budget_returns_outcome_error_not_ask_false() {
+    let f = build_fixture();
+    let view = f.store.view(AsOf::Now).unwrap();
+    let opts = FrontendRunOptions {
+        step_limit: Some(1),
+        ..Default::default()
+    };
+    let err = run_frontend(
+        Lang::Sparql,
+        "ASK { ?x a ms:Person . ?x ms:knows ?y }",
+        f.lib,
+        Scope::All,
+        &view,
+        opts,
+    )
+    .expect_err("exhausted step budget must be a run error, not ASK false");
+    match err {
+        FrontendRunError::Run(r) => {
+            assert_eq!(r.kind, RunErrorKind::Outcome);
+            assert_eq!(r.outcome.as_deref(), Some("exhausted"));
+        }
+        other => panic!("expected RunError(Outcome::exhausted), got {other:?}"),
+    }
+}
+
+#[test]
+fn sparql_and_cypher_modifiers_agree_on_second_store_redb() {
+    let mem = build_fixture();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("store.redb");
+    let (redb, _) = RedbStore::open(
+        &path,
+        Arc::new(SystemClock),
+        blake3,
+    )
+    .expect("open RedbStore");
+
+    let lib = Id(80_100);
+    let person = Id(80_200);
+    let knows = Id(80_201);
+    let name_ty = Id(80_202);
+    let age_ty = Id(80_203);
+    let alice = Id(81_001);
+    let bob = Id(81_002);
+    let carol = Id(81_003);
+
+    let mut ops = vec![
+        atom(lib.0, prelude::ROOT, Q_LIBRARY),
+        atom(person.0, prelude::ROOT, prelude::TYPE),
+        atom(knows.0, prelude::ROOT, prelude::LINK_TYPE),
+        atom(name_ty.0, prelude::ROOT, prelude::ATTRIBUTE),
+        atom(age_ty.0, prelude::ROOT, prelude::ATTRIBUTE),
+        atom(alice.0, prelude::ROOT, person),
+        atom(bob.0, prelude::ROOT, person),
+        atom(carol.0, prelude::ROOT, person),
+        link(82_001, prelude::ROOT, knows, alice, Term::Ref(bob)),
+        link(82_002, prelude::ROOT, name_ty, alice, Term::Val(Value::Str(SmolStr::new("Alice")))),
+        link(82_003, prelude::ROOT, name_ty, bob, Term::Val(Value::Str(SmolStr::new("Bob")))),
+        link(82_004, prelude::ROOT, age_ty, alice, Term::Val(Value::Int(30))),
+        link(82_005, prelude::ROOT, age_ty, bob, Term::Val(Value::Int(15))),
+        link(82_006, prelude::ROOT, age_ty, carol, Term::Val(Value::Int(25))),
+    ];
+    for (sym, target) in [
+        ("Person", person),
+        ("knows", knows),
+        ("name", name_ty),
+        ("age", age_ty),
+        ("alice", alice),
+        ("bob", bob),
+        ("carol", carol),
+    ] {
+        ops.extend(qname(lib, sym, target));
+    }
+    {
+        let mut tx = redb.write().unwrap();
+        for n in ops {
+            tx.put(n);
+        }
+        metastrudel_core::kernel::commit(tx, &NoopChecker).expect("redb fixture commits");
+    }
+
+    let mem_view = mem.store.view(AsOf::Now).unwrap();
+    let redb_view = redb.view(AsOf::Now).unwrap();
+
+    for (lang, q) in [
+        (Lang::Sparql, "SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } } ORDER BY DESC(?a) OFFSET 1 LIMIT 2"),
+        (Lang::Sparql, "ASK { ms:alice ms:knows ms:bob }"),
+        (Lang::Cypher, "MATCH (p:Person) RETURN p, p.age ORDER BY p.age ASC SKIP 1 LIMIT 2"),
+    ] {
+        let a = run_frontend(lang, q, lib, Scope::All, &mem_view, FrontendRunOptions::default()).unwrap();
+        let b = run_frontend(lang, q, lib, Scope::All, &redb_view, FrontendRunOptions::default()).unwrap();
+        assert_eq!(a.to_json(), b.to_json(), "MemStore and RedbStore must agree on {q}");
+    }
+}

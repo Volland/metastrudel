@@ -24,6 +24,7 @@ pub const STATUS_CODEC_ERROR: i32 = 1;
 pub const STATUS_MALFORMED: i32 = 2;
 pub const STATUS_NOT_READY: i32 = 3;
 pub const STATUS_INTERNAL: i32 = 4;
+pub const STATUS_FRONTEND_ERROR: i32 = 5;
 
 /// A codec entry point: request bytes in, a malloc'd response out.
 pub type EntryPoint =
@@ -56,6 +57,16 @@ extern "C" {
     pub fn metastrudel_retract(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// Any payloads, written back.
     pub fn metastrudel_echo(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[ids [lang], text src]` → `[text names]` (NUL-separated); status 5 on `FrontendError`.
+    pub fn metastrudel_frontend_names(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[ids [lang], id home, nameTable nt, ids valueClasses, text src]` →
+    /// `[program, locals, id entry, ids layout, text columns]`; status 5 on `FrontendError`.
+    pub fn metastrudel_frontend_compile(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[ids [lang], nameTable nt, program, locals, id entry, ids layout, text columns]` →
+    /// `[text rendered]`; status 5 on `FrontendError` (`not-expressible`).
+    pub fn metastrudel_frontend_render(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[ids [lang, n], clauses [answer]]` → `[clauses [row]]`.
+    pub fn metastrudel_frontend_assemble(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
 }
 
 /// Calls an entry point and copies the response out: the status and the response bytes.

@@ -14,8 +14,8 @@
 //! Lean or past the pool.
 
 use crate::{
-    call_raw, metastrudel_init, EntryPoint, ABI_VERSION, STATUS_CODEC_ERROR, STATUS_MALFORMED,
-    STATUS_NOT_READY, STATUS_OK,
+    call_raw, metastrudel_init, EntryPoint, ABI_VERSION, STATUS_CODEC_ERROR, STATUS_FRONTEND_ERROR,
+    STATUS_MALFORMED, STATUS_NOT_READY, STATUS_OK,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{channel, sync_channel, Receiver, Sender};
@@ -45,6 +45,8 @@ pub enum CallError {
     NotReady,
     /// Status 4, any unknown status, or a panic inside the job.
     Internal,
+    /// Status 5: a front-end compile or render error; the buffer holds the error payloads.
+    Frontend(Vec<u8>),
 }
 
 impl CallError {
@@ -55,6 +57,7 @@ impl CallError {
             STATUS_CODEC_ERROR => Err(CallError::Codec(bytes)),
             STATUS_MALFORMED => Err(CallError::Malformed),
             STATUS_NOT_READY => Err(CallError::NotReady),
+            STATUS_FRONTEND_ERROR => Err(CallError::Frontend(bytes)),
             _ => Err(CallError::Internal),
         }
     }

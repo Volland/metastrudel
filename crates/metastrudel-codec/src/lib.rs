@@ -80,7 +80,7 @@ impl LeanCodec {
 
 fn failure(e: CallError) -> CodecFailure {
     match e {
-        CallError::Codec(_) | CallError::Internal => CodecFailure::Internal,
+        CallError::Codec(_) | CallError::Frontend(_) | CallError::Internal => CodecFailure::Internal,
         CallError::Malformed => CodecFailure::MalformedRequest,
         CallError::NotReady => CodecFailure::NotReady,
     }

@@ -1,6 +1,7 @@
 import Metastrudel.Codec
 import Metastrudel.Surface
 import Metastrudel.Wire
+import Metastrudel.Frontend.Bridge
 
 /-!
 # The codec ABI exports
@@ -46,10 +47,10 @@ where
       | none => none
 
 inductive Status
-  | ok | codecError | malformed | internal
+  | ok | codecError | malformed | internal | frontendError
 
 def Status.byte : Status → UInt8
-  | .ok => 0 | .codecError => 1 | .malformed => 2 | .internal => 4
+  | .ok => 0 | .codecError => 1 | .malformed => 2 | .internal => 4 | .frontendError => 5
 
 -- @tg: implements:: [[openspec:query-codec#ABI payloads and statuses]]
 def respond (s : Status) (ps : List Payload) : Bytes :=
@@ -58,6 +59,9 @@ def respond (s : Status) (ps : List Payload) : Bytes :=
 def malformedReq : Bytes := respond .malformed []
 
 def codecErr (e : CodecError) : Bytes := respond .codecError [.codecError e]
+
+def frontendErr (e : Frontend.FrontendError) : Bytes :=
+  respond .frontendError (Frontend.Bridge.errorPayloads e)
 
 /-! ## Entry points (pure) -/
 
@@ -151,6 +155,61 @@ def echoReq (b : Bytes) : Bytes :=
   | some ps => respond .ok ps
   | none => malformedReq
 
+/-! ## Front-end entry points (pure, design D2 of `add-query-frontends`) -/
+
+/-- `[ids [lang], text src]` → `[text names]` (NUL-separated); a fault is status 5. -/
+def frontendNamesReq (b : Bytes) : Bytes :=
+  match decodeRequest b with
+  | some [.ids [lId], .text src] =>
+    match Frontend.Bridge.langOf lId.raw with
+    | none => malformedReq
+    | some lang =>
+      match Frontend.Bridge.namesOf lang src with
+      | .ok ns => respond .ok [.text (Frontend.Bridge.joinNul ns)]
+      | .error e => frontendErr e
+  | _ => malformedReq
+
+/-- `[ids [lang], id home, nameTable nt, ids valueClasses, text src]` →
+`[program, locals, id entry, ids layout, text columns]`; a fault is status 5. -/
+def frontendCompileReq (b : Bytes) : Bytes :=
+  match decodeRequest b with
+  | some [.ids [lId], .id home, .nameTable nt, .ids vcs, .text src] =>
+    match Frontend.Bridge.langOf lId.raw with
+    | none => malformedReq
+    | some lang =>
+      let env : Frontend.Sparql.Env := { nt, valueClasses := vcs }
+      match Frontend.Bridge.compileFor lang env blake3 home src with
+      | .ok c => respond .ok (Frontend.Bridge.compiledPayloads c)
+      | .error e => frontendErr e
+  | _ => malformedReq
+
+/-- `[ids [lang], nameTable nt, program q, locals ls, id entry, ids layout, text columns]` →
+`[text rendered]`; outside the translation's image is status 5 (`not-expressible`). -/
+def frontendRenderReq (b : Bytes) : Bytes :=
+  match decodeRequest b with
+  | some (.ids [lId] :: .nameTable nt :: rest) =>
+    match Frontend.Bridge.langOf lId.raw, Frontend.Bridge.compiledOfPayloads rest with
+    | some lang, some c =>
+      match Frontend.Bridge.renderFor lang nt c with
+      | .ok txt => respond .ok [.text txt]
+      | .error e => frontendErr e
+    | _, _ => malformedReq
+  | _ => malformedReq
+
+/-- `[ids [lang, n], clauses [⟨0, answerTerms, []⟩]]` → `[clauses [⟨0, rowTerms, []⟩]]`. -/
+def frontendAssembleReq (b : Bytes) : Bytes :=
+  match decodeRequest b with
+  | some [.ids [lId, nId], .clauses [cl]] =>
+    match Frontend.Bridge.langOf lId.raw, Frontend.Bridge.answerOfClause cl with
+    | some lang, some answer =>
+      let shape : Frontend.ResultShape :=
+        ⟨(List.range nId.raw).map fun i => ("", i), lang⟩
+      match Frontend.Bridge.assemble shape answer with
+      | some row => respond .ok (Frontend.Bridge.rowPayloads row)
+      | none => malformedReq
+    | _, _ => malformedReq
+  | _ => malformedReq
+
 /-! ## Exports
 
 Each runs its entry point inside `IO`, so an exception becomes status 4 and
@@ -187,6 +246,18 @@ def retractImpl (req : ByteArray) : IO ByteArray := guarded retractReq req
 
 @[export metastrudel_echo_impl]
 def echoImpl (req : ByteArray) : IO ByteArray := guarded echoReq req
+
+@[export metastrudel_frontend_names_impl]
+def frontendNamesImpl (req : ByteArray) : IO ByteArray := guarded frontendNamesReq req
+
+@[export metastrudel_frontend_compile_impl]
+def frontendCompileImpl (req : ByteArray) : IO ByteArray := guarded frontendCompileReq req
+
+@[export metastrudel_frontend_render_impl]
+def frontendRenderImpl (req : ByteArray) : IO ByteArray := guarded frontendRenderReq req
+
+@[export metastrudel_frontend_assemble_impl]
+def frontendAssembleImpl (req : ByteArray) : IO ByteArray := guarded frontendAssembleReq req
 
 /-! ## Checks -/
 
@@ -270,6 +341,63 @@ def ownersL' : List Local := [ownersL, ownerL]
 #guard statusOf (parseReq (req [.id lib, .nameTable [], .text "p ("])) == some 1
 -- a decode error is status 1
 #guard statusOf (decodeReq (req [.id lib, .id 1, .elements []])) == some 1
+
+-- front-end exports: decoding each export's output bytes gives the Lean value back
+#guard
+  let src := "SELECT ?x ?y WHERE { ?x ms:name ?y }"
+  let out := frontendNamesReq (req [.ids [⟨0⟩], .text src])
+  statusOf out == some 0 &&
+  match decodeRequest out.tail with
+  | some [.text t] => t.splitOn Frontend.Bridge.nul == ["name"]
+  | _ => false
+#guard
+  let src := "SELECT ?x ?y WHERE { ?x ms:name ?y }"
+  let nt : NameTable := [("name", ⟨2011⟩, P.Type_)]
+  let expected := Frontend.Bridge.compileFor .sparql { nt } blake3 lib src
+  let out := frontendCompileReq (req [.ids [⟨0⟩], .id lib, .nameTable nt, .ids [], .text src])
+  statusOf out == some 0 &&
+  match decodeRequest out.tail, expected with
+  | some ps, .ok c => Frontend.Bridge.compiledOfPayloads ps == some c
+  | _, _ => false
+#guard
+  let src := "MATCH (x:Person)-[:knows]->(y) RETURN x, y"
+  let nt : NameTable := [("Person", ⟨2000⟩, P.Type_), ("knows", ⟨2010⟩, P.LinkType)]
+  let expected := Frontend.Bridge.compileFor .cypher { nt } blake3 lib src
+  let out := frontendCompileReq (req [.ids [⟨1⟩], .id lib, .nameTable nt, .ids [], .text src])
+  statusOf out == some 0 &&
+  match decodeRequest out.tail, expected with
+  | some ps, .ok c => Frontend.Bridge.compiledOfPayloads ps == some c
+  | _, _ => false
+#guard
+  let src := "CREATE (x:Person) RETURN x"
+  let expected := Frontend.Bridge.compileFor .cypher {} blake3 lib src
+  let out := frontendCompileReq (req [.ids [⟨1⟩], .id lib, .nameTable [], .ids [], .text src])
+  statusOf out == some 5 &&
+  match decodeRequest out.tail, expected with
+  | some ps, .error e => Frontend.Bridge.errorOfPayloads ps == some e
+  | _, _ => false
+#guard
+  let answer : List Term :=
+    [.val (.bool true), .ref ⟨1001⟩, .val (.bool false), .val (.bool false),
+     .val (.bool true), .val (.int 42)]
+  let out := frontendAssembleReq (req (Frontend.Bridge.answerPayloads .sparql 3 answer))
+  statusOf out == some 0 &&
+  match decodeRequest out.tail with
+  | some ps => Frontend.Bridge.rowOfPayloads ps == some [some (.ref ⟨1001⟩), none, some (.val (.int 42))]
+  | _ => false
+#guard
+  let reachP : Id := ⟨90001⟩
+  let recQ : Program := ⟨[.mk reachP [.var 0] [.call reachP [.var 0]]]⟩
+  let c : Frontend.Compiled :=
+    { program := recQ, entry := reachP, shape := ⟨[("x", 0)], .cypher⟩, modifiers := {}, locals := [] }
+  let out := frontendRenderReq (req ([.ids [⟨1⟩], .nameTable []] ++ Frontend.Bridge.compiledPayloads c))
+  statusOf out == some 5 &&
+  match decodeRequest out.tail with
+  | some ps =>
+    match Frontend.Bridge.errorOfPayloads ps with
+    | some e => e.kind == .notExpressible && e.construct == some .recursion
+    | none => false
+  | _ => false
 end
 
 end Metastrudel.Export

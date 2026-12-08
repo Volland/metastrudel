@@ -682,20 +682,34 @@ dependencies = [
 name = "metastrudel-engine"
 version = "0.2.0"
 dependencies = [
+ "metastrudel-codec",
  "metastrudel-core",
+ "metastrudel-frontends",
+ "metastrudel-id",
+ "metastrudel-query",
  "metastrudel-reason-datalog",
  "metastrudel-store-conformance",
  "metastrudel-store-mem",
+ "metastrudel-store-redb",
  "metastrudel-types",
+ "serde_json",
+ "smol_str",
+ "tempfile",
 ]
 
 [[package]]
 name = "metastrudel-frontends"
 version = "0.2.0"
 dependencies = [
+ "base64",
  "metastrudel-codec",
  "metastrudel-core",
+ "metastrudel-id",
  "metastrudel-lean-sys",
+ "metastrudel-store-mem",
+ "proptest",
+ "serde_json",
+ "smol_str",
 ]
 
 [[package]]

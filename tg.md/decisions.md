@@ -1638,3 +1638,11 @@ Closed-context JSON Schema export (`ContextSchema`) and violation repair diagnos
 
 Both modules format deterministic JSON directly without adding `serde` to `metastrudel-types`. `diagnose` inspects the pre-delta `Present` and rejected `Delta` to surface exact conflicting live link ids for `card` violations, enabling single-retry retract-and-assert belief revision.
 
+## The front-end calls reuse the codec payloads and add one status
+
+The calls from Rust to the Lean front-end send and receive the payloads of the codec wire format and add the response status 5 for a `FrontendError`; no payload kind is added (add-query-frontends 6.1).
+
+- motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {weight: primary, note: "Lean holds the whole front-end; Rust marshals"}
+- motivated_by:: [[decisions#Lean holds the whole front-end]] {weight: secondary}
+
+`names` takes `[ids [lang], text src]` and returns the names the query uses, so Rust can look up their `q:Name` atoms in the view. `compile` takes `[ids [lang], id home, nameTable, ids valueClasses, text src]` and returns `[program, locals, id entry, ids layout, text columns]`, where the layout ids carry the shape's variable indices and the request modifiers and the columns are NUL-separated names. A fault in phase 1 to 5 is status 5 with `[ids numbers, text strings]`, the kind and construct being their index in `ErrorKind.all` and `Construct.all`. Reusing `ids` and `text` keeps the ABI version at 1 and the wire decoders of both sides unchanged.
