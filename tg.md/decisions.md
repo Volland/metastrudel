@@ -1649,6 +1649,19 @@ The calls from Rust to the Lean front-end send and receive the payloads of the c
 
 The error strings are NUL-separated like the columns, so the Lean side shows a NUL inside one as `␀` (U+2400): source text echoed into a message, such as an unexpected character, would otherwise shift the fields and reach Rust as `Codec(Internal)`. Fuzzing of the two parsers found this (add-query-frontends 7.5).
 
+## The metastrudel command line runs front-end queries
+
+`metastrudel query` (crate `metastrudel-cli`) runs a SPARQL or Cypher query over a durable redb store and prints SPARQL Results JSON or Cypher row JSON; scope and time come from flags, never from the query text.
+
+The language is `--lang sparql|cypher`, else `[frontend] impl` of the file given by `--config` (`metastrudel-engine::frontend_config`), else a usage error. `--home` names the library that resolves names, `--scope` is `all` or a Context id, and `--as-of-tx T` with an optional `--valid V` gives the view, defaulting to now. Ids are decimal or `0x` hex.
+
+`--explain` prints the clause count, the engine each strongly connected component routes to and the planner notes (`metastrudel-engine::frontend::explain`), and runs nothing. A missing store is never created. Usage errors exit 2, compile or run errors exit 1 with nothing on stdout, so a run error never looks like an empty result.
+
+`crates/metastrudel-cli/tests/cli.rs` drives the real binary: a link retracted at a later commit is returned as of its first commit and not as of now, the language comes from the configuration, and the error exits.
+
+- motivated_by:: [[tg.md/adr/0047-query-time-is-a-run-parameter]]
+- motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]]
+
 ## Front-end differentials run the engine against the reference on generated views
 
 The front-end differential asks `metastrudel-ref` for the reference rows of a generated query on a generated view and requires the Datalog engine's row set to equal them, and the reference's translated run to agree (add-query-frontends 8.1, 8.2).

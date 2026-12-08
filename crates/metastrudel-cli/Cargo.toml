@@ -1,0 +1,24 @@
+[package]
+name = "metastrudel-cli"
+description = "The `metastrudel` command line: `metastrudel query --lang sparql|cypher` runs a front-end query over a durable store (add-query-frontends task 7.4)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "metastrudel"
+path = "src/main.rs"
+
+[dependencies]
+metastrudel-core.workspace = true
+metastrudel-engine.workspace = true
+metastrudel-frontends.workspace = true
+metastrudel-store-redb = { path = "../metastrudel-store-redb" }
+metastrudel-id.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+metastrudel-codec.workspace = true
+tempfile.workspace = true
+smol_str.workspace = true

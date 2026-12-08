@@ -21,6 +21,7 @@
 //! only (`scripts/check-reasoner-deps.sh`).
 
 pub mod frontend;
+pub mod frontend_config;
 
 use metastrudel_core::query::engine::{builtin, cmp, CmpOp};
 use metastrudel_core::query::Codec;

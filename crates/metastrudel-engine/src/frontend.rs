@@ -194,3 +194,32 @@ pub fn run_compiled(
     )?;
     Ok(FrontendOutput::Rows { compiled, rows, outcome })
 }
+
+/// A plain-text plan of a compiled front-end query: its clause count, the engine each
+/// strongly connected component routes to, and the planner's notes. Nothing is run.
+pub fn explain(compiled: &Compiled, home: Id) -> String {
+    use metastrudel_core::reason::route::{notes, route};
+    use metastrudel_core::reason::RuleBase;
+    let clauses: Vec<RClause> = compiled
+        .program
+        .clauses
+        .iter()
+        .cloned()
+        .map(|clause| RClause { clause, home })
+        .collect();
+    let goal = query_clause(compiled);
+    let rb = RuleBase::from_clauses(goal, clauses);
+    let mut out = format!(
+        "language: {:?}\nclauses: {}\ncolumns: {}\n",
+        compiled.shape.lang,
+        compiled.program.clauses.len(),
+        compiled.shape.columns.len()
+    );
+    for (preds, r) in route(&rb) {
+        out.push_str(&format!("route: {:?} for {} predicate(s)\n", r, preds.len()));
+    }
+    for n in notes(&rb) {
+        out.push_str(&format!("note: {n:?}\n"));
+    }
+    out
+}

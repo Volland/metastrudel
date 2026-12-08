@@ -14,6 +14,7 @@ metastrudel-codec.workspace = true
 metastrudel-query.workspace = true
 metastrudel-frontends.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
 metastrudel-store-mem.workspace = true
