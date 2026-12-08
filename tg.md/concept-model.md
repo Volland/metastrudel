@@ -1,6 +1,6 @@
 ---
 type: Concept
-openspec: [kernel, store, persistence, typing, query-codec, query, reasoning]
+openspec: [kernel, store, persistence, typing, query-codec, query, reasoning, frontends]
 ---
 # Concept model
 
@@ -155,6 +155,9 @@ With Calls (M4), a rule-defined predicate means the stratified perfect model of 
 - decided_by:: [[tg.md/adr/0046-scopes-do-not-accumulate]] {aspect: "innermost scope"}
 - decided_by:: [[tg.md/adr/0050-derived-facts-are-not-stored]] {aspect: "derived facts are never stored"}
 - decided_by:: [[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]] {aspect: "a rule set reads the caller's scope"}
+- decided_by:: [[tg.md/adr/0069-optional-patterns-compile-to-binding-shapes]] {aspect: "optional parts"}
+
+In the SPARQL front-end (M7), `GRAPH` reads the named graph of a member Context and `NOT EXISTS` is this absence over the pattern. Optional parts inside `EXISTS` are dropped unless a filter of the group reads their variables.
 
 ## Stored queries
 
@@ -177,6 +180,9 @@ A unary surface atom `p X` means derived typing in the current scope, not the de
 - decided_by:: [[tg.md/adr/0047-query-time-is-a-run-parameter]] {aspect: "query time is a run parameter"}
 - decided_by:: [[tg.md/adr/0051-predicate-clauses-are-homed-with-their-predicate]] {aspect: "a predicate's clauses share its home"}
 - decided_by:: [[tg.md/adr/0054-datalog-safety-is-judged-left-to-right]] {aspect: "Datalog safety is judged left to right"}
+- decided_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {aspect: "front-ends"}
+
+The `frontends` spec (M7): SPARQL and Cypher subsets are translators to this stored form. A front-end query compiles to the same `q:` metagraph as a DSL query, runs unstored, and is stored only on request.
 
 The `query` spec states how a query runs (M3): the `metastrudel-query` engine checks safety, plans the body from the store's advisory statistics and streams its Answers over one read view, as of a time given to the run, not stored with the query.
 

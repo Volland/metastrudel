@@ -388,7 +388,7 @@ Consequences:
 
 ### 7.4 Front-end trait
 
-History: front-ends translate to the Metastrudel DSL, run unstored, and store only on request (ADRs 0065, 0089). M7 is parked (`add-query-frontends`).
+History covered by `openspec/specs/frontends`: front-ends translate to the Metastrudel DSL, run unstored, and store only on request (ADRs 0065, 0089). M7 is built in `add-query-frontends`.
 
 ```rust
 pub trait Frontend {
@@ -616,7 +616,7 @@ metastrudel/
 
 ## 11. Milestones
 
-History: the milestone order is M0 → M1 → M2 → M3 → M5 → M4 → M6, and M7 is parked; each milestone after M0 is an OpenSpec change in `openspec/changes/`.
+History: the milestone order is M0 → M1 → M2 → M3 → M5 → M4 → M6, and M7 is covered by `openspec/specs/frontends`; each milestone after M0 is an OpenSpec change in `openspec/changes/`.
 
 1. **M0 Kernel:** Lean `Kernel` and the kernel laws, plus the Rust `metastrudel-core`, `metastrudel-store-mem`, and the store conformance suite. JSON test vectors. (`Sig` moves to M1.)
 2. **M1 Typing:** `FastChecker` for the §6.2 fragment, incremental affected-context computation, and differential tests against `metastrudel-ref`.
@@ -625,7 +625,7 @@ History: the milestone order is M0 → M1 → M2 → M3 → M5 → M4 → M6, an
 5. **M4 Reasoning:** `metastrudel-reason-datalog` (semi-naive, stratified negation), `metastrudel-reason-elpi` in-process on lean-elpi through `Elpi.Host`, static per-SCC routing, and the agreement law tests.
 6. **M5 Persistence:** `metastrudel-store-redb` and `metastrudel-store-sqlite` pass the conformance suite, compaction.
 7. **M6 Certified checking:** the ElpiChecker for user typing rules at commit and offline, with LF rules and Lean-kernel certificates in offline mode.
-8. **M7 Front-ends:** optional SPARQL / Cypher subsets that compile to `QueryGraph`. Parked: front-ends translate to the DSL, run unstored, and store only on request (ADRs 0065, 0089).
+8. **M7 Front-ends:** optional SPARQL / Cypher subsets that compile to `QueryGraph`. History covered by `openspec/specs/frontends`: front-ends translate to the DSL, run unstored, and store only on request (ADRs 0065, 0089).
 
 ## 12. Open questions
 

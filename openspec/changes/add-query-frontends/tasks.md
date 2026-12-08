@@ -130,8 +130,8 @@ Progress: 43 of 44 requirements have an `implements::` and a `verifies::` on eve
 
 ## 11. Docs and graph
 
-- [ ] 11.1 Add `frontends` to the `openspec:` frontmatter of `tg.md/concept-model.md`, and update `[[concept-model#Concept model#Stored queries]]` (front-end queries are stored queries; `- decided_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {aspect: "front-ends"}`) and `[[concept-model#Concept model#Scope and absence]]` (`GRAPH` and `NOT EXISTS`; `- decided_by:: [[tg.md/adr/0069-optional-patterns-compile-to-binding-shapes]] {aspect: "optional parts"}`). Verify that `tg check` and `tg ontology check` pass.
-- [ ] 11.2 Mark `docs/predesign.md` §7.4 and the M7 line of §11 as history covered by `openspec/specs/frontends`. Verify with `grep`.
+- [x] 11.1 Add `frontends` to the `openspec:` frontmatter of `tg.md/concept-model.md`, and update `[[concept-model#Concept model#Stored queries]]` (front-end queries are stored queries; `- decided_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {aspect: "front-ends"}`) and `[[concept-model#Concept model#Scope and absence]]` (`GRAPH` and `NOT EXISTS`; `- decided_by:: [[tg.md/adr/0069-optional-patterns-compile-to-binding-shapes]] {aspect: "optional parts"}`). Verify that `tg check` and `tg ontology check` pass.
+- [x] 11.2 Mark `docs/predesign.md` §7.4 and the M7 line of §11 as history covered by `openspec/specs/frontends`. Verify with `grep`.
 
 ## 12. Integration check
 
