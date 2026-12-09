@@ -741,12 +741,6 @@ theorem perfect_unique (P : List DClause) (g : Graph) (a : AsOf) (I J : FactSet)
 theorem naive_isPerfect (P : List DClause) (g : Graph) (a : AsOf) :
     Stratified P → IsPerfect P g a (perfectModel P g a) := sorry
 
-/-- The fuel bound is never reached before the fixpoint: more fuel changes
-nothing (when every predicate has one arity). -/
-theorem naive_fuel_enough (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (k : Nat) :
-    (∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length) →
-    naiveWith P g a D (naiveFuel P g a D + k) = naive P g a D := sorry
-
 /-- Answers are duplicate-free. -/
 theorem answers_nodup (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) :
     (answers P g a s goal).Nodup := by
@@ -1295,6 +1289,262 @@ theorem answers_adom_aux (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (
   · simp at h
 
 end AdomProof
+
+/-! ### Proof of `naive_fuel_enough`: the fuel is more than the number of possible facts -/
+
+namespace FuelProof
+open AdomProof
+
+/-- All tuples of length `n` over `A`. -/
+def tuples (A : List Term) : Nat → List (List Term)
+  | 0 => [[]]
+  | n + 1 => A.flatMap fun a => (tuples A n).map (a :: ·)
+
+theorem mem_tuples (A : List Term) : ∀ (n : Nat) (ts : List Term), ts ∈ tuples A n ↔ ts.length = n ∧ ∀ t ∈ ts, t ∈ A
+  | 0, ts => by
+    cases ts <;> simp [tuples]
+  | n + 1, ts => by
+    cases ts with
+    | nil => simp [tuples]
+    | cons t ts =>
+      simp only [tuples, List.mem_flatMap, List.mem_map, mem_tuples A n, List.cons.injEq, List.length_cons,
+        Nat.add_right_cancel_iff, List.mem_cons, forall_eq_or_imp]
+      constructor
+      · rintro ⟨a, ha, ts', ⟨h1, h2⟩, rfl, rfl⟩; exact ⟨h1, ha, h2⟩
+      · rintro ⟨h1, h2, h3⟩; exact ⟨t, h2, ts, ⟨h1, h3⟩, rfl, rfl⟩
+
+theorem sum_const {α : Type} (A : List α) (c : Nat) : (A.map fun _ => c).sum = A.length * c := by
+  induction A with
+  | nil => simp
+  | cons x xs ih => simp [ih, Nat.succ_mul, Nat.add_comm]
+
+theorem length_tuples (A : List Term) : ∀ n, (tuples A n).length = A.length ^ n
+  | 0 => by simp [tuples]
+  | n + 1 => by
+    simp only [tuples, List.length_flatMap, List.length_map, length_tuples A n]
+    rw [sum_const, Nat.pow_succ, Nat.mul_comm]
+
+/-- The facts the pairs `Ds` can hold. -/
+def space (P : List DClause) (A : List Term) (Ds : List (Scope × Id)) : FactSet :=
+  Ds.flatMap fun d => (tuples A (arity P d.2)).map (d.1, d.2, ·)
+
+theorem length_space (P : List DClause) (A : List Term) (Ds : List (Scope × Id)) :
+    (space P A Ds).length = (Ds.map fun d => A.length ^ arity P d.2).sum := by
+  simp only [space, List.length_flatMap, List.length_map, length_tuples]
+
+theorem foldl_fuel (f : Scope × Id → Nat) (L : List (Scope × Id)) : ∀ m,
+    L.foldl (fun n d => n + f d) m = m + (L.map f).sum := by
+  induction L with
+  | nil => intro m; simp
+  | cons x xs ih => intro m; simp [ih, Nat.add_assoc]
+
+theorem sum_filter_le (f : Scope × Id → Nat) (p : Scope × Id → Bool) (L : List (Scope × Id)) :
+    ((L.filter p).map f).sum ≤ (L.map f).sum := by
+  induction L with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.filter_cons]
+    split <;> simp [List.sum_cons] <;> omega
+
+theorem space_le_fuel (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (ps : List Id) :
+    (space P (adom P (view g a)) (pairsOn ps D)).length ≤ naiveFuel P g a D := by
+  rw [length_space]
+  unfold naiveFuel
+  rw [foldl_fuel (fun d => (adom P (view g a)).length ^ arity P d.2) D 0]
+  simpa [pairsOn] using sum_filter_le (fun d => (adom P (view g a)).length ^ arity P d.2) _ D
+
+
+theorem nodup_normFacts (F : FactSet) : (normFacts F).Nodup := by
+  unfold normFacts; exact Query.nodup_eraseDups _
+
+theorem len_le_of_sub {α : Type} [DecidableEq α] {l m : List α} (hl : l.Nodup) (h : ∀ x ∈ l, x ∈ m) :
+    l.length ≤ m.length := List.Nodup.length_le_of_subset hl h
+
+theorem iter_stable (f : FactSet → FactSet) (F : FactSet)
+    (hf : ∀ J, (∀ x ∈ J, x ∈ F) → ∀ x ∈ f J, x ∈ F) :
+    ∀ (n : Nat) (J : FactSet) (k : Nat), J.Nodup → (∀ x ∈ J, x ∈ F) → F.length ≤ J.length + n →
+      iter f (n + k) J = iter f n J := by
+  intro n
+  induction n with
+  | zero =>
+    intro J k hJ hF hlen
+    cases k with
+    | zero => rfl
+    | succ k =>
+      simp only [Nat.zero_add, iter]
+      have hsub : ∀ x ∈ normFacts (J ++ f J), x ∈ F := by
+        intro x hx
+        rcases List.mem_append.1 (AdomProof.mem_normFacts.1 hx) with h | h
+        · exact hF x h
+        · exact hf J hF x h
+      have h1 := len_le_of_sub (nodup_normFacts (J ++ f J)) hsub
+      have h2 : J.length ≤ (normFacts (J ++ f J)).length :=
+        len_le_of_sub hJ (fun x hx => AdomProof.mem_normFacts.2 (List.mem_append.2 (Or.inl hx)))
+      have : (normFacts (J ++ f J)).length = J.length := by omega
+      simp [this]
+  | succ n ih =>
+    intro J k hJ hF hlen
+    have e : n + 1 + k = (n + k) + 1 := by omega
+    rw [e]
+    simp only [iter]
+    have hsub : ∀ x ∈ normFacts (J ++ f J), x ∈ F := by
+      intro x hx
+      rcases List.mem_append.1 (AdomProof.mem_normFacts.1 hx) with h | h
+      · exact hF x h
+      · exact hf J hF x h
+    have h2 : J.length ≤ (normFacts (J ++ f J)).length :=
+      len_le_of_sub hJ (fun x hx => AdomProof.mem_normFacts.2 (List.mem_append.2 (Or.inl hx)))
+    split
+    · rfl
+    · rename_i hne
+      exact ih _ k (nodup_normFacts _) hsub (by omega)
+
+
+theorem mapM_length (s : Scope) (σ : Subst) : ∀ {args : List DTerm} {ts : List Term},
+    args.mapM (·.get s σ) = some ts → ts.length = args.length
+  | [], ts, h => by simp at h; subst h; rfl
+  | x :: xs, ts, h => by
+    simp only [List.mapM_cons] at h
+    cases hx : x.get s σ with
+    | none => simp [hx] at h
+    | some t =>
+      cases hr : xs.mapM (·.get s σ) with
+      | none => simp [hx, hr] at h
+      | some ts' =>
+        simp [hx, hr] at h; subst h
+        simp [mapM_length s σ hr]
+
+theorem evalClause_length {E : Env} {s : Scope} {c : DClause} {ts : List Term}
+    (h : ts ∈ evalClause E s c) : ts.length = c.args.length := by
+  simp only [evalClause, List.mem_filterMap] at h
+  obtain ⟨σ, _, hm⟩ := h
+  exact mapM_length s σ hm
+
+theorem arity_eq {P : List DClause} (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length)
+    {c : DClause} (hc : c ∈ P) : arity P c.head = c.args.length := by
+  unfold arity
+  cases hf : P.find? (·.head = c.head) with
+  | none =>
+    have := List.find?_eq_none.1 hf c hc
+    simp at this
+  | some c0 =>
+    have hc0 := List.mem_of_find?_eq_some hf
+    have hh := List.find?_some hf
+    simp at hh
+    simp [h1 c0 hc0 c hc hh]
+
+section
+variable (P : List DClause) (g : Graph) (a : AsOf)
+
+theorem step_facts {A : List Term} {Ds : List (Scope × Id)}
+    (hel : ∀ e ∈ view g a, ∀ t ∈ elTerms e, t ∈ A)
+    (hDs : ∀ d ∈ Ds, ScopeOK A d.1)
+    (hP : ∀ c ∈ P, ∀ u ∈ DClause.consts c, u ∈ A) (ps : List Id) {lower : FactSet}
+    (hl : FactsIn A lower) {J : FactSet} (hJ : FactsIn A J) :
+    FactsIn A (tpOn (clausesOn ps P) (view g a) A Ds lower (lower ++ J)) := by
+  apply tpOn_ok
+  · exact ⟨vok_of_el hel, fun t ht => ht, fun f hf t ht => by
+      rcases List.mem_append.1 hf with h | h
+      · exact (hl f h).2 t ht
+      · exact (hJ f h).2 t ht, fun f hf t ht => (hl f hf).2 t ht⟩
+  · exact hDs
+  · intro c hc; exact hP c (List.mem_filter.1 hc).1
+end
+
+
+theorem space_factsIn {A : List Term} {P : List DClause} {Ds : List (Scope × Id)}
+    (hDs : ∀ d ∈ Ds, ScopeOK A d.1) : FactsIn A (space P A Ds) := by
+  intro f hf
+  simp only [space, List.mem_flatMap, List.mem_map, mem_tuples] at hf
+  obtain ⟨d, hd, ts, ⟨_, hts⟩, rfl⟩ := hf
+  exact ⟨hDs d hd, hts⟩
+
+theorem step_sub_space (P : List DClause) (g : Graph) (a : AsOf) {A : List Term}
+    (hA : A = adom P (view g a)) (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length)
+    (hel : ∀ e ∈ view g a, ∀ t ∈ elTerms e, t ∈ A)
+    (hP : ∀ c ∈ P, ∀ u ∈ DClause.consts c, u ∈ A) (ps : List Id) {Ds : List (Scope × Id)}
+    (hDs : ∀ d ∈ Ds, ScopeOK A d.1) {lower : FactSet} (hl : FactsIn A lower)
+    {J : FactSet} (hJ : ∀ x ∈ J, x ∈ space P A (pairsOn ps Ds)) :
+    ∀ x ∈ tpOn (clausesOn ps P) (view g a) A (pairsOn ps Ds) lower (lower ++ J),
+      x ∈ space P A (pairsOn ps Ds) := by
+  have hDs' : ∀ d ∈ pairsOn ps Ds, ScopeOK A d.1 := fun d hd => hDs d (List.mem_filter.1 hd).1
+  have hJf : FactsIn A J := fun f hf => space_factsIn hDs' f (hJ f hf)
+  intro x hx
+  have hfi := step_facts P g a hel hDs' hP ps hl hJf x hx
+  simp only [tpOn, List.mem_flatMap, List.mem_map, List.mem_filter] at hx
+  obtain ⟨⟨s, p⟩, hd, c, ⟨hc, hhead⟩, ts, hts, rfl⟩ := hx
+  have hcP : c ∈ P := (List.mem_filter.1 hc).1
+  have hlen := evalClause_length hts
+  have har := arity_eq h1 hcP
+  have hhp : c.head = p := by simpa using hhead
+  simp only [space, List.mem_flatMap, List.mem_map, mem_tuples]
+  refine ⟨(s, p), hd, ts, ⟨?_, hfi.2⟩, rfl⟩
+  rw [← hhp, har]; exact hlen
+
+
+theorem naive_fuel_enough_aux (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (k : Nat)
+    (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length)
+    (hD : ∀ d ∈ D, isContextB (view g a) d.1 = true) :
+    naiveWith P g a D (naiveFuel P g a D + k) = naive P g a D := by
+  have hel : ∀ e ∈ view g a, ∀ t ∈ elTerms e, t ∈ adom P (view g a) := by
+    intro e he t ht
+    simp only [adom, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
+    exact Or.inl ⟨e, he, ht⟩
+  have hP : ∀ c ∈ P, ∀ u ∈ DClause.consts c, u ∈ adom P (view g a) := by
+    intro c hc u hu
+    simp only [adom, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
+    exact Or.inr ⟨c, hc, hu⟩
+  have hDs : ∀ d ∈ D, ScopeOK (adom P (view g a)) d.1 := fun d hd => scopeOK_of_isContext hel (hD d hd)
+  unfold naive naiveWith
+  cases hs : stratify P with
+  | error e => simp
+  | ok S =>
+    simp only []
+    have key : ∀ (S : List (List (List Id))) (lower : FactSet), FactsIn (adom P (view g a)) lower →
+        S.foldl (fun lower st =>
+          let ps := st.flatten
+          normFacts (lower ++ iter (fun J => tpOn (clausesOn ps P) (view g a) (adom P (view g a))
+            (pairsOn ps D) lower (lower ++ J)) (naiveFuel P g a D + k) [])) lower =
+        S.foldl (fun lower st =>
+          let ps := st.flatten
+          normFacts (lower ++ iter (fun J => tpOn (clausesOn ps P) (view g a) (adom P (view g a))
+            (pairsOn ps D) lower (lower ++ J)) (naiveFuel P g a D) [])) lower := by
+      intro S
+      induction S with
+      | nil => intro lower _; rfl
+      | cons st S ih =>
+        intro lower hl
+        simp only [List.foldl_cons]
+        have hst : iter (fun J => tpOn (clausesOn st.flatten P) (view g a) (adom P (view g a))
+            (pairsOn st.flatten D) lower (lower ++ J)) (naiveFuel P g a D + k) [] =
+            iter (fun J => tpOn (clausesOn st.flatten P) (view g a) (adom P (view g a))
+            (pairsOn st.flatten D) lower (lower ++ J)) (naiveFuel P g a D) [] := by
+          apply iter_stable _ (space P (adom P (view g a)) (pairsOn st.flatten D))
+          · intro J hJ
+            exact step_sub_space P g a rfl h1 hel hP st.flatten hDs hl hJ
+          · exact List.nodup_nil
+          · intro x hx; simp at hx
+          · simpa using space_le_fuel P g a D st.flatten
+        rw [hst]
+        apply ih
+        apply factsIn_norm
+        apply factsIn_append hl
+        apply iter_ok
+        · intro J hJ
+          exact step_facts P g a hel (fun d hd => hDs d (List.mem_filter.1 hd).1) hP _ hl hJ
+        · intro f hf; simp at hf
+    exact key S [] (by intro f hf; simp at hf)
+
+end FuelProof
+
+/-- The fuel bound is never reached before the fixpoint: more fuel changes
+nothing (when every predicate has one arity, over demanded pairs in Contexts). -/
+-- @tg: verifies:: [[openspec:reasoning#Naive evaluator in the reference]] {level: proof}
+theorem naive_fuel_enough (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (k : Nat) :
+    (∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length) →
+    (∀ d ∈ D, isContextB (view g a) d.1 = true) →
+    naiveWith P g a D (naiveFuel P g a D + k) = naive P g a D :=
+  fun h1 hD => FuelProof.naive_fuel_enough_aux P g a D k h1 hD
 
 -- @tg: verifies:: [[openspec:reasoning#Answers stay in the active domain]] {level: proof}
 /-- Every Term of an answer is in the active domain of the view and the rule
