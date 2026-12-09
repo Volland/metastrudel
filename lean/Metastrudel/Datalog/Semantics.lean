@@ -759,10 +759,549 @@ theorem answers_nodup (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goa
 theorem answers_perm (P P' : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) :
     P.Perm P' → answers P g a s goal = answers P' g a s goal := sorry
 
+/-! ### Proof of `answers_adom`: every Term bound or derived stays in the active domain -/
+
+namespace AdomProof
+
+def TermsIn (D : List Term) (σ : Subst) : Prop := ∀ i t, σ i = some t → t ∈ D
+
+theorem termsIn_set {D : List Term} {σ : Subst} {i : Nat} {t : Term} (h : TermsIn D σ) (ht : t ∈ D) : TermsIn D (σ.set i t) := by
+  intro j u hu
+  simp only [Subst.set] at hu
+  split at hu
+  · cases hu; exact ht
+  · exact h j u hu
+
+/-- A scope whose `here` is in `D`. -/
+def ScopeOK (D : List Term) : Scope → Prop
+  | .all => True
+  | .ctx m => Term.ref m ∈ D
+
+theorem get_mem {D : List Term} {σ : Subst} {s : Scope} {x : DTerm} {t : Term} (hσ : TermsIn D σ) (hs : ScopeOK D s)
+    (hc : ∀ u ∈ x.consts, u ∈ D) (h : x.get s σ = some t) : t ∈ D := by
+  cases x with
+  | var i => exact hσ i t h
+  | ref y => simp [DTerm.get] at h; subst h; exact hc _ (by simp [DTerm.consts])
+  | val v => simp [DTerm.get] at h; subst h; exact hc _ (by simp [DTerm.consts])
+  | here => cases s with
+    | all => simp [DTerm.get] at h
+    | ctx m => simp [DTerm.get] at h; subst h; exact hs
+
+theorem bindTo_ok {D : List Term} {σ : Subst} {s : Scope} {x : DTerm} {t : Term} {σ' : Subst} (hσ : TermsIn D σ) (ht : t ∈ D)
+    (h : x.bindTo s σ t = some σ') : TermsIn D σ' := by
+  cases x with
+  | var i =>
+    simp only [DTerm.bindTo] at h
+    split at h
+    · cases h; exact termsIn_set hσ ht
+    · split at h
+      · cases h; exact hσ
+      · cases h
+  | ref y => simp only [DTerm.bindTo] at h; split at h <;> simp_all
+  | val v => simp only [DTerm.bindTo] at h; split at h <;> simp_all
+  | here => simp only [DTerm.bindTo] at h; split at h <;> simp_all
+
+theorem optBind_ok {D : List Term} {σ : Subst} {s : Scope} {x : Option DTerm} {t : Term} {σ' : Subst} (hσ : TermsIn D σ) (ht : t ∈ D)
+    (h : optBind s σ x t = some σ') : TermsIn D σ' := by
+  cases x with
+  | none => simp [optBind] at h; subst h; exact hσ
+  | some x => exact bindTo_ok hσ ht h
+
+theorem bindArgs_ok {D : List Term} {s : Scope} : ∀ {xs : List DTerm} {ts : List Term} {σ σ' : Subst}, TermsIn D σ → (∀ t ∈ ts, t ∈ D) →
+    bindArgs s xs ts σ = some σ' → TermsIn D σ'
+  | [], [], σ, σ', hσ, _, h => by simp [bindArgs] at h; subst h; exact hσ
+  | x :: xs, t :: ts, σ, σ', hσ, ht, h => by
+    simp only [bindArgs] at h
+    cases hb : x.bindTo s σ t with
+    | none => simp [hb] at h
+    | some σ1 =>
+      simp [hb] at h
+      exact bindArgs_ok (bindTo_ok hσ (ht t (by simp)) hb) (fun u hu => ht u (by simp [hu])) h
+  | [], _ :: _, _, _, _, _, h => by simp [bindArgs] at h
+  | _ :: _, [], _, _, _, _, h => by simp [bindArgs] at h
+
+/-! ### matchEl -/
+
+structure VOK (D : List Term) (V : List Element) : Prop where
+  el : ∀ e ∈ V, ∀ t ∈ elTerms e, t ∈ D
+  sup : ∀ e ∈ V, ∀ y ∈ PS.supers V e.type, Term.ref y ∈ D
+
+theorem matchEl_ok {D : List Term} {V : List Element} (hV : VOK D V) {s : Scope} {σ : Subst}
+    (hσ : TermsIn D σ) {m : DMatch} {e : Element} (he : e ∈ V) {σ' : Subst}
+    (h : σ' ∈ matchEl V s σ m e) : TermsIn D σ' := by
+  have hid : Term.ref e.id ∈ D := hV.el e he _ (by simp [elTerms])
+  have hhome : Term.ref e.home ∈ D := hV.el e he _ (by simp [elTerms])
+  have hty : Term.ref e.type ∈ D := hV.el e he _ (by simp [elTerms])
+  unfold matchEl at h
+  dsimp only at h
+  split at h
+  · simp at h
+  · rename_i σ1 hb
+    have h1 : TermsIn D σ1 := by
+      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hb
+      obtain ⟨a, hi, b, hh, hl⟩ := hb
+      have ha := optBind_ok hσ hid hi
+      have hb' := optBind_ok ha hhome hh
+      revert hl
+      cases hlk : e.link with
+      | none => intro hl; split at hl <;> simp_all
+      | some p =>
+        obtain ⟨sub, ob⟩ := p
+        intro hl
+        simp only [Option.bind_eq_some_iff] at hl
+        obtain ⟨c, hs, hc⟩ := hl
+        have hc' := optBind_ok hb' (hV.el e he _ (by simp [elTerms, hlk])) hs
+        exact optBind_ok hc' (hV.el e he _ (by simp [elTerms, hlk])) hc
+    split at h
+    · split at h
+      · simp at h; subst h; exact h1
+      · simp [List.mem_filterMap] at h
+        obtain ⟨t, ht, hbt⟩ := h
+        exact bindTo_ok h1 (hV.sup e he t ht) hbt
+    · cases ho : optBind s σ1 m.ty (.ref e.type) with
+      | none => simp [ho] at h
+      | some a => simp [ho] at h; subst h; exact optBind_ok h1 hty ho
+
+/-! ### the evaluator -/
+
+structure EOK (D : List Term) (E : Env) : Prop where
+  v : VOK D E.V
+  dom : ∀ t ∈ E.dom, t ∈ D
+  pos : ∀ f ∈ E.pos, ∀ t ∈ f.2.2, t ∈ D
+  neg : ∀ f ∈ E.neg, ∀ t ∈ f.2.2, t ∈ D
+
+theorem cmpLit_ok {D : List Term} {s : Scope} {σ : Subst} (hσ : TermsIn D σ) (hs : ScopeOK D s)
+    {op : CmpOp} {a b : DTerm} (ha : ∀ u ∈ a.consts, u ∈ D) (hb : ∀ u ∈ b.consts, u ∈ D)
+    {σ' : Subst} (h : σ' ∈ cmpLit s σ op a b) : TermsIn D σ' := by
+  unfold cmpLit at h
+  split at h
+  · rename_i x y hx hy
+    split at h
+    · simp at h; subst h; exact hσ
+    · simp at h
+  · rename_i x hx hy
+    split at h
+    · rename_i w
+      simp at h; subst h; exact termsIn_set hσ (get_mem hσ hs ha hx)
+    · simp at h
+  · rename_i y hx hy
+    split at h
+    · rename_i w
+      simp at h; subst h; exact termsIn_set hσ (get_mem hσ hs hb hy)
+    · simp at h
+  · simp at h
+
+theorem termCands_ok {D : List Term} {E : Env} (hE : EOK D E) {s : Scope} {σ : Subst}
+    (hσ : TermsIn D σ) (hs : ScopeOK D s) {x : DTerm} (hx : ∀ u ∈ x.consts, u ∈ D)
+    {t : Term} {σ' : Subst} (h : (t, σ') ∈ termCands E s σ x) : t ∈ D ∧ TermsIn D σ' := by
+  unfold termCands at h
+  split at h
+  · rename_i u hu
+    simp at h; obtain ⟨rfl, rfl⟩ := h; exact ⟨get_mem hσ hs hx hu, hσ⟩
+  · simp [List.mem_map] at h
+    obtain ⟨u, hu, rfl, rfl⟩ := h
+    exact ⟨hE.dom u hu, termsIn_set hσ (hE.dom u hu)⟩
+  · simp at h
+
+theorem evalOf_ok {D : List Term} {E : Env} (hE : EOK D E) {s : Scope} {σ : Subst}
+    (hσ : TermsIn D σ) (hs : ScopeOK D s) {args : List DTerm} (hc : ∀ x ∈ args, ∀ u ∈ x.consts, u ∈ D)
+    {σ' : Subst} (h : σ' ∈ evalOf E s σ args) : TermsIn D σ' := by
+  unfold evalOf at h
+  split at h
+  · rename_i sc x t
+    simp only [List.mem_flatMap, List.mem_filterMap] at h
+    obtain ⟨⟨s', σ1⟩, hs1, ⟨xt, σ2⟩, hx2, ⟨tt, σ3⟩, ht3, hres⟩ := h
+    have hsc : ∀ u ∈ sc.consts, u ∈ D := hc sc (by simp)
+    have hxc : ∀ u ∈ x.consts, u ∈ D := hc x (by simp)
+    have htc : ∀ u ∈ t.consts, u ∈ D := hc t (by simp)
+    have h1 : TermsIn D σ1 := by
+      revert hs1
+      cases sc with
+      | here => intro hs1; simp at hs1; obtain ⟨_, rfl⟩ := hs1; exact hσ
+      | var i | ref i | val i =>
+        all_goals
+          simp only [List.mem_filterMap]
+          rintro ⟨⟨u, σ'⟩, hu, hr⟩
+          have := termCands_ok hE hσ hs hsc hu
+          cases u <;> simp at hr
+          all_goals (obtain ⟨_, rfl⟩ := hr; exact this.2)
+    have h2 := (termCands_ok hE h1 hs hxc hx2).2
+    have h3 := (termCands_ok hE h2 hs htc ht3).2
+    dsimp only at hres
+    cases tt with
+    | val v => simp at hres
+    | ref ty =>
+      dsimp only at hres
+      split at hres
+      · simp at hres; subst hres; exact h3
+      · simp at hres
+  · simp at h
+
+theorem scopeOf_ok {D : List Term} {s : Scope} {σ : Subst} (hσ : TermsIn D σ) (hs : ScopeOK D s)
+    {m : DTerm} (hm : ∀ u ∈ m.consts, u ∈ D) {s' : Scope} (h : scopeOf s σ m = some s') : ScopeOK D s' := by
+  cases m with
+  | here => simp [scopeOf] at h; subst h; exact hs
+  | ref x => simp [scopeOf] at h; subst h; exact hm _ (by simp [DTerm.consts])
+  | val v => simp [scopeOf] at h
+  | var i =>
+    simp only [scopeOf] at h
+    split at h
+    · rename_i x hx
+      simp at h; subst h; exact hσ i _ hx
+    · simp at h
+
+theorem factsV_mem {V : List Element} {s : Scope} {m : DMatch} {e : Element}
+    (h : e ∈ factsV V s m) : e ∈ V := (List.mem_filter.1 h).1
+
+mutual
+theorem evalLit_ok {D : List Term} {E : Env} (hE : EOK D E) (inNeg : Bool) {s : Scope}
+    (hs : ScopeOK D s) {σ : Subst} (hσ : TermsIn D σ) : ∀ (l : Lit), (∀ u ∈ Lit.consts l, u ∈ D) →
+    ∀ σ' ∈ evalLit E inNeg s σ l, TermsIn D σ'
+  | .match_ m, _, σ', h => by
+    simp only [evalLit, List.mem_flatMap] at h
+    obtain ⟨e, he, hm⟩ := h
+    exact matchEl_ok hE.v hσ (factsV_mem he) hm
+  | .call p args, hc, σ', h => by
+    simp only [evalLit] at h
+    split at h
+    · exact evalOf_ok hE hσ hs (fun x hx u hu => hc u (by simp [Lit.consts]; exact ⟨x, hx, hu⟩)) h
+    · simp only [List.mem_filterMap, List.mem_filter] at h
+      obtain ⟨f, ⟨hf, _⟩, hb⟩ := h
+      refine bindArgs_ok hσ ?_ hb
+      cases inNeg
+      · exact hE.pos f (by simpa using hf)
+      · exact hE.neg f (by simpa using hf)
+  | .neg body, _, σ', h => by
+    simp only [evalLit] at h
+    split at h
+    · simp at h; subst h; exact hσ
+    · simp at h
+  | .or l r, hc, σ', h => by
+    simp only [evalLit, List.mem_append] at h
+    rcases h with h | h
+    · exact evalLits_ok hE inNeg hs hσ l (fun u hu => hc u (by simp [Lit.consts]; exact Or.inl hu)) σ' h
+    · exact evalLits_ok hE inNeg hs hσ r (fun u hu => hc u (by simp [Lit.consts]; exact Or.inr hu)) σ' h
+  | .cmp op a b, hc, σ', h => by
+    simp only [evalLit] at h
+    exact cmpLit_ok hσ hs (fun u hu => hc u (by simp [Lit.consts]; exact Or.inl hu))
+      (fun u hu => hc u (by simp [Lit.consts]; exact Or.inr hu)) h
+  | .scoped m body, hc, σ', h => by
+    simp only [evalLit] at h
+    split at h
+    · rename_i s' hs'
+      split at h
+      · exact evalLits_ok hE inNeg (scopeOf_ok hσ hs (fun u hu => hc u (by simp [Lit.consts]; exact Or.inl hu)) hs')
+          hσ body (fun u hu => hc u (by simp [Lit.consts]; exact Or.inr hu)) σ' h
+      · simp at h
+    · simp at h
+theorem evalLits_ok {D : List Term} {E : Env} (hE : EOK D E) (inNeg : Bool) {s : Scope}
+    (hs : ScopeOK D s) {σ : Subst} (hσ : TermsIn D σ) : ∀ (ls : List Lit), (∀ u ∈ Lit.constsL ls, u ∈ D) →
+    ∀ σ' ∈ evalLits E inNeg s σ ls, TermsIn D σ'
+  | [], _, σ', h => by simp [evalLits] at h; subst h; exact hσ
+  | l :: ls, hc, σ', h => by
+    simp only [evalLits, List.mem_flatMap] at h
+    obtain ⟨σ1, h1, h2⟩ := h
+    exact evalLits_ok hE inNeg hs (evalLit_ok hE inNeg hs hσ l (fun u hu => hc u (by simp [Lit.constsL]; exact Or.inl hu)) σ1 h1)
+      ls (fun u hu => hc u (by simp [Lit.constsL]; exact Or.inr hu)) σ' h2
+end
+
+/-! ### supers, scopes, facts -/
+
+theorem foldl_dedup_mem (l : List Id) : ∀ (acc : List Id) (y : Id),
+    y ∈ l.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) acc → y ∈ acc ∨ y ∈ l := by
+  induction l with
+  | nil => intro acc y h; exact Or.inl h
+  | cons x xs ih =>
+    intro acc y h
+    simp only [List.foldl_cons] at h
+    split at h
+    · rcases ih _ _ h with h | h
+      · exact Or.inl h
+      · exact Or.inr (by simp [h])
+    · rcases ih _ _ h with h | h
+      · simp at h
+        rcases h with h | h
+        · exact Or.inl h
+        · subst h; exact Or.inr (by simp)
+      · exact Or.inr (by simp [h])
+
+theorem dedupIds_mem {l : List Id} {y : Id} (h : y ∈ dedupIds l) : y ∈ l := by
+  rcases foldl_dedup_mem l [] y h with h | h
+  · simp at h
+  · exact h
+
+theorem reachFrom_mem (es : List (Id × Id)) : ∀ (n : Nat) (fr seen : List Id) (y : Id),
+    y ∈ PS.reachFrom es n fr seen → y ∈ seen ∨ ∃ p ∈ es, p.2 = y := by
+  intro n
+  induction n with
+  | zero => intro fr seen y h; exact Or.inl (by simpa [PS.reachFrom] using h)
+  | succ n ih =>
+    intro fr seen y h
+    simp only [PS.reachFrom] at h
+    split at h
+    · exact Or.inl h
+    · rcases ih _ _ y h with h | h
+      · rcases List.mem_append.1 h with h | h
+        · exact Or.inl h
+        · right
+          have := dedupIds_mem h
+          simp [List.mem_map] at this
+          obtain ⟨a, hp, _⟩ := this
+          exact ⟨(a, y), hp, rfl⟩
+      · exact Or.inr h
+
+theorem supers_ref {V : List Element} {x y : Id} (h : y ∈ PS.supers V x) :
+    y = x ∨ ∃ e ∈ V, e.link.isSome ∧ ∃ s, e.link = some (s, Term.ref y) := by
+  unfold PS.supers at h
+  rcases reachFrom_mem _ _ _ _ _ h with h | h
+  · simp at h; exact Or.inl h
+  · right
+    obtain ⟨p, hp, rfl⟩ := h
+    simp only [PS.subOfEdges, List.mem_filterMap] at hp
+    obtain ⟨e, he, hpe⟩ := hp
+    split at hpe
+    · split at hpe
+      · rename_i s o hl
+        simp at hpe; subst hpe
+        exact ⟨e, he, by simp [hl], s, hl⟩
+      · simp at hpe
+    · simp at hpe
+
+theorem vok_of_el {D : List Term} {V : List Element} (hel : ∀ e ∈ V, ∀ t ∈ elTerms e, t ∈ D) : VOK D V where
+  el := hel
+  sup := by
+    intro e he y hy
+    rcases supers_ref hy with rfl | ⟨e', he', _, s, hl⟩
+    · exact hel e he _ (by simp [elTerms])
+    · exact hel e' he' _ (by simp [elTerms, hl])
+
+theorem isContext_mem {V : List Element} {m : Id} (h : PS.isContext V m = true) : ∃ e ∈ V, e.id = m := by
+  unfold PS.isContext at h
+  cases ht : PS.typeOf V m with
+  | none => simp [ht] at h
+  | some t =>
+    simp only [PS.typeOf, PS.find, Option.map_eq_some_iff] at ht
+    obtain ⟨e, he, _⟩ := ht
+    exact ⟨e, List.mem_of_find?_eq_some he, by simpa using List.find?_some he⟩
+
+theorem scopeOK_of_isContext {D : List Term} {V : List Element}
+    (hel : ∀ e ∈ V, ∀ t ∈ elTerms e, t ∈ D) {s : Scope} (h : isContextB V s = true) : ScopeOK D s := by
+  cases s with
+  | all => trivial
+  | ctx m =>
+    obtain ⟨e, he, rfl⟩ := isContext_mem h
+    exact hel e he _ (by simp [elTerms])
+
+/-! ### demand -/
+
+mutual
+theorem demands_ctx {V : List Element} {keep : Scope → Bool} (hk : ∀ x, keep x = true → isContextB V x = true)
+    {vars : List Scope} (hv : ∀ x ∈ vars, keep x = true) {s : Scope} (hs : isContextB V s = true) :
+    ∀ (l : Lit) (d : Scope × Id), d ∈ Lit.demands keep vars s l → isContextB V d.1 = true
+  | .match_ _, d, h => by simp [Lit.demands] at h
+  | .cmp _ _ _, d, h => by simp [Lit.demands] at h
+  | .call p _, d, h => by
+    simp only [Lit.demands] at h
+    split at h
+    · simp at h
+    · simp at h; subst h; exact hs
+  | .neg b, d, h => demandsL_ctx hk hv hs b d h
+  | .or l r, d, h => by
+    simp only [Lit.demands, List.mem_append] at h
+    rcases h with h | h
+    · exact demandsL_ctx hk hv hs l d h
+    · exact demandsL_ctx hk hv hs r d h
+  | .scoped m b, d, h => by
+    simp only [Lit.demands, List.mem_flatMap, List.mem_filter] at h
+    obtain ⟨s', ⟨_, hs'⟩, hd⟩ := h
+    exact demandsL_ctx hk hv (hk _ hs') b d hd
+theorem demandsL_ctx {V : List Element} {keep : Scope → Bool} (hk : ∀ x, keep x = true → isContextB V x = true)
+    {vars : List Scope} (hv : ∀ x ∈ vars, keep x = true) {s : Scope} (hs : isContextB V s = true) :
+    ∀ (ls : List Lit) (d : Scope × Id), d ∈ Lit.demandsL keep vars s ls → isContextB V d.1 = true
+  | [], d, h => by simp [Lit.demandsL] at h
+  | l :: ls, d, h => by
+    simp only [Lit.demandsL, List.mem_append] at h
+    rcases h with h | h
+    · exact demands_ctx hk hv hs l d h
+    · exact demandsL_ctx hk hv hs ls d h
+end
+
+theorem demandClose_ctx {V : List Element} (P : List DClause) {keep : Scope → Bool}
+    (hk : ∀ x, keep x = true → isContextB V x = true) {vars : List Scope} (hv : ∀ x ∈ vars, keep x = true) :
+    ∀ (n : Nat) (D : List (Scope × Id)), (∀ d ∈ D, isContextB V d.1 = true) →
+      ∀ d ∈ demandClose P keep vars n D, isContextB V d.1 = true := by
+  intro n
+  induction n with
+  | zero => intro D hD d hd; exact hD d (by simpa [demandClose] using hd)
+  | succ n ih =>
+    intro D hD d hd
+    simp only [demandClose] at hd
+    split at hd
+    · exact hD d hd
+    · refine ih _ ?_ d hd
+      intro d' hd'
+      rw [List.mem_eraseDups, List.mem_append] at hd'
+      rcases hd' with hd' | hd'
+      · exact hD d' hd'
+      · simp only [List.mem_flatMap] at hd'
+        obtain ⟨⟨s, p⟩, hsp, c, hc, hdd⟩ := hd'
+        exact demandsL_ctx hk hv (hD _ hsp) c.body d' hdd
+
+theorem demanded_ctx (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause)
+    (hs : isContextB (view g a) s = true) : ∀ d ∈ demanded P g a s goal, isContextB (view g a) d.1 = true := by
+  unfold demanded
+  dsimp only
+  have hk : ∀ x, isContextB (view g a) x = true → isContextB (view g a) x = true := fun _ h => h
+  have hv : ∀ x ∈ (scopeUniverse (view g a)).tail, isContextB (view g a) x = true := by
+    intro x hx
+    simp only [scopeUniverse, List.tail_cons, List.mem_map, List.mem_eraseDups, List.mem_filter] at hx
+    obtain ⟨m, ⟨e, ⟨he, hc⟩, rfl⟩, rfl⟩ := hx
+    · simpa [isContextB] using hc
+  refine demandClose_ctx P hk hv _ _ ?_
+  intro d hd
+  rw [List.mem_eraseDups] at hd
+  exact demandsL_ctx hk hv hs _ d hd
+
+/-! ### facts -/
+
+def FactsIn (D : List Term) (F : FactSet) : Prop :=
+  ∀ f ∈ F, ScopeOK D f.1 ∧ ∀ t ∈ f.2.2, t ∈ D
+
+theorem mem_normFacts {F : FactSet} {f} : f ∈ normFacts F ↔ f ∈ F := by
+  simp [normFacts, List.mem_eraseDups, List.mem_mergeSort]
+
+theorem factsIn_norm {D F} (h : FactsIn D F) : FactsIn D (normFacts F) :=
+  fun f hf => h f (mem_normFacts.1 hf)
+
+theorem factsIn_append {D F G} (hF : FactsIn D F) (hG : FactsIn D G) : FactsIn D (F ++ G) := by
+  intro f hf
+  rcases List.mem_append.1 hf with h | h
+  · exact hF f h
+  · exact hG f h
+
+theorem mapM_get_mem {D : List Term} {s : Scope} {σ : Subst} (hσ : TermsIn D σ) (hs : ScopeOK D s) :
+    ∀ {args : List DTerm} {ts : List Term}, (∀ x ∈ args, ∀ u ∈ x.consts, u ∈ D) →
+      args.mapM (·.get s σ) = some ts → ∀ t ∈ ts, t ∈ D
+  | [], ts, _, h => by simp at h; subst h; simp
+  | x :: xs, ts, hc, h => by
+    simp only [List.mapM_cons] at h
+    cases hx : x.get s σ with
+    | none => simp [hx] at h
+    | some t =>
+      cases hr : xs.mapM (·.get s σ) with
+      | none => simp [hx, hr] at h
+      | some ts' =>
+        simp [hx, hr] at h; subst h
+        intro u hu
+        rcases List.mem_cons.1 hu with rfl | hu
+        · exact get_mem hσ hs (hc x (by simp)) hx
+        · exact mapM_get_mem hσ hs (fun y hy => hc y (by simp [hy])) hr u hu
+
+theorem evalClause_ok {D : List Term} {E : Env} (hE : EOK D E) {s : Scope} (hs : ScopeOK D s) {c : DClause}
+    (hc : ∀ u ∈ DClause.consts c, u ∈ D) {ts : List Term} (h : ts ∈ evalClause E s c) : ∀ t ∈ ts, t ∈ D := by
+  simp only [evalClause, List.mem_filterMap] at h
+  obtain ⟨σ, hσ, hm⟩ := h
+  have hb : ∀ u ∈ Lit.constsL c.body, u ∈ D := fun u hu => hc u (by simp [DClause.consts, hu])
+  have ha : ∀ x ∈ c.args, ∀ u ∈ x.consts, u ∈ D := fun x hx u hu =>
+    hc u (by simp only [DClause.consts, List.mem_append, List.mem_flatMap]; exact Or.inl ⟨x, hx, hu⟩)
+  have h0 : TermsIn D (fun _ => none) := by intro i t h; simp at h
+  exact mapM_get_mem (evalLits_ok hE false hs h0 c.body hb σ hσ) hs ha hm
+
+theorem tpOn_ok {D : List Term} {P : List DClause} {V : List Element} {dom : List Term}
+    {Ds : List (Scope × Id)} {lower I : FactSet} (hE : EOK D ⟨V, dom, I, lower⟩)
+    (hDs : ∀ d ∈ Ds, ScopeOK D d.1) (hP : ∀ c ∈ P, ∀ u ∈ DClause.consts c, u ∈ D) :
+    FactsIn D (tpOn P V dom Ds lower I) := by
+  intro f hf
+  simp only [tpOn, List.mem_flatMap, List.mem_map, List.mem_filter] at hf
+  obtain ⟨⟨s, p⟩, hd, c, ⟨hc, _⟩, ts, hts, rfl⟩ := hf
+  exact ⟨hDs _ hd, evalClause_ok hE (hDs _ hd) (hP c hc) hts⟩
+
+theorem iter_ok {D : List Term} (f : FactSet → FactSet) (hf : ∀ J, FactsIn D J → FactsIn D (f J)) :
+    ∀ (n : Nat) (J : FactSet), FactsIn D J → FactsIn D (iter f n J) := by
+  intro n
+  induction n with
+  | zero => intro J hJ; exact hJ
+  | succ n ih =>
+    intro J hJ
+    simp only [iter]
+    split
+    · exact hJ
+    · exact ih _ (factsIn_norm (factsIn_append hJ (hf J hJ)))
+
+theorem naiveWith_ok (P : List DClause) (g : Graph) (a : AsOf) (Ds : List (Scope × Id)) (fuel : Nat)
+    {D : List Term} (hel : ∀ e ∈ view g a, ∀ t ∈ elTerms e, t ∈ D)
+    (hdom : ∀ t ∈ adom P (view g a), t ∈ D)
+    (hDs : ∀ d ∈ Ds, ScopeOK D d.1) (hP : ∀ c ∈ P, ∀ u ∈ DClause.consts c, u ∈ D) :
+    FactsIn D (naiveWith P g a Ds fuel) := by
+  unfold naiveWith
+  split
+  · intro f hf; simp at hf
+  · rename_i S _
+    have key : ∀ (S : List (List (List Id))) (lower : FactSet), FactsIn D lower →
+        FactsIn D (S.foldl (fun lower st =>
+          let ps := st.flatten
+          normFacts (lower ++ iter (fun J => tpOn (clausesOn ps P) (view g a) (adom P (view g a))
+            (pairsOn ps Ds) lower (lower ++ J)) fuel [])) lower) := by
+      intro S
+      induction S with
+      | nil => intro lower h; exact h
+      | cons st S ih =>
+        intro lower hl
+        simp only [List.foldl_cons]
+        apply ih
+        apply factsIn_norm
+        apply factsIn_append hl
+        apply iter_ok
+        · intro J hJ
+          apply tpOn_ok
+          · exact ⟨vok_of_el hel, hdom, fun f hf t ht => by
+              rcases List.mem_append.1 hf with h | h
+              · exact (hl f h).2 t ht
+              · exact (hJ f h).2 t ht, fun f hf t ht => (hl f hf).2 t ht⟩
+          · intro d hd; exact hDs d (List.mem_filter.1 hd).1
+          · intro c hc; exact hP c (List.mem_filter.1 hc).1
+        · intro f hf; simp at hf
+    exact key S [] (by intro f hf; simp at hf)
+
+theorem answers_adom_aux (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) (ts : List Term) :
+    ts ∈ answers P g a s goal → ∀ t ∈ ts, t ∈ adom (goal :: P) (view g a) := by
+  intro h
+  unfold answers at h
+  split at h
+  · rename_i hs
+    have hmem : ts ∈ evalClause ⟨view g a, adom P (view g a), naive P g a (demanded P g a s goal),
+        naive P g a (demanded P g a s goal)⟩ s goal := by
+      simpa [normTuples, List.mem_eraseDups, List.mem_mergeSort] using h
+    have hel : ∀ e ∈ view g a, ∀ t ∈ elTerms e, t ∈ adom (goal :: P) (view g a) := by
+      intro e he t ht
+      simp only [adom, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
+      exact Or.inl ⟨e, he, ht⟩
+    have hdom : ∀ t ∈ adom P (view g a), t ∈ adom (goal :: P) (view g a) := by
+      intro t ht
+      simp only [adom, List.mem_eraseDups, List.mem_append, List.mem_flatMap] at ht ⊢
+      rcases ht with h | ⟨c, hc, h⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨c, List.mem_cons_of_mem _ hc, h⟩
+    have hP : ∀ c ∈ goal :: P, ∀ u ∈ DClause.consts c, u ∈ adom (goal :: P) (view g a) := by
+      intro c hc u hu
+      simp only [adom, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
+      exact Or.inr ⟨c, hc, hu⟩
+    have hDs : ∀ d ∈ demanded P g a s goal, ScopeOK (adom (goal :: P) (view g a)) d.1 :=
+      fun d hd => scopeOK_of_isContext hel (demanded_ctx P g a s goal hs d hd)
+    have hM : FactsIn (adom (goal :: P) (view g a)) (naive P g a (demanded P g a s goal)) :=
+      naiveWith_ok P g a _ _ hel hdom hDs (fun c hc => hP c (List.mem_cons_of_mem _ hc))
+    exact evalClause_ok ⟨vok_of_el hel, hdom, fun f hf t ht => (hM f hf).2 t ht,
+      fun f hf t ht => (hM f hf).2 t ht⟩ (scopeOK_of_isContext hel hs) (hP goal (by simp)) hmem
+  · simp at h
+
+end AdomProof
+
+-- @tg: verifies:: [[openspec:reasoning#Answers stay in the active domain]] {level: proof}
 /-- Every Term of an answer is in the active domain of the view and the rule
 base (the goal's constants included). -/
 theorem answers_adom (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) (ts : List Term) :
-    ts ∈ answers P g a s goal → ∀ t ∈ ts, t ∈ adom (goal :: P) (view g a) := sorry
+    ts ∈ answers P g a s goal → ∀ t ∈ ts, t ∈ adom (goal :: P) (view g a) :=
+  AdomProof.answers_adom_aux P g a s goal ts
 
 /-- Answers depend only on the elements visible in the view. -/
 theorem answers_view_congr (P : List DClause) (g g' : Graph) (a : AsOf) :
