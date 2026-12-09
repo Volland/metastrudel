@@ -2000,13 +2000,61 @@ theorem answers_scope_local (P : List DClause) (g g' : Graph) (a a' : AsOf) (m :
       ∀ x t, ofB g a s x t = ofB g' a' s x t) →
     answers P g a (.ctx m) goal = answers P g' a' (.ctx m) goal := sorry
 
+namespace ScopedProof
+
+theorem get_ne_here {s s' : Scope} {σ : Eval.Subst} {x : DTerm} (h : x ≠ .here) : x.get s σ = x.get s' σ := by
+  cases x <;> simp_all [DTerm.get]
+
+theorem mapM_get_congr {s s' : Scope} {σ : Eval.Subst} : ∀ {args : List DTerm},
+    (∀ x ∈ args, x ≠ .here) → args.mapM (·.get s σ) = args.mapM (·.get s' σ)
+  | [], _ => rfl
+  | x :: xs, h => by
+    simp only [List.mapM_cons]
+    rw [get_ne_here (s' := s') (h x (by simp)), mapM_get_congr (fun y hy => h y (by simp [hy]))]
+
+theorem answers_scoped_aux (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (m' : Id) (goal : DClause)
+    (hs : IsContext (view g a) s) (hh : ∀ x ∈ goal.args, x ≠ .here) :
+    answers P g a s { goal with body := [.scoped (.ref m') goal.body] } =
+      if PS.isContext (view g a) m' then answers P g a (.ctx m') goal else [] := by
+  have hs' : isContextB (view g a) s = true := hs
+  by_cases hc : PS.isContext (view g a) m' = true
+  · have hc' : isContextB (view g a) (.ctx m') = true := hc
+    simp only [hc, ite_true]
+    unfold answers
+    simp only [hs', hc', ite_true]
+    have hd : demanded P g a s { goal with body := [.scoped (.ref m') goal.body] } =
+        demanded P g a (.ctx m') goal := by
+      unfold demanded
+      simp [Lit.demandsL, Lit.demands, hc']
+    rw [hd]
+    congr 1
+    unfold evalClause
+    simp only [evalLits, evalLit, scopeOf, hc', ite_true, List.flatMap_singleton]
+    rw [List.flatMap_singleton']
+    have : (fun σ => List.mapM (fun x => DTerm.get s σ x) goal.args) =
+        fun σ => List.mapM (fun x => DTerm.get (Scope.ctx m') σ x) goal.args :=
+      funext fun σ => mapM_get_congr hh
+    rw [this]
+  · have : ¬ (PS.isContext (view g a) m' = true) := hc
+    simp only [this, ite_false]
+    unfold answers
+    simp only [hs', ite_true]
+    have h2 : isContextB (view g a) (.ctx m') = false := by
+      simpa [isContextB] using hc
+    simp [evalClause, evalLits, evalLit, scopeOf, h2, normTuples]
+
+end ScopedProof
+
 /-- `M |- G` in a clause: the answers of `scoped (ref m') body` in a scope
 equal those of `body` in `ctx m'` when m' is a Context, and are empty
-otherwise (ADR 0046). -/
+otherwise (ADR 0046). The goal's head arguments do not use `here`, which
+would read the outer scope on the left and `m'` on the right. -/
+-- @tg: verifies:: [[openspec:reasoning#Scoped goals in clauses]] {level: proof}
 theorem answers_scoped (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (m' : Id) (goal : DClause) :
-    IsContext (view g a) s →
+    IsContext (view g a) s → (∀ x ∈ goal.args, x ≠ DTerm.here) →
     answers P g a s { goal with body := [.scoped (.ref m') goal.body] } =
-      if PS.isContext (view g a) m' then answers P g a (.ctx m') goal else [] := sorry
+      if PS.isContext (view g a) m' then answers P g a (.ctx m') goal else [] :=
+  fun hs hh => ScopedProof.answers_scoped_aux P g a s m' goal hs hh
 
 /-- On goals without Calls, `answers` is M3's `eval` on the query `ofDecoded`
 gives, read as tuples of the (distinct) head variables. -/
