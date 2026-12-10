@@ -997,3 +997,307 @@ fn eq_with_constant_on_left_binds_variable() {
     );
     assert_eq!(sol.answers, vec![vec![r(ALICE)]], "eq(const, var) must bind the variable");
 }
+
+/* ---------- 5.4 (rest): the survivors of the second mutants run ---------- */
+
+use metastrudel_core::reason::{CHECK_EVERY_STEPS, CHECK_EVERY_VERSIONS};
+
+/// A pattern for `mel`: all slots empty, filled by the caller.
+fn pat(id: Option<QTerm>, t: Option<QTerm>, with_subtypes: bool) -> MatchPat {
+    MatchPat {
+        id: id.map(slot),
+        home: None,
+        ty: t.map(slot),
+        subject: None,
+        object: None,
+        with_subtypes,
+        shape: None,
+    }
+}
+
+/// Whether the goal-less rule `p :- <m>` holds in scope All over `view`.
+fn holds(view: &TestView, m: MatchPat) -> bool {
+    let g = goal(P, vec![]);
+    let rules = rb(&g, vec![cl(P, vec![], vec![QGoal::Match(m)])]);
+    let (sol, _) = run(&rules, &g, Scope::All, view);
+    assert_eq!(sol.outcome, Outcome::Complete);
+    !sol.answers.is_empty()
+}
+
+// kills goal_clause 66:22 `+=`, 67:33 `-`: the fresh variables are exactly the next free ones
+#[test]
+fn goal_clause_fresh_variables_are_the_next_free_ones() {
+    let g = Goal { pred: P, args: vec![Slot::Var(5), Slot::Any, Slot::Any, Slot::Var(2)] };
+    let c = goal_clause(&g);
+    assert_eq!(c.args, vec![QTerm::Var(5), QTerm::Var(6), QTerm::Var(7), QTerm::Var(2)]);
+    let none = Goal { pred: P, args: vec![Slot::Any] };
+    assert_eq!(goal_clause(&none).args, vec![QTerm::Var(0)]);
+}
+
+// kills compile 98:33 `&&`→`||`: only a Call of the clause's own SCC is an occurrence, so a
+// Call of a lower SCC adds no semi-naive pass (the firing count is exact: 4 for `ok`, then 3 + 2 + 1)
+#[test]
+fn a_call_of_a_lower_scc_adds_no_pass() {
+    let view = TestView::new([vec![ctx(TEAM42)], chain(3, TEAM42)].concat());
+    let g = goal(REACH, vec![gv(0), gv(1)]);
+    // `ok Z :- el Z _ Node.`, `reach X Y :- depends_on X Y.` and
+    // `reach X Z :- reach X Y, depends_on Y Z, ok Z.`
+    let rules = rb(
+        &g,
+        vec![
+            cl(P, vec![v(0)], vec![el(v(0), Some(k(NODE)))]),
+            cl(REACH, vec![v(0), v(1)], vec![mlink(DEPENDS_ON, v(0), v(1))]),
+            cl(
+                REACH,
+                vec![v(0), v(2)],
+                vec![call(REACH, vec![v(0), v(1)]), mlink(DEPENDS_ON, v(1), v(2)), call(P, vec![v(2)])],
+            ),
+        ],
+    );
+    let (sol, stats) = run(&rules, &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Complete, 6));
+    assert_eq!(stats.firings, 4 + 6);
+}
+
+// kills call 622:44 `&&`→`||`: of two occurrences of the SCC in a body, only the one
+// numbered for the pass reads the delta; the other reads the full relation
+#[test]
+fn non_linear_recursion_joins_old_with_new() {
+    let view = TestView::new([vec![ctx(TEAM42)], chain(4, TEAM42)].concat());
+    let g = goal(REACH, vec![gv(0), gv(1)]);
+    // `reach X Y :- depends_on X Y.` and `reach X Z :- reach X Y, reach Y Z.`
+    let rules = rb(
+        &g,
+        vec![
+            cl(REACH, vec![v(0), v(1)], vec![mlink(DEPENDS_ON, v(0), v(1))]),
+            cl(REACH, vec![v(0), v(2)], vec![call(REACH, vec![v(0), v(1)]), call(REACH, vec![v(1), v(2)])]),
+        ],
+    );
+    let (sol, _) = run(&rules, &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Complete, 10));
+}
+
+// kills push_const, lit_consts and program_consts → nothing: a constant of the
+// program is in the active domain, which an unbound `of` argument ranges over
+#[test]
+fn program_constants_are_in_the_active_domain() {
+    let view = TestView::new(vec![ctx(TEAM42)]);
+    let g = goal(P, vec![gv(0)]);
+    let int = Id(22);
+    let rules = rb(
+        &g,
+        vec![
+            // `p X :- of here X Int.`
+            cl(P, vec![v(0)], vec![of(v(0), int)]),
+            // the constants 777 (a comparison), 888 (a head argument) and 999 (a Call argument)
+            cl(Q, vec![v(0)], vec![eq(v(0), QTerm::Val(Value::Int(777)))]),
+            cl(Q, vec![QTerm::Val(Value::Int(888))], vec![]),
+            cl(REACH, vec![v(0)], vec![call(Q, vec![v(0)]), call(Q, vec![QTerm::Val(Value::Int(999))])]),
+        ],
+    );
+    let (sol, _) = run(&rules, &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!(sol.outcome, Outcome::Complete);
+    let got = set(&sol.answers);
+    for n in [777, 888, 999] {
+        assert!(got.contains(&vec![Term::Val(Value::Int(n))]), "{n} missing from {got:?}");
+    }
+}
+
+/// A Typer that records the Context of each call and answers `false`.
+struct Recorder(Mutex<Vec<Id>>);
+
+impl Typer for Recorder {
+    fn typed(&self, _: &(dyn ReadView + Sync), c: Id, _: &Term, _: Id, _: ExtJudgment) -> Result<bool, StoreError> {
+        self.0.lock().unwrap().push(c);
+        Ok(false)
+    }
+}
+
+// kills scope_ctx → default: `of` is judged in the scope's Context, or the root in All
+#[test]
+fn of_is_judged_in_the_scopes_context() {
+    let view = TestView::new(vec![ctx(TEAM42), ty(PERSON), atom(ALICE, TEAM42, PERSON)]);
+    let g = goal(P, vec![gv(0)]);
+    let rules = rb(&g, vec![cl(P, vec![v(0)], vec![el(v(0), None), of(v(0), PERSON)])]);
+    for (s, want) in [(Scope::Ctx(TEAM42), TEAM42), (Scope::All, p::ROOT)] {
+        let rec = Arc::new(Recorder(Mutex::new(vec![])));
+        let rsn = DatalogReasoner::new(rec.clone());
+        run_with(&rsn, &rules, &g, s, &view, big()).unwrap();
+        let seen = rec.0.lock().unwrap();
+        assert!(!seen.is_empty() && seen.iter().all(|&c| c == want), "{s:?}: {seen:?}");
+    }
+}
+
+/// A Typer that cancels its token on the first call and answers `false`.
+struct CancelOnFirst(CancelToken, AtomicUsize);
+
+impl Typer for CancelOnFirst {
+    fn typed(&self, _: &(dyn ReadView + Sync), _: Id, _: &Term, _: Id, _: ExtJudgment) -> Result<bool, StoreError> {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        self.0.cancel();
+        Ok(false)
+    }
+}
+
+// kills Meter::step 251:26 `+=`→`*=` and 252:29 `>=`→`<`: steps that read nothing
+// (Typer calls) see a cancellation exactly every CHECK_EVERY_STEPS steps
+#[test]
+fn cancellation_is_seen_every_check_interval_of_steps() {
+    let mut es = vec![ctx(TEAM42), ty(PERSON)];
+    es.extend((0..100u128).map(|i| atom(Id(1_000_000 + i), TEAM42, PERSON)));
+    let view = TestView::new(es);
+    let token = CancelToken::new();
+    let typer = Arc::new(CancelOnFirst(token.clone(), AtomicUsize::new(0)));
+    let rsn = DatalogReasoner::new(typer.clone());
+    // `p X T :- of here X T.`: one Typer call per pair of active-domain Terms
+    let g = goal(P, vec![gv(0), gv(1)]);
+    let rules = rb(&g, vec![cl(P, vec![v(0), v(1)], vec![call(builtin::OF, vec![here(), v(0), v(1)])])]);
+    let meter = BudgetMeter::new(big());
+    let (sol, _) = rsn.solve_stats(&rules, &g, Scope::Ctx(TEAM42), &view, &meter, &token).unwrap();
+    assert!(meter.versions_used() < CHECK_EVERY_VERSIONS, "the version check must not decide it");
+    assert_eq!((sol.outcome, sol.answers.len(), sol.steps_used), (Outcome::Cancelled, 0, CHECK_EVERY_STEPS));
+}
+
+// kills Meter::version 266:32 `>=`→`<`: a cancellation is seen every CHECK_EVERY_VERSIONS versions
+#[test]
+fn cancellation_is_seen_every_check_interval_of_versions() {
+    let g = goal(REACH, vec![gv(0), gv(1)]);
+    let mut view = TestView::new([vec![ctx(TEAM42)], chain(200, TEAM42)].concat());
+    let t = CancelToken::new();
+    view.cancel_at = Some((3, t.clone()));
+    let meter = BudgetMeter::new(big());
+    let (sol, _) = reasoner().solve_stats(&rb(&g, reach_clauses()), &g, Scope::Ctx(TEAM42), &view, &meter, &t).unwrap();
+    assert_eq!(sol.outcome, Outcome::Cancelled);
+    assert_eq!(meter.versions_used(), CHECK_EVERY_VERSIONS);
+}
+
+// kills supers 383:37 (drop `ty`): only `sub_of` Links make supertypes
+#[test]
+fn another_link_from_a_type_is_no_supertype() {
+    // TEAM7's type `Staff` has a depends_on Link to Context: that does not make TEAM7 a Context
+    let view = TestView::new(vec![
+        ty(STAFF),
+        link(Id(70330), p::ROOT, DEPENDS_ON, STAFF, r(p::CONTEXT)),
+        atom(TEAM7, p::ROOT, STAFF),
+        ty(PERSON),
+        atom(ALICE, TEAM7, PERSON),
+    ]);
+    let g = goal(P, vec![gv(0)]);
+    let (sol, _) = run(&rb(&g, vec![cl(P, vec![v(0)], vec![el(v(0), None)])]), &g, Scope::Ctx(TEAM7), &view);
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Complete, 0));
+}
+
+// kills relation 488:26 (guard → true): a predicate without clauses is not evaluated
+#[test]
+fn a_predicate_without_clauses_is_not_evaluated() {
+    let view = TestView::new(vec![ctx(TEAM42), ty(PERSON), atom(ALICE, TEAM42, PERSON)]);
+    let g = goal(P, vec![gv(0)]);
+    let rules = rb(&g, vec![cl(P, vec![v(0)], vec![el(v(0), None), not(vec![call(Q, vec![v(0)])])])]);
+    let (sol, stats) = run(&rules, &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!(sol.answers, vec![vec![r(ALICE)]]);
+    assert_eq!(stats.evaluated, vec![(P, Scope::Ctx(TEAM42))]);
+}
+
+fn two_teams() -> TestView {
+    TestView::new(vec![
+        ctx(TEAM42),
+        ctx(TEAM7),
+        ty(PERSON),
+        atom(ALICE, TEAM42, PERSON),
+        atom(BOB, TEAM42, PERSON),
+        atom(Id(70340), TEAM7, PERSON),
+    ])
+}
+
+// kills run_scc 623:20 (`!` deleted): a pair of the SCC in another scope is demanded and joins it
+#[test]
+fn a_pair_of_the_scc_in_another_scope_is_evaluated() {
+    let view = two_teams();
+    let g = goal(P, vec![gv(0)]);
+    // `p X :- el X _ Person.` and `p X :- within team7 (p X).`
+    let rules = rb(
+        &g,
+        vec![
+            cl(P, vec![v(0)], vec![el(v(0), Some(k(PERSON)))]),
+            cl(P, vec![v(0)], vec![within(k(TEAM7), vec![call(P, vec![v(0)])])]),
+        ],
+    );
+    let (sol, stats) = run(&rules, &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!(set(&sol.answers), set(&[vec![r(ALICE)], vec![r(BOB)], vec![r(Id(70340))]]));
+    assert_eq!(stats.evaluated, vec![(P, Scope::Ctx(TEAM42)), (P, Scope::Ctx(TEAM7))]);
+}
+
+// kills run_scc 537 (`!` before `demanded.contains`, `&&`→`||`): a pair demanded
+// many times in a round is evaluated once
+#[test]
+fn a_pair_demanded_twice_is_evaluated_once() {
+    let view = two_teams();
+    let g = goal(P, vec![gv(0)]);
+    // `p X :- el X _ Person, within team7 (p X).` is read once per person of the scope
+    let rules = rb(
+        &g,
+        vec![
+            cl(P, vec![v(0)], vec![el(v(0), Some(k(PERSON)))]),
+            cl(P, vec![v(0)], vec![el(v(0), Some(k(PERSON))), within(k(TEAM7), vec![call(P, vec![v(0)])])]),
+        ],
+    );
+    let (sol, stats) = run(&rules, &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!(set(&sol.answers), set(&[vec![r(ALICE)], vec![r(BOB)]]));
+    assert_eq!(stats.evaluated, vec![(P, Scope::Ctx(TEAM42)), (P, Scope::Ctx(TEAM7))]);
+}
+
+// kills lit 593:20 (`!` deleted): both sides of `;` are read
+#[test]
+fn both_sides_of_or_are_read() {
+    let view = TestView::new(vec![ctx(TEAM42), ty(PERSON), ty(OTHER), atom(ALICE, TEAM42, PERSON), atom(BOB, TEAM42, OTHER)]);
+    let g = goal(P, vec![gv(0)]);
+    let or = QGoal::Or(vec![el(v(0), Some(k(PERSON)))], vec![el(v(0), Some(k(OTHER)))]);
+    let (sol, _) = run(&rb(&g, vec![cl(P, vec![v(0)], vec![or])]), &g, Scope::Ctx(TEAM42), &view);
+    assert_eq!(set(&sol.answers), set(&[vec![r(ALICE)], vec![r(BOB)]]));
+}
+
+// kills lit 609:33 (guard → true): `within` a scope that is no Context reads nothing,
+// even when something is homed in it
+#[test]
+fn within_a_non_context_with_members_reads_nothing() {
+    let view = TestView::new(vec![ctx(TEAM42), ty(PERSON), atom(ALICE, TEAM42, PERSON), atom(BOB, ALICE, PERSON)]);
+    let g = goal(G, vec![gv(0)]);
+    let (sol, _) = run(
+        &rb(&g, vec![cl(G, vec![v(0)], vec![within(k(ALICE), vec![el(v(0), None)])])]),
+        &g,
+        Scope::All,
+        &view,
+    );
+    assert_eq!((sol.outcome, sol.answers.len()), (Outcome::Complete, 0));
+}
+
+// kills match_el 727:45 (`&&`→`||`): an Atom has no subject and no object
+#[test]
+fn an_atom_matches_no_subject_or_object_slot() {
+    let view = TestView::new(vec![ty(PERSON), atom(ALICE, p::ROOT, PERSON)]);
+    assert!(holds(&view, pat(Some(k(ALICE)), None, false)));
+    let mut m = pat(Some(k(ALICE)), None, false);
+    m.subject = Some(slot(v(0)));
+    assert!(!holds(&view, m));
+    let mut m = pat(Some(k(ALICE)), None, false);
+    m.object = Some(slot(v(0)));
+    assert!(!holds(&view, m));
+}
+
+// kills match_lit 707:44 (`&&`→`||`) and match_el 733:12 (`!` deleted): the type slot is
+// judged on a bound id, exactly or through `sub_of`
+#[test]
+fn a_bound_id_is_judged_against_the_type_slot() {
+    let view = TestView::new(vec![
+        ty(PERSON),
+        ty(EMPLOYEE),
+        ty(OTHER),
+        link(Id(70350), p::ROOT, p::SUB_OF, EMPLOYEE, r(PERSON)),
+        atom(ALICE, p::ROOT, EMPLOYEE),
+    ]);
+    let m = |t: Id, sub: bool| pat(Some(k(ALICE)), Some(k(t)), sub);
+    assert!(holds(&view, m(EMPLOYEE, false)));
+    assert!(!holds(&view, m(PERSON, false)), "exact: an Employee is not exactly a Person");
+    assert!(holds(&view, m(PERSON, true)), "with subtypes: an Employee is a Person");
+    assert!(!holds(&view, m(OTHER, true)), "with subtypes: an Employee is no Other");
+}
