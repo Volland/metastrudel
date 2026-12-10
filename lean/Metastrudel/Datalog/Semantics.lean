@@ -761,10 +761,6 @@ theorem answers_nodup (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goa
   · exact Query.nodup_eraseDups _
   · exact List.nodup_nil
 
-/-- Answers do not depend on clause order. -/
-theorem answers_perm (P P' : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) :
-    P.Perm P' → answers P g a s goal = answers P' g a s goal := sorry
-
 /-! ### Proof of `answers_adom`: every Term bound or derived stays in the active domain -/
 
 namespace AdomProof
@@ -2645,5 +2641,403 @@ theorem answers_demand (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (go
   obtain ⟨hctx, hdc, hDA⟩ := ClosureProof.demanded_closure P g a s goal hs
   exact DemandProof.demand_agree P g a _ I hctx hdc hDA h1 hStrat hI (s', p, ts) hd
 
+
+/-! ### Proof of `answers_perm`: clause order changes no list `answers` builds
+
+`stratify` reads the rule base through `nodes` (sorted, so equal), the members of
+`edges` and reachability; `relax` folds with `max`. `normFacts` and `normTuples` sort
+by an injective key, so they depend only on members: `naive` over the demanded
+pairs is the same list for both orders, given equal fuel (one arity per predicate
+makes `arity`, and so `naiveFuel`, order-free). -/
+
+namespace PermProof
+open Metastrudel.Eval (Subst)
+
+theorem pairwise_eraseDups {α : Type} [BEq α] [LawfulBEq α] {R : α → α → Prop} :
+    ∀ (n : Nat) (l : List α), l.length ≤ n → l.Pairwise R → l.eraseDups.Pairwise R
+  | 0, [], _, _ => by simp
+  | n + 1, [], _, _ => by simp
+  | 0, _ :: _, h, _ => by simp at h
+  | n + 1, x :: xs, h, hp => by
+    rw [List.eraseDups_cons, List.pairwise_cons]
+    rw [List.pairwise_cons] at hp
+    refine ⟨fun y hy => hp.1 y ?_, pairwise_eraseDups n _ ?_ (hp.2.filter _)⟩
+    · exact (List.mem_filter.mp (List.mem_eraseDups.mp hy)).1
+    · have := List.length_filter_le (fun b => !b == x) xs
+      simp at h; omega
+
+/-- Two duplicate-free lists sorted by an antisymmetric order with the same members are equal. -/
+theorem eq_of_sorted {α : Type} {le : α → α → Prop} (anti : ∀ a b, le a b → le b a → a = b)
+    {l₁ l₂ : List α} (d₁ : l₁.Nodup) (d₂ : l₂.Nodup) (p₁ : l₁.Pairwise le) (p₂ : l₂.Pairwise le)
+    (h : ∀ x, x ∈ l₁ ↔ x ∈ l₂) : l₁ = l₂ :=
+  List.Perm.eq_of_pairwise (fun a b _ _ => anti a b) p₁ p₂ ((List.perm_ext_iff_of_nodup d₁ d₂).2 h)
+
+/-- Sorting by an injective key and dropping duplicates depends only on the members. -/
+theorem canon {α : Type} [BEq α] [LawfulBEq α] (k : α → List Int) (hk : ∀ a b, k a = k b → a = b)
+    {l₁ l₂ : List α} (h : ∀ x, x ∈ l₁ ↔ x ∈ l₂) :
+    (l₁.mergeSort fun a b => decide (k a ≤ k b)).eraseDups = (l₂.mergeSort fun a b => decide (k a ≤ k b)).eraseDups := by
+  have htr : ∀ a b c : α, decide (k a ≤ k b) = true → decide (k b ≤ k c) = true → decide (k a ≤ k c) = true := by
+    intro a b c h1 h2; simp only [decide_eq_true_eq] at *; exact List.le_trans h1 h2
+  have htot : ∀ a b : α, (decide (k a ≤ k b) || decide (k b ≤ k a)) = true := by
+    intro a b; simp only [Bool.or_eq_true, decide_eq_true_eq]; exact List.le_total _ _
+  apply eq_of_sorted (le := fun a b => decide (k a ≤ k b) = true)
+  · intro a b h1 h2; simp only [decide_eq_true_eq] at h1 h2; exact hk a b (List.le_antisymm h1 h2)
+  · exact Query.nodup_eraseDups _
+  · exact Query.nodup_eraseDups _
+  · exact pairwise_eraseDups _ _ (Nat.le_refl _) (List.pairwise_mergeSort htr htot _)
+  · exact pairwise_eraseDups _ _ (Nat.le_refl _) (List.pairwise_mergeSort htr htot _)
+  · intro x; simp only [List.mem_eraseDups, List.mem_mergeSort]; exact h x
+
+theorem flatMap_termK_pf : ∀ (a b : List Term) (r₁ r₂ : List Int), a.length = b.length →
+    a.flatMap termK ++ r₁ = b.flatMap termK ++ r₂ → a = b ∧ r₁ = r₂
+  | [], [], _, _, _, h => by simpa using h
+  | [], _ :: _, _, _, hl, _ => by simp at hl
+  | _ :: _, [], _, _, hl, _ => by simp at hl
+  | x :: xs, y :: ys, r₁, r₂, hl, h => by
+    simp only [List.flatMap_cons, List.append_assoc] at h
+    obtain ⟨rfl, h'⟩ := termK_pf x y _ _ h
+    obtain ⟨rfl, rfl⟩ := flatMap_termK_pf xs ys r₁ r₂ (by simpa using hl) h'
+    exact ⟨rfl, rfl⟩
+
+theorem tupleK_inj (a b : List Term) (h : tupleK a = tupleK b) : a = b := by
+  simp only [tupleK, List.cons.injEq] at h
+  exact (flatMap_termK_pf a b [] [] (by omega) (by simpa using h.2)).1
+
+theorem tupleK_eq_iff {a b : List Term} : tupleK a = tupleK b ↔ a = b :=
+  ⟨tupleK_inj a b, fun h => h ▸ rfl⟩
+
+theorem raw_eq_iff {x y : Id} : ((x.raw : Int) = (y.raw : Int)) ↔ x = y := by
+  cases x; cases y; simp only [Id.mk.injEq]; exact Int.natCast_inj
+
+theorem factKey_inj (a b : Scope × Id × List Term) (h : factKey a = factKey b) : a = b := by
+  obtain ⟨s, p, ts⟩ := a; obtain ⟨s', p', ts'⟩ := b
+  cases s <;> cases s' <;> simp [factKey, scopeK, tupleK_eq_iff, raw_eq_iff] at h ⊢ <;> simp_all
+
+theorem sortIds_congr {l₁ l₂ : List Id} (h : ∀ x, x ∈ l₁ ↔ x ∈ l₂) : sortIds l₁ = sortIds l₂ := by
+  have htr : ∀ a b c : Id, decide (a.raw ≤ b.raw) = true → decide (b.raw ≤ c.raw) = true → decide (a.raw ≤ c.raw) = true := by
+    intro a b c h1 h2; simp only [decide_eq_true_eq] at *; omega
+  have htot : ∀ a b : Id, (decide (a.raw ≤ b.raw) || decide (b.raw ≤ a.raw)) = true := by
+    intro a b; simp only [Bool.or_eq_true, decide_eq_true_eq]; omega
+  unfold sortIds
+  apply eq_of_sorted (le := fun a b : Id => decide (a.raw ≤ b.raw) = true)
+  · intro a b h1 h2; simp only [decide_eq_true_eq] at h1 h2; cases a; cases b; simp only [Id.mk.injEq] at *; omega
+  · exact (List.mergeSort_perm _ _).nodup_iff.2 (Query.nodup_eraseDups _)
+  · exact (List.mergeSort_perm _ _).nodup_iff.2 (Query.nodup_eraseDups _)
+  · exact List.pairwise_mergeSort htr htot _
+  · exact List.pairwise_mergeSort htr htot _
+  · intro x; simp only [List.mem_mergeSort, List.mem_eraseDups]; exact h x
+
+theorem dstar_of {Q Q' : List DClause} (hd : ∀ p q, Dep Q p q → Dep Q' p q) {p q : Id} :
+    DependsStar Q p q → DependsStar Q' p q
+  | .refl _ => .refl _
+  | .step d r => .step (hd _ _ d) (dstar_of hd r)
+
+theorem lookup_map_none {β : Type} (N : List Id) (f : Id → β) (b : Id) (hb : b ∉ N) :
+    (N.map fun p => (p, f p)).lookup b = none := by
+  induction N with
+  | nil => rfl
+  | cons q rest ih =>
+    simp only [List.map_cons, List.lookup]
+    have hne : b ≠ q := fun e => hb (e ▸ List.mem_cons_self)
+    have : (b == q) = false := by simpa using hne
+    simp only [this]
+    exact ih (fun hm => hb (List.mem_cons_of_mem _ hm))
+
+section
+variable {P P' : List DClause} (h : P.Perm P')
+include h
+
+theorem edges_perm : (edges P).Perm (edges P') := h.flatMap_right _
+
+theorem nodes_eq : nodes P = nodes P' := by
+  unfold nodes
+  apply sortIds_congr
+  intro x
+  exact (((h.filter _).map _).append ((edges_perm h).map _)).mem_iff
+
+theorem dep_iff {p q : Id} : Dep P p q ↔ Dep P' p q := by
+  unfold Dep; simp only [(edges_perm h).mem_iff]
+
+theorem plus_iff {p x : Id} : Plus P p x ↔ Plus P' p x := by
+  constructor
+  · rintro ⟨y, hy, hr⟩
+    exact ⟨y, (dep_iff h).1 hy, dstar_of (fun _ _ => (dep_iff h).1) hr⟩
+  · rintro ⟨y, hy, hr⟩
+    exact ⟨y, (dep_iff h).2 hy, dstar_of (fun _ _ => (dep_iff h).2) hr⟩
+
+theorem Rfn_contains (p q : Id) : (Rfn P p).contains q = (Rfn P' p).contains q := by
+  by_cases hp : p ∈ nodes P
+  · have hp' : p ∈ nodes P' := nodes_eq h ▸ hp
+    apply Bool.eq_iff_iff.mpr
+    rw [List.contains_iff_mem, List.contains_iff_mem, Rfn_mem P hp, Rfn_mem P' hp', plus_iff h]
+  · have hp' : p ∉ nodes P' := nodes_eq h ▸ hp
+    unfold Rfn
+    rw [lookup_map_none _ _ _ hp, lookup_map_none _ _ _ hp']
+
+theorem compsOf_eq : compsOf P = compsOf P' := by
+  unfold compsOf sccs
+  rw [nodes_eq h]
+  simp only [Rfn_contains h]
+
+end
+
+theorem relax_perm {C : List (List Id)} {E E' : List (Id × Id × Bool)} (hE : E.Perm E') (w : Bool → Nat) :
+    ∀ n l, relax (compDeps C E) w n l = relax (compDeps C E') w n l
+  | 0, l => rfl
+  | n + 1, l => by
+    simp only [relax]
+    have : (compDeps C E).map (fun ds => ds.foldl (fun m x => max m (l.getD x.1 0 + w x.2)) 0) =
+        (compDeps C E').map (fun ds => ds.foldl (fun m x => max m (l.getD x.1 0 + w x.2)) 0) := by
+      unfold compDeps
+      simp only [List.map_map]
+      apply List.map_congr_left
+      intro comp _
+      simp only [Function.comp]
+      apply List.Perm.foldl_eq' (hE.filterMap _)
+      intro x _ y _ z
+      omega
+    rw [this]
+    exact relax_perm hE w n _
+
+theorem strataOf_perm {C : List (List Id)} {E E' : List (Id × Id × Bool)} (hE : E.Perm E') :
+    strataOf C E = strataOf C E' := by
+  unfold strataOf
+  simp only [relax_perm hE]
+
+theorem stratify_ok_of {P P' : List DClause} (h : P.Perm P') (S : List (List (List Id))) :
+    stratify P = .ok S → stratify P' = .ok S := by
+  intro hS
+  obtain ⟨hSe, hneg⟩ := stratify_ok_data P S hS
+  unfold stratify
+  simp only
+  split
+  · next a b n hf =>
+    exfalso
+    have hm := (edges_perm h).symm.mem_iff.mp (List.mem_of_find?_eq_some hf)
+    have hp := List.find?_some hf
+    change (n && (a == b || (Rfn P' b).contains a)) = true at hp
+    rw [← Rfn_contains h] at hp
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at hp
+    obtain ⟨rfl, hp⟩ := hp
+    have := hneg a b hm
+    rcases hp with hp | hp
+    · exact this.1 hp
+    · exact this.2 hp
+  · rw [hSe]
+    exact congrArg Except.ok ((congrArg (strataOf · (edges P)) (compsOf_eq h)).trans (strataOf_perm (edges_perm h))).symm
+
+section Dom
+variable (E : Env) (d' : List Term) (hd : ∀ t, t ∈ d' ↔ t ∈ E.dom)
+include hd
+
+theorem termCands_dom (s : Scope) (σ : Subst) (x : DTerm) (q : Term × Subst) :
+    q ∈ termCands { E with dom := d' } s σ x ↔ q ∈ termCands E s σ x := by
+  unfold termCands
+  split
+  · exact Iff.rfl
+  · simp only [List.mem_map]
+    constructor
+    · rintro ⟨t, ht, rfl⟩; exact ⟨t, (hd t).1 ht, rfl⟩
+    · rintro ⟨t, ht, rfl⟩; exact ⟨t, (hd t).2 ht, rfl⟩
+  · exact Iff.rfl
+
+theorem evalOf_dom (s : Scope) (σ : Subst) (args : List DTerm) (σ' : Subst) :
+    σ' ∈ evalOf { E with dom := d' } s σ args ↔ σ' ∈ evalOf E s σ args := by
+  unfold evalOf
+  split
+  · rename_i sc x t
+    cases sc <;> simp only [List.mem_flatMap, List.mem_filterMap, termCands_dom E d' hd, Prod.exists] <;> rfl
+  · exact Iff.rfl
+
+end Dom
+
+mutual
+theorem evalLit_dom (E : Env) (d' : List Term) (hd : ∀ t, t ∈ d' ↔ t ∈ E.dom) (b : Bool) (s : Scope) :
+    ∀ (σ : Subst) (l : Lit) (σ' : Subst), σ' ∈ evalLit { E with dom := d' } b s σ l ↔ σ' ∈ evalLit E b s σ l
+  | σ, .match_ m, σ' => Iff.rfl
+  | σ, .call p args, σ' => by
+    by_cases hof : p = Eval.Builtin.of
+    · simp only [evalLit, hof, ite_true]; exact evalOf_dom E d' hd s σ args σ'
+    · simp only [evalLit, hof, ite_false]
+  | σ, .cmp op a c, σ' => Iff.rfl
+  | σ, .neg body, σ' => by
+    have hemp := isEmpty_congr (evalLits_dom E d' hd true s σ body)
+    simp only [evalLit, hemp]
+  | σ, .or l r, σ' => by
+    simp only [evalLit, List.mem_append]
+    rw [evalLits_dom E d' hd b s σ l σ', evalLits_dom E d' hd b s σ r σ']
+  | σ, .scoped m body, σ' => by
+    simp only [evalLit]
+    cases scopeOf s σ m with
+    | none => exact Iff.rfl
+    | some s' =>
+      simp only
+      by_cases hc : isContextB E.V s' = true
+      · simp only [hc, ite_true]; exact evalLits_dom E d' hd b s' σ body σ'
+      · simp only [hc, ite_false, Bool.false_eq_true]
+theorem evalLits_dom (E : Env) (d' : List Term) (hd : ∀ t, t ∈ d' ↔ t ∈ E.dom) (b : Bool) (s : Scope) :
+    ∀ (σ : Subst) (ls : List Lit) (σ' : Subst), σ' ∈ evalLits { E with dom := d' } b s σ ls ↔ σ' ∈ evalLits E b s σ ls
+  | σ, [], σ' => Iff.rfl
+  | σ, l :: ls, σ' => by
+    simp only [evalLits, List.mem_flatMap]
+    constructor
+    · rintro ⟨τ, hτ, hr⟩
+      exact ⟨τ, (evalLit_dom E d' hd b s σ l τ).mp hτ, (evalLits_dom E d' hd b s τ ls σ').mp hr⟩
+    · rintro ⟨τ, hτ, hr⟩
+      exact ⟨τ, (evalLit_dom E d' hd b s σ l τ).mpr hτ, (evalLits_dom E d' hd b s τ ls σ').mpr hr⟩
+end
+
+theorem evalClause_dom (E : Env) (d' : List Term) (hd : ∀ t, t ∈ d' ↔ t ∈ E.dom) (s : Scope) (c : DClause)
+    (ts : List Term) : ts ∈ evalClause { E with dom := d' } s c ↔ ts ∈ evalClause E s c := by
+  unfold evalClause
+  simp only [List.mem_filterMap]
+  constructor
+  · rintro ⟨σ, hσ, hm⟩; exact ⟨σ, (evalLits_dom E d' hd false s _ c.body σ).mp hσ, hm⟩
+  · rintro ⟨σ, hσ, hm⟩; exact ⟨σ, (evalLits_dom E d' hd false s _ c.body σ).mpr hσ, hm⟩
+
+theorem tpOn_perm {Pc Pc' : List DClause} (hP : ∀ c, c ∈ Pc ↔ c ∈ Pc') (V : List Element) {dom dom' : List Term}
+    (hd : ∀ t, t ∈ dom' ↔ t ∈ dom) {D D' : List (Scope × Id)} (hD : ∀ d, d ∈ D ↔ d ∈ D') (lower I : FactSet)
+    (f : Scope × Id × List Term) : f ∈ tpOn Pc V dom D lower I ↔ f ∈ tpOn Pc' V dom' D' lower I := by
+  simp only [tpOn, List.mem_flatMap, List.mem_map, List.mem_filter]
+  constructor
+  · rintro ⟨d, hd0, c, ⟨hc, hh⟩, t, ht, rfl⟩
+    exact ⟨d, (hD d).1 hd0, c, ⟨(hP c).1 hc, hh⟩, t, (evalClause_dom ⟨V, dom, I, lower⟩ dom' hd _ c t).mpr ht, rfl⟩
+  · rintro ⟨d, hd0, c, ⟨hc, hh⟩, t, ht, rfl⟩
+    exact ⟨d, (hD d).2 hd0, c, ⟨(hP c).2 hc, hh⟩, t, (evalClause_dom ⟨V, dom, I, lower⟩ dom' hd _ c t).mp ht, rfl⟩
+
+theorem normFacts_congr {F F' : FactSet} (h : ∀ x, x ∈ F ↔ x ∈ F') : normFacts F = normFacts F' :=
+  canon factKey factKey_inj h
+
+theorem normTuples_congr {L L' : List (List Term)} (h : ∀ x, x ∈ L ↔ x ∈ L') : normTuples L = normTuples L' :=
+  canon tupleK tupleK_inj h
+
+theorem iter_congr (f f' : FactSet → FactSet) (hf : ∀ J, normFacts (J ++ f J) = normFacts (J ++ f' J)) :
+    ∀ n J, iter f n J = iter f' n J
+  | 0, _ => rfl
+  | n + 1, J => by
+    simp only [iter]
+    rw [hf J, iter_congr f f' hf n]
+
+theorem adom_perm {P P' : List DClause} (h : P.Perm P') (V : List Element) (t : Term) :
+    t ∈ adom P' V ↔ t ∈ adom P V := by
+  unfold adom
+  simp only [List.mem_eraseDups, List.mem_append, (h.flatMap_right DClause.consts).mem_iff]
+
+theorem naiveWith_perm {P P' : List DClause} (h : P.Perm P') (g : Graph) (a : AsOf) {D D' : List (Scope × Id)}
+    (hD : ∀ d, d ∈ D ↔ d ∈ D') (fuel : Nat) : naiveWith P g a D fuel = naiveWith P' g a D' fuel := by
+  unfold naiveWith
+  cases hS : stratify P with
+  | error e =>
+    cases hS' : stratify P' with
+    | error e' => rfl
+    | ok S => rw [stratify_ok_of h.symm S hS'] at hS; cases hS
+  | ok S =>
+    rw [stratify_ok_of h S hS]
+    simp only
+    congr 1
+    funext lower st
+    congr 2
+    apply iter_congr
+    intro J
+    apply normFacts_congr
+    intro x
+    simp only [List.mem_append]
+    exact or_congr Iff.rfl (tpOn_perm (fun c => (h.filter _).mem_iff) (view g a) (adom_perm h (view g a))
+      (fun d => by simp only [pairsOn, List.mem_filter, hD d]) lower (lower ++ J) x)
+
+theorem demandClose_perm {P P' : List DClause} (h : P.Perm P') (keep : Scope → Bool) (vars : List Scope) :
+    ∀ (n : Nat) (D D' : List (Scope × Id)), D.Nodup → D'.Nodup → (∀ d, d ∈ D ↔ d ∈ D') →
+      (demandClose P keep vars n D).Nodup ∧ (demandClose P' keep vars n D').Nodup ∧
+        ∀ d, d ∈ demandClose P keep vars n D ↔ d ∈ demandClose P' keep vars n D'
+  | 0, _, _, h1, h2, hm => ⟨h1, h2, hm⟩
+  | n + 1, D, D', h1, h2, hm => by
+    simp only [demandClose]
+    generalize hX : (D ++ D.flatMap fun (s, p) =>
+      (P.filter (·.head = p)).flatMap fun c => Lit.demandsL keep vars s c.body).eraseDups = X
+    generalize hX' : (D' ++ D'.flatMap fun (s, p) =>
+      (P'.filter (·.head = p)).flatMap fun c => Lit.demandsL keep vars s c.body).eraseDups = X'
+    have nX : X.Nodup := hX ▸ Query.nodup_eraseDups _
+    have nX' : X'.Nodup := hX' ▸ Query.nodup_eraseDups _
+    have mX : ∀ d, d ∈ X ↔ d ∈ X' := by
+      intro d; rw [← hX, ← hX']
+      simp only [List.mem_eraseDups, List.mem_append, List.mem_flatMap, List.mem_filter, h.mem_iff, hm]
+    have lX : X.length = X'.length := ((List.perm_ext_iff_of_nodup nX nX').2 mX).length_eq
+    have lD : D.length = D'.length := ((List.perm_ext_iff_of_nodup h1 h2).2 hm).length_eq
+    by_cases hc : X.length = D.length
+    · have hc' : X'.length = D'.length := by omega
+      simp only [hc, hc', ite_true]
+      exact ⟨h1, h2, hm⟩
+    · have hc' : ¬ X'.length = D'.length := by omega
+      simp only [hc, hc', ite_false]
+      exact demandClose_perm h keep vars n X X' nX nX' mX
+
+theorem demanded_perm {P P' : List DClause} (h : P.Perm P') (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) :
+    (demanded P g a s goal).Nodup ∧ (demanded P' g a s goal).Nodup ∧
+      ∀ d, d ∈ demanded P g a s goal ↔ d ∈ demanded P' g a s goal := by
+  unfold demanded
+  simp only
+  rw [nodes_eq h]
+  exact demandClose_perm h _ _ _ _ _ (Query.nodup_eraseDups _) (Query.nodup_eraseDups _) (fun _ => Iff.rfl)
+
+theorem arity_perm {P P' : List DClause} (h : P.Perm P')
+    (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length) (p : Id) :
+    arity P p = arity P' p := by
+  unfold arity
+  cases hf : P.find? (·.head = p) with
+  | none =>
+    cases hf' : P'.find? (·.head = p) with
+    | none => rfl
+    | some c =>
+      exfalso
+      have h0 := List.find?_eq_none.1 hf c (h.mem_iff.2 (List.mem_of_find?_eq_some hf'))
+      have h2 := List.find?_some hf'
+      exact h0 h2
+  | some c =>
+    cases hf' : P'.find? (·.head = p) with
+    | none =>
+      exfalso
+      have h0 := List.find?_eq_none.1 hf' c (h.mem_iff.1 (List.mem_of_find?_eq_some hf))
+      have h2 := List.find?_some hf
+      exact h0 h2
+    | some c' =>
+      have e1 := List.find?_some hf
+      have e2 := List.find?_some hf'
+      simp only [decide_eq_true_eq] at e1 e2
+      simp only [Option.map_some, Option.getD_some]
+      exact h1 c (List.mem_of_find?_eq_some hf) c' (h.mem_iff.2 (List.mem_of_find?_eq_some hf')) (e1.trans e2.symm)
+
+theorem naiveFuel_perm {P P' : List DClause} (h : P.Perm P')
+    (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length) (g : Graph) (a : AsOf)
+    {D D' : List (Scope × Id)} (hD : D.Perm D') : naiveFuel P g a D = naiveFuel P' g a D' := by
+  have hl : (adom P (view g a)).length = (adom P' (view g a)).length :=
+    ((List.perm_ext_iff_of_nodup (Query.nodup_eraseDups _) (Query.nodup_eraseDups _)).2
+      (fun t => (adom_perm h (view g a) t).symm)).length_eq
+  unfold naiveFuel
+  rw [hl]
+  simp only [arity_perm h h1]
+  exact hD.foldl_eq' (fun _ _ _ _ _ => by omega) 0
+
+end PermProof
+
+-- @tg: verifies:: [[openspec:reasoning#Answers are sets]] {level: proof}
+/-- Answers do not depend on clause order (when every predicate has one arity, which
+makes the fuel bound order-free). -/
+theorem answers_perm (P P' : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause)
+    (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length) :
+    P.Perm P' → answers P g a s goal = answers P' g a s goal := by
+  intro h
+  obtain ⟨n1, n2, hm⟩ := PermProof.demanded_perm h g a s goal
+  have hM : naive P g a (demanded P g a s goal) = naive P' g a (demanded P' g a s goal) := by
+    unfold naive
+    rw [PermProof.naiveFuel_perm h h1 g a ((List.perm_ext_iff_of_nodup n1 n2).2 hm)]
+    exact PermProof.naiveWith_perm h g a hm _
+  unfold answers
+  simp only [hM]
+  split
+  · apply PermProof.normTuples_congr
+    intro ts
+    exact PermProof.evalClause_dom ⟨view g a, adom P' (view g a), _, _⟩ (adom P (view g a))
+      (fun t => PermProof.adom_perm h.symm (view g a) t) s goal ts
+  · rfl
 
 end Metastrudel.Datalog
