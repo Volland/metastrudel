@@ -324,6 +324,22 @@ def IsPerfect (P : List DClause) (g : Graph) (a : AsOf) (I : FactSet) : Prop :=
       FSub (step (onPreds here I)) (onPreds here I) ∧
         ∀ K, FSub (step K) K → FSub (onPreds here I) K
 
+/-- `IsPerfect` over the pairs `D` instead of every pair: the facts live in `D`, and
+stratum by stratum the stratum's facts at `D` are the least set closed under the step. -/
+def IsPerfectOn (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (I : FactSet) : Prop :=
+  ∃ S, stratify P = .ok S ∧
+    (∀ f ∈ I, (f.1, f.2.1) ∈ D) ∧
+    ∀ k, k < S.length →
+      let below := (S.take k).flatten.flatten
+      let here := (S.getD k []).flatten
+      let lower := onPreds below I
+      let step := fun K => tpOn (clausesOn here P) (view g a) (adom P (view g a)) (pairsOn here D) lower (lower ++ K)
+      FSub (step (onPreds here I)) (onPreds here I) ∧
+        ∀ K, FSub (step K) K → FSub (onPreds here I) K
+
+theorem isPerfect_iff (P : List DClause) (g : Graph) (a : AsOf) (I : FactSet) :
+    IsPerfect P g a I ↔ IsPerfectOn P g a (allPairs P (view g a)) I := Iff.rfl
+
 /-! ## The naive evaluator -/
 
 /-- Add `f J` to `J` until nothing new appears, at most `fuel` times. -/
@@ -1666,9 +1682,9 @@ theorem iter_sub (f : FactSet → FactSet) (F : FactSet)
       · exact hf J hJ x h
 
 /-- One stratum of the naive evaluator. -/
-def stageF (P : List DClause) (g : Graph) (a : AsOf) (fuel : Nat) (lower : FactSet) (st : List (List Id)) : FactSet :=
+def stageF (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (fuel : Nat) (lower : FactSet) (st : List (List Id)) : FactSet :=
   normFacts (lower ++ iter (fun J => tpOn (clausesOn st.flatten P) (view g a) (adom P (view g a))
-    (pairsOn st.flatten (allPairs P (view g a))) lower (lower ++ J)) fuel [])
+    (pairsOn st.flatten (D)) lower (lower ++ J)) fuel [])
 
 theorem allPairs_ctx (P : List DClause) (V : List Element) : ∀ d ∈ allPairs P V, isContextB V d.1 = true := by
   intro d hd
@@ -1681,30 +1697,31 @@ theorem allPairs_ctx (P : List DClause) (V : List Element) : ∀ d ∈ allPairs 
 
 
 section Seq
-variable (P : List DClause) (g : Graph) (a : AsOf) (S : List (List (List Id))) (fuel : Nat)
+variable (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (S : List (List (List Id))) (fuel : Nat)
 
-def Rk (k : Nat) : FactSet := (S.take k).foldl (stageF P g a fuel) []
+def Rk (k : Nat) : FactSet := (S.take k).foldl (stageF P g a D fuel) []
 
 def stepJ (lower : FactSet) (ps : List Id) : FactSet → FactSet :=
-  fun J => tpOn (clausesOn ps P) (view g a) (adom P (view g a)) (pairsOn ps (allPairs P (view g a))) lower (lower ++ J)
+  fun J => tpOn (clausesOn ps P) (view g a) (adom P (view g a)) (pairsOn ps (D)) lower (lower ++ J)
 
-def Jk (k : Nat) : FactSet := iter (stepJ P g a (Rk P g a S fuel k) (S.getD k []).flatten) fuel []
+def Jk (k : Nat) : FactSet := iter (stepJ P g a D (Rk P g a D S fuel k) (S.getD k []).flatten) fuel []
 
 theorem R_succ {k : Nat} (hk : k < S.length) :
-    Rk P g a S fuel (k + 1) = normFacts (Rk P g a S fuel k ++ Jk P g a S fuel k) := by
+    Rk P g a D S fuel (k + 1) = normFacts (Rk P g a D S fuel k ++ Jk P g a D S fuel k) := by
   unfold Rk Jk
   rw [List.take_add_one, List.getElem?_eq_getElem hk, getD_of_lt _ _ hk]
   simp only [Option.toList_some, List.foldl_append, List.foldl_cons, List.foldl_nil]
   rfl
 
-theorem R_zero : Rk P g a S fuel 0 = [] := by simp [Rk]
+theorem R_zero : Rk P g a D S fuel 0 = [] := by simp [Rk]
 
 end Seq
 
 
 section Inv
-variable (P : List DClause) (g : Graph) (a : AsOf) (S : List (List (List Id)))
+variable (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (S : List (List (List Id)))
   (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length)
+  (hD : ∀ d ∈ D, isContextB (view g a) d.1 = true)
 
 theorem setup_el : ∀ e ∈ view g a, ∀ t ∈ elTerms e, t ∈ adom P (view g a) := by
   intro e he t ht
@@ -1716,34 +1733,35 @@ theorem setup_P : ∀ c ∈ P, ∀ u ∈ DClause.consts c, u ∈ adom P (view g 
   simp only [adom, List.mem_eraseDups, List.mem_append, List.mem_flatMap]
   exact Or.inr ⟨c, hc, hu⟩
 
-theorem setup_Ds : ∀ d ∈ allPairs P (view g a), ScopeOK (adom P (view g a)) d.1 :=
-  fun d hd => scopeOK_of_isContext (setup_el P g a) (allPairs_ctx P (view g a) d hd)
+include hD in
+theorem setup_Ds : ∀ d ∈ D, ScopeOK (adom P (view g a)) d.1 :=
+  fun d hd => scopeOK_of_isContext (setup_el P g a) (hD d hd)
 
-include h1 in
-theorem Jk_sub {k : Nat} (hl : FactsIn (adom P (view g a)) (Rk P g a S (naiveFuel P g a (allPairs P (view g a))) k)) :
-    ∀ x ∈ Jk P g a S (naiveFuel P g a (allPairs P (view g a))) k,
-      x ∈ space P (adom P (view g a)) (pairsOn (S.getD k []).flatten (allPairs P (view g a))) := by
+include h1 hD in
+theorem Jk_sub {k : Nat} (hl : FactsIn (adom P (view g a)) (Rk P g a D S (naiveFuel P g a (D)) k)) :
+    ∀ x ∈ Jk P g a D S (naiveFuel P g a (D)) k,
+      x ∈ space P (adom P (view g a)) (pairsOn (S.getD k []).flatten (D)) := by
   unfold Jk
   apply iter_sub _ _ _ _ _ (by intro x hx; simp at hx)
   intro J hJ
-  exact step_sub_space P g a rfl h1 (setup_el P g a) (setup_P P g a) _ (setup_Ds P g a) hl hJ
+  exact step_sub_space P g a rfl h1 (setup_el P g a) (setup_P P g a) _ (setup_Ds P g a D hD) hl hJ
 
-include h1 in
-theorem Jk_closed {k : Nat} (hl : FactsIn (adom P (view g a)) (Rk P g a S (naiveFuel P g a (allPairs P (view g a))) k)) :
-    FSub (stepJ P g a (Rk P g a S (naiveFuel P g a (allPairs P (view g a))) k) (S.getD k []).flatten
-      (Jk P g a S (naiveFuel P g a (allPairs P (view g a))) k))
-      (Jk P g a S (naiveFuel P g a (allPairs P (view g a))) k) := by
+include h1 hD in
+theorem Jk_closed {k : Nat} (hl : FactsIn (adom P (view g a)) (Rk P g a D S (naiveFuel P g a (D)) k)) :
+    FSub (stepJ P g a D (Rk P g a D S (naiveFuel P g a (D)) k) (S.getD k []).flatten
+      (Jk P g a D S (naiveFuel P g a (D)) k))
+      (Jk P g a D S (naiveFuel P g a (D)) k) := by
   unfold Jk
-  apply iter_fixed _ (space P (adom P (view g a)) (pairsOn (S.getD k []).flatten (allPairs P (view g a))))
+  apply iter_fixed _ (space P (adom P (view g a)) (pairsOn (S.getD k []).flatten (D)))
   · intro J hJ
-    exact step_sub_space P g a rfl h1 (setup_el P g a) (setup_P P g a) _ (setup_Ds P g a) hl hJ
+    exact step_sub_space P g a rfl h1 (setup_el P g a) (setup_P P g a) _ (setup_Ds P g a D hD) hl hJ
   · exact List.nodup_nil
   · intro x hx; simp at hx
-  · simpa using space_le_fuel P g a (allPairs P (view g a)) (S.getD k []).flatten
+  · simpa using space_le_fuel P g a (D) (S.getD k []).flatten
 
 theorem Jk_least {k : Nat} (K : FactSet)
-    (hK : FSub (stepJ P g a (Rk P g a S (naiveFuel P g a (allPairs P (view g a))) k) (S.getD k []).flatten K) K) :
-    FSub (Jk P g a S (naiveFuel P g a (allPairs P (view g a))) k) K := by
+    (hK : FSub (stepJ P g a D (Rk P g a D S (naiveFuel P g a (D)) k) (S.getD k []).flatten K) K) :
+    FSub (Jk P g a D S (naiveFuel P g a (D)) k) K := by
   unfold Jk
   apply iter_least _ K _ hK _ _ (by intro x hx; simp at hx)
   intro J J' hJ
@@ -1791,14 +1809,15 @@ theorem below_mono {S : List (List (List Id))} {k : Nat} (hk : k < S.length) {x 
 
 
 section Main
-variable (P : List DClause) (g : Graph) (a : AsOf) (S : List (List (List Id)))
+variable (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (S : List (List (List Id)))
   (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length)
+  (hD : ∀ d ∈ D, isContextB (view g a) d.1 = true)
 
-include h1 in
+include h1 hD in
 theorem Rk_inv : ∀ k, k ≤ S.length →
-    FactsIn (adom P (view g a)) (Rk P g a S (naiveFuel P g a (allPairs P (view g a))) k) ∧
-    ∀ x ∈ Rk P g a S (naiveFuel P g a (allPairs P (view g a))) k,
-      (x.1, x.2.1) ∈ allPairs P (view g a) ∧ x.2.1 ∈ (S.take k).flatten.flatten := by
+    FactsIn (adom P (view g a)) (Rk P g a D S (naiveFuel P g a (D)) k) ∧
+    ∀ x ∈ Rk P g a D S (naiveFuel P g a (D)) k,
+      (x.1, x.2.1) ∈ D ∧ x.2.1 ∈ (S.take k).flatten.flatten := by
   intro k
   induction k with
   | zero => intro _; simp [R_zero, FactsIn]
@@ -1806,10 +1825,10 @@ theorem Rk_inv : ∀ k, k ≤ S.length →
     intro hk
     have hk' : k < S.length := hk
     obtain ⟨hF, hP⟩ := ih (by omega)
-    rw [R_succ P g a S _ hk']
-    have hJ := Jk_sub P g a S h1 hF
-    have hJF : FactsIn (adom P (view g a)) (Jk P g a S (naiveFuel P g a (allPairs P (view g a))) k) :=
-      fun f hf => space_factsIn (fun d hd => setup_Ds P g a d (List.mem_filter.1 hd).1) f (hJ f hf)
+    rw [R_succ P g a D S _ hk']
+    have hJ := Jk_sub P g a D S h1 hD hF
+    have hJF : FactsIn (adom P (view g a)) (Jk P g a D S (naiveFuel P g a (D)) k) :=
+      fun f hf => space_factsIn (fun d hd => setup_Ds P g a D hD d (List.mem_filter.1 hd).1) f (hJ f hf)
     refine ⟨factsIn_norm (factsIn_append hF hJF), ?_⟩
     intro x hx
     rcases List.mem_append.1 (AdomProof.mem_normFacts.1 hx) with h | h
@@ -1820,8 +1839,8 @@ theorem Rk_inv : ∀ k, k ≤ S.length →
       exact ⟨hd, below_succ hk' (List.contains_iff_mem.1 hc)⟩
 
 theorem Rk_mono (k : Nat) : ∀ m, k ≤ m → m ≤ S.length →
-    ∀ x ∈ Rk P g a S (naiveFuel P g a (allPairs P (view g a))) k,
-      x ∈ Rk P g a S (naiveFuel P g a (allPairs P (view g a))) m := by
+    ∀ x ∈ Rk P g a D S (naiveFuel P g a (D)) k,
+      x ∈ Rk P g a D S (naiveFuel P g a (D)) m := by
   intro m
   induction m with
   | zero => intro hk _ x hx; have : k = 0 := by omega
@@ -1830,24 +1849,24 @@ theorem Rk_mono (k : Nat) : ∀ m, k ≤ m → m ≤ S.length →
     intro hk hm x hx
     by_cases hkm : k = m + 1
     · subst hkm; exact hx
-    · rw [R_succ P g a S _ (by omega)]
+    · rw [R_succ P g a D S _ (by omega)]
       exact AdomProof.mem_normFacts.2 (List.mem_append.2 (Or.inl (ih (by omega) (by omega) x hx)))
 
-include h1 in
+include h1 hD in
 theorem Jk_pred {k : Nat} (hk : k < S.length) {x : Scope × Id × List Term}
-    (hx : x ∈ Jk P g a S (naiveFuel P g a (allPairs P (view g a))) k) : x.2.1 ∈ (S.getD k []).flatten := by
-  have hF := (Rk_inv P g a S h1 k (by omega)).1
-  have := Jk_sub P g a S h1 hF x hx
+    (hx : x ∈ Jk P g a D S (naiveFuel P g a (D)) k) : x.2.1 ∈ (S.getD k []).flatten := by
+  have hF := (Rk_inv P g a D S h1 hD k (by omega)).1
+  have := Jk_sub P g a D S h1 hD hF x hx
   simp only [space, List.mem_flatMap, List.mem_map, pairsOn, List.mem_filter] at this
   obtain ⟨d, ⟨hd, hc⟩, ts, _, rfl⟩ := this
   exact List.contains_iff_mem.1 hc
 
-include h1 in
+include h1 hD in
 theorem Rk_below
     (hd : S.Pairwise (fun st st' => ∀ p, p ∈ st.flatten → p ∈ st'.flatten → False)) :
     ∀ m, m ≤ S.length → ∀ k, k ≤ m →
-      ∀ x ∈ Rk P g a S (naiveFuel P g a (allPairs P (view g a))) m,
-        x.2.1 ∈ (S.take k).flatten.flatten → x ∈ Rk P g a S (naiveFuel P g a (allPairs P (view g a))) k := by
+      ∀ x ∈ Rk P g a D S (naiveFuel P g a (D)) m,
+        x.2.1 ∈ (S.take k).flatten.flatten → x ∈ Rk P g a D S (naiveFuel P g a (D)) k := by
   intro m
   induction m with
   | zero => intro _ k hk x hx _; have : k = 0 := by omega
@@ -1857,71 +1876,72 @@ theorem Rk_below
     by_cases hkm : k = m + 1
     · subst hkm; exact hx
     · have hm' : m < S.length := hm
-      rw [R_succ P g a S _ hm'] at hx
+      rw [R_succ P g a D S _ hm'] at hx
       rcases List.mem_append.1 (AdomProof.mem_normFacts.1 hx) with h | h
       · exact ih (by omega) k (by omega) x h hb
-      · exact (below_disj hd (by omega) hm' hb (Jk_pred P g a S h1 hm' h)).elim
+      · exact (below_disj hd (by omega) hm' hb (Jk_pred P g a D S h1 hD hm' h)).elim
 
 
 
-theorem perfect_aux (P : List DClause) (g : Graph) (a : AsOf)
+theorem perfect_gen (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id))
+    (hD : ∀ d ∈ D, isContextB (view g a) d.1 = true)
     (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length)
-    (hStrat : Stratified P) : IsPerfect P g a (perfectModel P g a) := by
+    (hStrat : Stratified P) : IsPerfectOn P g a D (naive P g a D) := by
   obtain ⟨S, hS⟩ := stratify_complete P hStrat
   have hd := strata_disjoint P S hS
-  have hI : perfectModel P g a = Rk P g a S (naiveFuel P g a (allPairs P (view g a))) S.length := by
-    unfold perfectModel naive naiveWith
+  have hI : naive P g a D = Rk P g a D S (naiveFuel P g a D) S.length := by
+    unfold naive naiveWith
     rw [hS]
     simp [Rk]
     rfl
   rw [hI]
-  refine ⟨S, hS, fun f hf => ((Rk_inv P g a S h1 S.length (Nat.le_refl _)).2 f hf).1, ?_⟩
+  refine ⟨S, hS, fun f hf => ((Rk_inv P g a D S h1 hD S.length (Nat.le_refl _)).2 f hf).1, ?_⟩
   intro k hk
-  have hF := (Rk_inv P g a S h1 k (by omega)).1
+  have hF := (Rk_inv P g a D S h1 hD k (by omega)).1
   have hk1 : k + 1 ≤ S.length := hk
   have M1 : ∀ x, x ∈ onPreds (S.take k).flatten.flatten
-      (Rk P g a S (naiveFuel P g a (allPairs P (view g a))) S.length) ↔
-      x ∈ Rk P g a S (naiveFuel P g a (allPairs P (view g a))) k := by
+      (Rk P g a D S (naiveFuel P g a (D)) S.length) ↔
+      x ∈ Rk P g a D S (naiveFuel P g a (D)) k := by
     intro x
     unfold onPreds
     rw [List.mem_filter]
     constructor
     · rintro ⟨hx, hc⟩
-      exact Rk_below P g a S h1 hd S.length (Nat.le_refl _) k (by omega) x hx (List.contains_iff_mem.1 hc)
+      exact Rk_below P g a D S h1 hD hd S.length (Nat.le_refl _) k (by omega) x hx (List.contains_iff_mem.1 hc)
     · intro hx
-      exact ⟨Rk_mono P g a S k S.length (by omega) (Nat.le_refl _) x hx,
-        List.contains_iff_mem.2 ((Rk_inv P g a S h1 k (by omega)).2 x hx).2⟩
+      exact ⟨Rk_mono P g a D S k S.length (by omega) (Nat.le_refl _) x hx,
+        List.contains_iff_mem.2 ((Rk_inv P g a D S h1 hD k (by omega)).2 x hx).2⟩
   have M2 : ∀ x, x ∈ onPreds (S.getD k []).flatten
-      (Rk P g a S (naiveFuel P g a (allPairs P (view g a))) S.length) ↔
-      x ∈ Jk P g a S (naiveFuel P g a (allPairs P (view g a))) k := by
+      (Rk P g a D S (naiveFuel P g a (D)) S.length) ↔
+      x ∈ Jk P g a D S (naiveFuel P g a (D)) k := by
     intro x
     unfold onPreds
     rw [List.mem_filter]
     constructor
     · rintro ⟨hx, hc⟩
-      have hx1 := Rk_below P g a S h1 hd S.length (Nat.le_refl _) (k + 1) hk1 x hx
+      have hx1 := Rk_below P g a D S h1 hD hd S.length (Nat.le_refl _) (k + 1) hk1 x hx
         (below_succ hk (List.contains_iff_mem.1 hc))
-      rw [R_succ P g a S _ hk] at hx1
+      rw [R_succ P g a D S _ hk] at hx1
       rcases List.mem_append.1 (AdomProof.mem_normFacts.1 hx1) with h | h
-      · exact (below_disj hd (Nat.le_refl _) hk ((Rk_inv P g a S h1 k (by omega)).2 x h).2
+      · exact (below_disj hd (Nat.le_refl _) hk ((Rk_inv P g a D S h1 hD k (by omega)).2 x h).2
           (List.contains_iff_mem.1 hc)).elim
       · exact h
     · intro hx
-      refine ⟨Rk_mono P g a S (k + 1) S.length hk1 (Nat.le_refl _) x ?_,
-        List.contains_iff_mem.2 (Jk_pred P g a S h1 hk hx)⟩
-      rw [R_succ P g a S _ hk]
+      refine ⟨Rk_mono P g a D S (k + 1) S.length hk1 (Nat.le_refl _) x ?_,
+        List.contains_iff_mem.2 (Jk_pred P g a D S h1 hD hk hx)⟩
+      rw [R_succ P g a D S _ hk]
       exact AdomProof.mem_normFacts.2 (List.mem_append.2 (Or.inr hx))
   -- the step over the model's lower facts is the step over the stage's
-  have hlow : ∀ x, x ∈ Rk P g a S (naiveFuel P g a (allPairs P (view g a))) k ↔
+  have hlow : ∀ x, x ∈ Rk P g a D S (naiveFuel P g a (D)) k ↔
       x ∈ onPreds (S.take k).flatten.flatten
-        (Rk P g a S (naiveFuel P g a (allPairs P (view g a))) S.length) := fun x => (M1 x).symm
+        (Rk P g a D S (naiveFuel P g a (D)) S.length) := fun x => (M1 x).symm
   constructor
   · intro x hx
     simp only [] at hx
-    have hx' : x ∈ stepJ P g a (Rk P g a S (naiveFuel P g a (allPairs P (view g a))) k)
-        (S.getD k []).flatten (Jk P g a S (naiveFuel P g a (allPairs P (view g a))) k) := by
+    have hx' : x ∈ stepJ P g a D (Rk P g a D S (naiveFuel P g a (D)) k)
+        (S.getD k []).flatten (Jk P g a D S (naiveFuel P g a (D)) k) := by
       refine (tpOn_congr (clausesOn (S.getD k []).flatten P) (view g a) (adom P (view g a))
-        (pairsOn (S.getD k []).flatten (allPairs P (view g a))) _ _ _ _ ?_ ?_ x).mp hx
+        (pairsOn (S.getD k []).flatten (D)) _ _ _ _ ?_ ?_ x).mp hx
       · intro y; exact M1 y
       · intro y
         simp only [List.mem_append]
@@ -1932,14 +1952,14 @@ theorem perfect_aux (P : List DClause) (g : Graph) (a : AsOf)
         · rintro (h | h)
           · exact Or.inl ((M1 y).mpr h)
           · exact Or.inr ((M2 y).mpr h)
-    exact (M2 x).mpr (Jk_closed P g a S h1 hF x hx')
+    exact (M2 x).mpr (Jk_closed P g a D S h1 hD hF x hx')
   · intro K hK x hx
     simp only [] at hK
-    apply Jk_least P g a S _ ?_ x ((M2 x).mp hx)
+    apply Jk_least P g a D S _ ?_ x ((M2 x).mp hx)
     intro y hy
     apply hK
     refine (tpOn_congr (clausesOn (S.getD k []).flatten P) (view g a) (adom P (view g a))
-      (pairsOn (S.getD k []).flatten (allPairs P (view g a))) _ _ _ _ ?_ ?_ y).mpr hy
+      (pairsOn (S.getD k []).flatten (D)) _ _ _ _ ?_ ?_ y).mpr hy
     · intro z; exact M1 z
     · intro z
       simp only [List.mem_append]
@@ -1961,7 +1981,7 @@ which the fuel bound needs). -/
 theorem naive_isPerfect (P : List DClause) (g : Graph) (a : AsOf) :
     (∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length) →
     Stratified P → IsPerfect P g a (perfectModel P g a) :=
-  fun h1 hs => PerfProof.perfect_aux P g a h1 hs
+  fun h1 hs => PerfProof.perfect_gen P g a _ (PerfProof.allPairs_ctx P (view g a)) h1 hs
 
 -- @tg: verifies:: [[openspec:reasoning#Answers stay in the active domain]] {level: proof}
 /-- Every Term of an answer is in the active domain of the view and the rule
@@ -1976,13 +1996,6 @@ theorem answers_view_congr (P : List DClause) (g g' : Graph) (a : AsOf) :
   intro h
   funext s goal
   simp only [answers, naive, naiveWith, naiveFuel, demanded, tpOn, h]
-
-/-- Demand changes cost, not answers: on every demanded pair the naive
-evaluator over the demanded pairs agrees with the perfect model. -/
-theorem answers_demand (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) (I : FactSet) :
-    IsContext (view g a) s → IsPerfect P g a I →
-    ∀ s' p, (s', p) ∈ demanded P g a s goal →
-      ∀ ts, (s', p, ts) ∈ naive P g a (demanded P g a s goal) ↔ (s', p, ts) ∈ I := sorry
 
 /-- Answers in scope `ctx m` depend only on, for each scope reached from it,
 whether it is a Context, its members (as Elements) and `of` in it; plus the
@@ -2191,5 +2204,446 @@ theorem evalClause_local (E E' : Env) (Q : Scope × Id → Prop) (hA : Agree E E
     exact ⟨σ, (evalLits_local E E' Q hA false s _ c.body hq σ).mpr hσ, hm⟩
 
 end LocalProof
+
+/-! ## Demand-driven evaluation agrees with the perfect model
+
+On a set of pairs `D` closed under the demands of their clauses, the naive evaluator over `D`
+agrees with every perfect model on the facts at `D`: stratum by stratum the two least
+fixpoints read the same facts (`evalClause_local`). -/
+namespace DemandProof
+
+theorem mem_onPreds {ps : List Id} {F : FactSet} {f : Scope × Id × List Term} :
+    f ∈ onPreds ps F ↔ f ∈ F ∧ f.2.1 ∈ ps := by
+  unfold onPreds
+  rw [List.mem_filter, List.contains_iff_mem]
+
+theorem mem_pairsOn {ps : List Id} {D : List (Scope × Id)} {d : Scope × Id} :
+    d ∈ pairsOn ps D ↔ d ∈ D ∧ d.2 ∈ ps := by
+  unfold pairsOn
+  rw [List.mem_filter, List.contains_iff_mem]
+
+theorem tpOn_pair {Pc : List DClause} {V : List Element} {dom : List Term} {Ds : List (Scope × Id)}
+    {lo I : FactSet} {f : Scope × Id × List Term} (h : f ∈ tpOn Pc V dom Ds lo I) : (f.1, f.2.1) ∈ Ds := by
+  simp only [tpOn, List.mem_flatMap, List.mem_map] at h
+  obtain ⟨d, hd, c, hc, t, ht, rfl⟩ := h
+  exact hd
+
+theorem naive_strata (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id))
+    (hD : ∀ d ∈ D, isContextB (view g a) d.1 = true)
+    (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length)
+    (S : List (List (List Id))) (hS : stratify P = .ok S) :
+    ∀ x ∈ naive P g a D, x.2.1 ∈ (S.take S.length).flatten.flatten := by
+  have hI : naive P g a D = PerfProof.Rk P g a D S (naiveFuel P g a D) S.length := by
+    unfold naive naiveWith
+    rw [hS]
+    simp [PerfProof.Rk]
+    rfl
+  rw [hI]
+  exact fun x hx => ((PerfProof.Rk_inv P g a D S h1 hD S.length (Nat.le_refl _)).2 x hx).2
+
+section
+variable (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id))
+  (hdc : ∀ d ∈ D, ∀ c ∈ P, c.head = d.2 →
+    ∀ e ∈ Lit.demandsL (isContextB (view g a)) (scopeUniverse (view g a)).tail d.1 c.body, e ∈ D)
+  (hDA : ∀ d ∈ D, ∀ c ∈ P, c.head = d.2 → d ∈ allPairs P (view g a))
+
+include hdc hDA in
+theorem step_agree (here : List Id) (LN LI K K' : FactSet)
+    (hL : ∀ f : Scope × Id × List Term, (f.1, f.2.1) ∈ D → (f ∈ LN ↔ f ∈ LI))
+    (hK : ∀ f : Scope × Id × List Term, (f.1, f.2.1) ∈ D → (f ∈ K ↔ f ∈ K')) :
+    ∀ f : Scope × Id × List Term, (f.1, f.2.1) ∈ D → f.2.1 ∈ here →
+      (f ∈ tpOn (clausesOn here P) (view g a) (adom P (view g a)) (pairsOn here D) LN (LN ++ K) ↔
+       f ∈ tpOn (clausesOn here P) (view g a) (adom P (view g a))
+         (pairsOn here (allPairs P (view g a))) LI (LI ++ K')) := by
+  intro f hD hh
+  obtain ⟨s, p, ts⟩ := f
+  have hA : LocalProof.Agree ⟨view g a, adom P (view g a), LN ++ K, LN⟩
+      ⟨view g a, adom P (view g a), LI ++ K', LI⟩ (· ∈ D) := by
+    refine ⟨rfl, rfl, fun f hf => ?_⟩
+    simp only [List.mem_append]
+    exact ⟨or_congr (hL f hf).symm (hK f hf).symm, (hL f hf).symm⟩
+  simp only [tpOn, List.mem_flatMap, List.mem_map, Prod.mk.injEq]
+  constructor
+  · rintro ⟨⟨s1, p1⟩, hd, c, hc, t, ht, rfl, rfl, rfl⟩
+    have hcm := List.mem_filter.1 hc
+    have hcl := (List.mem_filter.1 hcm.1)
+    have hhead : c.head = p1 := by simpa using hcm.2
+    have hdm := mem_pairsOn.1 hd
+    have hq := hdc (s1, p1) hD c hcl.1 hhead
+    refine ⟨(s1, p1), mem_pairsOn.2 ⟨hDA (s1, p1) hD c hcl.1 hhead, hh⟩, c, hc, t, ?_, rfl, rfl, rfl⟩
+    exact (LocalProof.evalClause_local _ _ _ hA s1 c hq t).mp ht
+  · rintro ⟨⟨s1, p1⟩, hd, c, hc, t, ht, rfl, rfl, rfl⟩
+    have hcm := List.mem_filter.1 hc
+    have hcl := (List.mem_filter.1 hcm.1)
+    have hhead : c.head = p1 := by simpa using hcm.2
+    have hq := hdc (s1, p1) hD c hcl.1 hhead
+    refine ⟨(s1, p1), mem_pairsOn.2 ⟨hD, hh⟩, c, hc, t, ?_, rfl, rfl, rfl⟩
+    exact (LocalProof.evalClause_local _ _ _ hA s1 c hq t).mpr ht
+
+end
+
+theorem demand_agree (P : List DClause) (g : Graph) (a : AsOf) (D : List (Scope × Id)) (I : FactSet)
+    (hDctx : ∀ d ∈ D, isContextB (view g a) d.1 = true)
+    (hdc : ∀ d ∈ D, ∀ c ∈ P, c.head = d.2 →
+      ∀ e ∈ Lit.demandsL (isContextB (view g a)) (scopeUniverse (view g a)).tail d.1 c.body, e ∈ D)
+    (hDA : ∀ d ∈ D, ∀ c ∈ P, c.head = d.2 → d ∈ allPairs P (view g a))
+    (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length)
+    (hStrat : Stratified P) (hI : IsPerfect P g a I) :
+    ∀ f : Scope × Id × List Term, (f.1, f.2.1) ∈ D → (f ∈ naive P g a D ↔ f ∈ I) := by
+  have hN := PerfProof.perfect_gen P g a D hDctx h1 hStrat
+  obtain ⟨S, hS, hdI, hkI⟩ := hI
+  have hNS := naive_strata P g a D hDctx h1 S hS
+  generalize naive P g a D = N at hN hNS ⊢
+  obtain ⟨S', hS', hdN, hkN⟩ := hN
+  rw [hS] at hS'
+  cases hS'
+  have step : ∀ k (hk : k < S.length),
+      (∀ f : Scope × Id × List Term, (f.1, f.2.1) ∈ D → f.2.1 ∈ (S.take k).flatten.flatten → (f ∈ N ↔ f ∈ I)) →
+      ∀ f : Scope × Id × List Term, (f.1, f.2.1) ∈ D → f.2.1 ∈ (S.getD k []).flatten → (f ∈ N ↔ f ∈ I) := by
+    intro k hk ih
+    have hIk := hkI k hk
+    have hNk := hkN k hk
+    simp only at hIk hNk
+    obtain ⟨hI1, hI2⟩ := hIk
+    obtain ⟨hN1, hN2⟩ := hNk
+    generalize (S.take k).flatten.flatten = below at ih hI1 hI2 hN1 hN2
+    generalize (S.getD k []).flatten = here at hI1 hI2 hN1 hN2 ⊢
+    have hL : ∀ f : Scope × Id × List Term, (f.1, f.2.1) ∈ D → (f ∈ onPreds below N ↔ f ∈ onPreds below I) := by
+      intro f hf
+      rw [mem_onPreds, mem_onPreds]
+      constructor
+      · rintro ⟨h, hb⟩; exact ⟨(ih f hf hb).1 h, hb⟩
+      · rintro ⟨h, hb⟩; exact ⟨(ih f hf hb).2 h, hb⟩
+    obtain ⟨K0, hK0⟩ : ∃ K0 : FactSet, ∀ f, f ∈ K0 ↔ f ∈ onPreds here I ∧ (f.1, f.2.1) ∈ D :=
+      ⟨(onPreds here I).filter fun f => decide ((f.1, f.2.1) ∈ D), by intro f; simp [List.mem_filter]⟩
+    have c1 : FSub (tpOn (clausesOn here P) (view g a) (adom P (view g a)) (pairsOn here D)
+        (onPreds below N) (onPreds below N ++ K0)) K0 := by
+      intro f hf
+      have hp := mem_pairsOn.1 (tpOn_pair hf)
+      have hfa := (step_agree P g a D hdc hDA here _ _ K0 K0 hL (fun _ _ => Iff.rfl) f hp.1 hp.2).mp hf
+      have hm := PerfProof.tpOn_mono (clausesOn here P) (view g a) (adom P (view g a))
+        (pairsOn here (allPairs P (view g a))) (onPreds below I) (onPreds below I ++ K0)
+        (onPreds below I ++ onPreds here I)
+        (by
+          intro x hx
+          rcases List.mem_append.1 hx with h | h
+          · exact List.mem_append.2 (Or.inl h)
+          · exact List.mem_append.2 (Or.inr ((hK0 x).1 h).1)) f hfa
+      exact (hK0 f).2 ⟨hI1 f hm, hp.1⟩
+    have hNI : ∀ f : Scope × Id × List Term, (f.1, f.2.1) ∈ D → f.2.1 ∈ here → f ∈ N → f ∈ I := by
+      intro f hD hh hf
+      have := hN2 K0 c1 f (mem_onPreds.2 ⟨hf, hh⟩)
+      exact (mem_onPreds.1 ((hK0 f).1 this).1).1
+    obtain ⟨K1, hK1⟩ : ∃ K1 : FactSet, ∀ f, f ∈ K1 ↔
+        f ∈ onPreds here N ∨ (f ∈ onPreds here I ∧ (f.1, f.2.1) ∉ D) :=
+      ⟨onPreds here N ++ (onPreds here I).filter fun f => !decide ((f.1, f.2.1) ∈ D),
+        by intro f; simp [List.mem_filter]⟩
+    have hsub : FSub K1 (onPreds here I) := by
+      intro f hf
+      rcases (hK1 f).1 hf with h | h
+      · have hm := mem_onPreds.1 h
+        exact mem_onPreds.2 ⟨hNI f (hdN f hm.1) hm.2 hm.1, hm.2⟩
+      · exact h.1
+    have c2 : FSub (tpOn (clausesOn here P) (view g a) (adom P (view g a))
+        (pairsOn here (allPairs P (view g a))) (onPreds below I) (onPreds below I ++ K1)) K1 := by
+      intro f hf
+      have hp := mem_pairsOn.1 (tpOn_pair hf)
+      by_cases hD : (f.1, f.2.1) ∈ D
+      · have hK : ∀ f : Scope × Id × List Term, (f.1, f.2.1) ∈ D → (f ∈ onPreds here N ↔ f ∈ K1) := by
+          intro f hf
+          rw [hK1]
+          constructor
+          · exact Or.inl
+          · rintro (h | h)
+            · exact h
+            · exact absurd hf h.2
+        have := (step_agree P g a D hdc hDA here _ _ (onPreds here N) K1 hL hK f hD hp.2).mpr hf
+        exact (hK1 f).2 (Or.inl (hN1 f this))
+      · have hm := PerfProof.tpOn_mono (clausesOn here P) (view g a) (adom P (view g a))
+          (pairsOn here (allPairs P (view g a))) (onPreds below I) (onPreds below I ++ K1)
+          (onPreds below I ++ onPreds here I)
+          (by
+            intro x hx
+            rcases List.mem_append.1 hx with h | h
+            · exact List.mem_append.2 (Or.inl h)
+            · exact List.mem_append.2 (Or.inr (hsub x h))) f hf
+        exact (hK1 f).2 (Or.inr ⟨hI1 f hm, hD⟩)
+    intro f hD hh
+    constructor
+    · exact hNI f hD hh
+    · intro hf
+      have := hI2 K1 c2 f (mem_onPreds.2 ⟨hf, hh⟩)
+      rcases (hK1 f).1 this with h | h
+      · exact (mem_onPreds.1 h).1
+      · exact absurd hD h.2
+  have key : ∀ k, k ≤ S.length → ∀ f : Scope × Id × List Term, (f.1, f.2.1) ∈ D →
+      f.2.1 ∈ (S.take k).flatten.flatten → (f ∈ N ↔ f ∈ I) := by
+    intro k
+    induction k with
+    | zero => intro _ f _ hf; simp at hf
+    | succ k ih =>
+      intro hk f hD hf
+      have hk' : k < S.length := hk
+      have ihk := ih (Nat.le_of_succ_le hk)
+      rw [List.take_add_one, List.getElem?_eq_getElem hk'] at hf
+      simp only [Option.toList_some, List.flatten_append, List.flatten_cons, List.flatten_nil,
+        List.append_nil, List.mem_append] at hf
+      rcases hf with hf | hf
+      · exact ihk f hD hf
+      · have hf' : f.2.1 ∈ (S.getD k []).flatten := by rw [getD_of_lt _ _ hk']; exact hf
+        exact step k hk' ihk f hD hf'
+  intro f hD
+  constructor
+  · intro hf
+    exact (key S.length (Nat.le_refl _) f hD (hNS f hf)).1 hf
+  · intro hf
+    have hn : f.2.1 ∈ nodes P := by
+      have := hdI f hf
+      unfold allPairs at this
+      rw [List.mem_flatMap] at this
+      obtain ⟨_, _, hm⟩ := this
+      obtain ⟨y, hy, hyeq⟩ := List.mem_map.mp hm
+      simp only [Prod.mk.injEq] at hyeq
+      rw [← hyeq.2]; exact hy
+    obtain ⟨k, hk, hmem⟩ := node_stratum P S hS hn
+    have hm : f.2.1 ∈ (S.take S.length).flatten.flatten := by
+      rw [List.take_length]
+      obtain ⟨l, hl, hfl⟩ := List.mem_flatten.1 hmem
+      exact List.mem_flatten.2 ⟨l, List.mem_flatten.2 ⟨S[k], List.getElem_mem hk, hl⟩, hfl⟩
+    exact (key S.length (Nat.le_refl _) f hD hm).2 hf
+
+end DemandProof
+
+/-! ## The demand closure is closed
+
+`demandClose` reaches its fixpoint within its fuel: each round that changes the set adds a pair of
+`allPairs`, so at most |scopes| × |nodes| rounds change it. -/
+namespace ClosureProof
+
+mutual
+theorem demands_pred (keep : Scope → Bool) (vars : List Scope) (s : Scope) :
+    ∀ (l : Lit) (b : Bool) (e : Scope × Id), e ∈ Lit.demands keep vars s l →
+      e.2 ≠ Eval.Builtin.of ∧ e.2 ∈ (Lit.deps b l).map (·.1)
+  | .match_ _, b, e, h => by simp [Lit.demands] at h
+  | .cmp _ _ _, b, e, h => by simp [Lit.demands] at h
+  | .call p _, b, e, h => by
+    simp only [Lit.demands] at h
+    split at h
+    · simp at h
+    · rename_i hp
+      simp only [List.mem_singleton] at h
+      subst h
+      exact ⟨hp, by simp [Lit.deps]⟩
+  | .neg bd, b, e, h => by
+    simp only [Lit.demands] at h
+    simpa [Lit.deps] using demandsL_pred keep vars s bd true e h
+  | .or l r, b, e, h => by
+    simp only [Lit.demands, List.mem_append] at h
+    rcases h with h | h
+    · have := demandsL_pred keep vars s l b e h
+      exact ⟨this.1, by simp only [Lit.deps, List.map_append, List.mem_append]; exact Or.inl this.2⟩
+    · have := demandsL_pred keep vars s r b e h
+      exact ⟨this.1, by simp only [Lit.deps, List.map_append, List.mem_append]; exact Or.inr this.2⟩
+  | .scoped m bd, b, e, h => by
+    simp only [Lit.demands, List.mem_flatMap, List.mem_filter] at h
+    obtain ⟨s', _, hd⟩ := h
+    simpa [Lit.deps] using demandsL_pred keep vars s' bd b e hd
+theorem demandsL_pred (keep : Scope → Bool) (vars : List Scope) (s : Scope) :
+    ∀ (ls : List Lit) (b : Bool) (e : Scope × Id), e ∈ Lit.demandsL keep vars s ls →
+      e.2 ≠ Eval.Builtin.of ∧ e.2 ∈ (Lit.depsL b ls).map (·.1)
+  | [], b, e, h => by simp [Lit.demandsL] at h
+  | l :: ls, b, e, h => by
+    simp only [Lit.demandsL, List.mem_append] at h
+    rcases h with h | h
+    · have := demands_pred keep vars s l b e h
+      exact ⟨this.1, by simp only [Lit.depsL, List.map_append, List.mem_append]; exact Or.inl this.2⟩
+    · have := demandsL_pred keep vars s ls b e h
+      exact ⟨this.1, by simp only [Lit.depsL, List.map_append, List.mem_append]; exact Or.inr this.2⟩
+end
+
+theorem mem_sortIds {l : List Id} {x : Id} : x ∈ sortIds l ↔ x ∈ l := by
+  unfold sortIds
+  rw [List.mem_mergeSort, List.mem_eraseDups]
+
+theorem head_mem_nodes {P : List DClause} {c : DClause} (hc : c ∈ P) (hh : c.head ≠ Eval.Builtin.of) :
+    c.head ∈ nodes P := by
+  unfold nodes
+  rw [mem_sortIds, List.mem_append]
+  exact Or.inl (List.mem_map.2 ⟨c, List.mem_filter.2 ⟨hc, by simpa using hh⟩, rfl⟩)
+
+theorem dep_mem_nodes {P : List DClause} {c : DClause} (hc : c ∈ P) (hh : c.head ≠ Eval.Builtin.of)
+    {q : Id} (hq : q ∈ (Lit.depsL false c.body).map (·.1)) : q ∈ nodes P := by
+  unfold nodes
+  rw [mem_sortIds, List.mem_append]
+  right
+  obtain ⟨⟨q', n⟩, hqn, rfl⟩ := List.mem_map.1 hq
+  refine List.mem_map.2 ⟨(c.head, q', n), ?_, rfl⟩
+  unfold edges
+  rw [List.mem_flatMap]
+  exact ⟨c, hc, by simp only [hh, ite_false]; exact List.mem_map.2 ⟨(q', n), hqn, rfl⟩⟩
+
+theorem ctx_mem_universe {V : List Element} {s : Scope} (h : isContextB V s = true) : s ∈ scopeUniverse V := by
+  cases s with
+  | all => simp [scopeUniverse]
+  | ctx m => exact List.mem_of_mem_tail (LocalProof.ctx_mem_tail h)
+
+theorem mem_allPairs {P : List DClause} {V : List Element} {s : Scope} {q : Id}
+    (hs : s ∈ scopeUniverse V) (hq : q ∈ nodes P) : (s, q) ∈ allPairs P V := by
+  unfold allPairs
+  exact List.mem_flatMap.2 ⟨s, hs, List.mem_map.2 ⟨q, hq, rfl⟩⟩
+
+theorem length_allPairs (P : List DClause) (V : List Element) :
+    (allPairs P V).length = (scopeUniverse V).length * (nodes P).length := by
+  unfold allPairs
+  rw [List.length_flatMap]
+  simp only [List.length_map]
+  exact FuelProof.sum_const _ _
+
+/-- A pair with a Context scope and a predicate other than `of` that has a clause is a pair
+of the rule base. -/
+theorem pair_mem {P : List DClause} {V : List Element} {d : Scope × Id}
+    (hc : isContextB V d.1 = true) {c : DClause} (hcP : c ∈ P) (hh : c.head = d.2)
+    (hne : d.2 ≠ Eval.Builtin.of) : d ∈ allPairs P V := by
+  have := mem_allPairs (P := P) (ctx_mem_universe hc) (hh ▸ head_mem_nodes hcP (hh ▸ hne) : d.2 ∈ nodes P)
+  exact this
+
+
+section Close
+variable (P : List DClause) (V : List Element) (D0 : List (Scope × Id))
+
+/-- What every pair of the closure satisfies. -/
+def Inv (D : List (Scope × Id)) : Prop :=
+  ∀ d ∈ D, isContextB V d.1 = true ∧ d.2 ≠ Eval.Builtin.of ∧ (d ∈ D0 ∨ d ∈ allPairs P V)
+
+theorem new_inv {D : List (Scope × Id)} (hI : Inv P V D0 D) {d : Scope × Id} (hd : d ∈ D) {c : DClause}
+    (hc : c ∈ P) (hh : c.head = d.2) {e : Scope × Id}
+    (he : e ∈ Lit.demandsL (isContextB V) (scopeUniverse V).tail d.1 c.body) :
+    isContextB V e.1 = true ∧ e.2 ≠ Eval.Builtin.of ∧ (e ∈ D0 ∨ e ∈ allPairs P V) := by
+  obtain ⟨hctx, hne, _⟩ := hI d hd
+  have hk : ∀ x, isContextB V x = true → isContextB V x = true := fun _ h => h
+  have hv : ∀ x ∈ (scopeUniverse V).tail, isContextB V x = true := by
+    intro x hx
+    simp only [scopeUniverse, List.tail_cons, List.mem_map, List.mem_eraseDups, List.mem_filter] at hx
+    obtain ⟨m, ⟨e, ⟨he, hc⟩, rfl⟩, rfl⟩ := hx
+    simpa [isContextB] using hc
+  have hec := AdomProof.demandsL_ctx hk hv hctx c.body e he
+  have hp := demandsL_pred (isContextB V) (scopeUniverse V).tail d.1 c.body false e he
+  refine ⟨hec, hp.1, Or.inr ?_⟩
+  have hhne : c.head ≠ Eval.Builtin.of := hh ▸ hne
+  exact mem_allPairs (ctx_mem_universe hec) (dep_mem_nodes hc hhne hp.2)
+
+def Closed (D : List (Scope × Id)) : Prop :=
+  ∀ d ∈ D, ∀ c ∈ P, c.head = d.2 →
+    ∀ e ∈ Lit.demandsL (isContextB V) (scopeUniverse V).tail d.1 c.body, e ∈ D
+
+theorem demandClose_closed : ∀ (n : Nat) (D : List (Scope × Id)), D.Nodup → Inv P V D0 D →
+    D0.length + (allPairs P V).length < D.length + n →
+    (∀ d ∈ D, d ∈ demandClose P (isContextB V) (scopeUniverse V).tail n D) ∧
+    Closed P V (demandClose P (isContextB V) (scopeUniverse V).tail n D) ∧
+    Inv P V D0 (demandClose P (isContextB V) (scopeUniverse V).tail n D) := by
+  intro n
+  induction n with
+  | zero =>
+    intro D hnd hI hlen
+    exfalso
+    have hsub : ∀ d ∈ D, d ∈ D0 ++ allPairs P V := fun d hd => by
+      rcases (hI d hd).2.2 with h | h
+      · exact List.mem_append.2 (Or.inl h)
+      · exact List.mem_append.2 (Or.inr h)
+    have := List.Nodup.length_le_of_subset hnd hsub
+    simp only [List.length_append] at this
+    omega
+  | succ n ih =>
+    intro D hnd hI hlen
+    rw [demandClose]
+    dsimp only
+    generalize hD' : (D ++ D.flatMap fun (s, p) =>
+      (P.filter (·.head = p)).flatMap fun c => Lit.demandsL (isContextB V) (scopeUniverse V).tail s c.body).eraseDups
+      = D'
+    have hDD' : ∀ d ∈ D, d ∈ D' := fun d hd => by
+      rw [← hD', List.mem_eraseDups]; exact List.mem_append.2 (Or.inl hd)
+    have hnew : ∀ d ∈ D, ∀ c ∈ P, c.head = d.2 →
+        ∀ e ∈ Lit.demandsL (isContextB V) (scopeUniverse V).tail d.1 c.body, e ∈ D' := by
+      intro d hd c hc hh e he
+      rw [← hD', List.mem_eraseDups, List.mem_append]
+      right
+      rw [List.mem_flatMap]
+      obtain ⟨s, p⟩ := d
+      exact ⟨(s, p), hd, List.mem_flatMap.2 ⟨c, List.mem_filter.2 ⟨hc, by simpa using hh⟩, he⟩⟩
+    have hInv' : Inv P V D0 D' := by
+      intro e he
+      rw [← hD', List.mem_eraseDups, List.mem_append] at he
+      rcases he with he | he
+      · exact hI e he
+      · simp only [List.mem_flatMap] at he
+        obtain ⟨⟨s, p⟩, hsp, c, hc, hdd⟩ := he
+        have hcm := List.mem_filter.1 hc
+        exact new_inv P V D0 hI hsp hcm.1 (by simpa using hcm.2) hdd
+    have hnd' : D'.Nodup := hD' ▸ Query.nodup_eraseDups _
+    have hle : D.length ≤ D'.length := List.Nodup.length_le_of_subset hnd hDD'
+    split
+    · rename_i heq
+      have hsup := PerfProof.sup_of_len D D' hnd hDD' hnd' (by omega)
+      refine ⟨fun d hd => hd, ?_, hI⟩
+      intro d hd c hc hh e he
+      exact hsup e (hnew d hd c hc hh e he)
+    · rename_i hne
+      obtain ⟨h1, h2, h3⟩ := ih D' hnd' hInv' (by omega)
+      exact ⟨fun d hd => h1 d (hDD' d hd), h2, h3⟩
+
+end Close
+
+theorem demanded_closure (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause)
+    (hs : isContextB (view g a) s = true) :
+    (∀ d ∈ demanded P g a s goal, isContextB (view g a) d.1 = true) ∧
+    (∀ d ∈ demanded P g a s goal, ∀ c ∈ P, c.head = d.2 →
+      ∀ e ∈ Lit.demandsL (isContextB (view g a)) (scopeUniverse (view g a)).tail d.1 c.body,
+        e ∈ demanded P g a s goal) ∧
+    (∀ d ∈ demanded P g a s goal, ∀ c ∈ P, c.head = d.2 → d ∈ allPairs P (view g a)) := by
+  have hk : ∀ x, isContextB (view g a) x = true → isContextB (view g a) x = true := fun _ h => h
+  have hv : ∀ x ∈ (scopeUniverse (view g a)).tail, isContextB (view g a) x = true := by
+    intro x hx
+    simp only [scopeUniverse, List.tail_cons, List.mem_map, List.mem_eraseDups, List.mem_filter] at hx
+    obtain ⟨m, ⟨e, ⟨he, hc⟩, rfl⟩, rfl⟩ := hx
+    simpa [isContextB] using hc
+  have hnd : ((Lit.demandsL (isContextB (view g a)) (scopeUniverse (view g a)).tail s goal.body).eraseDups).Nodup :=
+    Query.nodup_eraseDups _
+  have hI0 : Inv P (view g a) ((Lit.demandsL (isContextB (view g a)) (scopeUniverse (view g a)).tail s goal.body).eraseDups)
+      ((Lit.demandsL (isContextB (view g a)) (scopeUniverse (view g a)).tail s goal.body).eraseDups) := by
+    intro d hd
+    have hd' := (List.mem_eraseDups).1 hd
+    exact ⟨AdomProof.demandsL_ctx hk hv hs _ d hd',
+      (demandsL_pred _ _ s goal.body false d hd').1, Or.inl hd⟩
+  have hlen : ((Lit.demandsL (isContextB (view g a)) (scopeUniverse (view g a)).tail s goal.body).eraseDups).length +
+      (allPairs P (view g a)).length <
+      ((Lit.demandsL (isContextB (view g a)) (scopeUniverse (view g a)).tail s goal.body).eraseDups).length +
+      (((scopeUniverse (view g a)).length + 1) * ((nodes P).length + 1) + 1) := by
+    rw [length_allPairs]
+    have := Nat.mul_le_mul (Nat.le_add_right (scopeUniverse (view g a)).length 1) (Nat.le_add_right (nodes P).length 1)
+    omega
+  obtain ⟨_, hcl, hinv⟩ := demandClose_closed P (view g a) _ _ _ hnd hI0 hlen
+  unfold demanded
+  dsimp only
+  refine ⟨fun d hd => (hinv d hd).1, hcl, ?_⟩
+  intro d hd c hc hh
+  exact pair_mem (hinv d hd).1 hc hh (hinv d hd).2.1
+
+end ClosureProof
+
+-- @tg: verifies:: [[openspec:reasoning#Demand-driven evaluation]] {level: proof}
+/-- Demand changes cost, not answers: on every demanded pair the naive
+evaluator over the demanded pairs agrees with the perfect model (when every predicate has one
+arity, which the fuel bound needs). -/
+theorem answers_demand (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClause) (I : FactSet)
+    (h1 : ∀ c ∈ P, ∀ c' ∈ P, c.head = c'.head → c.args.length = c'.args.length) :
+    IsContext (view g a) s → IsPerfect P g a I →
+    ∀ s' p, (s', p) ∈ demanded P g a s goal →
+      ∀ ts, (s', p, ts) ∈ naive P g a (demanded P g a s goal) ↔ (s', p, ts) ∈ I := by
+  intro hs hI s' p hd ts
+  obtain ⟨S, hS, _⟩ := id hI
+  have hStrat := stratify_stratified P S hS
+  obtain ⟨hctx, hdc, hDA⟩ := ClosureProof.demanded_closure P g a s goal hs
+  exact DemandProof.demand_agree P g a _ I hctx hdc hDA h1 hStrat hI (s', p, ts) hd
+
 
 end Metastrudel.Datalog
