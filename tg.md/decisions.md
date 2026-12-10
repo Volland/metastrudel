@@ -1189,6 +1189,8 @@ An SCC routes to Datalog exactly when it and every SCC below it are in the fragm
 
 The query body is not routed; it stays with M3's executor, which hands each Call to the reasoner. Router findings are notes from a closed list: the fragment reason, `floundering-risk`, `not-stratified`, `foreign-clause` and `typing-clause-ignored`. Apart from the route, `extUnderNeg` reads the view's Schema and fails a solve with `external-under-negation` when a `not` reaches an `of` whose type has an External refinement.
 
+`route_downward_closed` in `lean/Metastrudel/Datalog/Route.lean` proves that a Datalog SCC depends only on Datalog SCCs. Its proof rests on `rbSCCs_pairwise`: the rule base's components are disjoint because reachability over any edge list is exact at the fuel `rbSCCs` uses, so `sccs` needs no change.
+
 ## One Reasoner trait over both engines
 
 Both engines implement `Reasoner::solve`, which returns the deduplicated answer set with an `Outcome` and the steps used; `RoutedReasoner` in the new `metastrudel-engine` crate routes SCCs between them (add-reasoning D5).

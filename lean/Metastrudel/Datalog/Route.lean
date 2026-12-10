@@ -367,10 +367,265 @@ def route (rb : RuleBase) : List (List Id × Route) :=
       below.all fun (_, b, _) => acc.any fun (c, r) => c.contains b && r == .datalog
     acc ++ [(comp, if ok then .datalog else .leanElpi)]) []
 
+/-! ## Routing is downward closed
+
+The reachability facts of `Strata.lean`, restated over any edge list, make the
+components of the rule base's own graph disjoint; `route` lists each once, and a
+`datalog` component's outgoing edges reach `datalog` components listed before it. -/
+
+/-- One step or more along the edge list `E`. -/
+inductive EPlus (E : List (Id × Id × Bool)) : Id → Id → Prop
+  | one {a b : Id} {n : Bool} : (a, b, n) ∈ E → EPlus E a b
+  | tail {a b c : Id} {n : Bool} : EPlus E a b → (b, c, n) ∈ E → EPlus E a c
+
+theorem EPlus.trans {E : List (Id × Id × Bool)} {a b c : Id} (h1 : EPlus E a b) (h2 : EPlus E b c) :
+    EPlus E a c := by
+  induction h2 with
+  | one h => exact .tail h1 h
+  | tail _ h ih => exact .tail ih h
+
+theorem succs_edge {E : List (Id × Id × Bool)} {p x : Id} (h : x ∈ succs E p) : ∃ n, (p, x, n) ∈ E := by
+  unfold succs at h
+  rw [List.mem_filterMap] at h
+  obtain ⟨⟨a, b, n⟩, hm, he⟩ := h
+  by_cases hap : a = p
+  · simp only [hap, ite_true, Option.some.injEq] at he
+    subst he; subst hap; exact ⟨n, hm⟩
+  · simp [hap] at he
+
+theorem edge_succs {E : List (Id × Id × Bool)} {p x : Id} {n : Bool} (h : (p, x, n) ∈ E) :
+    x ∈ succs E p := by
+  unfold succs; rw [List.mem_filterMap]; exact ⟨_, h, by simp⟩
+
+/-- The breadth-first closure over `E` reports only nodes one step or more away. -/
+theorem closure_eplus (E : List (Id × Id × Bool)) (p : Id) :
+    ∀ (fuel : Nat) (seen frontier : List Id), (∀ x ∈ seen, EPlus E p x) →
+      (∀ x ∈ frontier, x ∈ seen) → ∀ x ∈ closure (succs E) fuel seen frontier, EPlus E p x := by
+  intro fuel
+  induction fuel with
+  | zero => intro seen frontier hs _ x hx; exact hs x (by simpa [closure] using hx)
+  | succ n ih =>
+    intro seen frontier hs hf x hx
+    unfold closure at hx
+    dsimp only at hx
+    split at hx
+    · exact hs x hx
+    · refine ih _ _ ?_ ?_ x hx
+      · intro y hy
+        rcases List.mem_append.mp hy with hy | hy
+        · exact hs y hy
+        · have hy' := (List.mem_filter.mp hy).1
+          rw [List.mem_eraseDups, List.mem_flatMap] at hy'
+          obtain ⟨f, hfm, hyf⟩ := hy'
+          obtain ⟨m, hm⟩ := succs_edge hyf
+          exact .tail (hs f (hf f hfm)) hm
+      · intro y hy; exact List.mem_append_right _ hy
+
+/-- With fuel above the size of a node set that holds every edge target,
+`reachable` is exactly one step or more. -/
+theorem mem_reachable_iff_eplus (E : List (Id × Id × Bool)) (N : List Id)
+    (hN : ∀ a b n, (a, b, n) ∈ E → b ∈ N) (p x : Id) :
+    x ∈ reachable E (N.length + 1) p ↔ EPlus E p x := by
+  constructor
+  · intro h
+    unfold reachable at h
+    refine closure_eplus E p _ _ _ ?_ (fun y hy => hy) x h
+    intro y hy
+    rw [List.mem_eraseDups] at hy
+    obtain ⟨m, hm⟩ := succs_edge hy
+    exact .one hm
+  · have hsN : ∀ x y, y ∈ succs E x → y ∈ N := fun x y h => by
+      obtain ⟨m, hm⟩ := succs_edge h; exact hN _ _ _ hm
+    have key := closure_closed (succs E) N hsN (N.length + 1)
+      (succs E p).eraseDups (succs E p).eraseDups (fun x hx => hx)
+      (fun x hx hxn => absurd hx hxn)
+      (fun x hx => hsN p x (List.mem_eraseDups.mp hx))
+      (Nat.lt_succ_of_le (List.length_filter_le _ _))
+    intro h
+    unfold reachable
+    induction h with
+    | one hm => exact key.1 _ (List.mem_eraseDups.mpr (edge_succs hm))
+    | tail _ hm ih => exact key.2 _ ih _ (edge_succs hm)
+
+/-! ## The rule base's components are disjoint -/
+
+theorem rbEdges_target_mem (rb : RuleBase) {a b : Id} {n : Bool} (h : (a, b, n) ∈ rbEdges rb) :
+    b ∈ rbNodes rb := by
+  unfold rbNodes sortIds
+  rw [List.mem_mergeSort, List.mem_eraseDups, List.mem_append]
+  exact Or.inr (List.mem_map.mpr ⟨(a, b, n), h, rfl⟩)
+
+/-- The reachability table `rbSCCs` builds. -/
+def rbR (rb : RuleBase) : Id → List Id := fun p =>
+  (((rbNodes rb).map fun p => (p, reachable (rbEdges rb) ((rbNodes rb).length + 1) p)).lookup p).getD []
+
+theorem rbR_mem (rb : RuleBase) {p : Id} (hp : p ∈ rbNodes rb) (a : Id) :
+    a ∈ rbR rb p ↔ EPlus (rbEdges rb) p a := by
+  unfold rbR
+  rw [lookup_map_some (rbNodes rb) (fun p => reachable (rbEdges rb) ((rbNodes rb).length + 1) p) p hp]
+  simpa using mem_reachable_iff_eplus (rbEdges rb) (rbNodes rb) (fun _ _ _ h => rbEdges_target_mem rb h) p a
+
+theorem rb_sameB_iff (rb : RuleBase) {p q : Id} (hp : p ∈ rbNodes rb) (hq : q ∈ rbNodes rb) :
+    sameB (rbR rb) p q = true ↔ (q = p ∨ (EPlus (rbEdges rb) p q ∧ EPlus (rbEdges rb) q p)) := by
+  simp only [sameB, Bool.or_eq_true, beq_iff_eq, Bool.and_eq_true, List.contains_iff_mem]
+  rw [rbR_mem rb hp, rbR_mem rb hq]
+
+theorem rb_equivOn (rb : RuleBase) : EquivOn (rbNodes rb) (sameB (rbR rb)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro a _; simp [sameB]
+  · intro a ha b hb h
+    rcases (rb_sameB_iff rb ha hb).mp h with rfl | ⟨h1, h2⟩
+    · simp [sameB]
+    · exact (rb_sameB_iff rb hb ha).mpr (Or.inr ⟨h2, h1⟩)
+  · intro a ha b hb c hc hab hbc
+    rcases (rb_sameB_iff rb ha hb).mp hab with rfl | ⟨h1, h2⟩
+    · exact hbc
+    · rcases (rb_sameB_iff rb hb hc).mp hbc with rfl | ⟨h3, h4⟩
+      · exact hab
+      · by_cases hca : c = a
+        · subst hca; simp [sameB]
+        · exact (rb_sameB_iff rb ha hc).mpr (Or.inr ⟨h1.trans h3, h4.trans h2⟩)
+
+/-- Components at distinct indices share no node. -/
+theorem getD_disjoint {C : List (List Id)} (hC : C.Pairwise (fun c d => ∀ x ∈ c, x ∉ d)) :
+    ∀ i j, i ≠ j → ∀ x ∈ C.getD i [], x ∉ C.getD j [] := by
+  intro i j hij x hx hx'
+  by_cases hi : i < C.length
+  · by_cases hj : j < C.length
+    · rw [getD_of_lt _ _ hi] at hx
+      rw [getD_of_lt _ _ hj] at hx'
+      rw [List.pairwise_iff_getElem] at hC
+      rcases Nat.lt_or_gt_of_ne hij with hlt | hgt
+      · exact hC i j hi hj hlt x hx hx'
+      · exact hC j i hj hi hgt x hx' hx
+    · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hj)] at hx'
+  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hi)] at hx
+
+/-- `strataOf` keeps disjoint components disjoint. -/
+theorem strataOf_flatten_pairwise (C : List (List Id)) (E : List (Id × Id × Bool))
+    (hC : C.Pairwise (fun c d => ∀ x ∈ c, x ∉ d)) :
+    (strataOf C E).flatten.Pairwise (fun c d => ∀ x ∈ c, x ∉ d) := by
+  have hd := getD_disjoint hC
+  unfold strataOf
+  dsimp only
+  generalize relax (compDeps C E) (fun n => if n then 1 else 0) (C.length + 1) (C.map fun _ => 0) = lv
+  generalize hord : (List.range C.length).mergeSort _ = order
+  have hnd : order.Nodup := by
+    rw [← hord]; exact (List.mergeSort_perm _ _).nodup_iff.mpr List.nodup_range
+  rw [List.pairwise_flatten]
+  refine ⟨?_, ?_⟩
+  · intro l hl
+    obtain ⟨l0, -, rfl⟩ := List.mem_map.mp (List.mem_filter.mp hl).1
+    rw [List.pairwise_map]
+    exact (hnd.sublist List.filter_sublist).imp fun hij => hd _ _ hij
+  · refine List.Pairwise.sublist List.filter_sublist ?_
+    rw [List.pairwise_map]
+    refine List.nodup_range.imp ?_
+    intro l1 l2 hl x hx y hy
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hy
+    have hi' := List.mem_filter.mp hi
+    have hj' := List.mem_filter.mp hj
+    have hij : i ≠ j := by
+      rintro rfl
+      apply hl
+      have e1 : lv.getD i 0 = l1 := by simpa using hi'.2
+      have e2 : lv.getD i 0 = l2 := by simpa using hj'.2
+      rw [← e1, ← e2]
+    exact hd i j hij
+
+/-- The components of the rule base are pairwise disjoint. -/
+theorem rbSCCs_pairwise (rb : RuleBase) :
+    (rbSCCs rb).Pairwise (fun c d => ∀ x ∈ c, x ∉ d) := by
+  have key := sccs_fold (rbNodes rb) (rbR rb) (rb_equivOn rb) (rbNodes rb) (fun x hx => hx) []
+    ⟨by simp, List.Pairwise.nil⟩
+  exact strataOf_flatten_pairwise _ _ key.1.2
+
+/-! ## `route` -/
+
+theorem route_fst (rb : RuleBase) : (route rb).map Prod.fst = rbSCCs rb := by
+  unfold route
+  dsimp only
+  suffices h : ∀ (l : List (List Id)) (acc : List (List Id × Route)),
+      (l.foldl (fun acc comp =>
+        acc ++ [(comp, if (sccLocalOk rb (rbEdges rb) comp &&
+          ((rbEdges rb).filter fun (a, b, _) => comp.contains a && !comp.contains b).all
+            fun (_, b, _) => acc.any fun (c, r) => c.contains b && r == .datalog) then Route.datalog
+          else .leanElpi)]) acc).map Prod.fst = acc.map Prod.fst ++ l by
+    simpa using h (rbSCCs rb) []
+  intro l
+  induction l with
+  | nil => intro acc; simp
+  | cons c rest ih => intro acc; rw [List.foldl_cons, ih]; simp
+
+/-- A `datalog` component's edges that leave it reach a `datalog` component
+listed before it. -/
+theorem route_entry (rb : RuleBase) :
+    ∀ x ∈ route rb, x.2 = .datalog → ∀ a b n, (a, b, n) ∈ rbEdges rb → a ∈ x.1 → b ∉ x.1 →
+      ∃ c, (c, Route.datalog) ∈ route rb ∧ b ∈ c := by
+  unfold route
+  dsimp only
+  suffices h : ∀ (l : List (List Id)) (acc : List (List Id × Route)),
+      (∀ x ∈ acc, x.2 = .datalog → ∀ a b n, (a, b, n) ∈ rbEdges rb → a ∈ x.1 → b ∉ x.1 →
+        ∃ c, (c, Route.datalog) ∈ acc ∧ b ∈ c) →
+      let res := l.foldl (fun acc comp =>
+        acc ++ [(comp, if (sccLocalOk rb (rbEdges rb) comp &&
+          ((rbEdges rb).filter fun (a, b, _) => comp.contains a && !comp.contains b).all
+            fun (_, b, _) => acc.any fun (c, r) => c.contains b && r == .datalog) then Route.datalog
+          else .leanElpi)]) acc
+      ∀ x ∈ res, x.2 = .datalog → ∀ a b n, (a, b, n) ∈ rbEdges rb → a ∈ x.1 → b ∉ x.1 →
+        ∃ c, (c, Route.datalog) ∈ res ∧ b ∈ c by
+    exact h (rbSCCs rb) [] (by simp)
+  intro l
+  induction l with
+  | nil => intro acc h; exact h
+  | cons comp rest ih =>
+    intro acc hacc
+    rw [List.foldl_cons]
+    apply ih
+    intro x hx hxd a b n he ha hb
+    rcases List.mem_append.mp hx with hx | hx
+    · obtain ⟨c, hc, hbc⟩ := hacc x hx hxd a b n he ha hb
+      exact ⟨c, List.mem_append_left _ hc, hbc⟩
+    · rw [List.mem_singleton] at hx
+      subst hx
+      dsimp only at hxd ha hb
+      split at hxd
+      · next hok =>
+        rw [Bool.and_eq_true] at hok
+        have hall := List.all_eq_true.mp hok.2 (a, b, n)
+          (List.mem_filter.mpr ⟨he, by simp [ha, hb]⟩)
+        obtain ⟨⟨c, r⟩, hc, hcr⟩ := List.any_eq_true.mp hall
+        simp only [Bool.and_eq_true, List.contains_iff_mem, beq_iff_eq] at hcr
+        obtain ⟨hbc, rfl⟩ := hcr
+        exact ⟨c, List.mem_append_left _ hc, hbc⟩
+      · exact absurd hxd (by decide)
+
 /-- A `datalog` SCC depends only on `datalog` SCCs. -/
+-- @tg: verifies:: [[openspec:reasoning#Static routing per SCC]] {level: proof}
 theorem route_downward_closed (rb : RuleBase) (S S' : List Id) (p q : Id) (n : Bool) (r : Route) :
     (S, Route.datalog) ∈ route rb → p ∈ S → (p, q, n) ∈ rbEdges rb → q ∈ S' → (S', r) ∈ route rb →
-      r = .datalog := sorry
+      r = .datalog := by
+  intro hS hp he hq hS'
+  have hpw : (route rb).Pairwise (fun x y => ∀ v ∈ x.1, v ∉ y.1) := by
+    have := rbSCCs_pairwise rb
+    rw [← route_fst, List.pairwise_map] at this
+    exact this
+  have uniq : ∀ x ∈ route rb, ∀ y ∈ route rb, ∀ v, v ∈ x.1 → v ∈ y.1 → x = y := by
+    intro x hx y hy v hvx hvy
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hx
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hy
+    rw [List.pairwise_iff_getElem] at hpw
+    rcases Nat.lt_trichotomy i j with hlt | rfl | hgt
+    · exact absurd hvy (hpw i j hi hj hlt v hvx)
+    · rfl
+    · exact absurd hvx (hpw j i hj hi hgt v hvy)
+  by_cases hqS : q ∈ S
+  · have := uniq _ hS _ hS' q hqS hq
+    exact (Prod.mk.inj this).2.symm
+  · obtain ⟨c, hc, hqc⟩ := route_entry rb (S, .datalog) hS rfl p q n he hp hqS
+    have := uniq _ hc _ hS' q hqc hq
+    exact (Prod.mk.inj this).2.symm
 
 /-! ## Router notes -/
 
