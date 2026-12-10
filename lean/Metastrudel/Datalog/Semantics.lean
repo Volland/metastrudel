@@ -2069,4 +2069,127 @@ theorem answers_noCall_eq_eval (P : List DClause) (g : Graph) (a : AsOf) (s : Sc
 theorem sccwise_eq_perfect (P : List DClause) (g : Graph) (a : AsOf) :
     Stratified P → evalSCCs P g a = perfectModel P g a := sorry
 
+/-! ## Locality of evaluation (for `answers_demand`, `sccwise_eq_perfect`)
+
+Evaluating a body in scope `s` reads the fact sets only at the pairs the body
+demands (`Lit.demands`), so two environments that agree there evaluate alike. -/
+namespace LocalProof
+
+/-- `E'` reads the same as `E` on every pair `Q` accepts. -/
+def Agree (E E' : Env) (Q : Scope × Id → Prop) : Prop :=
+  E'.V = E.V ∧ E'.dom = E.dom ∧
+    ∀ f : Scope × Id × List Term, Q (f.1, f.2.1) → (f ∈ E'.pos ↔ f ∈ E.pos) ∧ (f ∈ E'.neg ↔ f ∈ E.neg)
+
+theorem ctx_mem_tail {V : List Element} {m : Id} (h : isContextB V (.ctx m) = true) :
+    Scope.ctx m ∈ (scopeUniverse V).tail := by
+  obtain ⟨e, he, rfl⟩ := AdomProof.isContext_mem (by simpa [isContextB] using h)
+  simp only [scopeUniverse, List.tail_cons, List.mem_map, List.mem_eraseDups, List.mem_filter]
+  exact ⟨e.id, ⟨e, ⟨he, by simpa [isContextB] using h⟩, rfl⟩, rfl⟩
+
+theorem scoped_demands {V : List Element} {s s' : Scope} {σ : Subst} {m : DTerm} {body : List Lit}
+    (h : scopeOf s σ m = some s') (hc : isContextB V s' = true) :
+    ∀ d ∈ Lit.demandsL (isContextB V) (scopeUniverse V).tail s' body,
+      d ∈ Lit.demands (isContextB V) (scopeUniverse V).tail s (.scoped m body) := by
+  intro d hd
+  simp only [Lit.demands, List.mem_flatMap, List.mem_filter]
+  cases m with
+  | here => simp only [scopeOf, Option.some.injEq] at h; subst h; exact ⟨_, by simp [hc], hd⟩
+  | ref x => simp only [scopeOf, Option.some.injEq] at h; subst h; exact ⟨_, by simp [hc], hd⟩
+  | val _ => simp [scopeOf] at h
+  | var i =>
+    simp only [scopeOf] at h
+    cases hσ : σ i with
+    | none => simp [hσ] at h
+    | some t =>
+      cases t with
+      | val _ => simp [hσ] at h
+      | ref m' =>
+        simp only [hσ, Option.some.injEq] at h
+        subst h
+        exact ⟨_, ⟨ctx_mem_tail hc, hc⟩, hd⟩
+
+mutual
+theorem evalLit_local (E E' : Env) (Q : Scope × Id → Prop) (hA : Agree E E' Q) (b : Bool) (s : Scope) :
+    ∀ (σ : Subst) (l : Lit), (∀ d ∈ Lit.demands (isContextB E.V) (scopeUniverse E.V).tail s l, Q d) →
+      ∀ σ', σ' ∈ evalLit E b s σ l ↔ σ' ∈ evalLit E' b s σ l
+  | σ, .match_ m, _, σ' => by
+    obtain ⟨V, dom, pos, neg⟩ := E; obtain ⟨V', dom', pos', neg'⟩ := E'
+    obtain ⟨hV, hd, _⟩ := hA
+    simp only at hV hd; subst hV; subst hd; exact Iff.rfl
+  | σ, .call p args, hq, σ' => by
+    obtain ⟨V, dom, pos, neg⟩ := E; obtain ⟨V', dom', pos', neg'⟩ := E'
+    obtain ⟨hV, hd, hf⟩ := hA
+    simp only at hV hd hf; subst hV; subst hd
+    by_cases hof : p = Eval.Builtin.of
+    · simp only [evalLit, hof, ite_true]; exact Iff.rfl
+    · simp only [evalLit, hof, ite_false, List.mem_filterMap, List.mem_filter]
+      have hq' : Q (s, p) := hq (s, p) (by simp [Lit.demands, hof])
+      have key : ∀ f : Scope × Id × List Term, decide (f.1 = s ∧ f.2.1 = p) = true → Q (f.1, f.2.1) := by
+        intro f hf2
+        simp only [decide_eq_true_eq] at hf2
+        rw [hf2.1, hf2.2]; exact hq'
+      cases b
+      · simp only [Bool.false_eq_true, ite_false]
+        constructor
+        · rintro ⟨f, hf1, hb⟩
+          exact ⟨f, ⟨((hf f (key f hf1.2)).1).mpr hf1.1, hf1.2⟩, hb⟩
+        · rintro ⟨f, hf1, hb⟩
+          exact ⟨f, ⟨((hf f (key f hf1.2)).1).mp hf1.1, hf1.2⟩, hb⟩
+      · simp only [ite_true]
+        constructor
+        · rintro ⟨f, hf1, hb⟩
+          exact ⟨f, ⟨((hf f (key f hf1.2)).2).mpr hf1.1, hf1.2⟩, hb⟩
+        · rintro ⟨f, hf1, hb⟩
+          exact ⟨f, ⟨((hf f (key f hf1.2)).2).mp hf1.1, hf1.2⟩, hb⟩
+  | σ, .cmp op a c, _, σ' => by simp only [evalLit]
+  | σ, .neg body, hq, σ' => by
+    have hemp := isEmpty_congr (evalLits_local E E' Q hA true s σ body hq)
+    simp only [evalLit, hemp]
+  | σ, .or l r, hq, σ' => by
+    simp only [evalLit, List.mem_append]
+    have hq' : ∀ d ∈ Lit.demandsL (isContextB E.V) (scopeUniverse E.V).tail s l ++
+        Lit.demandsL (isContextB E.V) (scopeUniverse E.V).tail s r, Q d := hq
+    rw [evalLits_local E E' Q hA b s σ l (fun d hd => hq' d (List.mem_append_left _ hd)) σ',
+      evalLits_local E E' Q hA b s σ r (fun d hd => hq' d (List.mem_append_right _ hd)) σ']
+  | σ, .scoped m body, hq, σ' => by
+    have hV := hA.1
+    simp only [evalLit, hV]
+    cases hsc : scopeOf s σ m with
+    | none => exact Iff.rfl
+    | some s' =>
+      simp only
+      by_cases hc : isContextB E.V s' = true
+      · simp only [hc, ite_true]
+        exact evalLits_local E E' Q hA b s' σ body
+          (fun d hd => hq d (scoped_demands hsc hc d hd)) σ'
+      · simp only [hc]; exact Iff.rfl
+theorem evalLits_local (E E' : Env) (Q : Scope × Id → Prop) (hA : Agree E E' Q) (b : Bool) (s : Scope) :
+    ∀ (σ : Subst) (ls : List Lit), (∀ d ∈ Lit.demandsL (isContextB E.V) (scopeUniverse E.V).tail s ls, Q d) →
+      ∀ σ', σ' ∈ evalLits E b s σ ls ↔ σ' ∈ evalLits E' b s σ ls
+  | σ, [], _, σ' => Iff.rfl
+  | σ, l :: ls, hq, σ' => by
+    simp only [Lit.demandsL, List.mem_append] at hq
+    simp only [evalLits, List.mem_flatMap]
+    constructor
+    · rintro ⟨τ, hτ, hr⟩
+      exact ⟨τ, (evalLit_local E E' Q hA b s σ l (fun d hd => hq d (Or.inl hd)) τ).mp hτ,
+        (evalLits_local E E' Q hA b s τ ls (fun d hd => hq d (Or.inr hd)) σ').mp hr⟩
+    · rintro ⟨τ, hτ, hr⟩
+      exact ⟨τ, (evalLit_local E E' Q hA b s σ l (fun d hd => hq d (Or.inl hd)) τ).mpr hτ,
+        (evalLits_local E E' Q hA b s τ ls (fun d hd => hq d (Or.inr hd)) σ').mpr hr⟩
+end
+
+theorem evalClause_local (E E' : Env) (Q : Scope × Id → Prop) (hA : Agree E E' Q) (s : Scope) (c : DClause)
+    (hq : ∀ d ∈ Lit.demandsL (isContextB E.V) (scopeUniverse E.V).tail s c.body, Q d) (ts : List Term) :
+    ts ∈ evalClause E s c ↔ ts ∈ evalClause E' s c := by
+  unfold evalClause
+  rw [List.mem_filterMap, List.mem_filterMap]
+  constructor
+  · rintro ⟨σ, hσ, hm⟩
+    exact ⟨σ, (evalLits_local E E' Q hA false s _ c.body hq σ).mp hσ, hm⟩
+  · rintro ⟨σ, hσ, hm⟩
+    exact ⟨σ, (evalLits_local E E' Q hA false s _ c.body hq σ).mpr hσ, hm⟩
+
+end LocalProof
+
 end Metastrudel.Datalog
