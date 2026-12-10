@@ -8,9 +8,9 @@ Rules Metastrudel did not choose and cannot change on its own: the platforms and
 
 ## lean-elpi platform
 
-Metastrudel's Elpi runtime is lean-elpi 0.4.2, which pins Lean 4.35.0 with no Mathlib. Metastrudel's Lean package must use the same toolchain and must not pull in Mathlib unless an ADR accepts the build cost.
+Metastrudel's Elpi runtime is lean-elpi 0.4.3, which pins Lean 4.35.0 with no Mathlib. Metastrudel's Lean package must use the same toolchain and must not pull in Mathlib unless an ADR accepts the build cost.
 
-Source: lean-elpi `lean-toolchain`, `CHANGELOG.md` 0.4.2 (2026-10-31), checked 2026-12-01 at commit 5b3376e
+Source: lean-elpi `lean-toolchain`, `CHANGELOG.md` 0.4.3 (2026-12-04), checked 2026-12-10 at commit e767581
 
 - constrains:: [[tg.md/adr/0014-rely-on-lean-elpi]] {strength: must, note: "toolchain pin and the Elpi.Host surface"}
 - constrains:: [[tg.md/adr/0011-match-and-call]] {strength: must, note: "stored-query encoding targets the lean-elpi AST"}
@@ -33,11 +33,11 @@ Coverage verified for the §7 DSL:
 | host predicates in sliced Lean runs | missing: `runSlice` is pure. ADR 0052 asks for `Host.declareHost`, `HostFn` and `runSliceIO` (optionally `loadAst`); the lean-elpi change is drafted in `docs/upstream/lean-elpi/add-sliced-host-predicates/` (2026-12-04), not filed yet. Gates `add-reasoning` section 6 |
 | bulk ground facts | `Host.addFacts` (proved atomic) |
 | dependent signatures and proofs | LF layer: λΠ checker, modes, totality, proof terms, export to Lean inductives, kernel-checked certificates |
-| source printer | `Host.Ast.print` (lean-elpi PR #3, merged 2026-12-02; not in a release yet) |
-| parse without compiling, reporting unrepresented constructs | `Host.parseAst` and `Host.parseGoalAst` with `Ast.Unsupported` (PR #3, merged 2026-12-02) |
-| infix `!=` and `\|-`, prefix `\+` | present (PR #4, 2026-12-02): `!=` at the level of `=`, `M \|- G` right-associative at the level of `=>`, `\+ G` binding tighter than `,`; Elpi's own table has none of them |
+| source printer | `Host.Ast.print` (PR #3; released in 0.4.3) |
+| parse without compiling, reporting unrepresented constructs | `Host.parseAst` and `Host.parseGoalAst` with `Ast.Unsupported` (PR #3; released in 0.4.3) |
+| infix `!=` and `\|-`, prefix `\+` | present (PR #4; released in 0.4.3): `!=` at the level of `=`, `M \|- G` right-associative at the level of `=>`, `\+ G` binding tighter than `,`; Elpi's own table has none of them |
 
-Metastrudel pins lean-elpi in `lean/lakefile.lean` at commit `b8f861a` (2026-12-02), the merge of PR #4 into `main` (after PR #3 and the 0.4.2 release). The pin moves to the next tag once lean-elpi releases one.
+Metastrudel pins lean-elpi in `lean/lakefile.lean` at tag `v0.4.3` (commit `e767581`, released 2026-12-04 to PyPI, npm and crates.io), which ships PR #3 and PR #4. The pin moves to the next tag once lean-elpi releases host predicates in sliced runs.
 
 This constraint binds the query-codec requirement "Parsing through Elpi.Host only" (must); `tg` resolves `openspec:` links only in code annotations, not in docs, so it is named here rather than as a typed edge.
 
@@ -47,7 +47,7 @@ It also binds the reasoning requirements "lean-elpi runs in-process through Elpi
 
 lean-elpi has only `int`, `float` and `str` literals. The codec must encode Bool, Dec, Bytes, Time, Duration and Iri as tagged applications (for example `metastrudel.dec "1.50"`), and must never use `float` for Dec.
 
-Source: `Elpi/Host/Ast.lean`, `Elpi/Core/Term.lean` (lean-elpi 0.4.2)
+Source: `Elpi/Host/Ast.lean`, `Elpi/Core/Term.lean` (lean-elpi 0.4.3)
 
 - constrains:: [[tg.md/adr/0009-closed-primitives]] {strength: must, note: "how the codec encodes the closed primitives"}
 - constrains:: [[decisions#Comparisons use M3's cmp in both engines]] {strength: must, note: "lean-elpi's native < is not used"}

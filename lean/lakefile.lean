@@ -4,10 +4,10 @@ open System Lake DSL
 package Metastrudel where
   leanOptions := #[⟨`autoImplicit, false⟩]
 
-/-- lean-elpi, pinned to the merge of its DSL operators (PR #4, after the parse-only Host API of PR #3 and 0.4.2; [[constraints#Constraints#lean-elpi platform]]).
+/-- lean-elpi, pinned to release 0.4.3 (parse-only Host API, printer and DSL operators; [[constraints#Constraints#lean-elpi platform]]).
 Metastrudel modules import only `Elpi.Host` and `Elpi.Host.Ast` from it
 (`Normalize.lean` the AST, `Surface.lean` the Host parser and printer). -/
-require «lean-elpi» from git "https://github.com/Volland/lean-elpi" @ "b8f861a423629d424ecc02b5d08d806a20c66090"
+require «lean-elpi» from git "https://github.com/Volland/lean-elpi" @ "v0.4.3"
 
 /-- The C shim of the codec ABI (design D9): plain C signatures over the
 `@[export metastrudel_*_impl]` functions of `Metastrudel.Export`. -/
