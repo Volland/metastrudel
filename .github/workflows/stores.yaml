@@ -4,13 +4,23 @@ name: Store conformance
 # on the in-memory store, `run_all_durable` on both durable stores, and the M3
 # query conformance suite on all three. None of these crates needs Lean.
 # The commands, and their tg annotation, are in scripts/store-conformance.sh.
+# Credit-saving shape: runs on pushes to main, on pull requests and by hand, never on
+# every branch push (that ran each commit twice). Docs-only and Lean-only changes skip it.
+# macOS bills at 10x, so it runs only on a manual dispatch.
 on:
   push:
+    branches: [main]
+    paths-ignore: ["tg.md/**", "openspec/**", "site/**", "docs/**", "**/*.md", "lean/**/*.lean"]
   pull_request:
+    paths-ignore: ["tg.md/**", "openspec/**", "site/**", "docs/**", "**/*.md", "lean/**/*.lean"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -22,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
         store: [mem, redb, sqlite]
     name: ${{ matrix.store }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
