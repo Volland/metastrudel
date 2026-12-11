@@ -17,7 +17,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 extern "C" {
-    fn malloc(size: usize) -> *mut u8;
+    fn malloc(size: usize) -> *mut std::ffi::c_void;
 }
 
 /// What went wrong inside a callback, for the solve to report.
@@ -345,7 +345,7 @@ pub unsafe extern "C" fn host_callback(
         Answer::Fault(e) => (1, format!("{e:?}").into_bytes()),
         Answer::Error(m) => (2, m.into_bytes()),
     };
-    let buf = malloc(body.len() + 1);
+    let buf = malloc(body.len() + 1) as *mut u8;
     if buf.is_null() {
         return 1;
     }

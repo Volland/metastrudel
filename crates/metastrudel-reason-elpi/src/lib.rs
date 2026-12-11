@@ -48,6 +48,11 @@ impl ElpiReasoner {
         Ok(ElpiReasoner { pool, slice: DEFAULT_SLICE })
     }
 
+    /// On another pool (a test's, or an embedder's), with the default slice size.
+    pub fn on(pool: &'static Pool) -> ElpiReasoner {
+        ElpiReasoner { pool, slice: DEFAULT_SLICE }
+    }
+
     /// Another slice size (reasoner configuration, not part of the Budget).
     pub fn with_slice(mut self, slice: u64) -> ElpiReasoner {
         self.slice = slice.max(1);
@@ -126,7 +131,10 @@ impl ElpiReasoner {
             Payload::Elements(rules.elements.clone()),
             Payload::Text(String::new()),
         ];
-        let reply = self.call(sys::metastrudel_solve_start, start_req)?;
+        let Some(reply) = self.call(sys::metastrudel_solve_start, start_req, &|| gave_up(budget, cancel).is_some())? else {
+            // the deadline passed or the token was set while waiting for a worker
+            return Ok((vec![], gave_up(budget, cancel).unwrap_or(Outcome::Exhausted)));
+        };
         let handle = match &reply[..] {
             [Payload::Ids(ok), Payload::Id(h), Payload::Text(msg)] if ok.first() == Some(&Id(1)) => {
                 let _ = msg;
@@ -137,7 +145,7 @@ impl ElpiReasoner {
         };
         let result = self.slices(handle, goal, budget, cancel, ctx);
         // always free the query, whatever ended the loop
-        let _ = self.call(sys::metastrudel_solve_drop, vec![Payload::Ids(vec![handle])]);
+        let _ = self.call(sys::metastrudel_solve_drop, vec![Payload::Ids(vec![handle])], &|| false);
         result
     }
 
@@ -151,17 +159,22 @@ impl ElpiReasoner {
     ) -> Result<(Vec<Vec<Term>>, Outcome), ReasonError> {
         let mut answers: Vec<Vec<Term>> = Vec::new();
         loop {
-            if cancel.is_cancelled() {
-                return Ok((answers, Outcome::Cancelled));
-            }
-            if budget.expired(Instant::now()) {
-                return Ok((answers, Outcome::Exhausted));
+            if let Some(o) = gave_up(budget, cancel) {
+                return Ok((answers, o));
             }
             let n = self.slice.min(budget.steps_left());
             if n == 0 {
                 return Ok((answers, Outcome::Exhausted));
             }
-            let reply = self.call(sys::metastrudel_solve_slice, vec![Payload::Ids(vec![handle, Id(n as u128)])])?;
+            let Some(reply) = self.call(
+                sys::metastrudel_solve_slice,
+                vec![Payload::Ids(vec![handle, Id(n as u128)])],
+                &|| gave_up(budget, cancel).is_some(),
+            )?
+            else {
+                // given up while waiting for a worker: the answers so far, and the outcome that says why
+                return Ok((answers, gave_up(budget, cancel).unwrap_or(Outcome::Exhausted)));
+            };
             let [Payload::Ids(st), Payload::Clauses(cl), Payload::Text(msg)] = &reply[..] else {
                 return Err(ReasonError::Runtime("a malformed slice reply".into()));
             };
@@ -211,19 +224,42 @@ impl ElpiReasoner {
         }
     }
 
-    /// One call to a solve entry point, on an offline worker.
-    fn call(&self, f: EntryPoint, req: Vec<Payload>) -> Result<Vec<Payload>, ReasonError> {
+    /// One call to a solve entry point, on an offline worker. The wait for a worker is
+    /// covered by `give_up` (the deadline and the token): a call given up before a worker took it
+    /// is `None` and never runs.
+    fn call(
+        &self,
+        f: EntryPoint,
+        req: Vec<Payload>,
+        give_up: &dyn Fn() -> bool,
+    ) -> Result<Option<Vec<Payload>>, ReasonError> {
         let bytes = wire::encode(&req);
         // SAFETY: `f` is a solve entry point of `metastrudel-lean-sys`; any pointer inside the
         // request (the callback, the context) outlives the call, which blocks until it returns.
-        let (status, body) = self
+        let Some((status, body)) = self
             .pool
-            .run(Lane::Offline, move || unsafe { sys::call_raw(f, &bytes) })
-            .map_err(|e| ReasonError::Runtime(format!("the Lean call failed: {e:?}")))?;
+            .run_until(Lane::Offline, give_up, move || unsafe { sys::call_raw(f, &bytes) })
+            .map_err(|e| ReasonError::Runtime(format!("the Lean call failed: {e:?}")))?
+        else {
+            return Ok(None);
+        };
         if status != 0 {
             return Err(ReasonError::Runtime(format!("the Lean call answered status {status}")));
         }
-        wire::decode(&body).map_err(|e| ReasonError::Runtime(format!("the reply does not decode: {e:?}")))
+        wire::decode(&body)
+            .map(Some)
+            .map_err(|e| ReasonError::Runtime(format!("the reply does not decode: {e:?}")))
+    }
+}
+
+/// Why a solve must stop now, if it must: the token (`cancelled`) before the deadline (`exhausted`).
+fn gave_up(budget: &BudgetMeter, cancel: &CancelToken) -> Option<Outcome> {
+    if cancel.is_cancelled() {
+        Some(Outcome::Cancelled)
+    } else if budget.expired(Instant::now()) {
+        Some(Outcome::Exhausted)
+    } else {
+        None
     }
 }
 

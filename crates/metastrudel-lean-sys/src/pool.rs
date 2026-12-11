@@ -18,7 +18,8 @@ use crate::{
     STATUS_MALFORMED, STATUS_NOT_READY, STATUS_OK,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::mpsc::{channel, sync_channel, Receiver, Sender};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
@@ -174,6 +175,49 @@ impl Pool {
         };
         queue.send(job).map_err(|_| CallError::Internal)?;
         rx.recv().unwrap_or(Err(CallError::Internal))
+    }
+
+    /// Like [`Pool::run`], but the wait for a worker can be given up: while the job is still
+    /// queued, `give_up` is asked every few milliseconds, and when it says yes the job is
+    /// withdrawn (it will never run) and `Ok(None)` comes back. A job that a worker has
+    /// started is waited for to the end, however `give_up` answers: a running slice is
+    /// bounded by its step grant. A panic in `f` is [`CallError::Internal`].
+    // @tg: implements:: [[openspec:reasoning#Lean runtime threading]]
+    pub fn run_until<R, F>(&self, lane: Lane, give_up: &dyn Fn() -> bool, f: F) -> Result<Option<R>, CallError>
+    where
+        R: Send + 'static,
+        F: FnOnce() -> R + Send + 'static,
+    {
+        const QUEUED: u8 = 0;
+        const STARTED: u8 = 1;
+        const WITHDRAWN: u8 = 2;
+        let state = Arc::new(AtomicU8::new(QUEUED));
+        let (tx, rx) = sync_channel::<Result<R, CallError>>(1);
+        let st = state.clone();
+        let job: Job = Box::new(move || {
+            // a withdrawn job never runs
+            if st.compare_exchange(QUEUED, STARTED, Ordering::AcqRel, Ordering::Acquire).is_err() {
+                return;
+            }
+            let r = catch_unwind(AssertUnwindSafe(f)).map_err(|_| CallError::Internal);
+            let _ = tx.send(r);
+        });
+        let queue = match lane {
+            Lane::Reserved => &self.reserved,
+            Lane::Offline => &self.offline,
+        };
+        queue.send(job).map_err(|_| CallError::Internal)?;
+        loop {
+            match rx.recv_timeout(std::time::Duration::from_millis(2)) {
+                Ok(r) => return r.map(Some),
+                Err(RecvTimeoutError::Timeout) => {
+                    if give_up() && state.compare_exchange(QUEUED, WITHDRAWN, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+                        return Ok(None);
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => return Err(CallError::Internal),
+            }
+        }
     }
 
     /// Calls a codec entry point on a worker of `lane` and maps its status.
