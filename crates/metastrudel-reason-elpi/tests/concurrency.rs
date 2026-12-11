@@ -265,6 +265,9 @@ fn a_store_fault_on_the_fifth_scan_ends_the_solve_failed() {
 }
 
 // @tg: verifies:: [[openspec:reasoning#Steps used are reported#Steps used do not depend on slicing]] {level: integration}
+// @tg: verifies:: [[openspec:reasoning#Slice size changes nothing#Slices do not change answers]] {level: integration}
+// @tg: verifies:: [[openspec:reasoning#Slice size changes nothing#Step limit not a multiple of the slice size]] {level: integration}
+// @tg: verifies:: [[openspec:reasoning#lean-elpi host API change#Host predicate inside a slice]] {level: integration}
 #[test]
 fn slice_size_changes_neither_answers_nor_outcome_nor_steps() {
     let f = fixture(SCAN, "p0");
@@ -285,7 +288,7 @@ fn slice_size_changes_neither_answers_nor_outcome_nor_steps() {
     for limit in [want.2 / 2 + 1, want.2 / 3, want.2 - 1] {
         let a = run(1_000_000, limit);
         assert_eq!(a.1, Outcome::Exhausted, "a limit of {limit} of {} steps", want.2);
-        assert!(a.2 <= limit, "a solve never steps past its limit");
+        assert_eq!(a.2, limit, "an exhausted solve used exactly its limit, never more");
         for slice in [1u64, 64, 100, 1_000, 3_000, 6_000, 10_000] {
             assert_eq!(run(slice, limit), a, "limit {limit} in slices of {slice}");
         }

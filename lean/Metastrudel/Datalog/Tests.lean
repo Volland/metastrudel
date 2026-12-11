@@ -411,6 +411,7 @@ def patT (sc sh isa : ResultTerm) : ResultTerm := .app "metastrudel.pat" #[sc, s
   unless (← hostRun [] peopleG "metastrudel.get" #[refR alice, .unbound]) ==
       #[#[elT (refR alice) (refR team42) (refR employee) (.const "metastrudel.none") (.const "metastrudel.none")]] do
     throw (IO.userError "get alice")
+  -- @tg: verifies:: [[openspec:reasoning#Host predicate payloads are bytes#Unknown id]] {level: unit}
   unless (← hostRun [] peopleG "metastrudel.get" #[refR 99999, .unbound]).isEmpty do throw (IO.userError "no such id")
   unless (← hostRun [] peopleG "metastrudel.member" #[refR team42, refR alice]) == #[#[]] do throw (IO.userError "alice in team42")
   unless (← hostRun [] peopleG "metastrudel.member" #[refR team7, refR alice]).isEmpty do throw (IO.userError "alice not in team7")

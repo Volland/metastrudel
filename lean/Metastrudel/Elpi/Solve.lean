@@ -66,10 +66,13 @@ def goalArgs (scope : Scope) (args : List (Option Term)) : Array _root_.Elpi.Hos
 -- @tg: implements:: [[openspec:reasoning#lean-elpi runs in-process through Elpi.Host]]
 -- @tg: implements:: [[openspec:reasoning#lean-elpi host API change]]
 /-- Start a solve of `pred args` in `scope` over the lean-elpi part of `rb`, with a budget of
-`budget` steps and the extra units `extra` loaded after the rules. The answer is the handle. -/
+`budget` steps and the extra units `extra` loaded after the rules. `force` runs every clause on
+lean-elpi. The answer is the handle. -/
 def start (fn : HostFn) (rb : RuleBase) (scope : Scope) (pred : Id) (args : List (Option Term))
-    (budget : Nat) (extra : List (String × String) := []) : IO (Except String Nat) := do
-  let prog := withDecls (toRunnable rb)
+    (budget : Nat) (extra : List (String × String) := []) (force : Bool := false) :
+    IO (Except String Nat) := do
+  -- forced: every clause runs on lean-elpi, whatever the router says (the agreement law's other side)
+  let prog := withDecls (if force then toRunnableWith (fun _ => false) rb else toRunnable rb)
   let units := [("metastrudel-host", hostSigUnit), ("metastrudel-rules", prog.print)] ++ extra
   match _root_.Elpi.Host.loadUnits units with
   | .error e => return .error s!"the compiled rule base does not load: {e}"

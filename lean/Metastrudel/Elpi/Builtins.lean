@@ -256,13 +256,17 @@ def queryAsTerm : Query.Term → Option Term
   | .val v => some (.val v)
   | _ => none
 
+/-- A host message as text; bytes that are not UTF-8 give a placeholder, never a panic. -/
+def utf8Message (b : Bytes) : String :=
+  (String.fromUTF8? ⟨b.toArray⟩).getD "(a message that is not UTF-8)"
+
 /-- One host call: the body of an answer with status 0, else the message. -/
 def hostRequest (cb ctx : USize) (kind : UInt8) (req : Bytes) : IO (Except String Bytes) := do
   let out ← hostCall cb ctx kind ⟨req.toArray⟩
   match out.data.toList with
   | 0 :: body => return .ok body
-  | 1 :: msg => return .error s!"store fault: {String.fromUTF8! ⟨msg.toArray⟩}"
-  | _ :: msg => return .error (String.fromUTF8! ⟨msg.toArray⟩)
+  | 1 :: msg => return .error s!"store fault: {utf8Message msg}"
+  | _ :: msg => return .error (utf8Message msg)
   | [] => return .error "the host answered nothing"
 
 def elementsOf (body : Bytes) : Except String (List Element) :=

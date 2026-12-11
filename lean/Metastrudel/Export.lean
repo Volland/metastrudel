@@ -264,10 +264,11 @@ def solveStartReq (b : Bytes) : IO Bytes := do
       | .ok rb =>
         -- a callback and its context (two more ids) read the view through the host; none reads `es`
         let backend := match host with
-          | [cb, ctx] => externBackend cb.raw.toUSize ctx.raw.toUSize
+          | cb :: ctx :: _ => externBackend cb.raw.toUSize ctx.raw.toUSize
           | _ => refBackend rb.program es a
+        let force := match host with | [_, _, f] => f.raw ≠ 0 | _ => false
         let fn := hostFn backend
-        match ← Solve.start fn rb scope pred args budget.raw (splitUnits (extra.splitOn "\x00")) with
+        match ← Solve.start fn rb scope pred args budget.raw (splitUnits (extra.splitOn "\x00")) force with
         | .ok h => pure (respond .ok [.ids [⟨1⟩], .id ⟨h⟩, .text ""])
         | .error msg => fail msg
   | _ => pure malformedReq

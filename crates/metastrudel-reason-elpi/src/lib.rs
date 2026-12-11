@@ -39,13 +39,14 @@ use std::time::Instant;
 pub struct ElpiReasoner {
     pool: &'static Pool,
     slice: u64,
+    forced: bool,
 }
 
 impl ElpiReasoner {
     /// On the process-wide Lean pool, with slices of [`DEFAULT_SLICE`] steps.
     pub fn new() -> Result<ElpiReasoner, ReasonError> {
         let pool = sys::pool().map_err(|e| ReasonError::Runtime(format!("the Lean pool does not start: {e:?}")))?;
-        Ok(ElpiReasoner { pool, slice: DEFAULT_SLICE })
+        Ok(ElpiReasoner { pool, slice: DEFAULT_SLICE, forced: false })
     }
 
     /// On a pool of its own, started from `config`; a pool that does not start (an ABI that does
@@ -53,12 +54,19 @@ impl ElpiReasoner {
     /// as the process.
     pub fn with_config(config: sys::Config) -> Result<ElpiReasoner, ReasonError> {
         let pool = Pool::start(config).map_err(|e| ReasonError::Runtime(format!("the Lean pool does not start: {e:?}")))?;
-        Ok(ElpiReasoner { pool: Box::leak(Box::new(pool)), slice: DEFAULT_SLICE })
+        Ok(ElpiReasoner { pool: Box::leak(Box::new(pool)), slice: DEFAULT_SLICE, forced: false })
     }
 
     /// On another pool (a test's, or an embedder's), with the default slice size.
     pub fn on(pool: &'static Pool) -> ElpiReasoner {
-        ElpiReasoner { pool, slice: DEFAULT_SLICE }
+        ElpiReasoner { pool, slice: DEFAULT_SLICE, forced: false }
+    }
+
+    /// Run every clause of the rule base on lean-elpi, whatever the router decided: the other
+    /// side of the agreement law (`Datalog` and lean-elpi agree wherever lean-elpi terminates).
+    pub fn forced(mut self) -> ElpiReasoner {
+        self.forced = true;
+        self
     }
 
     /// Another slice size (reasoner configuration, not part of the Budget).
@@ -85,7 +93,7 @@ impl ElpiReasoner {
             return Err(e);
         }
         let goal_route = routes.iter().find(|(c, _)| c.contains(&goal.pred)).map(|(_, r)| *r);
-        if goal_route != Some(Route::LeanElpi) && goal.pred != builtin::OF {
+        if !self.forced && goal_route != Some(Route::LeanElpi) && goal.pred != builtin::OF {
             return Err(ReasonError::Engine(format!(
                 "the goal {:?} routes to datalog, not to lean-elpi",
                 goal.pred
@@ -130,7 +138,7 @@ impl ElpiReasoner {
             .collect();
         let start_req = vec![
             Payload::Ids(
-                [kind, m, goal.pred.0, budget.steps_left() as u128, tx as u128, host::callback_address() as u128, ctx.address() as u128]
+                [kind, m, goal.pred.0, budget.steps_left() as u128, tx as u128, host::callback_address() as u128, ctx.address() as u128, self.forced as u128]
                     .iter()
                     .map(|x| Id(*x))
                     .collect(),

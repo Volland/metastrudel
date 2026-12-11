@@ -37,3 +37,6 @@ jobs:
         run: scripts/check-reasoner-deps.sh
       - name: lean-elpi is imported only through Elpi.Host (add-reasoning 6.1)
         run: scripts/check-elpi-imports.sh
+      - name: The Lean shells use no partial accessor (add-reasoning 6.7)
+        run: scripts/check-elpi-partial.sh
+

@@ -274,7 +274,17 @@ impl HostCtx {
         let [pred, kind, m] = h[..] else { return Answer::Error("a malformed call request".into()) };
         let scope = if kind.0 == 0 { Scope::All } else { Scope::Ctx(m) };
         let Some(Clause { args, .. }) = cl.first() else { return Answer::Error("a malformed call request".into()) };
-        let args: Vec<Option<Term>> = args.iter().map(term_of).map(|t| t).collect();
+        let mut args: Vec<Option<Term>> = args.iter().map(term_of).collect();
+        // the handler takes `of` as `of Scope X T`, the Call's three arguments: the scope the
+        // lean-elpi program passed (a Context, or Root for All, where `of` judges in Root)
+        let of = pred == metastrudel_core::query::engine::builtin::OF;
+        if of {
+            let sc = match scope {
+                Scope::Ctx(m) => m,
+                Scope::All => metastrudel_core::prelude::ROOT,
+            };
+            args.insert(0, Some(Term::Ref(sc)));
+        }
         let Some(calls) = self.calls else {
             let e = ReasonError::Engine("a predicate that runs on datalog is called and no call handler is configured".into());
             self.record(Inner::Error(e.clone()));
@@ -284,9 +294,11 @@ impl HostCtx {
         let handler = unsafe { &*calls };
         match handler.call(pred, scope, &args, self.view(), self.budget(), self.cancel()) {
             Ok(rows) => {
+                // for `of`, the rows without the scope the Lean side already holds
+                let skip = usize::from(of);
                 let cs = rows
                     .iter()
-                    .map(|ts| Clause { pred: Id(0), args: ts.iter().map(query_term).collect(), body: vec![] })
+                    .map(|ts| Clause { pred: Id(0), args: ts.iter().skip(skip).map(query_term).collect(), body: vec![] })
                     .collect();
                 Answer::Body(wire::encode(&[Payload::Clauses(cs)]))
             }
