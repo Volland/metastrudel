@@ -181,6 +181,8 @@ def refSlice : Nat := 10000
 limit, and a goal with an unbound answer is an error. -/
 def solveAtIO (g : Graph) (a : AsOf) (q : SolveQ) : IO Json := do
   let j := solveAt g a q
+  -- a step limit of 0 asks for the analysis only (routes, strata, notes): nothing is evaluated
+  if q.stepLimit == 0 then return j
   let notRun := j.getObjValD "outcome" == Json.str "not-run" && (j.getObjVal? "notRun").isOk
   unless notRun do return j
   let goal := goalClause q.pred q.args
@@ -192,7 +194,8 @@ def solveAtIO (g : Graph) (a : AsOf) (q : SolveQ) : IO Json := do
     let args := q.args.map goalArgOf
     let h ← match ← Elpi.Solve.start fn rb s q.pred args q.stepLimit with
       | .ok h => pure h
-      | .error m => return j.setObjVal! "error" (Json.mkObj [("engine", Json.mkObj [("code", Json.str m)])])
+      -- a program lean-elpi cannot load (a function symbol, say) stays `not-run`, analysis intact, with the reason
+      | .error m => return j.setObjVal! "notRunReason" (Json.str m)
     let mut answers : List (List Term) := []
     let mut outcome := "complete"
     let mut err : Option String := none

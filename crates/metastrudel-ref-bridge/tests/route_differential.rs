@@ -225,11 +225,25 @@ fn check(
     let text = program(&ch[256..], tally);
     // solve p0 with the argument unbound, so the rule base is what p0 reaches
     let case = rd::probe(ch, codec, &text, "p0", 1, None).map_err(|e| format!("{e}\n{text}"))?;
-    let (_, _, replies) = rd::ask_reference(&case, &mut |r| reference.ask(r))?;
+    // only the analysis is compared: a step limit of 0 asks the reference for the analysis alone: it runs nothing
+    let mut req = case.request();
+    for solve in req["solves"].as_array_mut().into_iter().flatten() {
+        solve["stepLimit"] = json!("0");
+    }
+    let lean = reference.ask(&req);
+    for (i, c) in lean["commits"].as_array().into_iter().flatten().enumerate() {
+        if c.pointer("/result/ok").is_none() {
+            return Err(format!("the reference rejected generated commit {i}: {c}"));
+        }
+    }
+    let replies = [lean.pointer("/solves/s0").cloned().unwrap_or(J::Null)];
     let reply = &replies[0];
-    if reply
-        .get("error")
-        .is_some_and(|e| e.get("engine").is_some())
+    // an `engine` error that carries no analysis is a rule base that did not decode; one with the
+    // routes is an evaluation error of a program lean-elpi cannot run (the analysis is what is compared)
+    if reply.get("routes").is_none()
+        && reply
+            .get("error")
+            .is_some_and(|e| e.get("engine").is_some())
     {
         return Err(format!(
             "the reference could not collect the rule base: {reply}\n{text}"
