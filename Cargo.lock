@@ -806,6 +806,7 @@ dependencies = [
  "metastrudel-frontends",
  "metastrudel-id",
  "metastrudel-lean-sys",
+ "metastrudel-query",
  "metastrudel-reason-datalog",
  "metastrudel-reason-elpi",
  "metastrudel-store-conformance",
