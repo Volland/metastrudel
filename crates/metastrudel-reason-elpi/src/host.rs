@@ -55,8 +55,12 @@ impl HostCtx {
         // owns it and borrows all four for its whole run.
         unsafe {
             HostCtx {
-                view: std::mem::transmute::<&(dyn ReadView + Sync), &'static (dyn ReadView + Sync)>(view),
-                calls: calls.map(|c| std::mem::transmute::<&dyn CallHandler, &'static dyn CallHandler>(c) as *const _),
+                view: std::mem::transmute::<&(dyn ReadView + Sync), &'static (dyn ReadView + Sync)>(
+                    view,
+                ),
+                calls: calls.map(|c| {
+                    std::mem::transmute::<&dyn CallHandler, &'static dyn CallHandler>(c) as *const _
+                }),
                 budget,
                 cancel,
                 inner: Mutex::new(None),
@@ -81,7 +85,7 @@ impl HostCtx {
 
 /// The address of [`host_callback`], as the Lean side calls it.
 pub fn callback_address() -> usize {
-    host_callback as usize
+    host_callback as *const () as usize
 }
 
 /// A Term of an answer; none for what is not ground.
@@ -103,7 +107,8 @@ fn query_term(t: &Term) -> QTerm {
 // @tg: implements:: [[openspec:reasoning#Host predicate payloads are bytes]]
 /// The scan request of `Scan.lean`: version `0x01`, a presence bitmap, then each present field.
 pub fn decode_scan(b: &[u8]) -> Result<ScanPattern, String> {
-    let bad = |e: metastrudel_core::codec::DecodeError| format!("a malformed scan request: {}", e.0);
+    let bad =
+        |e: metastrudel_core::codec::DecodeError| format!("a malformed scan request: {}", e.0);
     let mut r = Reader::new(b);
     if r.byte().map_err(bad)? != 1 {
         return Err("a scan request of another version".into());
@@ -218,7 +223,9 @@ impl HostCtx {
             },
             1 => {
                 let mut r = Reader::new(req);
-                let Ok(id) = r.id() else { return Answer::Error("a malformed get request".into()) };
+                let Ok(id) = r.id() else {
+                    return Answer::Error("a malformed get request".into());
+                };
                 match self.view().get(id) {
                     Ok(e) => {
                         if e.is_some() && !self.budget().try_versions(1) {
@@ -243,14 +250,19 @@ impl HostCtx {
                     };
                     Some((scope, r.id().ok()?))
                 })();
-                let Some((scope, x)) = parsed else { return Answer::Error("a malformed member request".into()) };
+                let Some((scope, x)) = parsed else {
+                    return Answer::Error("a malformed member request".into());
+                };
                 let found = match scope {
                     Scope::All => match self.view().get(x) {
                         Ok(e) => Ok(e.is_some()),
                         Err(e) => Err(e),
                     },
                     Scope::Ctx(m) => {
-                        let p = ScanPattern { member_of: Some(m), ..ScanPattern::default() };
+                        let p = ScanPattern {
+                            member_of: Some(m),
+                            ..ScanPattern::default()
+                        };
                         match self.collect(&p) {
                             Ok(es) => Ok(es.iter().any(|e| e.id == x)),
                             Err(a) => return a,
@@ -272,11 +284,23 @@ impl HostCtx {
 
     // @tg: implements:: [[openspec:reasoning#Nested calls draw on the enclosing budget]]
     fn call(&self, req: &[u8]) -> Answer {
-        let Ok(ps) = wire::decode(req) else { return Answer::Error("a malformed call request".into()) };
-        let [Payload::Ids(h), Payload::Clauses(cl)] = &ps[..] else { return Answer::Error("a malformed call request".into()) };
-        let [pred, kind, m] = h[..] else { return Answer::Error("a malformed call request".into()) };
-        let scope = if kind.0 == 0 { Scope::All } else { Scope::Ctx(m) };
-        let Some(Clause { args, .. }) = cl.first() else { return Answer::Error("a malformed call request".into()) };
+        let Ok(ps) = wire::decode(req) else {
+            return Answer::Error("a malformed call request".into());
+        };
+        let [Payload::Ids(h), Payload::Clauses(cl)] = &ps[..] else {
+            return Answer::Error("a malformed call request".into());
+        };
+        let [pred, kind, m] = h[..] else {
+            return Answer::Error("a malformed call request".into());
+        };
+        let scope = if kind.0 == 0 {
+            Scope::All
+        } else {
+            Scope::Ctx(m)
+        };
+        let Some(Clause { args, .. }) = cl.first() else {
+            return Answer::Error("a malformed call request".into());
+        };
         let mut args: Vec<Option<Term>> = args.iter().map(term_of).collect();
         // the handler takes `of` as `of Scope X T`, the Call's three arguments: the scope the
         // lean-elpi program passed (a Context, or Root for All, where `of` judges in Root)
@@ -289,19 +313,33 @@ impl HostCtx {
             args.insert(0, Some(Term::Ref(sc)));
         }
         let Some(calls) = self.calls else {
-            let e = ReasonError::Engine("a predicate that runs on datalog is called and no call handler is configured".into());
+            let e = ReasonError::Engine(
+                "a predicate that runs on datalog is called and no call handler is configured"
+                    .into(),
+            );
             self.record(Inner::Error(e.clone()));
             return Answer::Error(e.to_string());
         };
         // SAFETY: see `HostCtx`.
         let handler = unsafe { &*calls };
-        match handler.call(pred, scope, &args, self.view(), self.budget(), self.cancel()) {
+        match handler.call(
+            pred,
+            scope,
+            &args,
+            self.view(),
+            self.budget(),
+            self.cancel(),
+        ) {
             Ok(rows) => {
                 // for `of`, the rows without the scope the Lean side already holds
                 let skip = usize::from(of);
                 let cs = rows
                     .iter()
-                    .map(|ts| Clause { pred: Id(0), args: ts.iter().skip(skip).map(query_term).collect(), body: vec![] })
+                    .map(|ts| Clause {
+                        pred: Id(0),
+                        args: ts.iter().skip(skip).map(query_term).collect(),
+                        body: vec![],
+                    })
                     .collect();
                 Answer::Body(wire::encode(&[Payload::Clauses(cs)]))
             }
@@ -342,7 +380,11 @@ pub unsafe extern "C" fn host_callback(
     out_len: *mut usize,
 ) -> i32 {
     let ctx = &*(ctx as *const HostCtx);
-    let bytes = if len == 0 { &[][..] } else { std::slice::from_raw_parts(req, len) };
+    let bytes = if len == 0 {
+        &[][..]
+    } else {
+        std::slice::from_raw_parts(req, len)
+    };
     let answer = match catch_unwind(AssertUnwindSafe(|| ctx.handle(kind, bytes))) {
         Ok(a) => a,
         Err(p) => {

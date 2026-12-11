@@ -1253,6 +1253,8 @@ lean-elpi runs compiled rule bases in-process; stored facts, Datalog relations a
 
 `toRunnable` gives every rule-defined predicate the scope as an extra first argument, compiles `M |- G` without `=>`, and turns Calls routed to Datalog and every Call of `of` into `metastrudel.call`. The Rust side clamps the last slice to `min(slice, limit − used)`, so slice size changes nothing. In `metastrudel-ref` the same host predicates are Lean functions over `naive` and `ofB`.
 
+The Lean worker reaches the Rust view through one C callback per solve (`metastrudel_host_call`, `externBackend` in `Elpi/Builtins.lean`): a request of a kind byte and bytes (scan, get, member, call), an answer of `[status][body]` with status 0 a body, 1 a store fault and 2 an error. `host_callback` in `metastrudel-reason-elpi` checks cancellation and the deadline at every call, charges each version to the budget, catches panics, and records why a solve failed, so that a store fault ends it `failed`, a nested exhaustion or cancellation ends it with that outcome (never an empty relation), a panic is `host`, an unbound scope is `scope-unbound` and anything else `engine`. The wait for a worker is covered by `Pool::run_until`, which withdraws a queued job at the deadline. A reasoner can be `forced` to run every clause on lean-elpi, which is how the agreement law is tested; a checker's own clauses (`RuleBase::from_clauses`) travel as a fifth payload of `metastrudel_solve_start`, and `startLF`/`solveLF` solve an LF goal with host judgments and report the proof term and its leaves.
+
 <option id="host-predicates" outcome="chosen">
 
 Read facts per Match through `metastrudel.scan` and friends.
@@ -1352,15 +1354,17 @@ Evaluate `of` inside lean-elpi with `typedB`. The whole present set would be cop
 
 </option>
 
-## The reference answers solves on Datalog only
+## The reference answers solves on Datalog, and on lean-elpi in serve
 
-`metastrudel-ref serve` answers a format 1 `solves` entry with the rule base, routes, strata and notes, and evaluates it only when every SCC routes to Datalog; otherwise the outcome is `not-run` (add-reasoning 3.1).
+`metastrudel-ref serve` answers a format 1 `solves` entry with the rule base, routes, strata and notes, then evaluates it: on Datalog (`naive`) when every SCC routes there, on lean-elpi with Lean host functions otherwise (add-reasoning 3.1, 3.4).
+
+The generated vectors say `not-run` for an SCC that routes to lean-elpi; `serve` runs it (`solveAtIO`): scans, `get` and `member` read the graph, `metastrudel.call` and `of` are `naive` and `ofB`, so a mixed rule base is judged with no Rust in the loop.
 
 - motivated_by:: [[decisions#Scope-indexed perfect model]] {weight: primary, note: "naive over the demanded pairs is what the reference runs"}
 - motivated_by:: [[decisions#Routing per SCC reads the rule base only]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0073-test-vector-format-registry]] {weight: secondary, note: "solve is a format 1 request kind"}
 
-`Datalog/Solve.lean` replays the request's commits from the prelude, reads the rule base with `ruleBase` from the resolved view, and replies under `solves.<name>`. The goal is one Call; its answer tuples hold one Term per argument, so a `q.here` argument in All drops every tuple, and vectors wrap such goals in a clause. `unknown-predicate` is checked on the goal's predicate only, `arity` against its clauses, and `external-under-negation` before evaluation. Steps are the derived tuples of `naive`, which is informational: Datalog step counts are not replayable across engines. `not-run` is a reference-only value, outside the run outcomes, until task 3.4 lets the reference run lean-elpi; its reply lists the SCCs under `notRun` and has no `answers`.
+`Datalog/Solve.lean` replays the request's commits from the prelude, reads the rule base with `ruleBase` from the resolved view, and replies under `solves.<name>`. The goal is one Call; its answer tuples hold one Term per argument, so a `q.here` argument in All drops every tuple, and vectors wrap such goals in a clause. `unknown-predicate` is checked on the goal's predicate only, `arity` against its clauses, and `external-under-negation` before evaluation. Steps are the derived tuples of `naive`, which is informational: Datalog step counts are not replayable across engines. `not-run` is a reference-only value, outside the run outcomes, kept for the pure `runAll` that writes vectors; its reply lists the SCCs under `notRun` and has no `answers`. The `serve` reply runs those SCCs and carries the outcome (`complete` when the search ends, `exhausted` at the step limit), the steps used and the answers.
 
 <option id="not-run" outcome="chosen">
 
@@ -1374,11 +1378,32 @@ Evaluate every lowerable clause with `naive` regardless of its route. It would g
 
 </option>
 
+## The reasoning tests compare the engines with each other and with the reference
+
+The two engines, the router and the reference are tested against one another, not only against fixed vectors (add-reasoning 7.2 to 7.5, 7.7, 8.2).
+
+- motivated_by:: [[decisions#One Reasoner trait over both engines]] {weight: primary, note: "the agreement law: equal answers wherever lean-elpi terminates"}
+- motivated_by:: [[decisions#lean-elpi reached through host predicates]] {weight: secondary}
+
+`reasoning_agreement.rs` solves 1,000 generated stratified fragment rule bases on acyclic and cyclic data on Datalog and with every SCC forced to lean-elpi (equal answer sets when lean-elpi completes, a subset when it is exhausted, at least half completing), and 500 generated mixed programs routed against all-on-lean-elpi. `reasoning_vectors.rs` replays the 45 vectors on lean-elpi too, and on the vectors the reference does not run. `query_calls_differential.rs` compares a query body with Calls run by the executor (one solve per (Call, scope), joined) with the reference's answers for the same body as one rule. `reference_elpi.rs` compares a mixed rule base solved by `metastrudel-ref serve` with `RoutedReasoner`. `route_differential.rs` compares the rule base, routes, strata and notes of 1,000 generated rule bases with the reference. `concurrency.rs` covers cancellation, 16 solves on 4 workers, the reserved worker, a deadline during the wait for a worker, a panicking view, a store fault and slice-size independence; `errors.rs` has one test per error kind of the lean-elpi reasoner. A step limit is the cost control: exhausted cases cost about the square of the limit in time, so the proptests use 10,000 steps, the figure the spec's own scenario names.
+
+<option id="differential-against-the-reference" outcome="chosen">
+
+Test every behaviour two ways: engine against engine, and engine against the Lean reference, with a coverage floor asserted in each generated run.
+
+</option>
+
+<option id="vectors-only" outcome="rejected">
+
+Replay fixed vectors only. The corpus is small and written by hand: it did not find the `of` arity mismatch between the Lean host call and the Rust handler, or `q.here` in All raising an error on lean-elpi, which the generated and replayed cases did.
+
+</option>
+
 ## Reasoning vectors cover what the Datalog reference decides
 
 Format 1 vectors in `testvectors/v1/reasoning/` cover the reasoning scenarios whose THEN a solve reply decides: rule base, routes, strata, notes, error or answer set (add-reasoning 3.2).
 
-- motivated_by:: [[decisions#The reference answers solves on Datalog only]] {weight: primary}
+- motivated_by:: [[decisions#The reference answers solves on Datalog, and on lean-elpi in serve]] {weight: primary}
 - motivated_by:: [[decisions#Query vectors cover what the reference decides]] {weight: secondary, note: "the same split between vectors and Rust tests"}
 
 `ReasonVectors.lean` commits a schema at 100, the data at 200 and the rule set, encoded by the codec from source text, at 300. Scenarios that need a lean-elpi answer, a Rust engine property, a hand-built view with an External refinement, or two evaluators compared have no vector. The codec refuses to decode a clause whose head is not a local predicate of its home, so no committed graph yields the `foreign-clause` or `typing-clause-ignored` notes; such a clause in a library fails every solve over that library with `engine`. The store conformance replay drops the `solves` replies before comparing.

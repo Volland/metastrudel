@@ -227,7 +227,9 @@ fn check(
     let case = rd::probe(ch, codec, &text, "p0", 1, None).map_err(|e| format!("{e}\n{text}"))?;
     let (_, _, replies) = rd::ask_reference(&case, &mut |r| reference.ask(r))?;
     let reply = &replies[0];
-    if reply.get("error").is_some_and(|e| e.get("engine").is_some())
+    if reply
+        .get("error")
+        .is_some_and(|e| e.get("engine").is_some())
     {
         return Err(format!(
             "the reference could not collect the rule base: {reply}\n{text}"

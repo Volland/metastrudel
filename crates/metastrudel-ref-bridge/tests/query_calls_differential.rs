@@ -50,7 +50,11 @@ fn v(i: u32) -> Slot {
 /// body over X (var 0) and Y (var 1) as both the engine's goals and the rule `qq X Y :- text.`
 type Commits = Vec<(Vec<Op>, i64)>;
 
-fn generate(ch: &[u32], codec: &LeanCodec, pred_ids: &mut Vec<Id>) -> Option<(Harness<MemStore>, Commits, usize, Vec<Goal>, String)> {
+fn generate(
+    ch: &[u32],
+    codec: &LeanCodec,
+    pred_ids: &mut Vec<Id>,
+) -> Option<(Harness<MemStore>, Commits, usize, Vec<Goal>, String)> {
     let mut c = Choices { ch, i: 0 };
     let n = 3 + c.next(3);
     let mut links = Vec::new();
@@ -81,7 +85,10 @@ fn generate(ch: &[u32], codec: &LeanCodec, pred_ids: &mut Vec<Id>) -> Option<(Ha
     // the query: depends_on X Y, then Calls over X and Y
     let mut goals = vec![dep(v(0), v(1))];
     let mut text = vec!["depends_on X Y".to_string()];
-    let pids: Vec<Id> = (0..PREDS).map(|i| rd::pred_id(codec, rd::L, &format!("p{i}"), 1)).collect::<Result<_, _>>().ok()?;
+    let pids: Vec<Id> = (0..PREDS)
+        .map(|i| rd::pred_id(codec, rd::L, &format!("p{i}"), 1))
+        .collect::<Result<_, _>>()
+        .ok()?;
     for _ in 0..1 + c.next(3) {
         let j = c.next(PREDS);
         let var = c.next(2);
@@ -92,12 +99,18 @@ fn generate(ch: &[u32], codec: &LeanCodec, pred_ids: &mut Vec<Id>) -> Option<(Ha
                 text.push(format!("p{j} {name}"));
             }
             1 => {
-                goals.push(Goal::Not { locals: vec![], body: vec![Goal::Call(pids[j], vec![v(var as u32)])] });
+                goals.push(Goal::Not {
+                    locals: vec![],
+                    body: vec![Goal::Call(pids[j], vec![v(var as u32)])],
+                });
                 text.push(format!("\\+ p{j} {name}"));
             }
             _ => {
                 // scoped to team42, as the rule's own scope
-                goals.push(Goal::Scoped(Slot::Term(Term::Ref(rd::TEAM42)), vec![Goal::Call(pids[j], vec![v(var as u32)])]));
+                goals.push(Goal::Scoped(
+                    Slot::Term(Term::Ref(rd::TEAM42)),
+                    vec![Goal::Call(pids[j], vec![v(var as u32)])],
+                ));
                 text.push(format!("team42 |- p{j} {name}"));
             }
         }
@@ -111,9 +124,17 @@ fn generate(ch: &[u32], codec: &LeanCodec, pred_ids: &mut Vec<Id>) -> Option<(Ha
         rd::atom(rd::TEAM42, p::ROOT, p::CONTEXT),
         rd::atom(rd::DEP, p::ROOT, p::LINK_TYPE),
     ];
-    let mut data: Vec<Op> = (0..n).map(|i| rd::atom(rd::node(i), rd::TEAM42, p::NODE)).collect();
+    let mut data: Vec<Op> = (0..n)
+        .map(|i| rd::atom(rd::node(i), rd::TEAM42, p::NODE))
+        .collect();
     for (k, (a, b)) in links.iter().enumerate() {
-        data.push(rd::link(Id(95_000 + k as u128), rd::TEAM42, rd::DEP, rd::node(*a), Term::Ref(rd::node(*b))));
+        data.push(rd::link(
+            Id(95_000 + k as u128),
+            rd::TEAM42,
+            rd::DEP,
+            rd::node(*a),
+            Term::Ref(rd::node(*b)),
+        ));
     }
     let rule_ops = rd::encode(codec, rd::L, &all_rules, &rd::names(n, &[])).ok()?;
     let hash = vectors::hash_named("blake3").unwrap();
@@ -128,9 +149,17 @@ fn generate(ch: &[u32], codec: &LeanCodec, pred_ids: &mut Vec<Id>) -> Option<(Ha
 #[test]
 // @tg: verifies:: [[openspec:query#Calls have a scope-indexed interpretation#A Call means different relations in two scopes]] {level: differential}
 fn a_query_with_calls_equals_the_reference_answers_of_the_same_rule() {
-    let cases: u32 = std::env::var("QCALL_CASES").ok().and_then(|s| s.parse().ok()).unwrap_or(80);
-    let config = Config { cases, failure_persistence: None, ..Config::default() };
-    let mut runner = TestRunner::new_with_rng(config, TestRng::deterministic_rng(RngAlgorithm::ChaCha));
+    let cases: u32 = std::env::var("QCALL_CASES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(80);
+    let config = Config {
+        cases,
+        failure_persistence: None,
+        ..Config::default()
+    };
+    let mut runner =
+        TestRunner::new_with_rng(config, TestRng::deterministic_rng(RngAlgorithm::ChaCha));
     let strategy = prop::collection::vec(any::<u32>(), 64..256);
     let codec = Arc::new(LeanCodec::new().expect("the Lean pool starts"));
     let mut reference = RefProcess::start();
@@ -138,14 +167,19 @@ fn a_query_with_calls_equals_the_reference_answers_of_the_same_rule() {
     for i in 0..cases {
         let ch = strategy.new_tree(&mut runner).unwrap().current();
         let mut ids = Vec::new();
-        let Some((h, commits, n_nodes, goals, text)) = generate(&ch, &codec, &mut ids) else { continue };
+        let Some((h, commits, n_nodes, goals, text)) = generate(&ch, &codec, &mut ids) else {
+            continue;
+        };
         let qq = ids[0];
         // the reference: `qq X Y` over the whole commit history
         let case = rd::Case {
             commits,
             solves: vec![SolveSpec {
                 name: "s0".into(),
-                as_of: AsOfSpec { tx: None, valid: None },
+                as_of: AsOfSpec {
+                    tx: None,
+                    valid: None,
+                },
                 scope: Some(rd::TEAM42),
                 pred: qq,
                 pred_name: Some("qq".into()),
@@ -158,27 +192,45 @@ fn a_query_with_calls_equals_the_reference_answers_of_the_same_rule() {
             calls: Default::default(),
             n_nodes,
         };
-        let (_, _, replies) = rd::ask_reference(&case, &mut |r| reference.ask(r)).expect("the reference answers");
-        let Some(want) = rd::ref_reply(&replies[0]) else { continue };
+        let (_, _, replies) =
+            rd::ask_reference(&case, &mut |r| reference.ask(r)).expect("the reference answers");
+        let Some(want) = rd::ref_reply(&replies[0]) else {
+            continue;
+        };
         assert_eq!(want["outcome"], "complete", "case {i}:\n{text}");
         // the engine: the query body with Calls, one solve per (Call, scope) joined with the run
-        let at = vectors::resolve(h.store.last_commit(), &AsOfSpec { tx: None, valid: None }).unwrap();
+        let at = vectors::resolve(
+            h.store.last_commit(),
+            &AsOfSpec {
+                tx: None,
+                valid: None,
+            },
+        )
+        .unwrap();
         let view = h.store.view(at).unwrap();
         let view: &(dyn ReadView + Sync) = &view;
         let reasoner: Arc<dyn Reasoner> = Arc::new(RoutedReasoner::new());
         let reasoning = Reasoning {
             reasoner,
             codec: codec.clone(),
-            ext_check: Some(Arc::new(|rb: &RuleBase, v: &dyn ReadView| external_under_negation(rb, v))),
+            ext_check: Some(Arc::new(|rb: &RuleBase, v: &dyn ReadView| {
+                external_under_negation(rb, v)
+            })),
             supplied: Arc::new(Vec::new()),
         };
-        let q = Query { answer: vec![0, 1], body: goals.clone() };
+        let q = Query {
+            answer: vec![0, 1],
+            body: goals.clone(),
+        };
         let (answers, outcome) = answers_with_calls(
             view,
             Scope::Ctx(rd::TEAM42),
             &Vec::new(),
             &q,
-            RunOptions { reasoning: Some(reasoning), ..RunOptions::default() },
+            RunOptions {
+                reasoning: Some(reasoning),
+                ..RunOptions::default()
+            },
         )
         .unwrap_or_else(|e| panic!("case {i}: {e:?}\n{text}"));
         assert_eq!(outcome, Outcome::Complete, "case {i}:\n{text}");
@@ -189,13 +241,25 @@ fn a_query_with_calls_equals_the_reference_answers_of_the_same_rule() {
                 serde_json::Value::Array(row).to_string()
             })
             .collect();
-        let expect: BTreeSet<String> = want["answers"].as_array().unwrap().iter().map(|a| a.to_string()).collect();
-        assert_eq!(got, expect, "case {i}: the executor's Call steps and the reference's rule differ\n{text}");
+        let expect: BTreeSet<String> = want["answers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.to_string())
+            .collect();
+        assert_eq!(
+            got, expect,
+            "case {i}: the executor's Call steps and the reference's rule differ\n{text}"
+        );
         compared += 1;
         nonempty += !got.is_empty() as u32;
         with_not += text.contains("\\+ p") as u32;
     }
-    eprintln!("query calls: {compared} compared, {nonempty} with answers, {with_not} with a negated Call");
-    assert!(compared >= cases / 2 && nonempty * 4 >= compared, "too few informative cases");
+    eprintln!(
+        "query calls: {compared} compared, {nonempty} with answers, {with_not} with a negated Call"
+    );
+    assert!(
+        compared >= cases / 2 && nonempty * 4 >= compared,
+        "too few informative cases"
+    );
 }
-

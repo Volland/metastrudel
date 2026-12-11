@@ -21,13 +21,13 @@ pub mod host;
 
 use host::{HostCtx, Inner};
 use metastrudel_codec::wire::{self, Payload};
+use metastrudel_core::query::engine::{builtin, Slot};
 use metastrudel_core::query::{Clause, Term as QTerm};
 use metastrudel_core::reason::route::route;
 use metastrudel_core::reason::{
-    BudgetMeter, CallHandler, CancelToken, Caps, Goal, Negation, Outcome, ReasonError, Reasoner, Route, RuleBase,
-    Solutions, DEFAULT_SLICE, SUPPLIED,
+    BudgetMeter, CallHandler, CancelToken, Caps, Goal, Negation, Outcome, ReasonError, Reasoner,
+    Route, RuleBase, Solutions, DEFAULT_SLICE, SUPPLIED,
 };
-use metastrudel_core::query::engine::{builtin, Slot};
 use metastrudel_core::{Id, ReadView, Scope, Term};
 use metastrudel_lean_sys::{self as sys, EntryPoint, Lane, Pool};
 use std::time::Instant;
@@ -45,21 +45,35 @@ pub struct ElpiReasoner {
 impl ElpiReasoner {
     /// On the process-wide Lean pool, with slices of [`DEFAULT_SLICE`] steps.
     pub fn new() -> Result<ElpiReasoner, ReasonError> {
-        let pool = sys::pool().map_err(|e| ReasonError::Runtime(format!("the Lean pool does not start: {e:?}")))?;
-        Ok(ElpiReasoner { pool, slice: DEFAULT_SLICE, forced: false })
+        let pool = sys::pool()
+            .map_err(|e| ReasonError::Runtime(format!("the Lean pool does not start: {e:?}")))?;
+        Ok(ElpiReasoner {
+            pool,
+            slice: DEFAULT_SLICE,
+            forced: false,
+        })
     }
 
     /// On a pool of its own, started from `config`; a pool that does not start (an ABI that does
     /// not match, a runtime that does not initialise) is a `runtime` error. The pool lives as long
     /// as the process.
     pub fn with_config(config: sys::Config) -> Result<ElpiReasoner, ReasonError> {
-        let pool = Pool::start(config).map_err(|e| ReasonError::Runtime(format!("the Lean pool does not start: {e:?}")))?;
-        Ok(ElpiReasoner { pool: Box::leak(Box::new(pool)), slice: DEFAULT_SLICE, forced: false })
+        let pool = Pool::start(config)
+            .map_err(|e| ReasonError::Runtime(format!("the Lean pool does not start: {e:?}")))?;
+        Ok(ElpiReasoner {
+            pool: Box::leak(Box::new(pool)),
+            slice: DEFAULT_SLICE,
+            forced: false,
+        })
     }
 
     /// On another pool (a test's, or an embedder's), with the default slice size.
     pub fn on(pool: &'static Pool) -> ElpiReasoner {
-        ElpiReasoner { pool, slice: DEFAULT_SLICE, forced: false }
+        ElpiReasoner {
+            pool,
+            slice: DEFAULT_SLICE,
+            forced: false,
+        }
     }
 
     /// Run every clause of the rule base on lean-elpi, whatever the router decided: the other
@@ -93,7 +107,10 @@ impl ElpiReasoner {
         if let Some(e) = goal_error(rules, goal) {
             return Err(e);
         }
-        let goal_route = routes.iter().find(|(c, _)| c.contains(&goal.pred)).map(|(_, r)| *r);
+        let goal_route = routes
+            .iter()
+            .find(|(c, _)| c.contains(&goal.pred))
+            .map(|(_, r)| *r);
         if !self.forced && goal_route != Some(Route::LeanElpi) && goal.pred != builtin::OF {
             return Err(ReasonError::Engine(format!(
                 "the goal {:?} routes to datalog, not to lean-elpi",
@@ -108,7 +125,13 @@ impl ElpiReasoner {
         let mut answers = answers;
         answers.sort();
         answers.dedup();
-        Ok(Solutions { answers, outcome, steps_used, notes: vec![], routes })
+        Ok(Solutions {
+            answers,
+            outcome,
+            steps_used,
+            notes: vec![],
+            routes,
+        })
     }
 
     /// Start, slice, drop.
@@ -138,37 +161,68 @@ impl ElpiReasoner {
             })
             .collect();
         // clauses a checker supplies itself (not reached from a stored goal) travel as a fifth payload
-        let supplied: Vec<Clause> =
-            rules.clauses.iter().filter(|rc| rc.home == SUPPLIED).map(|rc| rc.clause.clone()).collect();
+        let supplied: Vec<Clause> = rules
+            .clauses
+            .iter()
+            .filter(|rc| rc.home == SUPPLIED)
+            .map(|rc| rc.clause.clone())
+            .collect();
         let mut start_req = vec![
             Payload::Ids(
-                [kind, m, goal.pred.0, budget.steps_left() as u128, tx as u128, host::callback_address() as u128, ctx.address() as u128, self.forced as u128]
-                    .iter()
-                    .map(|x| Id(*x))
-                    .collect(),
+                [
+                    kind,
+                    m,
+                    goal.pred.0,
+                    budget.steps_left() as u128,
+                    tx as u128,
+                    host::callback_address() as u128,
+                    ctx.address() as u128,
+                    self.forced as u128,
+                ]
+                .iter()
+                .map(|x| Id(*x))
+                .collect(),
             ),
-            Payload::Clauses(vec![Clause { pred: Id(0), args, body: vec![] }]),
+            Payload::Clauses(vec![Clause {
+                pred: Id(0),
+                args,
+                body: vec![],
+            }]),
             Payload::Elements(rules.elements.clone()),
             Payload::Text(String::new()),
         ];
         if !supplied.is_empty() {
             start_req.push(Payload::Clauses(supplied));
         }
-        let Some(reply) = self.call(sys::metastrudel_solve_start, start_req, &|| gave_up(budget, cancel).is_some())? else {
+        let Some(reply) = self.call(sys::metastrudel_solve_start, start_req, &|| {
+            gave_up(budget, cancel).is_some()
+        })?
+        else {
             // the deadline passed or the token was set while waiting for a worker
-            return Ok((vec![], gave_up(budget, cancel).unwrap_or(Outcome::Exhausted)));
+            return Ok((
+                vec![],
+                gave_up(budget, cancel).unwrap_or(Outcome::Exhausted),
+            ));
         };
         let handle = match &reply[..] {
-            [Payload::Ids(ok), Payload::Id(h), Payload::Text(msg)] if ok.first() == Some(&Id(1)) => {
+            [Payload::Ids(ok), Payload::Id(h), Payload::Text(msg)]
+                if ok.first() == Some(&Id(1)) =>
+            {
                 let _ = msg;
                 *h
             }
-            [Payload::Ids(_), _, Payload::Text(msg)] => return Err(ReasonError::Engine(msg.clone())),
+            [Payload::Ids(_), _, Payload::Text(msg)] => {
+                return Err(ReasonError::Engine(msg.clone()))
+            }
             _ => return Err(ReasonError::Runtime("a malformed start reply".into())),
         };
         let result = self.slices(handle, goal, budget, cancel, ctx);
         // always free the query, whatever ended the loop
-        let _ = self.call(sys::metastrudel_solve_drop, vec![Payload::Ids(vec![handle])], &|| false);
+        let _ = self.call(
+            sys::metastrudel_solve_drop,
+            vec![Payload::Ids(vec![handle])],
+            &|| false,
+        );
         result
     }
 
@@ -199,12 +253,18 @@ impl ElpiReasoner {
             )?
             else {
                 // given up while waiting for a worker: the answers so far, and the outcome that says why
-                return Ok((answers, gave_up(budget, cancel).unwrap_or(Outcome::Exhausted)));
+                return Ok((
+                    answers,
+                    gave_up(budget, cancel).unwrap_or(Outcome::Exhausted),
+                ));
             };
             let [Payload::Ids(st), Payload::Clauses(cl), Payload::Text(msg)] = &reply[..] else {
                 return Err(ReasonError::Runtime("a malformed slice reply".into()));
             };
-            let (status, used) = (st.first().map_or(99, |x| x.0), st.get(1).map_or(0, |x| x.0) as u64);
+            let (status, used) = (
+                st.first().map_or(99, |x| x.0),
+                st.get(1).map_or(0, |x| x.0) as u64,
+            );
             // the slice's steps are the run's steps; a slice never goes past its grant
             let charged = budget.try_steps(used);
             match status {
@@ -212,9 +272,12 @@ impl ElpiReasoner {
                     let Some(Clause { args, .. }) = cl.first() else {
                         return Err(ReasonError::Runtime("a solution without an answer".into()));
                     };
-                    answers.push(args.iter().map(|t| host::term_of(t)).collect::<Option<Vec<_>>>().ok_or(
-                        ReasonError::NonGroundAnswer(goal.pred),
-                    )?);
+                    answers.push(
+                        args.iter()
+                            .map(|t| host::term_of(t))
+                            .collect::<Option<Vec<_>>>()
+                            .ok_or(ReasonError::NonGroundAnswer(goal.pred))?,
+                    );
                     if budget.answers_full(answers.len() as u64) {
                         return Ok((answers, Outcome::Truncated));
                     }
@@ -246,7 +309,9 @@ impl ElpiReasoner {
             Some(Inner::Exhausted) => Ok((answers, Outcome::Exhausted)),
             Some(Inner::Cancelled) => Ok((answers, Outcome::Cancelled)),
             Some(Inner::Error(e)) => Err(e),
-            Some(Inner::Panic(m)) => Err(ReasonError::Host(format!("a host predicate panicked: {m}"))),
+            Some(Inner::Panic(m)) => {
+                Err(ReasonError::Host(format!("a host predicate panicked: {m}")))
+            }
             None if msg.contains("scope-unbound") => Err(ReasonError::ScopeUnbound(goal.pred)),
             None => Err(ReasonError::Engine(msg.to_string())),
         }
@@ -266,13 +331,17 @@ impl ElpiReasoner {
         // request (the callback, the context) outlives the call, which blocks until it returns.
         let Some((status, body)) = self
             .pool
-            .run_until(Lane::Offline, give_up, move || unsafe { sys::call_raw(f, &bytes) })
+            .run_until(Lane::Offline, give_up, move || unsafe {
+                sys::call_raw(f, &bytes)
+            })
             .map_err(|e| ReasonError::Runtime(format!("the Lean call failed: {e:?}")))?
         else {
             return Ok(None);
         };
         if status != 0 {
-            return Err(ReasonError::Runtime(format!("the Lean call answered status {status}")));
+            return Err(ReasonError::Runtime(format!(
+                "the Lean call answered status {status}"
+            )));
         }
         wire::decode(&body)
             .map(Some)
@@ -296,22 +365,37 @@ fn gave_up(budget: &BudgetMeter, cancel: &CancelToken) -> Option<Outcome> {
 fn goal_error(rules: &RuleBase, goal: &Goal) -> Option<ReasonError> {
     let n = goal.args.len();
     if goal.pred == builtin::OF {
-        return (n != 3).then_some(ReasonError::Arity { pred: goal.pred, expected: 3, got: n });
+        return (n != 3).then_some(ReasonError::Arity {
+            pred: goal.pred,
+            expected: 3,
+            got: n,
+        });
     }
-    let own: Vec<_> = rules.clauses.iter().filter(|rc| rc.clause.pred == goal.pred).collect();
+    let own: Vec<_> = rules
+        .clauses
+        .iter()
+        .filter(|rc| rc.clause.pred == goal.pred)
+        .collect();
     if own.is_empty() {
         return Some(ReasonError::UnknownPredicate(goal.pred));
     }
-    own.iter().find(|rc| rc.clause.args.len() != n).map(|rc| ReasonError::Arity {
-        pred: goal.pred,
-        expected: rc.clause.args.len(),
-        got: n,
-    })
+    own.iter()
+        .find(|rc| rc.clause.args.len() != n)
+        .map(|rc| ReasonError::Arity {
+            pred: goal.pred,
+            expected: rc.clause.args.len(),
+            got: n,
+        })
 }
 
 impl Reasoner for ElpiReasoner {
     fn capabilities(&self) -> Caps {
-        Caps { route: Route::LeanElpi, negation: Negation::AsFailure, hypothetical: true, higher_order: true }
+        Caps {
+            route: Route::LeanElpi,
+            negation: Negation::AsFailure,
+            hypothetical: true,
+            higher_order: true,
+        }
     }
 
     fn solve(

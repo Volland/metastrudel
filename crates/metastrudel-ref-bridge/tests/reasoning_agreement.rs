@@ -18,14 +18,15 @@ use metastrudel_core::prelude as p;
 use metastrudel_core::query::engine::Slot;
 use metastrudel_core::reason::route::route;
 use metastrudel_core::reason::{
-    rule_base, Budget, BudgetMeter, CancelToken, Goal, Outcome, Reasoner, Route, RuleBase, Solutions, Typer,
+    rule_base, Budget, BudgetMeter, CancelToken, Goal, Outcome, Reasoner, Route, RuleBase,
+    Solutions, Typer,
 };
 use metastrudel_core::{Id, OpenStore, ReadView, Scope, Store, Term};
 use metastrudel_engine::{datalog_part, RoutedReasoner};
-use metastrudel_ref_bridge::gen::Choices;
-use metastrudel_ref_bridge::reason_diff as rd;
 use metastrudel_reason_datalog::DatalogReasoner;
 use metastrudel_reason_elpi::ElpiReasoner;
+use metastrudel_ref_bridge::gen::Choices;
+use metastrudel_ref_bridge::reason_diff as rd;
 use metastrudel_store_conformance::suite::Harness;
 use metastrudel_store_conformance::vectors;
 use metastrudel_store_mem::MemStore;
@@ -38,7 +39,10 @@ use std::sync::Arc;
 
 const PREDS: usize = 3;
 fn steps() -> u64 {
-    std::env::var("AGREE_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(10_000)
+    std::env::var("AGREE_STEPS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(10_000)
 }
 
 struct Case {
@@ -58,15 +62,24 @@ fn generate(ch: &[u32], codec: &LeanCodec, wrap: bool, acyclic: bool) -> Option<
     let mut links: Vec<(usize, usize)> = Vec::new();
     for _ in 0..2 + c.next(5) {
         let (a, b) = (c.next(n), c.next(n));
-        let (a, b) = if acyclic { (a.min(b), a.max(b)) } else { (a, b) };
+        let (a, b) = if acyclic {
+            (a.min(b), a.max(b))
+        } else {
+            (a, b)
+        };
         if acyclic && a == b {
             continue;
         }
         links.push((a, b));
     }
-    let cyclic = !acyclic && links.iter().any(|&(a, b)| a == b || links.contains(&(b, a)));
+    let cyclic = !acyclic
+        && links
+            .iter()
+            .any(|&(a, b)| a == b || links.contains(&(b, a)));
     let goal_pred = c.next(PREDS);
-    let wrapped: Vec<bool> = (0..PREDS).map(|i| wrap && (i == goal_pred || c.chance(35))).collect();
+    let wrapped: Vec<bool> = (0..PREDS)
+        .map(|i| wrap && (i == goal_pred || c.chance(35)))
+        .collect();
     let mut text = String::new();
     for i in 0..PREDS {
         for k in 0..1 + c.next(2) {
@@ -100,9 +113,17 @@ fn generate(ch: &[u32], codec: &LeanCodec, wrap: bool, acyclic: bool) -> Option<
         rd::atom(rd::TEAM42, p::ROOT, p::CONTEXT),
         rd::atom(rd::DEP, p::ROOT, p::LINK_TYPE),
     ];
-    let mut data: Vec<Op> = (0..n).map(|i| rd::atom(rd::node(i), rd::TEAM42, p::NODE)).collect();
+    let mut data: Vec<Op> = (0..n)
+        .map(|i| rd::atom(rd::node(i), rd::TEAM42, p::NODE))
+        .collect();
     for (k, (a, b)) in links.iter().enumerate() {
-        data.push(rd::link(Id(90_000 + k as u128), rd::TEAM42, rd::DEP, rd::node(*a), Term::Ref(rd::node(*b))));
+        data.push(rd::link(
+            Id(90_000 + k as u128),
+            rd::TEAM42,
+            rd::DEP,
+            rd::node(*a),
+            Term::Ref(rd::node(*b)),
+        ));
     }
     let ns = rd::names(n, &[]);
     let rules = rd::encode(codec, rd::L, &text, &ns).ok()?;
@@ -110,15 +131,40 @@ fn generate(ch: &[u32], codec: &LeanCodec, wrap: bool, acyclic: bool) -> Option<
         h.commit(&d, t).ok()?;
     }
     let pred = rd::pred_id(codec, rd::L, &format!("p{goal_pred}"), 1).ok()?;
-    let goal = Goal { pred, args: vec![Slot::Var(0)] };
-    let view = h.store.view(vectors::resolve(h.store.last_commit(), &vectors::AsOfSpec { tx: None, valid: None })?).ok()?;
+    let goal = Goal {
+        pred,
+        args: vec![Slot::Var(0)],
+    };
+    let view = h
+        .store
+        .view(vectors::resolve(
+            h.store.last_commit(),
+            &vectors::AsOfSpec {
+                tx: None,
+                valid: None,
+            },
+        )?)
+        .ok()?;
     let rb = rule_base(&view, codec, goal.clause()).ok()?;
     drop(view);
-    Some(Case { h, rb, goal, text, cyclic })
+    Some(Case {
+        h,
+        rb,
+        goal,
+        text,
+        cyclic,
+    })
 }
 
 fn view_of(c: &Case) -> impl ReadView + '_ {
-    let at = vectors::resolve(c.h.store.last_commit(), &vectors::AsOfSpec { tx: None, valid: None }).unwrap();
+    let at = vectors::resolve(
+        c.h.store.last_commit(),
+        &vectors::AsOfSpec {
+            tx: None,
+            valid: None,
+        },
+    )
+    .unwrap();
     c.h.store.view(at).unwrap()
 }
 
@@ -127,7 +173,10 @@ fn typer() -> Arc<dyn Typer> {
 }
 
 fn budget() -> BudgetMeter {
-    BudgetMeter::new(Budget { steps: steps(), ..Budget::default() })
+    BudgetMeter::new(Budget {
+        steps: steps(),
+        ..Budget::default()
+    })
 }
 
 fn set(s: &Solutions) -> BTreeSet<Vec<Term>> {
@@ -135,18 +184,27 @@ fn set(s: &Solutions) -> BTreeSet<Vec<Term>> {
 }
 
 fn choice_vectors(cases: u32) -> Vec<Vec<u32>> {
-    let config = Config { cases, failure_persistence: None, ..Config::default() };
+    let config = Config {
+        cases,
+        failure_persistence: None,
+        ..Config::default()
+    };
     let mut runner = if std::env::var_os("DIFF_RANDOM").is_some() {
         TestRunner::new(config)
     } else {
         TestRunner::new_with_rng(config, TestRng::deterministic_rng(RngAlgorithm::ChaCha))
     };
     let strategy = prop::collection::vec(any::<u32>(), 64..256);
-    (0..cases).map(|_| strategy.new_tree(&mut runner).unwrap().current()).collect()
+    (0..cases)
+        .map(|_| strategy.new_tree(&mut runner).unwrap().current())
+        .collect()
 }
 
 fn cases_env(default: u32) -> u32 {
-    std::env::var("AGREE_CASES").ok().and_then(|s| s.parse().ok()).unwrap_or(default)
+    std::env::var("AGREE_CASES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(default)
 }
 
 // @tg: verifies:: [[openspec:reasoning#Engines agree where lean-elpi terminates#Terminating program agrees]] {level: differential}
@@ -155,20 +213,37 @@ fn cases_env(default: u32) -> u32 {
 fn datalog_and_lean_elpi_agree_where_lean_elpi_terminates() {
     let codec = LeanCodec::new().expect("the Lean pool starts");
     let elpi = ElpiReasoner::new().unwrap().forced();
-    let (mut run, mut completed, mut exhausted, mut cyclic_cases, mut nonempty) = (0u32, 0u32, 0u32, 0u32, 0u32);
+    let (mut run, mut completed, mut exhausted, mut cyclic_cases, mut nonempty) =
+        (0u32, 0u32, 0u32, 0u32, 0u32);
     for (i, ch) in choice_vectors(cases_env(1000)).iter().enumerate() {
-        let Some(case) = generate(ch, &codec, false, i % 2 == 0) else { continue };
+        let Some(case) = generate(ch, &codec, false, i % 2 == 0) else {
+            continue;
+        };
         if std::env::var_os("AGREE_LOG").is_some() {
             eprintln!("case {i} (cyclic: {}):\n{}", case.cyclic, case.text);
         }
         let view = view_of(&case);
         let part = datalog_part(&case.rb, &route(&case.rb));
         let d = DatalogReasoner::new(typer())
-            .solve(&part, &case.goal, Scope::Ctx(rd::TEAM42), &view, &BudgetMeter::default(), &CancelToken::new())
+            .solve(
+                &part,
+                &case.goal,
+                Scope::Ctx(rd::TEAM42),
+                &view,
+                &BudgetMeter::default(),
+                &CancelToken::new(),
+            )
             .expect("a datalog solve");
         assert_eq!(d.outcome, Outcome::Complete, "case {i}:\n{}", case.text);
         let e = elpi
-            .solve(&case.rb, &case.goal, Scope::Ctx(rd::TEAM42), &view, &budget(), &CancelToken::new())
+            .solve(
+                &case.rb,
+                &case.goal,
+                Scope::Ctx(rd::TEAM42),
+                &view,
+                &budget(),
+                &CancelToken::new(),
+            )
             .unwrap_or_else(|e| panic!("case {i}: {e:?}\n{}", case.text));
         run += 1;
         cyclic_cases += case.cyclic as u32;
@@ -176,18 +251,33 @@ fn datalog_and_lean_elpi_agree_where_lean_elpi_terminates() {
         match e.outcome {
             Outcome::Complete => {
                 completed += 1;
-                assert_eq!(set(&e), set(&d), "case {i}: lean-elpi completed with other answers\n{}", case.text);
+                assert_eq!(
+                    set(&e),
+                    set(&d),
+                    "case {i}: lean-elpi completed with other answers\n{}",
+                    case.text
+                );
             }
             Outcome::Exhausted => {
                 exhausted += 1;
-                assert!(set(&e).is_subset(&set(&d)), "case {i}: lean-elpi's partial answers are not Datalog's\n{}", case.text);
+                assert!(
+                    set(&e).is_subset(&set(&d)),
+                    "case {i}: lean-elpi's partial answers are not Datalog's\n{}",
+                    case.text
+                );
             }
             o => panic!("case {i}: unexpected outcome {o:?}"),
         }
     }
     eprintln!("agreement: {run} cases, {completed} completed, {exhausted} exhausted, {cyclic_cases} cyclic, {nonempty} with answers");
-    assert!(run >= 10 || cases_env(1000) < 10, "too few cases generated: {run}");
-    assert!(completed * 2 >= run, "lean-elpi completed in fewer than half the cases: {completed} of {run}");
+    assert!(
+        run >= 10 || cases_env(1000) < 10,
+        "too few cases generated: {run}"
+    );
+    assert!(
+        completed * 2 >= run,
+        "lean-elpi completed in fewer than half the cases: {completed} of {run}"
+    );
 }
 
 // @tg: verifies:: [[openspec:reasoning#Routing preserves answers#Mixed program]] {level: differential}
@@ -196,19 +286,40 @@ fn routed_and_all_on_lean_elpi_agree_on_mixed_programs() {
     let codec = LeanCodec::new().expect("the Lean pool starts");
     let elpi = ElpiReasoner::new().unwrap();
     let routed = RoutedReasoner::new().with_lean_elpi(Arc::new(ElpiReasoner::new().unwrap()));
-    let (mut run, mut mixed, mut nonempty, mut compared, mut gave_up) = (0u32, 0u32, 0u32, 0u32, 0u32);
+    let (mut run, mut mixed, mut nonempty, mut compared, mut gave_up) =
+        (0u32, 0u32, 0u32, 0u32, 0u32);
     for (i, ch) in choice_vectors(cases_env(500)).iter().enumerate() {
-        let Some(case) = generate(ch, &codec, true, true) else { continue };
+        let Some(case) = generate(ch, &codec, true, true) else {
+            continue;
+        };
         let view = view_of(&case);
         let routes = route(&case.rb);
-        let both = routes.iter().any(|(_, r)| *r == Route::Datalog) && routes.iter().any(|(_, r)| *r == Route::LeanElpi);
+        let both = routes.iter().any(|(_, r)| *r == Route::Datalog)
+            && routes.iter().any(|(_, r)| *r == Route::LeanElpi);
         let a = routed
-            .solve(&case.rb, &case.goal, Scope::Ctx(rd::TEAM42), &view, &BudgetMeter::new(Budget { steps: steps(), ..Budget::default() }), &CancelToken::new())
+            .solve(
+                &case.rb,
+                &case.goal,
+                Scope::Ctx(rd::TEAM42),
+                &view,
+                &BudgetMeter::new(Budget {
+                    steps: steps(),
+                    ..Budget::default()
+                }),
+                &CancelToken::new(),
+            )
             .unwrap_or_else(|e| panic!("case {i}: routed {e:?}\n{}", case.text));
         let b = elpi
             .clone()
             .forced()
-            .solve(&case.rb, &case.goal, Scope::Ctx(rd::TEAM42), &view, &budget(), &CancelToken::new())
+            .solve(
+                &case.rb,
+                &case.goal,
+                Scope::Ctx(rd::TEAM42),
+                &view,
+                &budget(),
+                &CancelToken::new(),
+            )
             .unwrap_or_else(|e| panic!("case {i}: forced {e:?}\n{}", case.text));
         run += 1;
         mixed += both as u32;
@@ -216,7 +327,12 @@ fn routed_and_all_on_lean_elpi_agree_on_mixed_programs() {
         match (&a.outcome, &b.outcome) {
             (Outcome::Complete, Outcome::Complete) => {
                 compared += 1;
-                assert_eq!(set(&a), set(&b), "case {i}: routed and all-lean-elpi differ\n{}", case.text);
+                assert_eq!(
+                    set(&a),
+                    set(&b),
+                    "case {i}: routed and all-lean-elpi differ\n{}",
+                    case.text
+                );
             }
             // lean-elpi's resolution does not stop within the step limit on a program that is
             // exponential without tabling: what it found is still sound
@@ -227,7 +343,13 @@ fn routed_and_all_on_lean_elpi_agree_on_mixed_programs() {
         }
     }
     eprintln!("routing: {run} cases, {mixed} mixed, {compared} compared, {gave_up} exhausted, {nonempty} with answers");
-    assert!(compared * 2 >= run, "fewer than half the programs finished on both sides: {compared} of {run}");
+    assert!(
+        compared * 2 >= run,
+        "fewer than half the programs finished on both sides: {compared} of {run}"
+    );
     assert!(run >= 10 || cases_env(500) < 10);
-    assert!(mixed * 10 >= run * 2, "fewer than a fifth of the programs were mixed: {mixed} of {run}");
+    assert!(
+        mixed * 10 >= run * 2,
+        "fewer than a fifth of the programs were mixed: {mixed} of {run}"
+    );
 }

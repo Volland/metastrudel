@@ -20,11 +20,18 @@ use proptest::strategy::ValueTree;
 use proptest::test_runner::{Config, TestRng, TestRunner};
 
 fn cases() -> u32 {
-    std::env::var("PRINT_CASES").ok().and_then(|s| s.parse().ok()).unwrap_or(1000)
+    std::env::var("PRINT_CASES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1000)
 }
 
 /// One generated query, printed, reparsed and printed again.
-fn round_trip(lang: Lang, ch: &[u32], pool: &'static metastrudel_lean_sys::Pool) -> Result<bool, String> {
+fn round_trip(
+    lang: Lang,
+    ch: &[u32],
+    pool: &'static metastrudel_lean_sys::Pool,
+) -> Result<bool, String> {
     let mut c = Choices { ch, i: 0 };
     let view = g::view(&mut c);
     let src = match lang {
@@ -37,7 +44,9 @@ fn round_trip(lang: Lang, ch: &[u32], pool: &'static metastrudel_lean_sys::Pool)
         Err(CompileError::Frontend(_)) => return Ok(false),
         Err(e) => return Err(format!("print failed outside FrontendError: {e}\n{src}")),
     };
-    let again = ffi::print(pool, lang, &printed).map_err(|e| format!("the printed text does not parse: {e}\nsource:  {src}\nprinted: {printed}"))?;
+    let again = ffi::print(pool, lang, &printed).map_err(|e| {
+        format!("the printed text does not parse: {e}\nsource:  {src}\nprinted: {printed}")
+    })?;
     if again != printed {
         return Err(format!("print . parse . print differs\nsource:   {src}\nprinted:  {printed}\nreprinted: {again}"));
     }
@@ -46,8 +55,15 @@ fn round_trip(lang: Lang, ch: &[u32], pool: &'static metastrudel_lean_sys::Pool)
 
 fn run(lang: Lang) {
     let n = cases();
-    let config = Config { cases: n, failure_persistence: None, ..Config::default() };
-    let mut runner = TestRunner::new_with_rng(config, TestRng::deterministic_rng(proptest::test_runner::RngAlgorithm::ChaCha));
+    let config = Config {
+        cases: n,
+        failure_persistence: None,
+        ..Config::default()
+    };
+    let mut runner = TestRunner::new_with_rng(
+        config,
+        TestRng::deterministic_rng(proptest::test_runner::RngAlgorithm::ChaCha),
+    );
     let strategy = prop::collection::vec(any::<u32>(), 256..1024);
     let pool = metastrudel_lean_sys::pool().expect("the Lean pool starts");
     let mut checked = 0u32;
@@ -60,7 +76,10 @@ fn run(lang: Lang) {
         }
     }
     eprintln!("{lang:?}: {checked} of {n} generated queries round-tripped");
-    assert!(checked * 10 >= n * 9, "fewer than 90% of the generated queries round-tripped: {checked} of {n}");
+    assert!(
+        checked * 10 >= n * 9,
+        "fewer than 90% of the generated queries round-tripped: {checked} of {n}"
+    );
 }
 
 // @tg: verifies:: [[openspec:frontends#Printing back#Round trip through text]] {level: integration}

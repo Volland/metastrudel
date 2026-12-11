@@ -8,7 +8,9 @@ use metastrudel_codec::LeanCodec;
 use metastrudel_core::kernel::Op;
 use metastrudel_core::prelude as p;
 use metastrudel_core::query::engine::Slot;
-use metastrudel_core::reason::{rule_base, BudgetMeter, CancelToken, Goal, Outcome, Reasoner, RuleBase};
+use metastrudel_core::reason::{
+    rule_base, BudgetMeter, CancelToken, Goal, Outcome, Reasoner, RuleBase,
+};
 use metastrudel_core::{Id, OpenStore, ReadView, Scope, Store, Term};
 use metastrudel_lean_sys::{Config, Pool};
 use metastrudel_reason_elpi::ElpiReasoner;
@@ -35,9 +37,17 @@ fn world(text: &str, name: &str) -> World {
         rd::atom(rd::TEAM42, p::ROOT, p::CONTEXT),
         rd::atom(rd::DEP, p::ROOT, p::LINK_TYPE),
     ];
-    let mut data: Vec<Op> = (0..NODES).map(|i| rd::atom(rd::node(i), rd::TEAM42, p::NODE)).collect();
+    let mut data: Vec<Op> = (0..NODES)
+        .map(|i| rd::atom(rd::node(i), rd::TEAM42, p::NODE))
+        .collect();
     for i in 0..NODES - 1 {
-        data.push(rd::link(Id(70_000 + i as u128), rd::TEAM42, rd::DEP, rd::node(i), Term::Ref(rd::node(i + 1))));
+        data.push(rd::link(
+            Id(70_000 + i as u128),
+            rd::TEAM42,
+            rd::DEP,
+            rd::node(i),
+            Term::Ref(rd::node(i + 1)),
+        ));
     }
     let rules = rd::encode(&codec, rd::L, text, &rd::names(NODES, &[])).expect("the rules encode");
     let hash = vectors::hash_named("blake3").unwrap();
@@ -46,15 +56,43 @@ fn world(text: &str, name: &str) -> World {
         h.commit(&d, t).unwrap();
     }
     let pred = rd::pred_id(&codec, rd::L, name, 1).unwrap();
-    let goal = Goal { pred, args: vec![Slot::Var(0)] };
-    let view = h.store.view(vectors::resolve(h.store.last_commit(), &vectors::AsOfSpec { tx: None, valid: None }).unwrap()).unwrap();
-    let rb = rule_base(&view, &codec, goal.clause()).unwrap_or_else(|_| panic!("the rule base collects"));
+    let goal = Goal {
+        pred,
+        args: vec![Slot::Var(0)],
+    };
+    let view = h
+        .store
+        .view(
+            vectors::resolve(
+                h.store.last_commit(),
+                &vectors::AsOfSpec {
+                    tx: None,
+                    valid: None,
+                },
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let rb = rule_base(&view, &codec, goal.clause())
+        .unwrap_or_else(|_| panic!("the rule base collects"));
     drop(view);
     World { h, rb, goal }
 }
 
 fn timed(w: &World, pool: &'static Pool, slice: u64, solves: usize) -> (f64, u64) {
-    let view = w.h.store.view(vectors::resolve(w.h.store.last_commit(), &vectors::AsOfSpec { tx: None, valid: None }).unwrap()).unwrap();
+    let view =
+        w.h.store
+            .view(
+                vectors::resolve(
+                    w.h.store.last_commit(),
+                    &vectors::AsOfSpec {
+                        tx: None,
+                        valid: None,
+                    },
+                )
+                .unwrap(),
+            )
+            .unwrap();
     let view: &(dyn ReadView + Sync) = &view;
     let (rb, goal) = (&w.rb, &w.goal);
     let reasoner = ElpiReasoner::on(pool).with_slice(slice).forced();
@@ -64,7 +102,14 @@ fn timed(w: &World, pool: &'static Pool, slice: u64, solves: usize) -> (f64, u64
             .map(|_| {
                 sc.spawn(|| {
                     let s = reasoner
-                        .solve(rb, goal, Scope::Ctx(rd::TEAM42), view, &BudgetMeter::default(), &CancelToken::new())
+                        .solve(
+                            rb,
+                            goal,
+                            Scope::Ctx(rd::TEAM42),
+                            view,
+                            &BudgetMeter::default(),
+                            &CancelToken::new(),
+                        )
                         .expect("a solve");
                     assert_eq!(s.outcome, Outcome::Complete);
                     s.steps_used
@@ -85,7 +130,13 @@ fn slice_and_pool_sizes() {
     println!("| pool | slice | goal | 16 solves (ms) | steps per solve |");
     println!("|---|---|---|---|---|");
     for workers in [1usize, 4, 8] {
-        let pool: &'static Pool = Box::leak(Box::new(Pool::start(Config { workers, ..Config::default() }).unwrap()));
+        let pool: &'static Pool = Box::leak(Box::new(
+            Pool::start(Config {
+                workers,
+                ..Config::default()
+            })
+            .unwrap(),
+        ));
         for slice in [1_000u64, 10_000, 100_000] {
             for (name, w) in [("scan-heavy", &scan), ("recursion-heavy", &rec)] {
                 let _ = timed(w, pool, slice, 2); // warm up

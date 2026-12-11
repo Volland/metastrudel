@@ -6,7 +6,9 @@
 
 use metastrudel_codec::LeanCodec;
 use metastrudel_core::query::engine::Slot;
-use metastrudel_core::reason::{rule_base, BudgetMeter, CancelToken, Goal, ReasonError, Reasoner, RuleBase};
+use metastrudel_core::reason::{
+    rule_base, BudgetMeter, CancelToken, Goal, ReasonError, Reasoner, RuleBase,
+};
 use metastrudel_core::{Id, OpenStore, Scope, Store};
 use metastrudel_lean_sys::Config;
 use metastrudel_reason_elpi::ElpiReasoner;
@@ -30,21 +32,42 @@ fn fixture(text: &str, name: &str, arity: usize) -> Fixture {
         h.commit(d, *t).expect("the store accepts the commit");
     }
     let pred = case.solves[0].pred;
-    let goal = Goal { pred, args: (0..arity as u32).map(Slot::Var).collect() };
+    let goal = Goal {
+        pred,
+        args: (0..arity as u32).map(Slot::Var).collect(),
+    };
     let at = vectors::resolve(h.store.last_commit(), &case.solves[0].as_of).expect("as-of");
     let view = h.store.view(at).expect("a view");
-    let rb = rule_base(&view, &codec, goal.clause()).unwrap_or_else(|_| panic!("the rule base collects"));
+    let rb = rule_base(&view, &codec, goal.clause())
+        .unwrap_or_else(|_| panic!("the rule base collects"));
     Fixture { h, rb, pred }
 }
 
 fn solve(f: &Fixture, goal: &Goal) -> Result<metastrudel_core::reason::Solutions, ReasonError> {
-    let at = vectors::resolve(f.h.store.last_commit(), &vectors::AsOfSpec { tx: None, valid: None }).unwrap();
+    let at = vectors::resolve(
+        f.h.store.last_commit(),
+        &vectors::AsOfSpec {
+            tx: None,
+            valid: None,
+        },
+    )
+    .unwrap();
     let view = f.h.store.view(at).unwrap();
-    ElpiReasoner::new().unwrap().solve(&f.rb, goal, Scope::All, &view, &BudgetMeter::default(), &CancelToken::new())
+    ElpiReasoner::new().unwrap().solve(
+        &f.rb,
+        goal,
+        Scope::All,
+        &view,
+        &BudgetMeter::default(),
+        &CancelToken::new(),
+    )
 }
 
 fn goal(pred: Id, n: u32) -> Goal {
-    Goal { pred, args: (0..n).map(Slot::Var).collect() }
+    Goal {
+        pred,
+        args: (0..n).map(Slot::Var).collect(),
+    }
 }
 
 // @tg: verifies:: [[openspec:reasoning#Reasoning errors#Unknown predicate]] {level: unit}
@@ -53,27 +76,43 @@ fn goal(pred: Id, n: u32) -> Goal {
 fn unknown_predicate() {
     let f = fixture("p0 X :- pi y\\ el X _ _.", "p0", 1);
     let ghost = Id(0xdead_beef);
-    assert_eq!(solve(&f, &goal(ghost, 1)).unwrap_err(), ReasonError::UnknownPredicate(ghost));
+    assert_eq!(
+        solve(&f, &goal(ghost, 1)).unwrap_err(),
+        ReasonError::UnknownPredicate(ghost)
+    );
 }
 
 #[test]
 fn arity() {
     let f = fixture("p0 X :- pi y\\ el X _ _.", "p0", 1);
-    assert_eq!(solve(&f, &goal(f.pred, 2)).unwrap_err(), ReasonError::Arity { pred: f.pred, expected: 1, got: 2 });
+    assert_eq!(
+        solve(&f, &goal(f.pred, 2)).unwrap_err(),
+        ReasonError::Arity {
+            pred: f.pred,
+            expected: 1,
+            got: 2
+        }
+    );
 }
 
 #[test]
 fn non_ground_answer() {
     // the head variable is never bound: the solution leaves it free
     let f = fixture("p0 X :- pi y\\ el n0 _ _.", "p0", 1);
-    assert_eq!(solve(&f, &goal(f.pred, 1)).unwrap_err(), ReasonError::NonGroundAnswer(f.pred));
+    assert_eq!(
+        solve(&f, &goal(f.pred, 1)).unwrap_err(),
+        ReasonError::NonGroundAnswer(f.pred)
+    );
 }
 
 #[test]
 fn scope_unbound() {
     // `S |- G` reached with S still unbound
     let f = fixture("p0 X :- pi y\\ (S |- el X _ _).", "p0", 1);
-    assert_eq!(solve(&f, &goal(f.pred, 1)).unwrap_err(), ReasonError::ScopeUnbound(f.pred));
+    assert_eq!(
+        solve(&f, &goal(f.pred, 1)).unwrap_err(),
+        ReasonError::ScopeUnbound(f.pred)
+    );
 }
 
 #[test]
@@ -101,7 +140,10 @@ fn runtime_error_when_the_pool_does_not_start() {
     fn wrong_abi() -> u32 {
         u32::MAX
     }
-    match ElpiReasoner::with_config(Config { workers: 1, abi_version: wrong_abi }) {
+    match ElpiReasoner::with_config(Config {
+        workers: 1,
+        abi_version: wrong_abi,
+    }) {
         Err(ReasonError::Runtime(m)) => assert!(m.contains("does not start"), "{m}"),
         Err(e) => panic!("expected a runtime error, got {e:?}"),
         Ok(_) => panic!("a pool with the wrong ABI must not start"),

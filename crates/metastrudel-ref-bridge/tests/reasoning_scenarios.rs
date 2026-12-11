@@ -8,7 +8,8 @@ use metastrudel_core::prelude as p;
 use metastrudel_core::query::engine::Slot;
 use metastrudel_core::reason::route::route;
 use metastrudel_core::reason::{
-    rule_base, Budget, BudgetMeter, CancelToken, Goal, Outcome, ReasonError, Reasoner, Route, RuleBase, Solutions, Typer,
+    rule_base, Budget, BudgetMeter, CancelToken, Goal, Outcome, ReasonError, Reasoner, Route,
+    RuleBase, Solutions, Typer,
 };
 use metastrudel_core::{Id, OpenStore, ReadView, Scope, Store, Term};
 use metastrudel_engine::{datalog_part, RoutedReasoner};
@@ -30,7 +31,14 @@ struct World {
 
 /// `n` nodes in team42, the `depends_on` Links `links`, the nodes `persons` typed Person, the rules
 /// `rules` in library L, and the goal `name` over `arity` unbound arguments.
-fn world(n: usize, links: &[(usize, usize)], persons: &[usize], rules: &str, name: &str, arity: usize) -> World {
+fn world(
+    n: usize,
+    links: &[(usize, usize)],
+    persons: &[usize],
+    rules: &str,
+    name: &str,
+    arity: usize,
+) -> World {
     let codec = LeanCodec::new().expect("the Lean pool starts");
     let schema = vec![
         rd::atom(rd::L, p::ROOT, metastrudel_core::vocab::Q_LIBRARY),
@@ -40,10 +48,26 @@ fn world(n: usize, links: &[(usize, usize)], persons: &[usize], rules: &str, nam
         rd::atom(rd::PERSON, p::ROOT, p::TYPE),
     ];
     let mut data: Vec<Op> = (0..n)
-        .map(|i| rd::atom(rd::node(i), rd::TEAM42, if persons.contains(&i) { rd::PERSON } else { p::NODE }))
+        .map(|i| {
+            rd::atom(
+                rd::node(i),
+                rd::TEAM42,
+                if persons.contains(&i) {
+                    rd::PERSON
+                } else {
+                    p::NODE
+                },
+            )
+        })
         .collect();
     for (k, (a, b)) in links.iter().enumerate() {
-        data.push(rd::link(Id(80_000 + k as u128), rd::TEAM42, rd::DEP, rd::node(*a), Term::Ref(rd::node(*b))));
+        data.push(rd::link(
+            Id(80_000 + k as u128),
+            rd::TEAM42,
+            rd::DEP,
+            rd::node(*a),
+            Term::Ref(rd::node(*b)),
+        ));
     }
     let ns = rd::names(n, &[]);
     let rule_ops = rd::encode(&codec, rd::L, rules, &ns).expect("the rules encode");
@@ -53,15 +77,38 @@ fn world(n: usize, links: &[(usize, usize)], persons: &[usize], rules: &str, nam
         h.commit(&d, t).expect("the store accepts the commit");
     }
     let pred = rd::pred_id(&codec, rd::L, name, arity).expect("the goal predicate");
-    let goal = Goal { pred, args: (0..arity as u32).map(Slot::Var).collect() };
-    let view = h.store.view(vectors::resolve(h.store.last_commit(), &vectors::AsOfSpec { tx: None, valid: None }).unwrap()).unwrap();
-    let rb = rule_base(&view, &codec, goal.clause()).unwrap_or_else(|_| panic!("the rule base collects"));
+    let goal = Goal {
+        pred,
+        args: (0..arity as u32).map(Slot::Var).collect(),
+    };
+    let view = h
+        .store
+        .view(
+            vectors::resolve(
+                h.store.last_commit(),
+                &vectors::AsOfSpec {
+                    tx: None,
+                    valid: None,
+                },
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let rb = rule_base(&view, &codec, goal.clause())
+        .unwrap_or_else(|_| panic!("the rule base collects"));
     drop(view);
     World { h, rb, goal }
 }
 
 fn view_of(w: &World) -> impl ReadView + '_ {
-    let at = vectors::resolve(w.h.store.last_commit(), &vectors::AsOfSpec { tx: None, valid: None }).unwrap();
+    let at = vectors::resolve(
+        w.h.store.last_commit(),
+        &vectors::AsOfSpec {
+            tx: None,
+            valid: None,
+        },
+    )
+    .unwrap();
     w.h.store.view(at).unwrap()
 }
 
@@ -72,7 +119,14 @@ fn typer() -> Arc<dyn Typer> {
 fn on_datalog(w: &World, scope: Scope) -> Solutions {
     let part = datalog_part(&w.rb, &route(&w.rb));
     DatalogReasoner::new(typer())
-        .solve(&part, &w.goal, scope, &view_of(w), &BudgetMeter::default(), &CancelToken::new())
+        .solve(
+            &part,
+            &w.goal,
+            scope,
+            &view_of(w),
+            &BudgetMeter::default(),
+            &CancelToken::new(),
+        )
         .expect("a datalog solve")
 }
 
@@ -82,7 +136,10 @@ fn on_elpi(w: &World, scope: Scope, steps: u64) -> Result<Solutions, ReasonError
         &w.goal,
         scope,
         &view_of(w),
-        &BudgetMeter::new(Budget { steps, ..Budget::default() }),
+        &BudgetMeter::new(Budget {
+            steps,
+            ..Budget::default()
+        }),
         &CancelToken::new(),
     )
 }
@@ -90,7 +147,14 @@ fn on_elpi(w: &World, scope: Scope, steps: u64) -> Result<Solutions, ReasonError
 fn routed(w: &World, scope: Scope) -> Solutions {
     RoutedReasoner::new()
         .with_lean_elpi(Arc::new(ElpiReasoner::new().unwrap()))
-        .solve(&w.rb, &w.goal, scope, &view_of(w), &BudgetMeter::default(), &CancelToken::new())
+        .solve(
+            &w.rb,
+            &w.goal,
+            scope,
+            &view_of(w),
+            &BudgetMeter::default(),
+            &CancelToken::new(),
+        )
         .expect("a routed solve")
 }
 
@@ -118,7 +182,14 @@ fn one_call_both_reasoners_and_a_terminating_program_agrees() {
 #[test]
 fn lean_elpi_duplicates_collapse() {
     // `p n0` has two proofs: n0 has two outgoing links
-    let w = world(3, &[(0, 1), (0, 2)], &[], "p0 X :- depends_on X _.\n", "p0", 1);
+    let w = world(
+        3,
+        &[(0, 1), (0, 2)],
+        &[],
+        "p0 X :- depends_on X _.\n",
+        "p0",
+        1,
+    );
     let e = on_elpi(&w, Scope::Ctx(rd::TEAM42), 1_000_000).expect("a lean-elpi solve");
     assert_eq!(e.answers, vec![vec![Term::Ref(rd::node(0))]], "X = n0 once");
 }
@@ -127,7 +198,10 @@ fn lean_elpi_duplicates_collapse() {
 #[test]
 fn a_clause_that_binds_nothing_is_a_non_ground_answer() {
     let w = world(2, &[], &[], "p0 X :- el n0 _ _.\n", "p0", 1);
-    assert_eq!(on_elpi(&w, Scope::All, 1_000_000).unwrap_err(), ReasonError::NonGroundAnswer(w.goal.pred));
+    assert_eq!(
+        on_elpi(&w, Scope::All, 1_000_000).unwrap_err(),
+        ReasonError::NonGroundAnswer(w.goal.pred)
+    );
 }
 
 // @tg: verifies:: [[openspec:reasoning#Routing preserves answers#Mixed program]] {level: differential}
@@ -137,7 +211,11 @@ fn a_mixed_program_gives_the_same_answers_routed_and_all_on_lean_elpi() {
     let rules = format!("{REACH_R}safe X :- pi y\\ (el X _ _, reach X _).\n");
     let w = world(4, &[(0, 1), (1, 2), (3, 2)], &[], &rules, "safe", 1);
     let routes = route(&w.rb);
-    assert!(routes.iter().any(|(_, r)| *r == Route::Datalog) && routes.iter().any(|(_, r)| *r == Route::LeanElpi), "mixed routes");
+    assert!(
+        routes.iter().any(|(_, r)| *r == Route::Datalog)
+            && routes.iter().any(|(_, r)| *r == Route::LeanElpi),
+        "mixed routes"
+    );
     let a = routed(&w, Scope::Ctx(rd::TEAM42));
     let b = on_elpi(&w, Scope::Ctx(rd::TEAM42), 1_000_000).expect("all on lean-elpi");
     assert_eq!((a.outcome.clone(), set(&a)), (Outcome::Complete, set(&b)));
@@ -153,9 +231,16 @@ fn left_recursion_stops_on_lean_elpi_with_a_subset_of_the_datalog_answers() {
     let d = on_datalog(&w, Scope::Ctx(rd::TEAM42));
     assert_eq!(d.outcome, Outcome::Complete);
     let e = on_elpi(&w, Scope::Ctx(rd::TEAM42), 10_000).expect("a lean-elpi solve");
-    assert_eq!(e.outcome, Outcome::Exhausted, "left recursion on a cycle does not finish");
+    assert_eq!(
+        e.outcome,
+        Outcome::Exhausted,
+        "left recursion on a cycle does not finish"
+    );
     assert!(e.steps_used <= 10_000);
-    assert!(set(&e).is_subset(&set(&d)), "what lean-elpi found is in the Datalog answers");
+    assert!(
+        set(&e).is_subset(&set(&d)),
+        "what lean-elpi found is in the Datalog answers"
+    );
 }
 
 // @tg: verifies:: [[openspec:reasoning#Value comparisons agree across engines#Dec compares by value]] {level: integration}
@@ -165,7 +250,11 @@ fn dec_compares_by_value_on_both_engines() {
     let w = world(3, &[], &[], rules, "p0", 1);
     let d = on_datalog(&w, Scope::Ctx(rd::TEAM42));
     let e = on_elpi(&w, Scope::Ctx(rd::TEAM42), 1_000_000).expect("a lean-elpi solve");
-    assert_eq!(d.answers.len(), 3, "1.5 < 10 holds, so every Element answers");
+    assert_eq!(
+        d.answers.len(),
+        3,
+        "1.5 < 10 holds, so every Element answers"
+    );
     assert_eq!(set(&d), set(&e));
 }
 
@@ -173,9 +262,19 @@ fn dec_compares_by_value_on_both_engines() {
 #[test]
 fn lean_elpi_asks_datalog_for_of() {
     // `safe` is higher-order and asks `person X` (the builtin `of`), which the Datalog engine answers
-    let w = world(4, &[(0, 1)], &[0, 2], "safe X :- person X, pi y\\ (el X _ _).\n", "safe", 1);
+    let w = world(
+        4,
+        &[(0, 1)],
+        &[0, 2],
+        "safe X :- person X, pi y\\ (el X _ _).\n",
+        "safe",
+        1,
+    );
     let got = routed(&w, Scope::Ctx(rd::TEAM42));
     assert_eq!(got.outcome, Outcome::Complete);
-    let people: BTreeSet<Vec<Term>> = [0usize, 2].iter().map(|i| vec![Term::Ref(rd::node(*i))]).collect();
+    let people: BTreeSet<Vec<Term>> = [0usize, 2]
+        .iter()
+        .map(|i| vec![Term::Ref(rd::node(*i))])
+        .collect();
     assert_eq!(set(&got), people, "the Persons of team42");
 }

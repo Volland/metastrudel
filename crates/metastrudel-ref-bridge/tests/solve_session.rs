@@ -20,7 +20,9 @@ fn call(f: EntryPoint, req: Vec<Payload>) -> Vec<Payload> {
     let pool = sys::pool().expect("the Lean pool starts");
     let bytes = wire::encode(&req);
     // SAFETY: `f` is a solve entry point of `metastrudel-lean-sys`.
-    let (status, body) = pool.run(Lane::Offline, move || unsafe { sys::call_raw(f, &bytes) }).expect("the call runs");
+    let (status, body) = pool
+        .run(Lane::Offline, move || unsafe { sys::call_raw(f, &bytes) })
+        .expect("the call runs");
     assert_eq!(status, 0, "the call answers status ok");
     wire::decode(&body).expect("the reply decodes")
 }
@@ -35,7 +37,15 @@ fn ids(v: &[u128]) -> Payload {
 fn slices_of_any_size_answer_alike_and_use_the_same_steps() {
     let codec = LeanCodec::new().expect("the Lean pool starts");
     // data and schema from the generator's fixture, one rule with a cut in library L
-    let case = rd::probe(&vec![0u32; 300], &codec, "p0 X :- el X _ _, !.", "p0", 1, None).expect("a case");
+    let case = rd::probe(
+        &vec![0u32; 300],
+        &codec,
+        "p0 X :- el X _ _, !.",
+        "p0",
+        1,
+        None,
+    )
+    .expect("a case");
     let hash = vectors::hash_named("blake3").unwrap();
     let h = Harness::new(&|clock| <MemStore as OpenStore>::open(clock, hash));
     let mut last = 0;
@@ -45,10 +55,16 @@ fn slices_of_any_size_answer_alike_and_use_the_same_steps() {
     }
     let at = vectors::resolve(h.store.last_commit(), &case.solves[0].as_of).expect("as-of");
     let view = h.store.view(at).expect("a view");
-    let elements = view.scan_all(&ScanPattern::default()).expect("the view's Elements");
+    let elements = view
+        .scan_all(&ScanPattern::default())
+        .expect("the view's Elements");
     assert!(!elements.is_empty());
     let pred = case.solves[0].pred;
-    let goal = Clause { pred: Id(0), args: vec![QTerm::Var(0)], body: vec![] };
+    let goal = Clause {
+        pred: Id(0),
+        args: vec![QTerm::Var(0)],
+        body: vec![],
+    };
 
     let run = |n: u128| -> (Vec<Vec<Payload>>, u128) {
         let r = call(
@@ -60,12 +76,16 @@ fn slices_of_any_size_answer_alike_and_use_the_same_steps() {
                 Payload::Text(String::new()),
             ],
         );
-        let [Payload::Ids(ok), Payload::Id(handle), Payload::Text(msg)] = &r[..] else { panic!("start reply: {r:?}") };
+        let [Payload::Ids(ok), Payload::Id(handle), Payload::Text(msg)] = &r[..] else {
+            panic!("start reply: {r:?}")
+        };
         assert_eq!(ok, &vec![Id(1)], "start failed: {msg}");
         let (mut answers, mut used) = (Vec::new(), 0u128);
         loop {
             let r = call(sys::metastrudel_solve_slice, vec![ids(&[handle.0, n])]);
-            let [Payload::Ids(st), Payload::Clauses(cl), Payload::Text(msg)] = &r[..] else { panic!("slice reply: {r:?}") };
+            let [Payload::Ids(st), Payload::Clauses(cl), Payload::Text(msg)] = &r[..] else {
+                panic!("slice reply: {r:?}")
+            };
             used += st[1].0;
             match st[0].0 {
                 0 => answers.push(vec![Payload::Clauses(cl.clone())]),
@@ -95,12 +115,23 @@ fn an_lf_solve_returns_a_proof_and_its_leaves_over_the_abi() {
               reach_step : reach X Y <- link X Y.\nreach_trans : reach X Z <- link X Y <- reach Y Z.\n";
     let r = call(
         sys::metastrudel_solve_start_lf,
-        vec![Payload::Text(lf.into()), Payload::Text("link".into()), Payload::Text("link a b\nlink b c".into())],
+        vec![
+            Payload::Text(lf.into()),
+            Payload::Text("link".into()),
+            Payload::Text("link a b\nlink b c".into()),
+        ],
     );
-    let [Payload::Ids(ok), Payload::Id(handle), Payload::Text(msg)] = &r[..] else { panic!("start reply: {r:?}") };
+    let [Payload::Ids(ok), Payload::Id(handle), Payload::Text(msg)] = &r[..] else {
+        panic!("start reply: {r:?}")
+    };
     assert_eq!(ok, &vec![Id(1)], "start failed: {msg}");
-    let r = call(sys::metastrudel_solve_lf, vec![ids(&[handle.0, 100_000]), Payload::Text("reach a c".into())]);
-    let [Payload::Ids(st), Payload::Text(proof), Payload::Text(leaves), Payload::Text(_), Payload::Text(msg)] = &r[..] else {
+    let r = call(
+        sys::metastrudel_solve_lf,
+        vec![ids(&[handle.0, 100_000]), Payload::Text("reach a c".into())],
+    );
+    let [Payload::Ids(st), Payload::Text(proof), Payload::Text(leaves), Payload::Text(_), Payload::Text(msg)] =
+        &r[..]
+    else {
         panic!("solve reply: {r:?}")
     };
     assert_eq!(st[0], Id(0), "an answer: {msg}");
@@ -109,8 +140,13 @@ fn an_lf_solve_returns_a_proof_and_its_leaves_over_the_abi() {
     let mut ls: Vec<&str> = leaves.split('\0').collect();
     ls.sort();
     assert_eq!(ls, vec!["(lf.leaf link [a, b])", "(lf.leaf link [b, c])"]);
-    let none = call(sys::metastrudel_solve_lf, vec![ids(&[handle.0, 100_000]), Payload::Text("reach c a".into())]);
-    let [Payload::Ids(st), ..] = &none[..] else { panic!("{none:?}") };
+    let none = call(
+        sys::metastrudel_solve_lf,
+        vec![ids(&[handle.0, 100_000]), Payload::Text("reach c a".into())],
+    );
+    let [Payload::Ids(st), ..] = &none[..] else {
+        panic!("{none:?}")
+    };
     assert_eq!(st[0], Id(1), "no answer from c");
     let d = call(sys::metastrudel_solve_drop, vec![ids(&[handle.0, 1])]);
     assert!(d.is_empty());

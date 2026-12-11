@@ -1,27 +1,16 @@
 ## Why
 
-A Lean program that embeds LeanElpi in-process (the first is Metastrudel, whose rules read a versioned graph store) needs host predicates and resumable fuel slices in the same run. In 0.4.2 it can have one or the other:
-
-- `Elpi.Host.runSlice` is a pure function, so a slice cannot call an `IO` host predicate.
-- Host predicates exist only on the C ABI path (`leanelpi_solve_host`), which runs one query with the whole fuel budget and passes terms as JSON. Their Lean side (`CompiledProgram.declareHost`, `Elpi.Ffi.hostBuiltin`, `Elpi.Core.Builtin`) is outside `Elpi.Host`.
-
-So a Lean host has to call engine internals, or give up slices and with them budgets and cancellation between steps. The machine already runs in any monad (`runLoop` is generic over `m`); what is missing is a stable `Elpi.Host` surface for it.
-
-**Depends on:** `add-host-api` (the `Elpi.Host` façade, `Query`, `Slice`, `runSlice`) and `add-host-callbacks` (`CompiledProgram.declareHost`).
+A Lean program that runs lean-elpi in-process and wants to answer some predicates from its own data (Metastrudel: stored facts and Datalog relations) needs host predicates inside resumable fuel slices. In 0.4.3 `Host.runSlice` is pure, so a slice cannot call an `IO` function, and the host-predicate machinery (`CompiledProgram.declareHost`, `Elpi.Ffi.hostBuiltin`) lives outside `Elpi.Host`.
 
 ## What Changes
 
-- **`Elpi.Host.declareHost`.** Declares a host predicate on a compiled program from signature text (`pred edge i:node, o:node.`), returning the new program or a located error, as `CompiledProgram.declareHost` does today but through the façade.
-- **`Elpi.Host.HostFn`.** `String → Array ResultTerm → IO (Except String (Array (Array ResultTerm)))`: given the predicate name and its arguments (input arguments as zonked `ResultTerm`s, output arguments as `unbound`), the host returns every row at once (one term per output argument) or an error. No rows means the call fails. The host never sees engine terms or the store.
-- **`Elpi.Host.runSliceIO`.** `(q : QueryIO) (host : HostFn) (n : Nat) : IO SliceIO`. Same contract as `runSlice`: at most `n` steps from the remaining budget; slices of any size give the same solutions in the same order as one run with the whole budget; a host call counts one step and finishes inside the slice that makes it; running out of the budget is `error outOfFuel`. A host error is `SliceIO.error (.host name msg)`. `buildGoalIO`/`parseGoalIO` build a `QueryIO` the way `buildGoal`/`parseGoal` build a `Query`.
-- **Optional: `Elpi.Host.loadAst`.** Loads an `Elpi.Host.Ast.Program` (with its declarations) as a compiled program without printing and parsing it; the result is the program `loadUnits` gives for `Ast.Program.print` of it.
-- **Proofs and tests.** `runSliceIO` with slices of 1 step and with one slice gives the same solutions for a goal that calls a host predicate (test over the host-callback corpus, plus a generated one). If `loadAst` ships: `loadAst p = loadUnits [("ast", p.print)]` on the `ParsePrint` corpus.
+Implemented on the lean-elpi branch `sliced-host-predicates` (from v0.4.3; commits `b35bca2`, `715b525` and the follow-up that adds `Elpi.Host.LF` to the library), with OpenSpec requirements in `openspec/changes/add-host-api` ("Host predicates in sliced runs", "LF solves with host judgments"), tests (`tests/Host/HostPreds.lean`, `tests/Host/LF.lean`) and a CHANGELOG entry:
 
-## Capabilities
-
-### Modified Capabilities
-- `elpi-host-api`: new requirements "Host predicates through the façade", "Sliced runs with host predicates", "Host calls are single steps" and "Sliced runs end on errors"; optional "Programs loaded from the AST".
+- `Host.declareHost p name sigSrc`, `Host.HostFn` (the predicate name and all argument terms, to rows of output values or an error) and `Host.runSliceIO fn q n` (one fuel slice in `IO`, slice-size independent, returning the fuel it used), `Host.solveSlicedIO`.
+- `Host.Query` carries `ioEnv` and `hostPreds`.
+- `Elpi.Host.LF`: `lfLoad`, `LFHostFn`, `lfSolveIO` (an LF goal's first answer with its proof term, bindings, fuel used and host-judgment leaves).
+- Not done: `loadAst`, which Metastrudel does not need (it prints and loads).
 
 ## Impact
 
-**Code:** `Elpi/Host.lean` (`declareHost`, `HostFn`, `QueryIO`, `SliceIO`, `buildGoalIO`, `parseGoalIO`, `runSliceIO`, optionally `loadAst`); `Elpi/Ffi.lean` can reuse the new `HostFn` adapter for `leanelpi_solve_host`. **Compatibility:** additive; `runSlice`, `Query` and the C ABI keep their behaviour. **Release:** 0.5.0, with the CHANGELOG naming the three additions. **Consumer:** Metastrudel ADR 0052 (`add-reasoning` section 6) is gated on this release.
+Additive; `Host.Query` gains two fields (code that builds a `Query` by hand must add them). Release: 0.5.0 (or 0.4.4). Metastrudel consumer: `add-reasoning` tasks 6.2 to 6.4, whose lakefile points at the branch until the release (TEMP commit `54b4575`).
