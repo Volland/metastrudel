@@ -48,6 +48,14 @@ impl ElpiReasoner {
         Ok(ElpiReasoner { pool, slice: DEFAULT_SLICE })
     }
 
+    /// On a pool of its own, started from `config`; a pool that does not start (an ABI that does
+    /// not match, a runtime that does not initialise) is a `runtime` error. The pool lives as long
+    /// as the process.
+    pub fn with_config(config: sys::Config) -> Result<ElpiReasoner, ReasonError> {
+        let pool = Pool::start(config).map_err(|e| ReasonError::Runtime(format!("the Lean pool does not start: {e:?}")))?;
+        Ok(ElpiReasoner { pool: Box::leak(Box::new(pool)), slice: DEFAULT_SLICE })
+    }
+
     /// On another pool (a test's, or an embedder's), with the default slice size.
     pub fn on(pool: &'static Pool) -> ElpiReasoner {
         ElpiReasoner { pool, slice: DEFAULT_SLICE }
@@ -197,7 +205,7 @@ impl ElpiReasoner {
                 2 => return Ok((answers, Outcome::Complete)),
                 3 => return Ok((answers, Outcome::Exhausted)),
                 4 => return Err(ReasonError::NonGroundAnswer(goal.pred)),
-                _ => return self.failure(answers, msg, ctx),
+                _ => return self.failure(goal, answers, msg, ctx),
             }
             if !charged {
                 return Ok((answers, Outcome::Exhausted));
@@ -210,6 +218,7 @@ impl ElpiReasoner {
     /// lean-elpi error.
     fn failure(
         &self,
+        goal: &Goal,
         answers: Vec<Vec<Term>>,
         msg: &str,
         ctx: &HostCtx,
@@ -220,6 +229,7 @@ impl ElpiReasoner {
             Some(Inner::Cancelled) => Ok((answers, Outcome::Cancelled)),
             Some(Inner::Error(e)) => Err(e),
             Some(Inner::Panic(m)) => Err(ReasonError::Host(format!("a host predicate panicked: {m}"))),
+            None if msg.contains("scope-unbound") => Err(ReasonError::ScopeUnbound(goal.pred)),
             None => Err(ReasonError::Engine(msg.to_string())),
         }
     }

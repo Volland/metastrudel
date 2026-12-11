@@ -90,6 +90,13 @@ def idOfResult (r : ResultTerm) : Option Id :=
 
 /-! ## Scan requests -/
 
+/-- The error of a scope argument that names no scope. An unbound one is `scope-unbound`
+([[openspec:reasoning#Reasoning errors]]): a scoped goal reached with its scope not yet bound. -/
+def scopeError (pred : String) (sc : ResultTerm) : String :=
+  match sc with
+  | .unbound => s!"scope-unbound: {pred} was reached with its scope unbound"
+  | _ => s!"{pred}: the scope is not metastrudel.all or an id: {sc}"
+
 /-- What `metastrudel.scan` was asked: the pattern it can push into a scan, and the slots to
 check on each Element it returns (the engine unifies the rest). -/
 structure ScanAsk where
@@ -107,7 +114,7 @@ def scanAsk (pat el : ResultTerm) : Except String ScanAsk := do
   let .app "metastrudel.pat" #[sc, sh, isa] := pat
     | throw s!"metastrudel.scan: the pattern is not metastrudel.pat Scope Shape Isa: {pat}"
   let some scope := scopeOfResult sc
-    | throw s!"metastrudel.scan: the scope is not metastrudel.all or an id: {sc}"
+    | throw (scopeError "metastrudel.scan" sc)
   let shape ← match sh with
     | .const "metastrudel.atom" => pure (some Shape.atom)
     | .const "metastrudel.link" => pure (some Shape.link)
@@ -200,7 +207,8 @@ def hostFn (b : Backend) : HostFn := fun name args => do
       | .error m => err m
       | .ok true => ok [[]]
       | .ok false => ok []
-    | _, _ => err s!"metastrudel.member: the scope and the id must be bound: {sc}, {i}"
+    | none, _ => err (scopeError "metastrudel.member" sc)
+    | _, _ => err s!"metastrudel.member: the id must be bound: {i}"
   | "metastrudel.call", #[p, sc, as] =>
     match idOfResult p, scopeOfResult sc, as with
     | some pred, some s, .list xs =>
@@ -211,7 +219,8 @@ def hostFn (b : Backend) : HostFn := fun name args => do
         match ← b.call pred s bound with
         | .error m => err m
         | .ok rows => ok ((rows.filter (agrees bound)).map fun ts => [.list (ts.map resultOfTerm).toArray])
-    | _, _, _ => err s!"metastrudel.call: the predicate and the scope must be bound and the arguments a list: {p}, {sc}, {as}"
+    | _, none, _ => err (scopeError "metastrudel.call" sc)
+    | _, _, _ => err s!"metastrudel.call: the predicate must be bound and the arguments a list: {p}, {as}"
   | "metastrudel.lt", #[x, y] => compare Eval.CmpOp.lt x y
   | "metastrudel.le", #[x, y] => compare Eval.CmpOp.le x y
   | _, _ => err s!"unknown host predicate {name} with {args.size} arguments"
