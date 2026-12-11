@@ -59,6 +59,8 @@ extern "C" {
     pub fn metastrudel_echo(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[ids [lang], text src]` → `[text names]` (NUL-separated); status 5 on `FrontendError`.
     pub fn metastrudel_frontend_names(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[ids [lang], text src]` → `[text printed]`: the source parsed and printed back; status 5 on `FrontendError`.
+    pub fn metastrudel_frontend_print(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[ids [lang], id home, nameTable nt, ids valueClasses, text src]` →
     /// `[program, locals, id entry, ids layout, text columns]`; status 5 on `FrontendError`.
     pub fn metastrudel_frontend_compile(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;

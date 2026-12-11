@@ -11,6 +11,7 @@ kind is added.
 
 * `names`: `[ids [lang], text src]` → `[text names]`, the names the query uses, separated
   by NUL, so Rust can look up their `q:Name` atoms in the view and send a name table.
+* `print`: `[ids [lang], text src]` → `[text printed]`, the source parsed and printed back (design D9).
 * `compile`: `[ids [lang], id home, nameTable nt, ids valueClasses, text src]` →
   `[program, locals, id entry, ids layout, text columns]`.
 * `render`: `[ids [lang], nameTable nt, program q, locals ls, id entry, ids layout, text columns]` →
@@ -70,6 +71,21 @@ def namesOf (lang : Lang) (src : String) (lim : Limits := {}) : Except FrontendE
     match Cypher.parse src lim with
     | .error e => .error e
     | .ok ⟨some q, []⟩ => .ok (cypherNames q)
+    | .ok ⟨_, cf⟩ => .error ((Sparql.earliest cf).getD (Cypher.synErr (Cypher.srcSpan src) "no query"))
+
+/-- The canonical text of a query: parse it, then print the AST (design D9). A source
+that does not parse, or has a fault of phase 1 or 2, answers with that fault. -/
+def printOf (lang : Lang) (src : String) (lim : Limits := {}) : Except FrontendError String :=
+  match lang with
+  | .sparql =>
+    match Sparql.parse src lim with
+    | .error e => .error e
+    | .ok ⟨some q, []⟩ => .ok (Sparql.print q)
+    | .ok ⟨_, cf⟩ => .error ((Sparql.earliest cf).getD (Sparql.synErr (Sparql.srcSpan src) "no query"))
+  | .cypher =>
+    match Cypher.parse src lim with
+    | .error e => .error e
+    | .ok ⟨some q, []⟩ => .ok (Cypher.print q)
     | .ok ⟨_, cf⟩ => .error ((Sparql.earliest cf).getD (Cypher.synErr (Cypher.srcSpan src) "no query"))
 
 /-! ## Compiling -/

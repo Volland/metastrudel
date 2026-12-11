@@ -792,6 +792,7 @@ dependencies = [
  "metastrudel-engine",
  "metastrudel-frontends",
  "metastrudel-id",
+ "metastrudel-lean-sys",
  "metastrudel-reason-datalog",
  "metastrudel-store-conformance",
  "metastrudel-store-mem",

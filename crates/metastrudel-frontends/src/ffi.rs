@@ -177,6 +177,16 @@ pub fn names(pool: &'static Pool, lang: Lang, src: &str) -> Result<Vec<String>, 
     }
 }
 
+/// The canonical text of `src`: parsed, then printed back (design D9).
+pub fn print(pool: &'static Pool, lang: Lang, src: &str) -> Result<String, CompileError> {
+    let req = vec![Payload::Ids(vec![Id(lang.tag() as u128)]), Payload::Text(src.into())];
+    let ps = call_frontend(pool, sys::metastrudel_frontend_print, req)?;
+    match <[Payload; 1]>::try_from(ps) {
+        Ok([Payload::Text(t)]) => Ok(t),
+        _ => Err(CompileError::Codec(CodecFailure::Internal)),
+    }
+}
+
 /// Compile `src` in `lang` with the given home, name table and value-class ids.
 pub fn compile(
     pool: &'static Pool,

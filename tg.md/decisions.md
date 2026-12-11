@@ -1449,7 +1449,7 @@ Lexers, parsers, printers, `translate`, `lift`, the projections and the referenc
 - motivated_by:: [[tg.md/adr/0041-surface-names-resolve-through-q-name-atoms]] {weight: secondary, note: "Rust builds the name table from q:Name atoms, Lean stays pure"}
 - motivated_by:: [[decisions#Front-ends translate into DSL programs]] {weight: secondary}
 
-`Export.lean` exposes `metastrudel_frontend_compile`, `metastrudel_frontend_render` and `metastrudel_frontend_assemble`. A Lean pass collects the names a query uses, Rust looks up their `q:Name` atoms in the view, and Lean translates with the resulting table. `metastrudel-frontends` depends only on `metastrudel-core`, `metastrudel-codec` and `metastrudel-lean-sys`, checked by `scripts/check-reasoner-deps.sh`.
+`Export.lean` exposes `metastrudel_frontend_compile`, `metastrudel_frontend_render`, `metastrudel_frontend_assemble` and `metastrudel_frontend_print` (parse then print, for the print-then-parse proptest). A Lean pass collects the names a query uses, Rust looks up their `q:Name` atoms in the view, and Lean translates with the resulting table. `metastrudel-frontends` depends only on `metastrudel-core`, `metastrudel-codec` and `metastrudel-lean-sys`, checked by `scripts/check-reasoner-deps.sh`.
 
 <option id="lean-front-end" outcome="chosen">
 

@@ -169,6 +169,18 @@ def frontendNamesReq (b : Bytes) : Bytes :=
       | .error e => frontendErr e
   | _ => malformedReq
 
+/-- `[ids [lang], text src]` → `[text printed]`: the source parsed and printed back; a fault is status 5. -/
+def frontendPrintReq (b : Bytes) : Bytes :=
+  match decodeRequest b with
+  | some [.ids [lId], .text src] =>
+    match Frontend.Bridge.langOf lId.raw with
+    | none => malformedReq
+    | some lang =>
+      match Frontend.Bridge.printOf lang src with
+      | .ok t => respond .ok [.text t]
+      | .error e => frontendErr e
+  | _ => malformedReq
+
 /-- `[ids [lang], id home, nameTable nt, ids valueClasses, text src]` →
 `[program, locals, id entry, ids layout, text columns]`; a fault is status 5. -/
 def frontendCompileReq (b : Bytes) : Bytes :=
@@ -249,6 +261,9 @@ def echoImpl (req : ByteArray) : IO ByteArray := guarded echoReq req
 
 @[export metastrudel_frontend_names_impl]
 def frontendNamesImpl (req : ByteArray) : IO ByteArray := guarded frontendNamesReq req
+
+@[export metastrudel_frontend_print_impl]
+def frontendPrintImpl (req : ByteArray) : IO ByteArray := guarded frontendPrintReq req
 
 @[export metastrudel_frontend_compile_impl]
 def frontendCompileImpl (req : ByteArray) : IO ByteArray := guarded frontendCompileReq req

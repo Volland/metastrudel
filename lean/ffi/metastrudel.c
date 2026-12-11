@@ -39,6 +39,7 @@ extern lean_object *metastrudel_parse_impl(lean_object *req);
 extern lean_object *metastrudel_print_impl(lean_object *req);
 extern lean_object *metastrudel_echo_impl(lean_object *req);
 extern lean_object *metastrudel_frontend_names_impl(lean_object *req);
+extern lean_object *metastrudel_frontend_print_impl(lean_object *req);
 extern lean_object *metastrudel_frontend_compile_impl(lean_object *req);
 extern lean_object *metastrudel_frontend_render_impl(lean_object *req);
 extern lean_object *metastrudel_frontend_assemble_impl(lean_object *req);
@@ -173,6 +174,10 @@ int32_t metastrudel_frontend_names(const uint8_t *req, size_t len, uint8_t **out
 
 int32_t metastrudel_frontend_compile(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
     return call(metastrudel_frontend_compile_impl, req, len, out, out_len);
+}
+
+int32_t metastrudel_frontend_print(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
+    return call(metastrudel_frontend_print_impl, req, len, out, out_len);
 }
 
 int32_t metastrudel_frontend_render(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
