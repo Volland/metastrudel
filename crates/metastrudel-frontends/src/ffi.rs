@@ -178,6 +178,7 @@ pub fn names(pool: &'static Pool, lang: Lang, src: &str) -> Result<Vec<String>, 
 }
 
 /// The canonical text of `src`: parsed, then printed back (design D9).
+// @tg: implements:: [[openspec:frontends#Printing back]]
 pub fn print(pool: &'static Pool, lang: Lang, src: &str) -> Result<String, CompileError> {
     let req = vec![Payload::Ids(vec![Id(lang.tag() as u128)]), Payload::Text(src.into())];
     let ps = call_frontend(pool, sys::metastrudel_frontend_print, req)?;

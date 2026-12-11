@@ -63,13 +63,13 @@ fn run(lang: Lang) {
     assert!(checked * 10 >= n * 9, "fewer than 90% of the generated queries round-tripped: {checked} of {n}");
 }
 
-// @tg: verifies:: [[openspec:frontends#Printing back]] {level: integration}
+// @tg: verifies:: [[openspec:frontends#Printing back#Round trip through text]] {level: integration}
 #[test]
 fn sparql_print_then_parse_is_stable() {
     run(Lang::Sparql);
 }
 
-// @tg: verifies:: [[openspec:frontends#Printing back]] {level: integration}
+// @tg: verifies:: [[openspec:frontends#Printing back#Round trip through text]] {level: integration}
 #[test]
 fn cypher_print_then_parse_is_stable() {
     run(Lang::Cypher);
