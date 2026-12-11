@@ -42,6 +42,7 @@ metastrudel-dsl-elpi = { path = "crates/metastrudel-dsl-elpi" }
 metastrudel-query = { path = "crates/metastrudel-query" }
 metastrudel-query-conformance = { path = "crates/metastrudel-query-conformance" }
 metastrudel-reason-datalog = { path = "crates/metastrudel-reason-datalog" }
+metastrudel-reason-elpi = { path = "crates/metastrudel-reason-elpi" }
 metastrudel-engine = { path = "crates/metastrudel-engine" }
 metastrudel-frontends = { path = "crates/metastrudel-frontends" }
 serde = { version = "1", features = ["derive"] }

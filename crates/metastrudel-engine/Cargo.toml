@@ -10,6 +10,7 @@ publish.workspace = true
 metastrudel-core.workspace = true
 metastrudel-types.workspace = true
 metastrudel-reason-datalog.workspace = true
+metastrudel-reason-elpi.workspace = true
 metastrudel-codec.workspace = true
 metastrudel-query.workspace = true
 metastrudel-frontends.workspace = true

@@ -59,6 +59,22 @@ pub trait LeanElpiEngine: Send + Sync {
     ) -> Result<Solutions, ReasonError>;
 }
 
+// The lean-elpi reasoner is the engine of the `lean-elpi` slot.
+impl LeanElpiEngine for metastrudel_reason_elpi::ElpiReasoner {
+    fn solve(
+        &self,
+        rules: &RuleBase,
+        goal: &Goal,
+        scope: Scope,
+        view: &(dyn ReadView + Sync),
+        budget: &BudgetMeter,
+        cancel: &CancelToken,
+        calls: &dyn CallHandler,
+    ) -> Result<Solutions, ReasonError> {
+        self.solve_with(rules, goal, scope, view, budget, cancel, Some(calls))
+    }
+}
+
 /// The route of the SCC holding `pred`: `datalog` for a predicate no SCC
 /// holds (`of` with no clause calling it, or no predicate at all).
 pub fn route_of(routes: &[(Vec<Id>, Route)], pred: Id) -> Route {
