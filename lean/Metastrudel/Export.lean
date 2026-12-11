@@ -2,6 +2,7 @@ import Metastrudel.Codec
 import Metastrudel.Surface
 import Metastrudel.Wire
 import Metastrudel.Frontend.Bridge
+import Metastrudel.Elpi.Solve
 
 /-!
 # The codec ABI exports
@@ -222,6 +223,74 @@ def frontendAssembleReq (b : Bytes) : Bytes :=
     | _, _ => malformedReq
   | _ => malformedReq
 
+/-! ## lean-elpi solve sessions
+
+`start`: `[ids [scopeKind, scope, pred, budget, tx], clauses [⟨0, args, []⟩], elements view, text extra]`
+→ `[ids [ok], id handle, text message]`. A scope kind of 0 is All, 1 the Context `scope`; an
+argument `var _` of the goal clause is an output and a `const`/`val` is bound; `view` is the
+Elements of the graph the solve reads, `tx` the as-of; `extra` holds extra lean-elpi units, each
+a name and a source separated by NUL (empty for none). The host predicates read the view
+(`refBackend`); the Rust reasoner supplies its own host function instead (task 6.4).
+`slice`: `[ids [handle, n]]` → `[ids [status, used], clauses [⟨0, answer, []⟩] or none, text message]`,
+with status 0 solution, 1 paused, 2 exhausted, 3 out of fuel, 4 non-ground answer, 5 error.
+`drop`: `[ids [handle]]` → `[]`. -/
+
+open Metastrudel.Elpi in
+def goalArgsOf (cl : Query.Clause) : Option (List (Option Term)) :=
+  match cl with
+  | .mk _ args _ => args.mapM fun
+    | .var _ => some none
+    | .const x => some (some (.ref x))
+    | .val v => some (some (.val v))
+    | _ => none
+
+def splitUnits : List String → List (String × String)
+  | n :: s :: rest => (n, s) :: splitUnits rest
+  | _ => []
+
+open Metastrudel.Elpi in
+def solveStartReq (b : Bytes) : IO Bytes := do
+  let fail (msg : String) : IO Bytes := pure (respond .ok [.ids [⟨0⟩], .id ⟨0⟩, .text msg])
+  match decodeRequest b with
+  | some [.ids [kind, m, pred, budget, tx], .clauses [cl], .elements es, .text extra] =>
+    match goalArgsOf cl with
+    | none => pure malformedReq
+    | some args =>
+      let scope : Scope := if kind.raw = 0 then .all else .ctx m
+      let a : AsOf := .tx (Int.ofNat tx.raw)
+      let goal : Query.Clause := .mk 0 (args.map fun _ => .var 0) [.call pred (args.map fun _ => .var 0)]
+      match Datalog.ruleBase es a goal with
+      | .error e => fail s!"the rule base does not decode: {repr e.code}"
+      | .ok rb =>
+        let fn := hostFn (refBackend rb.program es a)
+        match ← Solve.start fn rb scope pred args budget.raw (splitUnits (extra.splitOn "\x00")) with
+        | .ok h => pure (respond .ok [.ids [⟨1⟩], .id ⟨h⟩, .text ""])
+        | .error msg => fail msg
+  | _ => pure malformedReq
+
+open Metastrudel.Elpi in
+def solveSliceReq (b : Bytes) : IO Bytes := do
+  match decodeRequest b with
+  | some [.ids [h, n]] =>
+    let (o, used) ← Solve.slice h.raw n.raw
+    let (status, answer, msg) : Nat × List Query.Clause × String := match o with
+      | .solution ts => (0, [.mk 0 (ts.map fun
+          | .ref x => .const x
+          | .val v => .val v) []], "")
+      | .paused => (1, [], "")
+      | .exhausted => (2, [], "")
+      | .outOfFuel => (3, [], "")
+      | .nonGround => (4, [], "")
+      | .error m => (5, [], m)
+    pure (respond .ok [.ids [⟨status⟩, ⟨used⟩], .clauses answer, .text msg])
+  | _ => pure malformedReq
+
+open Metastrudel.Elpi in
+def solveDropReq (b : Bytes) : IO Bytes := do
+  match decodeRequest b with
+  | some [.ids [h]] => Solve.drop h.raw; pure (respond .ok [])
+  | _ => pure malformedReq
+
 /-! ## Exports
 
 Each runs its entry point inside `IO`, so an exception becomes status 4 and
@@ -231,6 +300,13 @@ nothing unwinds into C. -/
 def guarded (f : Bytes → Bytes) (req : ByteArray) : IO ByteArray := do
   try
     let out := f req.data.toList
+    return ⟨out.toArray⟩
+  catch _ =>
+    return ⟨#[Status.internal.byte]⟩
+
+def guardedIO (f : Bytes → IO Bytes) (req : ByteArray) : IO ByteArray := do
+  try
+    let out ← f req.data.toList
     return ⟨out.toArray⟩
   catch _ =>
     return ⟨#[Status.internal.byte]⟩
@@ -258,6 +334,17 @@ def retractImpl (req : ByteArray) : IO ByteArray := guarded retractReq req
 
 @[export metastrudel_echo_impl]
 def echoImpl (req : ByteArray) : IO ByteArray := guarded echoReq req
+
+-- @tg: implements:: [[openspec:reasoning#lean-elpi runs in-process through Elpi.Host]]
+@[export metastrudel_solve_start_impl]
+def solveStartImpl (req : ByteArray) : IO ByteArray := guardedIO solveStartReq req
+
+-- @tg: implements:: [[openspec:reasoning#Steps used are reported]]
+@[export metastrudel_solve_slice_impl]
+def solveSliceImpl (req : ByteArray) : IO ByteArray := guardedIO solveSliceReq req
+
+@[export metastrudel_solve_drop_impl]
+def solveDropImpl (req : ByteArray) : IO ByteArray := guardedIO solveDropReq req
 
 @[export metastrudel_frontend_names_impl]
 def frontendNamesImpl (req : ByteArray) : IO ByteArray := guarded frontendNamesReq req

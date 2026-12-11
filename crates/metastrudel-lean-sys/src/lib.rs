@@ -57,6 +57,13 @@ extern "C" {
     pub fn metastrudel_retract(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// Any payloads, written back.
     pub fn metastrudel_echo(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[ids [scopeKind, scope, pred, budget, tx], clauses [goal], elements view, text extra]` →
+    /// `[ids [ok], id handle, text message]`: start a lean-elpi solve (task 6.3).
+    pub fn metastrudel_solve_start(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[ids [handle, n]]` → `[ids [status, used], clauses answer, text message]`: run one slice.
+    pub fn metastrudel_solve_slice(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[ids [handle]]` → `[]`: free a solve.
+    pub fn metastrudel_solve_drop(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[ids [lang], text src]` → `[text names]` (NUL-separated); status 5 on `FrontendError`.
     pub fn metastrudel_frontend_names(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[ids [lang], text src]` → `[text printed]`: the source parsed and printed back; status 5 on `FrontendError`.

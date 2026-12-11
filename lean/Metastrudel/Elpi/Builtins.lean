@@ -221,10 +221,18 @@ where
 
 /-! ## Declaring them -/
 
+/-- The constants a host answer may name: a reference, an Element row, the absent subject and
+object of an atom, and the tagged Values of `termOfValue`. Declared with the signatures so that
+the program knows them, as `declareHost` requires of a host answer. -/
+def hostTypes : String :=
+  "type metastrudel.ref any -> any.\ntype metastrudel.el any -> any -> any -> any -> any -> any.\n" ++
+  "type metastrudel.none any.\n" ++
+  "\n".intercalate (valueTags.map fun t => s!"type metastrudel.{t} any -> any.")
+
 /-- The signatures of the host predicates. A unit with them goes before the compiled rules,
 so that the rules may call them, and `declareHosts` then makes them host predicates. -/
 def hostSigs : List (String × String) :=
-  [("metastrudel.scan", "pred metastrudel.scan i:any, o:any."),
+  [("metastrudel.scan", hostTypes ++ "\npred metastrudel.scan i:any, o:any."),
    ("metastrudel.get", "pred metastrudel.get i:any, o:any."),
    ("metastrudel.member", "pred metastrudel.member i:any, i:any."),
    ("metastrudel.call", "pred metastrudel.call i:any, i:any, o:any."),

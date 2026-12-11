@@ -2,6 +2,7 @@ import Metastrudel.Datalog.Route
 import Metastrudel.Elpi.Compile
 import Metastrudel.Elpi.Scan
 import Metastrudel.Elpi.Builtins
+import Metastrudel.Elpi.Solve
 import Metastrudel.CodecTests
 
 /-!
@@ -467,6 +468,63 @@ def dependsC : Query.Clause :=
       | .ok sols =>
         unless sols.toList.map (fun s => s.toList.map (·.2)) == want.map (fun x => [x]) do
           throw (IO.userError s!"p X in scope {scope.raw} in slices of {n}: {sols}")
+
+/-! ### Solve sessions -/
+
+/-- `p X :- depends_on X _, !.` The cut keeps the clause out of the Datalog fragment, so the
+rule base routes to lean-elpi. -/
+def cutC : Query.Clause :=
+  .mk p [.var 0] [.match_ ⟨none, none, some (.const dependsOn), some (.var 0), none, true, none⟩,
+    .call Eval.Builtin.cut []]
+
+-- @tg: verifies:: [[openspec:reasoning#Steps used are reported#Steps used do not depend on slicing]] {level: integration}
+-- @tg: verifies:: [[openspec:reasoning#lean-elpi runs in-process through Elpi.Host#Stored rule set runs]] {level: integration}
+#eval show IO Unit from do
+  let rb := rbOf [cutC]
+  unless (Datalog.route rb).any (fun (_, r) => r == .leanElpi) do throw (IO.userError "cutC routes to lean-elpi")
+  let fn := Elpi.hostFn (Elpi.refBackend [] oneLinkG now)
+  let run (scope : Scope) (n : Nat) : IO (List (List Term) × Nat) := do
+    let h ← match ← Elpi.Solve.start fn rb scope p [none] 100000 with
+      | .ok h => pure h
+      | .error e => throw (IO.userError e)
+    let mut sols : List (List Term) := []
+    let mut fuel := 0
+    repeat
+      let (o, u) ← Elpi.Solve.slice h n
+      fuel := fuel + u
+      match o with
+      | .solution a => sols := sols ++ [a]
+      | .paused => pure ()
+      | .exhausted => break
+      | o => throw (IO.userError s!"unexpected slice outcome {repr (match o with | .error m => m | _ => "other")}")
+    unless fuel == (← Elpi.Solve.usedOf h) do throw (IO.userError "the session counts the fuel its slices used")
+    Elpi.Solve.drop h
+    return (sols, fuel)
+  let (want, wantFuel) ← run (.ctx team42) 1000000
+  unless want == [[.ref a]] do throw (IO.userError s!"p X in team42: {repr want}")
+  unless wantFuel > 0 do throw (IO.userError "a solve uses fuel")
+  for n in [1, 64, 10000] do
+    let (got, fuel) ← run (.ctx team42) n
+    unless got == want do throw (IO.userError s!"slices of {n}: {repr got}")
+    unless fuel == wantFuel do throw (IO.userError s!"fuel used in slices of {n}: {fuel}, one run {wantFuel}")
+  let (none', _) ← run (.ctx team7) 64
+  unless none'.isEmpty do throw (IO.userError "p X in team7 has no answer")
+  -- a dropped or unknown handle is an error, and dropping twice is harmless
+  let h ← match ← Elpi.Solve.start fn rb (.ctx team42) p [none] 1000 with
+    | .ok h => pure h
+    | .error e => throw (IO.userError e)
+  Elpi.Solve.drop h
+  Elpi.Solve.drop h
+  match (← Elpi.Solve.slice h 10).1 with
+  | .error _ => pure ()
+  | _ => throw (IO.userError "a dropped handle answers an error")
+  -- the step budget of the solve itself
+  let h ← match ← Elpi.Solve.start fn rb (.ctx team42) p [none] 1 with
+    | .ok h => pure h
+    | .error e => throw (IO.userError e)
+  match (← Elpi.Solve.slice h 1000).1 with
+  | .outOfFuel => pure ()
+  | _ => throw (IO.userError "a budget of 1 step runs out")
 
 end HostPreds
 
