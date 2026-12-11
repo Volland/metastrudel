@@ -35,3 +35,5 @@ jobs:
         run: python3 scripts/check-vocab-append-only.py
       - name: Reasoning crates depend only on the core (add-reasoning 4.4)
         run: scripts/check-reasoner-deps.sh
+      - name: lean-elpi is imported only through Elpi.Host (add-reasoning 6.1)
+        run: scripts/check-elpi-imports.sh
