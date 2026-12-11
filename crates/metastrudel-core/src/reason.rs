@@ -409,6 +409,26 @@ mod tests {
         assert_eq!((b.deadline, b.max_answers), (None, None));
     }
 
+    // kills `BudgetMeter::steps_left` → 0: the steps left count down from the limit
+    #[test]
+    fn steps_left_counts_down() {
+        let m = BudgetMeter::new(Budget { steps: 10, ..Budget::default() });
+        assert_eq!(m.steps_left(), 10);
+        assert!(m.try_steps(7));
+        assert_eq!(m.steps_left(), 3);
+    }
+
+    // kills `CancelToken::flag` → a fresh flag: the token shares its flag with its clones and its source
+    #[test]
+    fn cancel_token_shares_its_flag() {
+        let flag = Arc::new(AtomicBool::new(false));
+        let t = CancelToken::from_flag(flag.clone());
+        assert!(Arc::ptr_eq(t.flag(), &flag));
+        assert!(Arc::ptr_eq(t.clone().flag(), &flag));
+        t.cancel();
+        assert!(flag.load(Ordering::Acquire) && t.is_cancelled());
+    }
+
     #[test]
     fn meter_never_steps_past_the_limit() {
         let m = BudgetMeter::new(Budget { steps: 10, max_versions: 3, ..Budget::default() });

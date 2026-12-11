@@ -440,3 +440,34 @@ mod tests {
         assert!(!non_pred_builtin(builtin::OF));
     }
 }
+
+/// Tests that kill the mutants of the first `metastrudel-core` run (add-reasoning 5.4).
+#[cfg(test)]
+mod mutant_tests {
+    use super::super::fragment::tests::*;
+    use super::*;
+
+    // kills `of_type` → Some(None): a constant type is read, a variable is any type, other arities are no `of`
+    #[test]
+    fn of_type_reads_the_third_argument() {
+        assert_eq!(of_type(&[v(0), v(1), Term::Const(PERSON)]), Some(Some(PERSON)));
+        assert_eq!(of_type(&[v(0), v(1), v(2)]), Some(None));
+        assert_eq!(of_type(&[v(0), v(1)]), None);
+    }
+
+    // kills `ext_under_neg` → false
+    #[test]
+    fn ext_under_neg_holds_for_an_external_type_under_not() {
+        let neg_of = |t: Id| {
+            cl(P, vec![v(0)], vec![call(Q, vec![v(0)]), Goal::Not(vec![call(builtin::OF, vec![Term::Const(builtin::HERE), v(0), Term::Const(t)])])])
+        };
+        let rb = RuleBase::from_clauses(
+            cl(Id(1), vec![], vec![]),
+            vec![RClause { home: LIB, clause: neg_of(PERSON) }],
+        );
+        assert!(ext_under_neg(&rb, &[], &|t| t == PERSON));
+        assert_eq!(ext_under_neg_hit(&rb, &[], &|t| t == PERSON), Some((P, PERSON)));
+        assert!(!ext_under_neg(&rb, &[], &|_| false));
+        assert!(!ext_under_neg(&rb, &[], &|t| t == ALICE));
+    }
+}

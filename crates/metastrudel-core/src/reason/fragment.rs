@@ -712,3 +712,39 @@ pub(crate) mod tests {
         assert!(ordered_safe(&lower(LIB, &neg_after()).unwrap()));
     }
 }
+
+/// Tests that kill the mutants of the first `metastrudel-core` run (add-reasoning 5.4).
+#[cfg(test)]
+mod mutant_tests {
+    use super::tests::*;
+    use super::*;
+
+    // kills `is_arith` → false: an arithmetic builtin is a function symbol
+    #[test]
+    fn an_arithmetic_call_is_a_function_symbol() {
+        let c = cl(P, vec![], vec![call(builtin::ARITHMETIC[0], vec![v(0)])]);
+        assert_eq!(lower_reason(&c), Some(FragmentReason::FunctionSymbol));
+        assert_eq!(lower(LIB, &c).unwrap_err(), FragmentReason::FunctionSymbol);
+    }
+
+    // kills `term_reasons` → (): a function symbol or a lambda in a head argument is found
+    #[test]
+    fn terms_with_functions_or_lambdas_are_found() {
+        let app = cl(P, vec![Term::App(Q, vec![v(0)])], vec![]);
+        assert_eq!(lower_reason(&app), Some(FragmentReason::FunctionSymbol));
+        let lam = cl(P, vec![Term::Lam(0, Box::new(v(0)))], vec![]);
+        assert_eq!(lower_reason(&lam), Some(FragmentReason::HigherOrder));
+        let nested = cl(P, vec![Term::App(Q, vec![Term::Lam(0, Box::new(v(0)))])], vec![]);
+        assert_eq!(lower_reason(&nested), Some(FragmentReason::HigherOrder));
+        assert_eq!(lower_reason(&cl(P, vec![v(0), int(1)], vec![])), None);
+    }
+
+    // kills `unsafe_variables` → vec![0]: the unsafe variables are the ones read before they are bound
+    #[test]
+    fn unsafe_variables_are_named() {
+        let unsafe_c = cl(P, vec![v(3)], vec![Goal::Not(vec![call(Q, vec![v(3)])])]);
+        assert_eq!(unsafe_variables(&lower(LIB, &unsafe_c).unwrap()), vec![3]);
+        let safe_c = cl(P, vec![v(0)], vec![call(Q, vec![v(0)])]);
+        assert!(unsafe_variables(&lower(LIB, &safe_c).unwrap()).is_empty());
+    }
+}

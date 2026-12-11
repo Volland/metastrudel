@@ -570,4 +570,118 @@ mod tests {
         let rb = rule_base_with(&view, &codec, goal_reach(), &supplied[..1]).unwrap();
         assert!(rb.clauses.iter().all(|c| c.clause.pred != entry));
     }
+
+    use std::cell::RefCell;
+
+    // the tests below kill the mutants of the first `metastrudel-core` run (add-reasoning 5.4)
+    fn step_of(p: Id) -> Clause {
+        cl(p, vec![], vec![])
+    }
+
+    // kills `from_clauses` without the goal
+    #[test]
+    fn from_clauses_keeps_the_goal() {
+        let g = goal_reach();
+        let rb = RuleBase::from_clauses(g.clone(), vec![]);
+        assert_eq!(rb.goal, g);
+    }
+
+    // kills `observe` without `valid` or `tx`: a version is read as live whatever its intervals
+    #[test]
+    fn observe_opens_both_intervals() {
+        let closed = Interval { start: 5, end: Some(9) };
+        let e = Element { valid: closed, tx: closed, ..el(Id(80100), LIB, Q_CLAUSE) };
+        let o = observe(e.clone());
+        let open = Interval { start: 0, end: None };
+        assert_eq!((o.valid, o.tx), (open, open));
+        assert_eq!((o.id, o.home, o.ty), (e.id, e.home, e.ty));
+    }
+
+    // kills the guard `e.ty == Q_PRED` → true, and `rc.clause.pred == p` → `!=` in the supplied lookup:
+    // a supplied clause is homed where it was supplied
+    #[test]
+    fn a_supplied_clause_keeps_its_home() {
+        let codec = TableCodec(vec![]);
+        // REACH is an Element of another type in another home: not a stored predicate
+        let view = ListView(vec![el(REACH, L2, Id(70405))]);
+        let supplied = [RClause { home: LIB, clause: reach1() }];
+        let rb = rule_base_with(&view, &codec, goal_reach(), &supplied).unwrap();
+        assert_eq!(rb.clauses.len(), 1);
+        assert_eq!((rb.clauses[0].home, rb.clauses[0].clause.pred), (LIB, REACH));
+        // the first supplied clause is of another predicate and another home
+        let supplied = [RClause { home: L2, clause: step_of(STEP) }, RClause { home: LIB, clause: reach1() }];
+        let rb = rule_base_with(&ListView(vec![]), &codec, goal_reach(), &supplied).unwrap();
+        assert_eq!(rb.clauses.iter().map(|c| (c.home, c.clause.pred)).collect::<Vec<_>>(), vec![(LIB, REACH)]);
+        assert!(rb.foreign.is_empty());
+    }
+
+    // kills the foreign filter `&&` → `||`: only a clause of the same predicate in another home is foreign
+    #[test]
+    fn only_a_supplied_clause_of_the_same_predicate_is_foreign() {
+        let codec = TableCodec(vec![]);
+        let view = ListView(vec![]);
+        let supplied = [
+            RClause { home: LIB, clause: reach1() },
+            RClause { home: L2, clause: step_of(OTHER) },
+            RClause { home: L2, clause: reach2() },
+        ];
+        let rb = rule_base_with(&view, &codec, goal_reach(), &supplied).unwrap();
+        assert_eq!(rb.foreign, vec![Skipped { home: L2, pred: REACH, clause: SUPPLIED }]);
+    }
+
+    // kills the typing filter `&&` → `||` and `==` → `!=`: a supplied `of` clause in a home the rule base reads
+    #[test]
+    fn only_a_supplied_of_clause_in_a_read_home_is_typing() {
+        let codec = TableCodec(vec![]);
+        let of_c = || cl(builtin::OF, vec![v(0), v(1), v(2)], vec![]);
+        let supplied = [
+            RClause { home: LIB, clause: reach1() },
+            RClause { home: LIB, clause: reach2() },
+            RClause { home: LIB, clause: of_c() },
+            RClause { home: L2, clause: of_c() },
+        ];
+        let rb = rule_base_with(&ListView(vec![]), &codec, goal_reach(), &supplied).unwrap();
+        assert_eq!(rb.typing, vec![Skipped { home: LIB, pred: builtin::OF, clause: SUPPLIED }]);
+        assert!(rb.clauses.iter().all(|c| c.clause.pred != builtin::OF));
+    }
+
+    /// A codec that records the homes whose clause heads it is asked for.
+    struct Recording(TableCodec, RefCell<Vec<Id>>);
+
+    impl Codec for Recording {
+        fn parse(&self, a: &str, b: &[crate::query::NameEntry], c: Id) -> Result<(crate::query::Program, Vec<crate::query::Local>, crate::query::Hints), CodecFailure> {
+            self.0.parse(a, b, c)
+        }
+        fn print(&self, a: &crate::query::Program, b: &[crate::query::NameEntry], c: Id, d: &[crate::query::Local], e: &[Option<String>]) -> Result<String, CodecFailure> {
+            self.0.print(a, b, c, d, e)
+        }
+        fn encode(&self, a: Id, b: &crate::query::Program, c: &[crate::query::Local]) -> Result<Vec<crate::types::NewElement>, CodecFailure> {
+            self.0.encode(a, b, c)
+        }
+        fn decode(&self, a: &crate::query::QueryGraph) -> Result<(crate::query::Program, Vec<crate::query::Local>), CodecFailure> {
+            self.0.decode(a)
+        }
+        fn clauses_of(&self, home: Id, pred: Id, elements: &[Element]) -> Result<Vec<Clause>, CodecFailure> {
+            self.0.clauses_of(home, pred, elements)
+        }
+        fn clause_heads(&self, home: Id, elements: &[Element]) -> Result<Vec<(Id, Id)>, CodecFailure> {
+            self.1.borrow_mut().push(home);
+            self.0.clause_heads(home, elements)
+        }
+        fn retract_program(&self, a: Id, b: Id, c: &[Element]) -> Result<crate::kernel::Delta, CodecFailure> {
+            self.0.retract_program(a, b, c)
+        }
+    }
+
+    // kills the clause-home scan without its `ty`: only a home holding a `q:Clause` is read for foreign heads
+    #[test]
+    fn only_homes_with_clauses_are_read_for_foreign_heads() {
+        let (mut view, codec) = fixture();
+        let quiet = Id(70500);
+        view.0.push(el(Id(80020), quiet, Id(70406)));
+        let rec = Recording(codec, RefCell::new(vec![]));
+        rule_base(&view, &rec, goal_reach()).unwrap();
+        let seen = rec.1.borrow();
+        assert!(!seen.is_empty() && seen.iter().all(|h| *h == LIB || *h == L2), "{seen:?}");
+    }
 }
