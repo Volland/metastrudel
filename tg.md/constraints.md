@@ -99,6 +99,8 @@ Source: `openspec/config.yaml`, fixed constraints
 
 Store, query and reasoning crates depend only on `metastrudel-core` traits, never on each other.
 
+The reasoning crates add nothing else but `metastrudel-lean-sys` (the lean-elpi reasoner) and `metastrudel-codec`, which depends on the core and `lean-sys` only and frames the bytes of the solve calls (add-reasoning 6.4).
+
 Source: `docs/predesign.md` §4 and `openspec/config.yaml`, fixed constraints
 
 - constrains:: [[decisions#FastChecker crate]] {strength: must, note: "metastrudel-types depends on metastrudel-core only"}

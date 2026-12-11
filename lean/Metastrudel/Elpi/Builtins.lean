@@ -1,6 +1,7 @@
 import Metastrudel.Elpi.Compile
 import Metastrudel.Elpi.Scan
 import Metastrudel.Datalog.Semantics
+import Metastrudel.Wire
 import Elpi.Host
 
 /-!
@@ -29,6 +30,7 @@ namespace Metastrudel.Elpi
 open Elpi.Host (HostFn ResultTerm)
 open Metastrudel.Query (ATerm idHex)
 open Metastrudel.Datalog
+open Metastrudel.Wire (decPayload encodeWire Payload)
 
 /-! ## Terms -/
 
@@ -218,6 +220,81 @@ where
     match termOfResult x, termOfResult y with
     | some a, some c => if Eval.cmp op a c then ok [[]] else ok []
     | _, _ => err s!"a comparison needs two bound Terms: {x}, {y}"
+
+/-! ## The host backend
+
+The Rust reasoner serves the reads of a solve from its view. `Backend`'s four functions become
+calls of one C function, `metastrudel_host_call(cb, ctx, kind, request)`, which calls the
+callback `cb` Rust registered with the solve, handing it `ctx` (its solve context). The request
+is bytes, and so is the answer: `[status][body]`, with status 0 a body, 1 a store fault (the solve
+ends `failed`), 2 an error with its message as the body.
+
+* kind 0, scan: the request is `encodeScan`; the body is a wire `elements` payload.
+* kind 1, get: the request is `encId`; the body is a wire `elements` payload of at most one.
+* kind 2, member: `[0 | 1 + encId scope] ++ encId x`; the body is one byte, 1 for a member.
+* kind 3, call: the wire payloads `[ids [pred, scopeKind, scope], clauses [⟨0, args, []⟩]]`, an
+  argument `var` being unbound; the body is a wire `clauses` payload, one clause per tuple. -/
+
+@[extern "metastrudel_host_call"]
+opaque hostCall (cb ctx : USize) (kind : UInt8) (req : @& ByteArray) : IO ByteArray
+
+def termAsQuery : Term → Query.Term
+  | .ref x => .const x
+  | .val v => .val v
+
+def queryAsTerm : Query.Term → Option Term
+  | .const x => some (.ref x)
+  | .val v => some (.val v)
+  | _ => none
+
+/-- One host call: the body of an answer with status 0, else the message. -/
+def hostRequest (cb ctx : USize) (kind : UInt8) (req : Bytes) : IO (Except String Bytes) := do
+  let out ← hostCall cb ctx kind ⟨req.toArray⟩
+  match out.data.toList with
+  | 0 :: body => return .ok body
+  | 1 :: msg => return .error s!"store fault: {String.fromUTF8! ⟨msg.toArray⟩}"
+  | _ :: msg => return .error (String.fromUTF8! ⟨msg.toArray⟩)
+  | [] => return .error "the host answered nothing"
+
+def elementsOf (body : Bytes) : Except String (List Element) :=
+  match decPayload body with
+  | some (.elements es, []) => .ok es
+  | _ => .error "the host answered something that is not an elements payload"
+
+-- @tg: implements:: [[openspec:reasoning#Host predicates for stored facts]]
+/-- A backend whose reads call the Rust callback `cb` with the solve context `ctx`. -/
+def externBackend (cb ctx : USize) : Backend where
+  scan p := do
+    match ← hostRequest cb ctx 0 (encodeScan p) with
+    | .error m => return .error m
+    | .ok body => return elementsOf body
+  get x := do
+    match ← hostRequest cb ctx 1 (encId x) with
+    | .error m => return .error m
+    | .ok body => return (elementsOf body).map List.head?
+  member s x := do
+    let sb := match s with | .all => [0] | .ctx m => 1 :: encId m
+    match ← hostRequest cb ctx 2 (sb ++ encId x) with
+    | .error m => return .error m
+    | .ok [1] => return .ok true
+    | .ok [0] => return .ok false
+    | .ok _ => return .error "the host answered a malformed membership"
+  call p s args := do
+    let (kind, m) := match s with | .all => (0, 0) | .ctx m => (1, m.raw)
+    let goal : Query.Clause := .mk 0 (args.map fun
+      | some t => termAsQuery t
+      | none => .var 0) []
+    let req := encodeWire (.ids [p, ⟨kind⟩, ⟨m⟩]) ++ encodeWire (.clauses [goal])
+    match ← hostRequest cb ctx 3 req with
+    | .error m => return .error m
+    | .ok body =>
+      match decPayload body with
+      | some (.clauses cs, []) =>
+        match cs.mapM fun | .mk _ ts _ => ts.mapM queryAsTerm with
+        | some rows => return .ok rows
+        | none => return .error "the host answered a tuple that is not ground"
+      | _ => return .error "the host answered something that is not a clauses payload"
+
 
 /-! ## Declaring them -/
 

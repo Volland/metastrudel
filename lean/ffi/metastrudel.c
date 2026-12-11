@@ -173,6 +173,32 @@ int32_t metastrudel_echo(const uint8_t *req, size_t len, uint8_t **out, size_t *
     return call(metastrudel_echo_impl, req, len, out, out_len);
 }
 
+/* The host callback of a solve (task 6.4): Lean's `hostCall` calls the function the Rust
+ * reasoner registered, `cb(ctx, kind, req, len, &out, &out_len)`, which returns a malloc'd
+ * `[status][body]` buffer; the answer is copied into a ByteArray and the buffer freed. */
+typedef int32_t (*metastrudel_host_cb)(size_t ctx, uint8_t kind, const uint8_t *req, size_t len,
+                                       uint8_t **out, size_t *out_len);
+
+lean_obj_res metastrudel_host_call(size_t cb, size_t ctx, uint8_t kind, b_lean_obj_arg req,
+                                   lean_obj_arg w) {
+    (void)w;
+    uint8_t *out = NULL;
+    size_t out_len = 0;
+    if (cb == 0) {
+        return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("no host callback")));
+    }
+    int32_t rc = ((metastrudel_host_cb)cb)(ctx, kind, lean_sarray_cptr(req), lean_sarray_size(req),
+                                           &out, &out_len);
+    if (rc != 0 || out == NULL) {
+        if (out) free(out);
+        return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("the host callback failed")));
+    }
+    lean_object *arr = lean_alloc_sarray(1, out_len, out_len);
+    memcpy(lean_sarray_cptr(arr), out, out_len);
+    free(out);
+    return lean_io_result_mk_ok(arr);
+}
+
 int32_t metastrudel_solve_start(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
     return call(metastrudel_solve_start_impl, req, len, out, out_len);
 }

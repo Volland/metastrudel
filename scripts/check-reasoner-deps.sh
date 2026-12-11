@@ -2,7 +2,8 @@
 # The reasoning crates depend only on the core (add-reasoning task 4.4,
 # `constraints#Crate dependency rule`): the dependency tree of each reasoner
 # holds no workspace crate but metastrudel-core (and, for lean-elpi,
-# metastrudel-lean-sys), so no store crate, no query crate and not the other
+# metastrudel-lean-sys and the codec crate, which depends on those two only and
+# frames the bytes of the solve calls), so no store crate, no query crate and not the other
 # reasoner. Normal and build dependencies are checked; a test may still use a
 # store as a dev-dependency.
 # metastrudel-reason-elpi is gated (add-reasoning section 6): while it does
@@ -50,6 +51,6 @@ check() {
 }
 
 check metastrudel-reason-datalog required metastrudel-core
-check metastrudel-reason-elpi gated metastrudel-core metastrudel-lean-sys
+check metastrudel-reason-elpi gated metastrudel-core metastrudel-codec metastrudel-lean-sys
 check metastrudel-frontends required metastrudel-core metastrudel-codec metastrudel-lean-sys
 exit $status

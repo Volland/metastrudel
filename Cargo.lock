@@ -783,6 +783,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "metastrudel-reason-elpi"
+version = "0.2.0"
+dependencies = [
+ "metastrudel-codec",
+ "metastrudel-core",
+ "metastrudel-lean-sys",
+ "metastrudel-ref-bridge",
+ "metastrudel-store-conformance",
+ "metastrudel-store-mem",
+]
+
+[[package]]
 name = "metastrudel-ref-bridge"
 version = "0.2.0"
 dependencies = [

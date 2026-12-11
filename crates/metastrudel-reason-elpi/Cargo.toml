@@ -1,0 +1,18 @@
+# @tg: implements:: [[openspec:reasoning#Reasoning crates depend only on the core]]
+[package]
+name = "metastrudel-reason-elpi"
+description = "The lean-elpi reasoner of add-reasoning (design D7, D8): solves run in-process on Lean workers through Elpi.Host. Depends on metastrudel-core, metastrudel-codec and metastrudel-lean-sys only."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+metastrudel-core.workspace = true
+metastrudel-codec.workspace = true
+metastrudel-lean-sys.workspace = true
+
+[dev-dependencies]
+metastrudel-store-mem.workspace = true
+metastrudel-store-conformance.workspace = true
+metastrudel-ref-bridge.workspace = true

@@ -80,9 +80,9 @@ def start (fn : HostFn) (rb : RuleBase) (scope : Scope) (pred : Id) (args : List
       match _root_.Elpi.Host.buildGoal pr (predName pred) (goalArgs scope args) budget with
       | .error e => return .error s!"the goal does not build: {e}"
       | .ok q =>
-        let t ← table.get
-        table.set (t.push (some { query := q, fn, args }))
-        return .ok t.size
+        -- one step, so concurrent solves on several workers get distinct handles
+        let h ← table.modifyGet fun t => (t.size, t.push (some { query := q, fn, args }))
+        return .ok h
 
 /-- The answer of a solution: one Term per goal argument, or none when an output is not a
 ground Term. -/
@@ -160,9 +160,8 @@ def startLF (sigSrc : String) (hostFams : List String) (facts : List (String × 
   match _root_.Elpi.Host.lfLoad "metastrudel-lf" sigSrc hostFams with
   | .error e => return .error s!"the LF signature does not load: {e}"
   | .ok prog =>
-    let t ← lfTable.get
-    lfTable.set (t.push (some { prog, facts }))
-    return .ok t.size
+    let h ← lfTable.modifyGet fun t => (t.size, t.push (some { prog, facts }))
+    return .ok h
 
 -- @tg: implements:: [[openspec:reasoning#LF solve session]]
 -- @tg: implements:: [[openspec:reasoning#Steps used are reported]]

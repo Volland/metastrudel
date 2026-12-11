@@ -225,7 +225,7 @@ def frontendAssembleReq (b : Bytes) : Bytes :=
 
 /-! ## lean-elpi solve sessions
 
-`start`: `[ids [scopeKind, scope, pred, budget, tx], clauses [⟨0, args, []⟩], elements view, text extra]`
+`start`: `[ids [scopeKind, scope, pred, budget, tx] ++ optionally [callback, context], clauses [⟨0, args, []⟩], elements view, text extra]`
 → `[ids [ok], id handle, text message]`. A scope kind of 0 is All, 1 the Context `scope`; an
 argument `var _` of the goal clause is an output and a `const`/`val` is bound; `view` is the
 Elements of the graph the solve reads, `tx` the as-of; `extra` holds extra lean-elpi units, each
@@ -252,7 +252,7 @@ open Metastrudel.Elpi in
 def solveStartReq (b : Bytes) : IO Bytes := do
   let fail (msg : String) : IO Bytes := pure (respond .ok [.ids [⟨0⟩], .id ⟨0⟩, .text msg])
   match decodeRequest b with
-  | some [.ids [kind, m, pred, budget, tx], .clauses [cl], .elements es, .text extra] =>
+  | some [.ids (kind :: m :: pred :: budget :: tx :: host), .clauses [cl], .elements es, .text extra] =>
     match goalArgsOf cl with
     | none => pure malformedReq
     | some args =>
@@ -262,7 +262,11 @@ def solveStartReq (b : Bytes) : IO Bytes := do
       match Datalog.ruleBase es a goal with
       | .error e => fail s!"the rule base does not decode: {repr e.code}"
       | .ok rb =>
-        let fn := hostFn (refBackend rb.program es a)
+        -- a callback and its context (two more ids) read the view through the host; none reads `es`
+        let backend := match host with
+          | [cb, ctx] => externBackend cb.raw.toUSize ctx.raw.toUSize
+          | _ => refBackend rb.program es a
+        let fn := hostFn backend
         match ← Solve.start fn rb scope pred args budget.raw (splitUnits (extra.splitOn "\x00")) with
         | .ok h => pure (respond .ok [.ids [⟨1⟩], .id ⟨h⟩, .text ""])
         | .error msg => fail msg

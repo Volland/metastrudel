@@ -16,6 +16,7 @@ members = [
   "crates/metastrudel-store-redb",
   "crates/metastrudel-store-sqlite",
   "crates/metastrudel-reason-datalog",
+  "crates/metastrudel-reason-elpi",
   "crates/metastrudel-engine",
   "crates/metastrudel-frontends",
   "crates/metastrudel-cli",
