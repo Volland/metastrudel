@@ -289,6 +289,40 @@ open Metastrudel.Elpi in
 def solveDropReq (b : Bytes) : IO Bytes := do
   match decodeRequest b with
   | some [.ids [h]] => Solve.drop h.raw; pure (respond .ok [])
+  | some [.ids [h, kind]] =>
+    if kind.raw = 1 then Solve.dropLF h.raw else Solve.drop h.raw
+    pure (respond .ok [])
+  | _ => pure malformedReq
+
+/- `startLF`: `[text signature, text hostFamilies, text facts]` → `[ids [ok], id handle, text message]`.
+The families are separated by NUL, the facts by newlines, each `family constant constant …`.
+`solveLF`: `[ids [handle, budget], text goal]` →
+`[ids [status, used], text proof, text leaves, text bindings, text message]`, status 0 an answer,
+1 no answer, 2 an error; leaves and bindings (`name=term`) are separated by NUL. -/
+open Metastrudel.Elpi in
+def solveStartLFReq (b : Bytes) : IO Bytes := do
+  match decodeRequest b with
+  | some [.text sig, .text fams, .text facts] =>
+    let hostFams := if fams.isEmpty then [] else fams.splitOn "\x00"
+    let rows := (facts.splitOn "\n").filterMap fun l =>
+      match (l.splitOn " ").filter (· ≠ "") with
+      | f :: cs => some (f, cs)
+      | [] => none
+    match ← Solve.startLF sig hostFams rows with
+    | .ok h => pure (respond .ok [.ids [⟨1⟩], .id ⟨h⟩, .text ""])
+    | .error m => pure (respond .ok [.ids [⟨0⟩], .id ⟨0⟩, .text m])
+  | _ => pure malformedReq
+
+open Metastrudel.Elpi in
+def solveLFReq (b : Bytes) : IO Bytes := do
+  match decodeRequest b with
+  | some [.ids [h, budget], .text goal] =>
+    match ← Solve.solveLF h.raw goal budget.raw with
+    | .answer proof leaves bs used =>
+      pure (respond .ok [.ids [⟨0⟩, ⟨used⟩], .text proof, .text ("\x00".intercalate leaves),
+        .text ("\x00".intercalate (bs.map fun (n, t) => n ++ "=" ++ t)), .text ""])
+    | .noAnswer => pure (respond .ok [.ids [⟨1⟩, ⟨0⟩], .text "", .text "", .text "", .text ""])
+    | .error m => pure (respond .ok [.ids [⟨2⟩, ⟨0⟩], .text "", .text "", .text "", .text m])
   | _ => pure malformedReq
 
 /-! ## Exports
@@ -342,6 +376,13 @@ def solveStartImpl (req : ByteArray) : IO ByteArray := guardedIO solveStartReq r
 -- @tg: implements:: [[openspec:reasoning#Steps used are reported]]
 @[export metastrudel_solve_slice_impl]
 def solveSliceImpl (req : ByteArray) : IO ByteArray := guardedIO solveSliceReq req
+
+-- @tg: implements:: [[openspec:reasoning#LF solve session]]
+@[export metastrudel_solve_start_lf_impl]
+def solveStartLFImpl (req : ByteArray) : IO ByteArray := guardedIO solveStartLFReq req
+
+@[export metastrudel_solve_lf_impl]
+def solveLFImpl (req : ByteArray) : IO ByteArray := guardedIO solveLFReq req
 
 @[export metastrudel_solve_drop_impl]
 def solveDropImpl (req : ByteArray) : IO ByteArray := guardedIO solveDropReq req

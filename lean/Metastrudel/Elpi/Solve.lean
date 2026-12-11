@@ -1,4 +1,5 @@
 import Metastrudel.Elpi.Builtins
+import Elpi.Host.LF
 
 /-!
 # lean-elpi solve sessions
@@ -121,5 +122,63 @@ def usedOf (h : Nat) : IO Nat := do
 /-- Free a solve; dropping a handle twice, or one never given, does nothing. -/
 def drop (h : Nat) : IO Unit :=
   table.modify fun t => if h < t.size then t.set! h none else t
+
+/-! ## LF sessions
+
+`startLF` loads an LF signature with its host judgments and the facts that answer them; `solveLF`
+solves a goal for its first answer, with the proof term and the host atoms the proof used (its
+leaves), within a step budget and counted as any lean-elpi solve ([[openspec:reasoning#LF solve session]]).
+The facts are what the caller lists out of its store (`fam a b …`, one row per fact, constants
+named as the signature names them), so a certificate can state exactly the facts it relied on. -/
+
+/-- A loaded LF signature and the facts of its host judgments. -/
+structure LFSession where
+  prog : _root_.Elpi.Host.LFProgram
+  facts : List (String × List String)
+
+/-- What an LF solve answers. -/
+inductive LFOut
+  /-- The first answer: the proof term and the leaves printed as `lean-elpi` prints a term, the
+  bindings of the goal's variables, and the fuel used. -/
+  | answer (proof : String) (leaves : List String) (bindings : List (String × String)) (used : Nat)
+  | noAnswer
+  | error (msg : String)
+
+initialize lfTable : IO.Ref (Array (Option LFSession)) ← IO.mkRef #[]
+
+/-- The host function of a fact table: the rows of a family that agree with the bound arguments. -/
+def factsFn (facts : List (String × List String)) : _root_.Elpi.Host.LFHostFn := fun fam args => do
+  let rows := facts.filterMap fun (f, cs) =>
+    if f == fam && cs.length == args.size then some (cs.map ResultTerm.const).toArray else none
+  let agree (r : Array ResultTerm) : Bool := (r.zip args).all fun (x, y) => y == .unbound || x == y
+  return .ok (rows.filter agree).toArray
+
+-- @tg: implements:: [[openspec:reasoning#LF solve session]]
+/-- Load the signature `sigSrc` with the host judgments `hostFams` answered by `facts`. -/
+def startLF (sigSrc : String) (hostFams : List String) (facts : List (String × List String)) :
+    IO (Except String Nat) := do
+  match _root_.Elpi.Host.lfLoad "metastrudel-lf" sigSrc hostFams with
+  | .error e => return .error s!"the LF signature does not load: {e}"
+  | .ok prog =>
+    let t ← lfTable.get
+    lfTable.set (t.push (some { prog, facts }))
+    return .ok t.size
+
+-- @tg: implements:: [[openspec:reasoning#LF solve session]]
+-- @tg: implements:: [[openspec:reasoning#Steps used are reported]]
+/-- Solve `goal` for its first answer within `budget` steps. -/
+def solveLF (h : Nat) (goal : String) (budget : Nat) : IO LFOut := do
+  match (← lfTable.get)[h]? with
+  | some (some s) =>
+    match ← _root_.Elpi.Host.lfSolveIO (factsFn s.facts) s.prog goal budget with
+    | .error e => return .error (toString e)
+    | .ok none => return .noAnswer
+    | .ok (some r) =>
+      return .answer (toString r.proof) (r.leaves.toList.map toString)
+        (r.bindings.toList.map fun (n, t) => (n, toString t)) r.used
+  | _ => return .error s!"no LF session with handle {h}"
+
+def dropLF (h : Nat) : IO Unit :=
+  lfTable.modify fun t => if h < t.size then t.set! h none else t
 
 end Metastrudel.Elpi.Solve

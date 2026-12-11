@@ -62,7 +62,12 @@ extern "C" {
     pub fn metastrudel_solve_start(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[ids [handle, n]]` → `[ids [status, used], clauses answer, text message]`: run one slice.
     pub fn metastrudel_solve_slice(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
-    /// `[ids [handle]]` → `[]`: free a solve.
+    /// `[text signature, text hostFamilies, text facts]` → `[ids [ok], id handle, text message]`: load an LF
+    /// signature with its host judgments and their facts (task 6.3).
+    pub fn metastrudel_solve_start_lf(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[ids [handle, budget], text goal]` → `[ids [status, used], text proof, text leaves, text bindings, text message]`.
+    pub fn metastrudel_solve_lf(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[ids [handle]]` or `[ids [handle, 1]]` (an LF session) → `[]`: free a solve.
     pub fn metastrudel_solve_drop(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[ids [lang], text src]` → `[text names]` (NUL-separated); status 5 on `FrontendError`.
     pub fn metastrudel_frontend_names(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;

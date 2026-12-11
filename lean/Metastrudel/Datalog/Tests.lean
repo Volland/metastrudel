@@ -526,6 +526,57 @@ def cutC : Query.Clause :=
   | .outOfFuel => pure ()
   | _ => throw (IO.userError "a budget of 1 step runs out")
 
+/-! ### LF sessions -/
+
+/-- A test LF unit: `reach` over the host judgment `link`. -/
+def reachLF : String := "#lf
+id : type.
+a : id.
+b : id.
+c : id.
+link : id -> id -> type.
+reach : id -> id -> type.
+reach_step : reach X Y <- link X Y.
+reach_trans : reach X Z <- link X Y <- reach Y Z.
+"
+
+-- @tg: verifies:: [[openspec:reasoning#LF solve session#Proof term with its leaves]] {level: integration}
+-- The `link` facts are the `depends_on` Links a to b and b to c of a hand-built view.
+#eval show IO Unit from do
+  let g : Graph := oneLinkG ++ [el 70321 team42 dependsOn (some (b, .ref c))]
+  let name (x : Id) : String := if x == a then "a" else if x == b then "b" else "c"
+  let facts := (view g now).filterMap fun e =>
+    if e.type == dependsOn then match e.link with
+      | some (s, .ref o) => some ("link", [name s, name o])
+      | _ => none
+    else none
+  unless facts.length == 2 do throw (IO.userError s!"two depends_on links in the view: {facts}")
+  let h ← match ← Elpi.Solve.startLF reachLF ["link"] facts with
+    | .ok h => pure h
+    | .error m => throw (IO.userError m)
+  match ← Elpi.Solve.solveLF h "reach a c" 100000 with
+  | .answer proof leaves _ used =>
+    unless leaves.length == 2 && leaves.contains "(lf.leaf link [a, b])" && leaves.contains "(lf.leaf link [b, c])" do
+      throw (IO.userError s!"the two link judgments are the leaves: {leaves}")
+    unless used > 0 do throw (IO.userError "an LF solve uses fuel")
+    unless (proof.splitOn "reach_trans").length > 1 do throw (IO.userError s!"a proof term: {proof}")
+  | o => throw (IO.userError s!"reach a c has an answer: {repr (match o with | .error m => m | _ => "none")}")
+  -- the answer depends on the facts: with only `link a b`, `reach a c` has none
+  let h2 ← match ← Elpi.Solve.startLF reachLF ["link"] (facts.take 1) with
+    | .ok h => pure h
+    | .error m => throw (IO.userError m)
+  match ← Elpi.Solve.solveLF h2 "reach a c" 100000 with
+  | .noAnswer => pure ()
+  | _ => throw (IO.userError "reach a c needs both links")
+  -- the budget bounds the solve
+  match ← Elpi.Solve.solveLF h "reach a c" 2 with
+  | .error _ => pure ()
+  | _ => throw (IO.userError "a budget of 2 steps runs out")
+  Elpi.Solve.dropLF h
+  match ← Elpi.Solve.solveLF h "reach a c" 100000 with
+  | .error _ => pure ()
+  | _ => throw (IO.userError "a dropped LF session answers an error")
+
 end HostPreds
 
 end Metastrudel.Datalog.Tests

@@ -87,3 +87,31 @@ fn slices_of_any_size_answer_alike_and_use_the_same_steps() {
         assert_eq!(used, steps, "steps used in slices of {n}");
     }
 }
+
+// @tg: verifies:: [[openspec:reasoning#LF solve session#Proof term with its leaves]] {level: integration}
+#[test]
+fn an_lf_solve_returns_a_proof_and_its_leaves_over_the_abi() {
+    let lf = "#lf\nid : type.\na : id.\nb : id.\nc : id.\nlink : id -> id -> type.\nreach : id -> id -> type.\n\
+              reach_step : reach X Y <- link X Y.\nreach_trans : reach X Z <- link X Y <- reach Y Z.\n";
+    let r = call(
+        sys::metastrudel_solve_start_lf,
+        vec![Payload::Text(lf.into()), Payload::Text("link".into()), Payload::Text("link a b\nlink b c".into())],
+    );
+    let [Payload::Ids(ok), Payload::Id(handle), Payload::Text(msg)] = &r[..] else { panic!("start reply: {r:?}") };
+    assert_eq!(ok, &vec![Id(1)], "start failed: {msg}");
+    let r = call(sys::metastrudel_solve_lf, vec![ids(&[handle.0, 100_000]), Payload::Text("reach a c".into())]);
+    let [Payload::Ids(st), Payload::Text(proof), Payload::Text(leaves), Payload::Text(_), Payload::Text(msg)] = &r[..] else {
+        panic!("solve reply: {r:?}")
+    };
+    assert_eq!(st[0], Id(0), "an answer: {msg}");
+    assert!(st[1].0 > 0, "fuel used");
+    assert!(proof.contains("reach_trans"), "a proof term: {proof}");
+    let mut ls: Vec<&str> = leaves.split('\0').collect();
+    ls.sort();
+    assert_eq!(ls, vec!["(lf.leaf link [a, b])", "(lf.leaf link [b, c])"]);
+    let none = call(sys::metastrudel_solve_lf, vec![ids(&[handle.0, 100_000]), Payload::Text("reach c a".into())]);
+    let [Payload::Ids(st), ..] = &none[..] else { panic!("{none:?}") };
+    assert_eq!(st[0], Id(1), "no answer from c");
+    let d = call(sys::metastrudel_solve_drop, vec![ids(&[handle.0, 1])]);
+    assert!(d.is_empty());
+}
