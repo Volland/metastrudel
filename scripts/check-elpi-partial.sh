@@ -5,6 +5,7 @@
 # `!`-suffixed accessors that panic on bad input. A panic in Lean aborts the process, which no
 # Rust caller can catch, so the shells decode with total functions and answer an error.
 # Usage: scripts/check-elpi-partial.sh [directory]   (default lean/Metastrudel/Elpi)
+# @tg: implements:: [[openspec:reasoning#Lean shells have no partial accessors]]
 # @tg: verifies:: [[openspec:reasoning#Lean shells have no partial accessors#No partial accessors in the shells]] {level: unit}
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"

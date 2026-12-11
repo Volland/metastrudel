@@ -46,6 +46,7 @@ def encOptField {α} (enc : α → Bytes) : Option α → Bytes
 def decField {α} (present : Bool) (dec : Parser α) : Parser (Option α) := fun b =>
   if present then (dec b).map fun (x, r) => (some x, r) else some (none, b)
 
+-- @tg: implements:: [[openspec:reasoning#Host predicate payloads are bytes]]
 def encodeScan (p : ScanPattern) : Bytes :=
   let bm := bitOf p.shape.isSome 0 + bitOf p.home.isSome 1 + bitOf p.type.isSome 2 +
     bitOf p.subject.isSome 3 + bitOf p.object.isSome 4 + bitOf p.memberOf.isSome 5

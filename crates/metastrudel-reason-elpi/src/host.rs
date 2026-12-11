@@ -100,6 +100,7 @@ fn query_term(t: &Term) -> QTerm {
     }
 }
 
+// @tg: implements:: [[openspec:reasoning#Host predicate payloads are bytes]]
 /// The scan request of `Scan.lean`: version `0x01`, a presence bitmap, then each present field.
 pub fn decode_scan(b: &[u8]) -> Result<ScanPattern, String> {
     let bad = |e: metastrudel_core::codec::DecodeError| format!("a malformed scan request: {}", e.0);
@@ -168,6 +169,7 @@ impl HostCtx {
         unsafe { &*self.cancel }
     }
 
+    // @tg: implements:: [[openspec:reasoning#Cancellation]]
     /// Stop the solve at a callback: cancellation and the deadline are checked at every one.
     fn interrupted(&self) -> Option<Answer> {
         if self.cancel().is_cancelled() {
@@ -268,6 +270,7 @@ impl HostCtx {
         }
     }
 
+    // @tg: implements:: [[openspec:reasoning#Nested calls draw on the enclosing budget]]
     fn call(&self, req: &[u8]) -> Answer {
         let Ok(ps) = wire::decode(req) else { return Answer::Error("a malformed call request".into()) };
         let [Payload::Ids(h), Payload::Clauses(cl)] = &ps[..] else { return Answer::Error("a malformed call request".into()) };

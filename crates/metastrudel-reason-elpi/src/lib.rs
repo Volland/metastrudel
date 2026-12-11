@@ -25,7 +25,7 @@ use metastrudel_core::query::{Clause, Term as QTerm};
 use metastrudel_core::reason::route::route;
 use metastrudel_core::reason::{
     BudgetMeter, CallHandler, CancelToken, Caps, Goal, Negation, Outcome, ReasonError, Reasoner, Route, RuleBase,
-    Solutions, DEFAULT_SLICE,
+    Solutions, DEFAULT_SLICE, SUPPLIED,
 };
 use metastrudel_core::query::engine::{builtin, Slot};
 use metastrudel_core::{Id, ReadView, Scope, Term};
@@ -64,6 +64,7 @@ impl ElpiReasoner {
 
     /// Run every clause of the rule base on lean-elpi, whatever the router decided: the other
     /// side of the agreement law (`Datalog` and lean-elpi agree wherever lean-elpi terminates).
+    // @tg: implements:: [[openspec:reasoning#Engines agree where lean-elpi terminates]]
     pub fn forced(mut self) -> ElpiReasoner {
         self.forced = true;
         self
@@ -136,7 +137,10 @@ impl ElpiReasoner {
                 _ => QTerm::Var(i as u32),
             })
             .collect();
-        let start_req = vec![
+        // clauses a checker supplies itself (not reached from a stored goal) travel as a fifth payload
+        let supplied: Vec<Clause> =
+            rules.clauses.iter().filter(|rc| rc.home == SUPPLIED).map(|rc| rc.clause.clone()).collect();
+        let mut start_req = vec![
             Payload::Ids(
                 [kind, m, goal.pred.0, budget.steps_left() as u128, tx as u128, host::callback_address() as u128, ctx.address() as u128, self.forced as u128]
                     .iter()
@@ -147,6 +151,9 @@ impl ElpiReasoner {
             Payload::Elements(rules.elements.clone()),
             Payload::Text(String::new()),
         ];
+        if !supplied.is_empty() {
+            start_req.push(Payload::Clauses(supplied));
+        }
         let Some(reply) = self.call(sys::metastrudel_solve_start, start_req, &|| gave_up(budget, cancel).is_some())? else {
             // the deadline passed or the token was set while waiting for a worker
             return Ok((vec![], gave_up(budget, cancel).unwrap_or(Outcome::Exhausted)));
@@ -165,6 +172,9 @@ impl ElpiReasoner {
         result
     }
 
+    // @tg: implements:: [[openspec:reasoning#Slice size changes nothing]]
+    // @tg: implements:: [[openspec:reasoning#Cancellation]]
+    // @tg: implements:: [[openspec:reasoning#Steps used are reported]]
     fn slices(
         &self,
         handle: Id,
@@ -271,6 +281,7 @@ impl ElpiReasoner {
 }
 
 /// Why a solve must stop now, if it must: the token (`cancelled`) before the deadline (`exhausted`).
+// @tg: implements:: [[openspec:reasoning#Cancellation]]
 fn gave_up(budget: &BudgetMeter, cancel: &CancelToken) -> Option<Outcome> {
     if cancel.is_cancelled() {
         Some(Outcome::Cancelled)

@@ -1,5 +1,6 @@
 import Metastrudel.Datalog.Route
 import Metastrudel.CodecVectors
+import Metastrudel.Elpi.Solve
 
 /-!
 # The `solve` request of `metastrudel-ref`
@@ -157,5 +158,79 @@ def runAll (r : Request) : Json :=
   else
     let g := finalGraph r
     j.setObjVal! "solves" (Json.mkObj (r.solves.map fun q => (q.name, solveReply g q)))
+
+/-! ## lean-elpi solves in the reference
+
+A rule base with an SCC routed to lean-elpi is run on lean-elpi, with the Lean host functions:
+`metastrudel.scan`, `get` and `member` read the graph, `metastrudel.call` and `of` are
+answered by `naive` and `ofB` (`Elpi.refBackend`), so the reference can judge a rule base that
+calls `datalog` predicates or types atoms with no Rust in the loop. -/
+
+/-- A solve's argument as a goal argument: bound (`some`) or an output (`none`). -/
+def goalArgOf : Query.Term → Option Term
+  | .const x => some (.ref x)
+  | .val v => some (.val v)
+  | _ => none
+
+/-- The slices a reference solve runs in. -/
+def refSlice : Nat := 10000
+
+-- @tg: implements:: [[openspec:reasoning#Reference host functions]]
+/-- The reply to one solve, with the SCCs that route to lean-elpi run there (`solveAt` answers
+`not-run` for them). The outcome is `complete` when the search ends, `exhausted` at the step
+limit, and a goal with an unbound answer is an error. -/
+def solveAtIO (g : Graph) (a : AsOf) (q : SolveQ) : IO Json := do
+  let j := solveAt g a q
+  let notRun := j.getObjValD "outcome" == Json.str "not-run" && (j.getObjVal? "notRun").isOk
+  unless notRun do return j
+  let goal := goalClause q.pred q.args
+  let s : Scope := match q.scope with | some m => .ctx m | none => .all
+  match ruleBase g a goal with
+  | .error _ => return j
+  | .ok rb =>
+    let fn := Elpi.hostFn (Elpi.refBackend rb.program g a)
+    let args := q.args.map goalArgOf
+    let h ← match ← Elpi.Solve.start fn rb s q.pred args q.stepLimit with
+      | .ok h => pure h
+      | .error m => return j.setObjVal! "error" (Json.mkObj [("engine", Json.mkObj [("code", Json.str m)])])
+    let mut answers : List (List Term) := []
+    let mut outcome := "complete"
+    let mut err : Option String := none
+    repeat
+      let (o, _) ← Elpi.Solve.slice h refSlice
+      match o with
+      | .solution t => answers := answers ++ [t]
+      | .paused => pure ()
+      | .exhausted => break
+      | .outOfFuel => outcome := "exhausted"; break
+      | .nonGround => err := some "non-ground-answer"; break
+      | .error m => err := some m; break
+    let used ← Elpi.Solve.usedOf h
+    Elpi.Solve.drop h
+    let head := match j with
+      | .obj kvs => Json.mkObj (kvs.toList.filter fun (k, _) => k != "outcome" && k != "steps" && k != "notRun")
+      | _ => j
+    match err with
+    | some "non-ground-answer" => return head.setObjVal! "error" (Json.str "non-ground-answer")
+    | some m => return head.setObjVal! "error" (Json.mkObj [("engine", Json.mkObj [("message", Json.str m)])])
+    | none =>
+      return head.setObjVal! "outcome" (Json.str outcome) |>.setObjVal! "steps" (toJson used)
+        |>.setObjVal! "answers" (tuplesJ answers.eraseDups)
+
+/-- The reply to one solve after the request's commits, on lean-elpi where the router says so. -/
+def solveReplyIO (g : Graph) (q : SolveQ) : IO Json :=
+  match resolveAsOf g q.asOf with
+  | none => pure futureView
+  | some a => solveAtIO g a q
+
+/-- `runAll`, with the solves of lean-elpi SCCs run in the reference. -/
+def runAllIO (r : Request) : IO Json := do
+  let j := CodecVectors.runFull r
+  if r.solves.isEmpty then return j
+  let g := finalGraph r
+  let mut replies : List (String × Json) := []
+  for q in r.solves do
+    replies := replies ++ [(q.name, ← solveReplyIO g q)]
+  return j.setObjVal! "solves" (Json.mkObj replies)
 
 end Metastrudel.Datalog.Solve

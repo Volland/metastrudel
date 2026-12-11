@@ -225,7 +225,7 @@ def frontendAssembleReq (b : Bytes) : Bytes :=
 
 /-! ## lean-elpi solve sessions
 
-`start`: `[ids [scopeKind, scope, pred, budget, tx] ++ optionally [callback, context], clauses [⟨0, args, []⟩], elements view, text extra]`
+`start`: `[ids [scopeKind, scope, pred, budget, tx] ++ optionally [callback, context, force], clauses [⟨0, args, []⟩], elements view, text extra]`
 → `[ids [ok], id handle, text message]`. A scope kind of 0 is All, 1 the Context `scope`; an
 argument `var _` of the goal clause is an output and a `const`/`val` is bound; `view` is the
 Elements of the graph the solve reads, `tx` the as-of; `extra` holds extra lean-elpi units, each
@@ -252,14 +252,18 @@ open Metastrudel.Elpi in
 def solveStartReq (b : Bytes) : IO Bytes := do
   let fail (msg : String) : IO Bytes := pure (respond .ok [.ids [⟨0⟩], .id ⟨0⟩, .text msg])
   match decodeRequest b with
-  | some [.ids (kind :: m :: pred :: budget :: tx :: host), .clauses [cl], .elements es, .text extra] =>
+  | some (.ids (kind :: m :: pred :: budget :: tx :: host) :: .clauses [cl] :: .elements es :: .text extra :: rest) =>
     match goalArgsOf cl with
     | none => pure malformedReq
     | some args =>
       let scope : Scope := if kind.raw = 0 then .all else .ctx m
       let a : AsOf := .tx (Int.ofNat tx.raw)
       let goal : Query.Clause := .mk 0 (args.map fun _ => .var 0) [.call pred (args.map fun _ => .var 0)]
-      match Datalog.ruleBase es a goal with
+      -- clauses a checker supplies itself, not reached from a stored goal, come as a fifth payload
+      let sup : List Datalog.RClause := match rest with
+        | [.clauses cs] => cs.map fun c => ⟨⟨0⟩, c⟩
+        | _ => []
+      match Datalog.ruleBaseVWith (Eval.View es a) sup goal with
       | .error e => fail s!"the rule base does not decode: {repr e.code}"
       | .ok rb =>
         -- a callback and its context (two more ids) read the view through the host; none reads `es`

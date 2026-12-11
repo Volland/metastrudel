@@ -102,6 +102,10 @@ check on each Element it returns (the engine unifies the rest). -/
 structure ScanAsk where
   pat : ScanPattern
   id : Option Id := none
+  /-- A slot holds `metastrudel.all`: `q.here` written in a slot in scope All, which equals
+  nothing ([[openspec:reasoning#q.here in a clause is the scope of the Call]]), so no Element
+  can match. -/
+  impossible : Bool := false
 
 private def bound : ResultTerm → Bool
   | .unbound => false
@@ -122,8 +126,9 @@ def scanAsk (pat el : ResultTerm) : Except String ScanAsk := do
     | _ => throw s!"metastrudel.scan: the shape is not metastrudel.atom or metastrudel.link: {sh}"
   let .app "metastrudel.el" #[i, h, t, s, o] := el
     | throw s!"metastrudel.scan: the element is not metastrudel.el Id Home Type Subject Object: {el}"
+  let isAll (r : ResultTerm) : Bool := match r with | .const n => n == allConst | _ => false
   let ref? (r : ResultTerm) : Except String (Option Id) :=
-    if !bound r then pure none
+    if !bound r || isAll r then pure none
     else match idOfResult r with
       | some x => pure (some x)
       | none => throw s!"metastrudel.scan: an id slot holds {r}"
@@ -137,7 +142,7 @@ def scanAsk (pat el : ResultTerm) : Except String ScanAsk := do
       | some x => pure (some (TyFilter.exact x))
       | none => pure none
     | _ => throw s!"metastrudel.scan: the type filter is not metastrudel.isa T or metastrudel.exact: {isa}"
-  let object ← if !bound o then pure none else
+  let object ← if !bound o || isAll o then pure none else
     match termOfResult o with
     | some t => pure (some t)
     | none => match o with
@@ -145,7 +150,8 @@ def scanAsk (pat el : ResultTerm) : Except String ScanAsk := do
       | _ => throw s!"metastrudel.scan: an object slot holds {o}"
   return { pat := { shape, home := ← ref? h, type := ty, subject := ← ref? s, object,
                     memberOf := match scope with | .all => none | .ctx m => some m },
-           id := ← ref? i }
+           id := ← ref? i
+           impossible := [i, h, t, s, o].any isAll || (match isa with | .app _ #[t'] => isAll t' | _ => false) }
 
 /-- An Element as the row `metastrudel.scan` and `metastrudel.get` answer. -/
 def elemRow (e : Element) : ResultTerm :=
@@ -191,7 +197,9 @@ def hostFn (b : Backend) : HostFn := fun name args => do
     | .ok ask =>
       match ← b.scan ask.pat with
       | .error m => err m
-      | .ok es => ok ((es.filter fun e => ask.id.all (· == e.id)).map fun e => [elemRow e])
+      | .ok es =>
+        if ask.impossible then ok []
+        else ok ((es.filter fun e => ask.id.all (· == e.id)).map fun e => [elemRow e])
   | "metastrudel.get", #[i, _] =>
     match idOfResult i with
     | none => err s!"metastrudel.get: the id is not bound to an id: {i}"

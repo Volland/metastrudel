@@ -126,15 +126,15 @@ partial def serveLoop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit :
   if line.isEmpty then return
   let line := String.ofList (line.toList.filter fun c => c != '\n' && c != '\r')
   if !line.isEmpty then
-    let reply := match Json.parse line with
-      | .error e => Json.mkObj [("format", (formatVersion : Nat)), ("error", Json.str e)]
+    let reply ← match Json.parse line with
+      | .error e => pure (Json.mkObj [("format", (formatVersion : Nat)), ("error", Json.str e)])
       | .ok j =>
         if j.getObjValD "kind" == Json.str "frontend-eval" then
-          Frontend.EvalRef.serveJson j
+          pure (Frontend.EvalRef.serveJson j)
         else
           match parseRequest j with
-          | .ok r => Datalog.Solve.runAll r
-          | .error e => Json.mkObj [("format", (formatVersion : Nat)), ("error", Json.str e)]
+          | .ok r => Datalog.Solve.runAllIO r
+          | .error e => pure (Json.mkObj [("format", (formatVersion : Nat)), ("error", Json.str e)])
     stdout.putStrLn reply.compress
     stdout.flush
   serveLoop stdin stdout

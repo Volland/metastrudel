@@ -278,6 +278,7 @@ type CallKey = (Id, Scope, Vec<Option<Term>>);
 /// domain three times. The work draws on the meter the caller passes (the
 /// enclosing solve's), never on its answer limit. Exhaustion, cancellation
 /// and store faults are `CallFailure`s, never an empty relation.
+// @tg: implements:: [[openspec:reasoning#Nested calls draw on the enclosing budget]]
 pub struct DatalogCalls<'s> {
     datalog: &'s DatalogReasoner,
     rules: &'s RuleBase,

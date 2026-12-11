@@ -27,6 +27,8 @@ use metastrudel_core::reason::{
 use metastrudel_core::{Id, OpenStore, ReadView, Scope, Store, Term};
 use metastrudel_engine::{route_of, RoutedReasoner};
 use metastrudel_reason_datalog::DatalogReasoner;
+use metastrudel_core::reason::Reasoner;
+use metastrudel_reason_elpi::ElpiReasoner;
 use metastrudel_store_conformance::suite::Harness;
 use metastrudel_store_conformance::vectors::{self, id_j, parse_as_of, parse_id, parse_term};
 use metastrudel_store_mem::MemStore;
@@ -222,7 +224,7 @@ fn compare(who: &str, got: &Result<Solutions, ReasonError>, want: &J) -> Result<
 }
 
 /// Replay one vector; the failures, one line each.
-fn replay(path: &std::path::Path, codec: &Arc<LeanCodec>, counts: &mut [usize; 3]) -> Vec<String> {
+fn replay(path: &std::path::Path, codec: &Arc<LeanCodec>, counts: &mut [usize; 5]) -> Vec<String> {
     let raw: J = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let v = vectors::read_vector(path).unwrap();
     let mut fails = Vec::new();
@@ -318,6 +320,25 @@ fn replay(path: &std::path::Path, codec: &Arc<LeanCodec>, counts: &mut [usize; 3
                     Err(ReasonError::Engine(m)) if m.contains("lean-elpi") => {}
                     other => fail(format!("RoutedReasoner without lean-elpi: {other:?}")),
                 }
+                // with lean-elpi configured the router runs it: the same answers as everything on lean-elpi
+                let with_elpi = RoutedReasoner::new()
+                    .with_lean_elpi(Arc::new(ElpiReasoner::new().expect("the reasoner starts")))
+                    .solve(&rb, &goal, scope, &view, &meter(), &CancelToken::new());
+                let none = RuleBase::from_clauses(rb.goal.clone(), vec![]);
+                let dl = DatalogReasoner::new(Arc::new(ViewTyper::new()));
+                let calls = metastrudel_engine::DatalogCalls::new(&dl, &none);
+                let all = ElpiReasoner::new().unwrap().forced().solve_with(&rb, &goal, scope, &view, &meter(), &CancelToken::new(), Some(&calls));
+                match (&with_elpi, &all) {
+                    (Ok(a), Ok(b)) if a.outcome == Outcome::Complete && b.outcome == Outcome::Complete => {
+                        if answer_set(&a.answers) != answer_set(&b.answers) {
+                            fail("routed with lean-elpi and all on lean-elpi answer differently".into());
+                        }
+                    }
+                    (Ok(_), Ok(_)) => {}
+                    (Err(a), Err(b)) if a.kind() == b.kind() => {}
+                    other => fail(format!("lean-elpi on a not-run vector: {other:?}")),
+                }
+                counts[3] += 1;
             }
             continue;
         }
@@ -331,6 +352,32 @@ fn replay(path: &std::path::Path, codec: &Arc<LeanCodec>, counts: &mut [usize; 3
         let direct = datalog.solve_stats(&rb, &goal, scope, &view, &meter(), &CancelToken::new());
         if let Err(m) = compare("DatalogReasoner", &direct.clone().map(|(s, _)| s), want) {
             fail(m);
+        }
+        // the lean-elpi half: every SCC forced there; equal answers where it completes, a subset where it does not
+        // (a goal that is the builtin `of` itself has no clause to run; the builtin is the Datalog engine's)
+        if want["outcome"] == "complete" && want.get("error").is_none() && pred != metastrudel_core::query::engine::builtin::OF {
+            let elpi = ElpiReasoner::new().unwrap().forced();
+            let budget = BudgetMeter::new(Budget { steps: 20_000, ..Budget::default() });
+            // `of` still goes to the Datalog engine, through `metastrudel.call`
+            let none = RuleBase::from_clauses(rb.goal.clone(), vec![]);
+            let calls = metastrudel_engine::DatalogCalls::new(&datalog, &none);
+            match elpi.solve_with(&rb, &goal, scope, &view, &budget, &CancelToken::new(), Some(&calls)) {
+                Ok(e) => {
+                    let (got, wanted) = (answer_set(&e.answers), expected_set(&want["answers"]));
+                    match e.outcome {
+                        Outcome::Complete if got != wanted => fail(format!("lean-elpi: {got:?}, expected {wanted:?}")),
+                        Outcome::Exhausted if !got.is_subset(&wanted) => {
+                            fail(format!("lean-elpi's partial answers {got:?} are not in {wanted:?}"))
+                        }
+                        Outcome::Complete | Outcome::Exhausted => {}
+                        o => fail(format!("lean-elpi outcome {o:?}")),
+                    }
+                    counts[4] += 1;
+                }
+                // a goal over a predicate the vector gives no clause (an error vector) or an `of` goal
+                Err(ReasonError::UnknownPredicate(_) | ReasonError::Arity { .. }) => {}
+                Err(e) => fail(format!("lean-elpi forced: {e:?}")),
+            }
         }
         if let (Ok((_, stats)), Some(d)) = (&direct, want.get("demanded")) {
             let demanded: HashSet<String> = d
@@ -364,7 +411,7 @@ fn reasoning_vectors_replay_on_the_routed_reasoner() {
     assert_eq!(paths.len(), 45, "the reasoning corpus");
     let mut failures = Vec::new();
     // evaluated, not run by the reference (lean-elpi), collection errors
-    let mut counts = [0usize; 3];
+    let mut counts = [0usize; 5];
     for p in &paths {
         for f in replay(p, &codec, &mut counts) {
             failures.push(format!(
@@ -374,11 +421,13 @@ fn reasoning_vectors_replay_on_the_routed_reasoner() {
         }
     }
     eprintln!(
-        "reasoning vectors: {} files; solves: {} evaluated, {} not run, {} collection errors",
+        "reasoning vectors: {} files; solves: {} evaluated, {} not run ({} on lean-elpi), {} collection errors, {} replayed on lean-elpi",
         paths.len(),
         counts[0],
         counts[1],
-        counts[2]
+        counts[3],
+        counts[2],
+        counts[4]
     );
     assert!(
         failures.is_empty(),
@@ -387,7 +436,7 @@ fn reasoning_vectors_replay_on_the_routed_reasoner() {
         failures.join("\n")
     );
     assert!(
-        counts[0] > 0 && counts[1] > 0 && counts[2] > 0,
+        counts[0] > 0 && counts[1] > 0 && counts[2] > 0 && counts[3] > 0 && counts[4] > 0,
         "{counts:?}"
     );
 }

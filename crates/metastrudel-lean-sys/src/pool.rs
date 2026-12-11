@@ -30,6 +30,7 @@ pub const WORKER_STACK: usize = 64 * 1024 * 1024;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lane {
     /// Commit-path checks and codec calls: the reserved worker.
+    // @tg: implements:: [[openspec:reasoning#Commit path has a reserved worker]]
     Reserved,
     /// Solves and offline judgments: the other workers.
     Offline,
