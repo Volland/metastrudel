@@ -25,6 +25,7 @@ metastrudel-frontends.workspace = true
 metastrudel-lean-sys.workspace = true
 metastrudel-reason-datalog.workspace = true
 metastrudel-reason-elpi.workspace = true
+metastrudel-query.workspace = true
 metastrudel-types.workspace = true
 
 [features]
