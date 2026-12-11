@@ -30,7 +30,7 @@ Coverage verified for the §7 DSL:
 | cancellation | no flag; done cooperatively by not resuming the next slice |
 | public term AST | `Elpi.Host.Ast` (names as strings) and `Elpi.Core.Term` |
 | host callbacks into Rust | `leanelpi_declare` / `leanelpi_solve_host`: JSON term trees, synchronous on the calling thread |
-| host predicates in sliced Lean runs | missing: `runSlice` is pure. ADR 0052 asks for `Host.declareHost`, `HostFn` and `runSliceIO` (optionally `loadAst`); the lean-elpi change is drafted in `docs/upstream/lean-elpi/add-sliced-host-predicates/` (2026-12-04), not filed yet. Gates `add-reasoning` section 6 |
+| host predicates in sliced Lean runs | missing in 0.4.3: `runSlice` is pure. ADR 0052 asks for `Host.declareHost`, `HostFn` and `runSliceIO` (optionally `loadAst`). Implemented (2026-12-11) on the lean-elpi branch `sliced-host-predicates`, with tests, and not yet released; Metastrudel's lakefile points at that checkout until it is, so `add-reasoning` section 6 builds only there |
 | bulk ground facts | `Host.addFacts` (proved atomic) |
 | dependent signatures and proofs | LF layer: λΠ checker, modes, totality, proof terms, export to Lean inductives, kernel-checked certificates |
 | source printer | `Host.Ast.print` (PR #3; released in 0.4.3) |

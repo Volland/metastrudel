@@ -1,6 +1,7 @@
 import Metastrudel.Datalog.Route
 import Metastrudel.Elpi.Compile
 import Metastrudel.Elpi.Scan
+import Metastrudel.Elpi.Builtins
 import Metastrudel.CodecTests
 
 /-!
@@ -340,5 +341,133 @@ def adultAgeP : List DClause := [⟨adultAge, [X], [ageOf X, .cmp .le (.val (.in
 #guard ofB ageG now (.ctx team42) (.val (.int 30)) ageT && !ofB ageG now (.ctx team42) (.val (.int 151)) ageT &&
   answers adultAgeP ageG now (.ctx team42) (goal [X] [.call adultAge [X]]) ==
     [[.val (.int 18)], [.val (.int 30)], [.val (.int 150)]]
+
+
+/-! ## The host predicates of the lean-elpi reasoner -/
+
+section HostPreds
+open _root_.Elpi.Host (ResultTerm HostFn)
+
+def refR (x : Id) : ResultTerm := Elpi.resultOfTerm (.ref x)
+def intR (i : Int) : ResultTerm := .int i
+
+/-- Run a host predicate over the reference backend of `P` and `g`, as the engine would. -/
+def hostRun (P : List DClause) (g : Graph) (name : String) (args : Array ResultTerm) :
+    IO (Array (Array ResultTerm)) := do
+  match ← Elpi.hostFn (Elpi.refBackend P g now) name args with
+  | .ok rows => pure rows
+  | .error m => throw (IO.userError m)
+
+def failsWith (P : List DClause) (g : Graph) (name : String) (args : Array ResultTerm) : IO Bool := do
+  match ← Elpi.hostFn (Elpi.refBackend P g now) name args with
+  | .ok _ => pure false
+  | .error _ => pure true
+
+def elT (i h t s o : ResultTerm) : ResultTerm := .app "metastrudel.el" #[i, h, t, s, o]
+def patT (sc sh isa : ResultTerm) : ResultTerm := .app "metastrudel.pat" #[sc, sh, isa]
+
+-- @tg: verifies:: [[openspec:reasoning#Value comparisons agree across engines#Cross-primitive comparison]] {level: unit}
+#eval show IO Unit from do
+  let t := fun (x y : ResultTerm) => hostRun [] [] "metastrudel.lt" #[x, y]
+  let le := fun (x y : ResultTerm) => hostRun [] [] "metastrudel.le" #[x, y]
+  unless (← t (intR 1) (intR 2)) == #[#[]] do throw (IO.userError "1 < 2 holds")
+  unless (← t (intR 2) (intR 2)).isEmpty do throw (IO.userError "2 < 2 fails")
+  unless (← le (intR 2) (intR 2)) == #[#[]] do throw (IO.userError "2 =< 2 holds")
+  -- across Primitives and on ids the comparison is false, never an error
+  unless (← t (intR 1) (.str "a")).isEmpty do throw (IO.userError "int < str fails")
+  unless (← t (refR a) (refR b)).isEmpty do throw (IO.userError "id < id fails")
+  unless (← le (.str "a") (.str "b")) == #[#[]] do throw (IO.userError "str order")
+  unless (← failsWith [] [] "metastrudel.lt" #[.unbound, intR 1]) do throw (IO.userError "an unbound side is an error")
+
+-- @tg: verifies:: [[openspec:reasoning#Host predicates for stored facts#Scan from lean-elpi equals a store scan]] {level: unit}
+#eval show IO Unit from do
+  let all := patT (.const "metastrudel.all") .unbound (.const "metastrudel.exact")
+  let anyEl := elT .unbound .unbound .unbound .unbound .unbound
+  -- team42's members: alice; every Element in All
+  let rows ← hostRun [] peopleG "metastrudel.scan" #[patT (refR team42) .unbound (.const "metastrudel.exact"), anyEl]
+  unless rows.any (·[0]! == elT (refR alice) (refR team42) (refR employee) (.const "metastrudel.none") (.const "metastrudel.none")) do
+    throw (IO.userError s!"alice is a member of team42: {rows}")
+  unless !rows.any (·[0]! == elT (refR bob) (refR team7) (refR person) (.const "metastrudel.none") (.const "metastrudel.none")) do
+    throw (IO.userError "bob is not a member of team42")
+  let every ← hostRun [] peopleG "metastrudel.scan" #[all, anyEl]
+  unless every.size == (view peopleG now).length do throw (IO.userError s!"All scans the view: {every.size}")
+  -- a closure type: Employee sub_of Person, so alice is a Person
+  let isaPerson := patT (.const "metastrudel.all") .unbound (.app "metastrudel.isa" #[refR person])
+  let rows ← hostRun [] peopleG "metastrudel.scan" #[isaPerson, anyEl]
+  unless rows.any (·[0]! == elT (refR alice) (refR team42) (refR employee) (.const "metastrudel.none") (.const "metastrudel.none")) &&
+      rows.any (·[0]! == elT (refR bob) (refR team7) (refR person) (.const "metastrudel.none") (.const "metastrudel.none")) do
+    throw (IO.userError "an Employee and a Person are both Persons")
+  -- the exact type reads the Type slot
+  let rows ← hostRun [] peopleG "metastrudel.scan" #[all, elT .unbound .unbound (refR person) .unbound .unbound]
+  unless rows.size == 1 do throw (IO.userError s!"exactly one Element has the declared type Person: {rows.size}")
+  -- a link has its subject and object; a bound subject excludes atoms
+  let rows ← hostRun reachP oneLinkG "metastrudel.scan" #[patT (refR team42) (.const "metastrudel.link") (.const "metastrudel.exact"),
+    elT .unbound .unbound .unbound (refR a) .unbound]
+  unless rows.size == 1 && rows[0]![0]! == elT (refR 70320) (refR team42) (refR dependsOn) (refR a) (refR b) do
+    throw (IO.userError s!"the depends_on link a to b: {rows}")
+
+#eval show IO Unit from do
+  unless (← hostRun [] peopleG "metastrudel.get" #[refR alice, .unbound]) ==
+      #[#[elT (refR alice) (refR team42) (refR employee) (.const "metastrudel.none") (.const "metastrudel.none")]] do
+    throw (IO.userError "get alice")
+  unless (← hostRun [] peopleG "metastrudel.get" #[refR 99999, .unbound]).isEmpty do throw (IO.userError "no such id")
+  unless (← hostRun [] peopleG "metastrudel.member" #[refR team42, refR alice]) == #[#[]] do throw (IO.userError "alice in team42")
+  unless (← hostRun [] peopleG "metastrudel.member" #[refR team7, refR alice]).isEmpty do throw (IO.userError "alice not in team7")
+  unless (← hostRun [] peopleG "metastrudel.member" #[.const "metastrudel.all", refR alice]) == #[#[]] do throw (IO.userError "everything is in All")
+
+-- @tg: verifies:: [[openspec:reasoning#Datalog predicates are callable from lean-elpi#Relation computed once]] {level: unit}
+#eval show IO Unit from do
+  let reachR := refR reach
+  -- the same call in two scopes: a to b in team42, nothing in team7
+  let rows ← hostRun reachP oneLinkG "metastrudel.call" #[reachR, refR team42, .list #[refR a, .unbound]]
+  unless rows == #[#[.list #[refR a, refR b]]] do throw (IO.userError s!"reach a Y in team42: {rows}")
+  unless (← hostRun reachP oneLinkG "metastrudel.call" #[reachR, refR team7, .list #[refR a, .unbound]]).isEmpty do
+    throw (IO.userError "reach a Y in team7")
+  -- bound arguments filter
+  unless (← hostRun reachP oneLinkG "metastrudel.call" #[reachR, refR team42, .list #[refR b, .unbound]]).isEmpty do
+    throw (IO.userError "reach b Y has no tuple")
+  -- the builtin of: the scope is the Call's scope argument
+  let ofR := refR Eval.Builtin.of
+  let rows ← hostRun [] peopleG "metastrudel.call" #[ofR, refR team42, .list #[refR alice, refR person]]
+  unless rows == #[#[.list #[refR alice, refR person]]] do throw (IO.userError s!"of alice person: {rows}")
+  unless (← hostRun [] peopleG "metastrudel.call" #[ofR, refR team42, .list #[refR alice, refR robot]]).isEmpty do
+    throw (IO.userError "alice is not a Robot")
+
+-- the host predicates are declared on a program that loaded their signatures
+#eval show IO Unit from do
+  match Elpi.Host.loadUnits [("sigs", Elpi.hostSigUnit)] with
+  | .error e => throw (IO.userError s!"signatures do not load: {e}")
+  | .ok p => match Elpi.declareHosts p with
+    | .ok _ => pure ()
+    | .error e => throw (IO.userError s!"declareHosts: {e}")
+
+/-- `p X :- depends_on X _`: a Link of type `depends_on` or a subtype from X, in the scope. -/
+def dependsC : Query.Clause :=
+  .mk p [.var 0] [.match_ ⟨none, none, some (.const dependsOn), some (.var 0), none, true, none⟩]
+
+-- @tg: verifies:: [[openspec:reasoning#lean-elpi runs in-process through Elpi.Host#Stored rule set runs]] {level: integration}
+-- A compiled rule base runs on lean-elpi in slices, its Matches answered by `metastrudel.scan`
+-- over the view: the same call in two scopes, and every slice size, agree.
+#eval show IO Unit from do
+  let prog := Elpi.withDecls (Elpi.toRunnableWith (fun _ => false) (rbOf [dependsC]))
+  let pr ← match _root_.Elpi.Host.loadUnits [("host", Elpi.hostSigUnit), ("rules", prog.print)] with
+    | .ok pr => pure pr
+    | .error e => throw (IO.userError s!"the compiled program does not load: {e}\n{prog.print}")
+  let pr ← match Elpi.declareHosts pr with
+    | .ok pr => pure pr
+    | .error e => throw (IO.userError s!"declareHosts: {e}")
+  let fn := Elpi.hostFn (Elpi.refBackend [] oneLinkG now)
+  for (scope, want) in [(team42, [refR a]), (team7, [])] do
+    for n in [1, 3, 1000] do
+      let q ← match _root_.Elpi.Host.buildGoal pr (Elpi.predName p) #[.value (refR scope), .out "X"] with
+        | .ok q => pure q
+        | .error e => throw (IO.userError s!"goal: {e}")
+      match ← _root_.Elpi.Host.solveSlicedIO fn q n with
+      | .error e => throw (IO.userError s!"solve in slices of {n}: {e}")
+      | .ok sols =>
+        unless sols.toList.map (fun s => s.toList.map (·.2)) == want.map (fun x => [x]) do
+          throw (IO.userError s!"p X in scope {scope.raw} in slices of {n}: {sols}")
+
+end HostPreds
 
 end Metastrudel.Datalog.Tests
