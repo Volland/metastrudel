@@ -775,6 +775,7 @@ theorem typeHit_isSome (V : List Element) (t : Option Id) :
       · cases h1
       · exact ⟨e.id, ⟨e, he, rfl⟩, (hasExternalB_iff V _).2 h2⟩
 
+-- @tg: verifies:: [[openspec:reasoning#External refinements under negation are refused]] {level: proof}
 theorem extUnderNeg_check_iff (rb : RuleBase) (V : List Element) :
     extUnderNeg rb V = true ↔ ExtUnderNeg rb V := by
   simp only [extUnderNeg, ExtUnderNeg, List.any_eq_true, typeHit_isSome]

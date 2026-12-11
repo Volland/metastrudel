@@ -53,12 +53,17 @@ def OfHolds (g : Graph) (a : AsOf) (s : Scope) (x : Term) (t : Id) : Prop :=
 -- @tg: implements:: [[openspec:reasoning#Typing predicate scope and domain]]
 def ofB (g : Graph) (a : AsOf) (s : Scope) (x : Term) (t : Id) : Bool := ofBV (view g a) s x t
 
+-- @tg: verifies:: [[openspec:reasoning#Derived typing predicate]] {level: proof}
+-- @tg: verifies:: [[openspec:reasoning#Typing predicate scope and domain]] {level: proof}
+-- @tg: verifies:: [[openspec:reasoning#Typing in scope All is typing in Root]] {level: proof}
+-- @tg: verifies:: [[openspec:reasoning#Typing clauses do not extend the typing predicate]] {level: proof}
 theorem of_iff {g : Graph} {a : AsOf} {s : Scope} {x : Term} {t : Id} :
     ofB g a s x t = true ↔ OfHolds g a s x t := by
   simp [ofB, ofBV, OfHolds, IsContext, Typing.typed_check_iff]
 
 /-- A positive `of` holds under every External judgment: `holdsNone` is the
 least one (M1's `typed_ext_mono`). -/
+-- @tg: verifies:: [[openspec:reasoning#External refinements in the typing predicate fail closed]] {level: proof}
 theorem of_ext_sound {g : Graph} {a : AsOf} {s : Scope} {x : Term} {t : Id} (h : OfHolds g a s x t)
     (ext : Typing.ExtJudge) : Typing.Typed ext (view g a) (scopeCtx s) (scopeCtx s) x t :=
   Typing.typed_ext_mono (fun _ ho => by simp [Typing.holdsNone] at ho) h.2

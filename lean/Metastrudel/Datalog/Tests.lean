@@ -292,4 +292,53 @@ def scanScope : Elpi.Host.Ast.Goal → Option Elpi.Host.Ast.Term
   { shape := some .link, type := some (.withSubtypes person), object := some (.val (.int 3)), memberOf := some team7 }) ==
   some { shape := some .link, type := some (.withSubtypes person), object := some (.val (.int 3)), memberOf := some team7 }
 
+/-! ## Parameters, Bindings and refinements -/
+
+def teamSig : Id := 70350
+def agentP : Id := 70351
+def robot : Id := 70352
+def conf42 : Id := 70353
+def conf7 : Id := 70354
+def ageT : Id := 70360
+def ageLink : Id := 70361
+def adultAge : Id := 70362
+
+def agentOf (x : DTerm) : Lit := .call Eval.Builtin.of [.here, x, .ref agentP]
+
+/-- Team has the Parameter Agent; team42 binds it to Person, team7 to Robot; alice is a Person. -/
+def bindingG : Graph :=
+  contexts ++ types ++ [el robot P.Root P.Type_, el teamSig P.Root P.Signature, el agentP P.Root P.Parameter,
+    el conf42 team42 P.conforms_to (some (team42, .ref teamSig)),
+    el conf7 team7 P.conforms_to (some (team7, .ref teamSig)),
+    el 70355 team42 agentP (some (conf42, .ref person)),
+    el 70356 team7 agentP (some (conf7, .ref robot)),
+    el alice team42 person]
+
+-- @tg: verifies:: [[openspec:reasoning#Derived typing predicate#Parameter typed through the scope's Binding]] {level: unit}
+#guard ofB bindingG now (.ctx team42) (.ref alice) agentP && !ofB bindingG now (.ctx team7) (.ref alice) agentP &&
+  !ofB bindingG now .all (.ref alice) agentP
+
+-- @tg: verifies:: [[openspec:reasoning#Typing in scope All is typing in Root#Typing in All is typing in Root]] {level: unit}
+#guard !(answers [] bindingG now .all (goal [X] [agentOf X])).contains [.ref alice] &&
+  (answers [] bindingG now .all (goal [X] [.scoped (.ref team42) [agentOf X]])).contains [.ref alice]
+
+/-- Age refines Int with `min_value` 0 and `max_value` 150; the stored Int Values are 0, 150, 30 and 151. -/
+def ageG : Graph :=
+  contexts ++ types ++ [el ageT P.Root P.Type_, el ageLink P.Root P.LinkType, el alice team42 person,
+    el 70363 P.Root P.refines (some (ageT, .ref P.Int_)),
+    el 70364 P.Root P.min_value (some (ageT, .val (.int 0))),
+    el 70365 P.Root P.max_value (some (ageT, .val (.int 150))),
+    el 70366 team42 ageLink (some (alice, .val (.int 30))),
+    el 70367 team42 ageLink (some (alice, .val (.int 151)))]
+
+def ageOf (x : DTerm) : Lit := .call Eval.Builtin.of [.here, x, .ref ageT]
+
+/-- `adult_age N :- age N, 18 =< N.` -/
+def adultAgeP : List DClause := [⟨adultAge, [X], [ageOf X, .cmp .le (.val (.int 18)) X], lib⟩]
+
+-- @tg: verifies:: [[openspec:reasoning#Derived typing predicate#Value typed by a refinement]] {level: unit}
+#guard ofB ageG now (.ctx team42) (.val (.int 30)) ageT && !ofB ageG now (.ctx team42) (.val (.int 151)) ageT &&
+  answers adultAgeP ageG now (.ctx team42) (goal [X] [.call adultAge [X]]) ==
+    [[.val (.int 18)], [.val (.int 30)], [.val (.int 150)]]
+
 end Metastrudel.Datalog.Tests

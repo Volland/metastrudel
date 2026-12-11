@@ -35,6 +35,7 @@ def normValue : Value → Value
 
 /-- A Value as a lean-elpi term, in normal form: Int and Str literals, the
 other Primitives tagged ([[constraints#Constraints#lean-elpi literal set]]). -/
+-- @tg: implements:: [[openspec:reasoning#Values reach lean-elpi in normal form]]
 def termOfValue (v : Value) : ATerm := Query.valueTerm (normValue v)
 
 /-- The tags of `metastrudel.<tag> payload`. -/
@@ -53,6 +54,7 @@ theorem valueOfTerm_app (f : String) (p : ATerm) :
   simp [valueOfTerm]
 
 /-- Values survive the trip to lean-elpi terms and back, in normal form. -/
+-- @tg: verifies:: [[openspec:reasoning#Values reach lean-elpi in normal form]] {level: proof}
 theorem valueOfTerm_termOfValue (v : Value) (h : v.inBounds = true) : valueOfTerm (termOfValue v) = some v := by
   cases v with
   | int i =>
