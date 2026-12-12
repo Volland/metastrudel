@@ -84,8 +84,40 @@ fn vocab() {
     .unwrap();
 }
 
+/// The shipped `chk:` vocabulary from `testvectors/v1/chk-vocabulary.json` (add-certified-checking
+/// design D6): atoms only, so a row is `(id, home, type)`.
+fn chk() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v1/chk-vocabulary.json");
+    println!("cargo:rerun-if-changed={}", src.display());
+    let j: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&src).expect("chk-vocabulary.json")).unwrap();
+    let hex = |v: &serde_json::Value| format!("0x{}", v.as_str().unwrap());
+    let mut rows = String::new();
+    for e in j["elements"].as_array().unwrap() {
+        assert!(e["link"].is_null(), "a chk: element is an atom");
+        rows.push_str(&format!("    ({}, {}, {}),\n", hex(&e["id"]), hex(&e["home"]), hex(&e["type"])));
+    }
+    let mut names = String::new();
+    for n in j["names"].as_array().unwrap() {
+        names.push_str(&format!("    ({}, {:?}),\n", hex(&n["id"]), n["name"].as_str().unwrap()));
+    }
+    let out = Path::new(&env::var("OUT_DIR").unwrap()).join("chk_table.rs");
+    fs::write(
+        out,
+        format!(
+            "/// (id, home, type) of a shipped `chk:` element.\npub type ChkRow = (u128, u128, u128);\n\
+             /// Every shipped `chk:` element, in the order of the Lean table.\n\
+             pub const CHK_ROWS: &[ChkRow] = &[\n{rows}];\n\
+             /// Names of the shipped `chk:` elements.\n\
+             pub const CHK_NAMES: &[(u128, &str)] = &[\n{names}];\n"
+        ),
+    )
+    .unwrap();
+}
+
 fn main() {
     vocab();
+    chk();
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v1/prelude.json");
     println!("cargo:rerun-if-changed={}", src.display());
     let j: serde_json::Value =

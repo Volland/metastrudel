@@ -57,6 +57,10 @@ def gen (args : List String) : IO UInt32 := do
     ("names", Json.arr (qVocabNames.map fun (i, n) => Json.mkObj [("id", Json.str (idHex i)), ("name", Json.str n)]).toArray),
     ("builtins", Json.arr (builtinSpellings.map fun (i, n) =>
       Json.mkObj [("id", Json.str (idHex i)), ("spelling", Json.str n)]).toArray)])
+  -- @tg: implements:: [[openspec:certified-checking#Verdict records]]
+  writeJson (out / "chk-vocabulary.json") (Json.mkObj [("format", (formatVersion : Nat)),
+    ("elements", Json.arr (chkVocab.map elementJ).toArray),
+    ("names", Json.arr (chkVocabNames.map fun (i, n) => Json.mkObj [("id", Json.str (idHex i)), ("name", Json.str n)]).toArray)])
   writeJson (out / "golden-ids.json") (Json.mkObj [("format", (formatVersion : Nat)), ("hash", Json.str "blake3"),
     ("ids", Json.arr (IdentityExamples.golden.map fun (n, i) =>
       Json.mkObj [("name", Json.str n), ("id", Json.str (idHex i))]).toArray)])

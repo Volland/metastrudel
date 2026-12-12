@@ -3,9 +3,10 @@ import Metastrudel.Kernel
 /-!
 # The Meta prelude
 
-The 37 Meta elements of [[kernel-invariants#^prelude-table]], with fixed ids.
+The 38 Meta elements of [[kernel-invariants#^prelude-table]], with fixed ids.
 Ids 29–33 are the refinement predicate link types of M1
-([[tg.md/adr/0037-value-refinement-link-types]]); id 34 stays free until M6.
+([[tg.md/adr/0037-value-refinement-link-types]]); id 34 is M6's `external`
+([[tg.md/adr/0064-external-predicates-are-prelude-links]]).
 Every one has home Root, valid interval `[min Timestamp, ∞)` and transaction
 interval `[0, ∞)`. This file is the source of the prelude: `metastrudel-ref`
 writes `testvectors/v1/prelude.json` from it, and the Rust table is generated
@@ -47,6 +48,7 @@ def max_value : Id := 30
 def one_of : Id := 31
 def length : Id := 32
 def pattern : Id := 33
+def external : Id := 34
 
 end P
 
@@ -64,6 +66,7 @@ def preludeNames : List (Id × String) :=
    (19, "extends"), (20, "succeeds"), (21, "Bool"), (22, "Int"), (23, "Dec"), (24, "Str"),
    (25, "Bytes"), (26, "Time"), (27, "Duration"), (28, "Iri"),
    (29, "min_value"), (30, "max_value"), (31, "one_of"), (32, "length"), (33, "pattern"),
+   (34, "external"),
    (64, "Signature sub_of Context"), (65, "Parameter sub_of LinkType"),
    (66, "Role sub_of LinkType"), (67, "Attribute sub_of LinkType")]
 
@@ -75,7 +78,7 @@ def prelude : List Element :=
   ([P.Membership, P.sub_of, P.refines, P.domain, P.range, P.card, P.key, P.conforms_to, P.extends_,
     P.succeeds].map fun i => preludeAtom i P.LinkType) ++
   ([P.Bool_, P.Int_, P.Dec, P.Str, P.Bytes, P.Time, P.Duration, P.Iri].map fun i => preludeAtom i P.Type_) ++
-  ([P.min_value, P.max_value, P.one_of, P.length, P.pattern].map fun i => preludeAtom i P.LinkType) ++
+  ([P.min_value, P.max_value, P.one_of, P.length, P.pattern, P.external].map fun i => preludeAtom i P.LinkType) ++
   [preludeSubOf 64 P.Signature P.Context, preludeSubOf 65 P.Parameter P.LinkType,
    preludeSubOf 66 P.Role P.LinkType, preludeSubOf 67 P.Attribute P.LinkType]
 
@@ -83,10 +86,12 @@ def preludeIds : List Id := prelude.map (·.id)
 
 def isPreludeId (i : Id) : Bool := preludeIds.contains i
 
-#guard prelude.length == 37
-#guard preludeIds.eraseDups.length == 37
--- id 34 is reserved for M6's `external`: no prelude element has it
-#guard !isPreludeId 34
+#guard prelude.length == 38
+#guard preludeIds.eraseDups.length == 38
+-- id 34 is M6's `external`, an Atom of declared type LinkType (the base version of the first 37 does not change)
+#guard isPreludeId 34
+#guard prelude.any fun e => e.id == 34 && e.type == P.LinkType && e.link.isNone
+#guard (prelude.filter fun e => e.id != 34).length == 37
 #guard preludeIds.all fun i => 0 < i.raw && i.raw < 65536
 #guard preludeIds.all fun i => i.raw < 2 ^ 15
 #guard (preludeNames.map (·.1)) == preludeIds

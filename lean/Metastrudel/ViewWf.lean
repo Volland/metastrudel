@@ -33,23 +33,23 @@ theorem view_wf_needs_reachability : WF blake3 notAView ∧ ¬ ViewOk notAView.l
 Four facts about a live set: every home is a Context, every Membership Link
 starts at a Context, every live element's type is a type, and no `sub_of` link
 starts at one of the prelude link types whose shape `shapeOk` checks before the
-Membership case (`E14`). The last one keeps those types out of the Membership
+Membership case (`E15`). The last one keeps those types out of the Membership
 family, so `Rules.metaShape` checks every new Membership Link's subject. -/
 
 /-- The prelude link types `shapeOk` dispatches on before its Membership case. -/
-def E14 : List Id := [P.sub_of, P.refines, P.key, P.conforms_to, P.extends_, P.domain, P.range, P.card,
-  P.succeeds, P.min_value, P.max_value, P.one_of, P.length, P.pattern]
+def E15 : List Id := [P.sub_of, P.refines, P.key, P.conforms_to, P.extends_, P.domain, P.range, P.card,
+  P.succeeds, P.min_value, P.max_value, P.one_of, P.length, P.pattern, P.external]
 
 structure Inv (S : List Element) : Prop where
   home : ∀ e ∈ S, PS.isContext S e.home = true
   member : ∀ l ∈ S, PS.isMembershipType S l.type = true → ∀ x o, l.link = some (x, o) → PS.isContext S x = true
   typ : ∀ e ∈ S, PS.isType S e.type = true
-  noE : ∀ e ∈ S, e.type = P.sub_of → ∀ s o, e.link = some (s, o) → s ∉ E14
+  noE : ∀ e ∈ S, e.type = P.sub_of → ∀ s o, e.link = some (s, o) → s ∉ E15
 
 def invB (S : List Element) : Bool := S.all fun e =>
   PS.isContext S e.home && PS.isType S e.type &&
   (match e.link with
-   | some (x, _) => (!PS.isMembershipType S e.type || PS.isContext S x) && (e.type != P.sub_of || !E14.contains x)
+   | some (x, _) => (!PS.isMembershipType S e.type || PS.isContext S x) && (e.type != P.sub_of || !E15.contains x)
    | none => true)
 
 theorem inv_of_invB {S : List Element} (h : invB S = true) : Inv S := by
@@ -65,9 +65,9 @@ theorem inv_of_invB {S : List Element} (h : invB S = true) : Inv S := by
 
 theorem base_invB : invB (Graph.liveSet base) = true := by decide +kernel
 
-theorem E14_reserved : ∀ s ∈ E14, s.isReserved = true := by decide
+theorem E15_reserved : ∀ s ∈ E15, s.isReserved = true := by decide
 
-theorem membership_notin_E14 : P.Membership ∉ E14 := by decide
+theorem membership_notin_E15 : P.Membership ∉ E15 := by decide
 
 /-! ### Reachability along `sub_of` -/
 
@@ -114,15 +114,15 @@ theorem mem_subOfEdges {S : List Element} {a b : Id} :
   · rintro ⟨e, he, ht, hl⟩
     exact ⟨e, he, by simp [ht, hl]⟩
 
-/-- With no `sub_of` link from an `E14` type, no `E14` type is a Membership type. -/
-theorem E14_not_member {S : List Element} (hI : ∀ e ∈ S, e.type = P.sub_of → ∀ s o, e.link = some (s, o) → s ∉ E14)
-    {t : Id} (ht : t ∈ E14) : PS.isMembershipType S t = false := by
+/-- With no `sub_of` link from an `E15` type, no `E15` type is a Membership type. -/
+theorem E15_not_member {S : List Element} (hI : ∀ e ∈ S, e.type = P.sub_of → ∀ s o, e.link = some (s, o) → s ∉ E15)
+    {t : Id} (ht : t ∈ E15) : PS.isMembershipType S t = false := by
   cases h : PS.isMembershipType S t
   · rfl
   · exfalso
     unfold PS.isMembershipType at h
     rcases reach_first ((descends_iff S t P.Membership).1 h) with h1 | ⟨b, hb⟩
-    · exact membership_notin_E14 (h1 ▸ ht)
+    · exact membership_notin_E15 (h1 ▸ ht)
     · obtain ⟨e, he, het, hl⟩ := mem_subOfEdges.1 hb
       exact hI e he het t _ hl ht
 
@@ -320,12 +320,12 @@ theorem inv_step {c : Cand} (hs : c.Shaped) (hk : Rules.all c = [])
     unfold Rules.N'
     refine List.mem_filter.2 ⟨he, ?_⟩
     simp [hm', hDang e he hm']
-  have hnoE : ∀ e ∈ c.P, e.type = P.sub_of → ∀ s o, e.link = some (s, o) → s ∉ E14 := by
+  have hnoE : ∀ e ∈ c.P, e.type = P.sub_of → ∀ s o, e.link = some (s, o) → s ∉ E15 := by
     intro e he ht s o hl hsE
     rcases (mem_P hs).1 he with ⟨heG, -⟩ | ⟨heN, -⟩
     · exact hI.noE e heG ht s o hl hsE
     · have := (hPre.2 e (hN e heN)).2 s o hl
-      rw [E14_reserved s hsE] at this; cases this
+      rw [E15_reserved s hsE] at this; cases this
   -- a type that is live before and not retracted
   have hTkeep : ∀ e ∈ c.G, e.id ∉ c.C → e.type ∉ c.C := by
     intro e heG hc hT
@@ -350,25 +350,26 @@ theorem inv_step {c : Cand} (hs : c.Shaped) (hk : Rules.all c = [])
         exact hm
       exact ctx_keep hs hN hCT hI.typ (hcas l hlG hc x o hlk) (hI.member l hlG hmG x o hlk)
     · have hsh := hMS l (hN l hlN) (by simp [needsShape, Element.isLink, hlk, hm])
-      have hne : ∀ t ∈ E14, l.type ≠ t := by
-        intro t ht heq; rw [heq, E14_not_member hnoE ht] at hm; cases hm
-      have n1 := hne _ (by decide : P.sub_of ∈ E14)
-      have n2 := hne _ (by decide : P.refines ∈ E14)
-      have n3 := hne _ (by decide : P.key ∈ E14)
-      have n4 := hne _ (by decide : P.conforms_to ∈ E14)
-      have n5 := hne _ (by decide : P.extends_ ∈ E14)
-      have n6 := hne _ (by decide : P.domain ∈ E14)
-      have n7 := hne _ (by decide : P.range ∈ E14)
-      have n8 := hne _ (by decide : P.card ∈ E14)
-      have n9 := hne _ (by decide : P.succeeds ∈ E14)
-      have n10 := hne _ (by decide : P.min_value ∈ E14)
-      have n11 := hne _ (by decide : P.max_value ∈ E14)
-      have n12 := hne _ (by decide : P.one_of ∈ E14)
-      have n13 := hne _ (by decide : P.length ∈ E14)
-      have n14 := hne _ (by decide : P.pattern ∈ E14)
+      have hne : ∀ t ∈ E15, l.type ≠ t := by
+        intro t ht heq; rw [heq, E15_not_member hnoE ht] at hm; cases hm
+      have n1 := hne _ (by decide : P.sub_of ∈ E15)
+      have n2 := hne _ (by decide : P.refines ∈ E15)
+      have n3 := hne _ (by decide : P.key ∈ E15)
+      have n4 := hne _ (by decide : P.conforms_to ∈ E15)
+      have n5 := hne _ (by decide : P.extends_ ∈ E15)
+      have n6 := hne _ (by decide : P.domain ∈ E15)
+      have n7 := hne _ (by decide : P.range ∈ E15)
+      have n8 := hne _ (by decide : P.card ∈ E15)
+      have n9 := hne _ (by decide : P.succeeds ∈ E15)
+      have n10 := hne _ (by decide : P.min_value ∈ E15)
+      have n11 := hne _ (by decide : P.max_value ∈ E15)
+      have n12 := hne _ (by decide : P.one_of ∈ E15)
+      have n13 := hne _ (by decide : P.length ∈ E15)
+      have n14 := hne _ (by decide : P.pattern ∈ E15)
+      have n15 := hne _ (by decide : P.external ∈ E15)
       unfold shapeOk at hsh
       rw [hlk] at hsh
-      simp [n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, hm] at hsh
+      simp [n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, hm] at hsh
       exact hsh.1
   · rcases (mem_P hs).1 he with ⟨heG, hc⟩ | ⟨heN, -⟩
     · have h := hI.typ e heG

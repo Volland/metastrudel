@@ -1263,7 +1263,7 @@ pub fn vector_paths(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
                 } else if p.extension().is_some_and(|x| x == "json")
                     && !matches!(
                         p.file_name().and_then(|n| n.to_str()),
-                        Some("prelude.json" | "golden-ids.json" | "q-vocab.json" | "golden-query-ids.json")
+                        Some("prelude.json" | "golden-ids.json" | "q-vocab.json" | "chk-vocabulary.json" | "golden-query-ids.json")
                     )
                 {
                     out.push(p);

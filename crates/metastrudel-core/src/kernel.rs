@@ -648,7 +648,7 @@ const CLASSIFIERS: [Id; 6] = [
 /// The refinement predicate link types, ids 29–33 (ADR 0037).
 const PREDICATE_LINK_TYPES: [Id; 5] =
     [p::MIN_VALUE, p::MAX_VALUE, p::ONE_OF, p::LENGTH, p::PATTERN];
-const PRELUDE_LINK_TYPES: [Id; 15] = [
+const PRELUDE_LINK_TYPES: [Id; 16] = [
     p::MEMBERSHIP,
     p::SUB_OF,
     p::REFINES,
@@ -664,6 +664,7 @@ const PRELUDE_LINK_TYPES: [Id; 15] = [
     PREDICATE_LINK_TYPES[2],
     PREDICATE_LINK_TYPES[3],
     PREDICATE_LINK_TYPES[4],
+    p::EXTERNAL,
 ];
 
 /// A `pattern` object: a Str that parses as a pattern of add-typing design D6
@@ -723,6 +724,9 @@ fn shape_ok(s: &Present, e: &Element) -> bool {
         s.is_atom_type(sub) && matches!(o, Term::Val(v) if parse_card(v).is_some())
     } else if t == p::PATTERN {
         s.is_atom_type(sub) && matches!(o, Term::Val(v) if pattern_ok(v))
+    // @tg: implements:: [[openspec:certified-checking#External predicate]]
+    } else if t == p::EXTERNAL {
+        s.is_atom_type(sub) && r.is_some()
     } else if s.is_membership_type(t) {
         s.is_context(sub) && r.is_some()
     } else if s.type_is(t, p::PARAMETER) {

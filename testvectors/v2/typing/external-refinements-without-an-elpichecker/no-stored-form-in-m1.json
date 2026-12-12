@@ -253,7 +253,16 @@
        "0000000000000000000000000001158b",
        "0000000000000000000000000001158c",
        "0000000000000000000000000001158d"]}},
-    "lookups": {"id-34": null}},
+    "lookups":
+    {"id-34":
+     {"valid": {"start": "-9223372036854775808", "end": null},
+      "type": "00000000000000000000000000000003",
+      "tx": {"start": "0", "end": null},
+      "link": null,
+      "id": "00000000000000000000000000000022",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAAAAiAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAAAAAAAA="}}},
    {"scans": {},
     "result":
     {"ok":
@@ -262,5 +271,14 @@
       "noops": [],
       "checker": "fast",
       "asserted": []}},
-    "lookups": {"id-34": null}}]},
+    "lookups":
+    {"id-34":
+     {"valid": {"start": "-9223372036854775808", "end": null},
+      "type": "00000000000000000000000000000003",
+      "tx": {"start": "0", "end": null},
+      "link": null,
+      "id": "00000000000000000000000000000022",
+      "home": "00000000000000000000000000000001",
+      "bytes":
+      "AQAAAAAAAAAAAAAAAAAAAAAiAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAAAAAAAA="}}}]},
  "capability": "typing"}

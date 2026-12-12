@@ -268,7 +268,7 @@ theorem K.el {e : Element} (he : e ∈ c.G) : wfEl c.H c.g c.G e = true := k.wf.
 theorem K.parts {e : Element} (he : e ∈ c.G) :
     Rules.malformedEl c.G e = false ∧ Rules.danglingOf c.G e = [] ∧ layerOk c.G e = true ∧
     homeOk c.G e = true ∧ Rules.exceeded c.g c.G e = [] ∧
-    (isPreludeId e.id = true ∨ (((e.id.isReserved = false ∨ qVocab.contains e = true) ∧
+    (isPreludeId e.id = true ∨ (((e.id.isReserved = false ∨ shipped.contains e = true) ∧
       (needsShape c.G e = true → shapeOk c.G e = true)) ∧
       (PS.isContentAddressed c.G e == e.id.isHashed) = true) ∧ Rules.keyHashOk c.H c.G e = true) := by
   have h := k.el he

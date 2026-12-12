@@ -793,6 +793,13 @@ pub fn fresh_store_has_the_shipped_vocabularies<S: Store>(make: Make<S>) {
     }
     let program = h.get(AsOf::Tx(0), vocab::Q_PROGRAM).unwrap();
     assert_eq!((program.ty, program.home), (p::TYPE, p::ROOT));
+    // the `chk:` vocabulary (add-certified-checking): `chk:Ledger` is an Atom of declared type Context
+    for e in vocab::chk_vocab() {
+        assert_eq!(h.get(AsOf::Tx(0), e.id), Some(e));
+    }
+    let ledger = h.get(AsOf::Tx(0), vocab::CHK_LEDGER).unwrap();
+    assert_eq!((ledger.id.0, ledger.ty, ledger.home), (40960, p::CONTEXT, p::ROOT));
+    assert!(ledger.is_atom());
 }
 
 /// How a vector went on a store.

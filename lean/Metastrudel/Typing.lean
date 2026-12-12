@@ -2122,8 +2122,8 @@ def extView2 : Option (List Element) :=
   (allTypingViolations holdsAll S, contextObligations S ⟨team42⟩)) ==
   some ([], [⟨⟨validEmail⟩, .commit 100, ⟨team42⟩, ⟨emailLink⟩, str "x", ⟨emailT⟩⟩])
 
--- @tg: verifies:: [[openspec:typing#External refinements without an ElpiChecker#No stored form in M1]] {level: unit}
-#guard !isPreludeId extLinkType && prelude.all (fun e => e.id != extLinkType && e.type != extLinkType)
+-- @tg: verifies:: [[openspec:typing#External refinements without an ElpiChecker#External predicates are stored]] {level: unit}
+#guard isPreludeId extLinkType && prelude.any (fun e => e.id == extLinkType && e.type == P.LinkType && e.link.isNone)
 
 end Fx
 

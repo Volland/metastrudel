@@ -18,6 +18,7 @@ pub enum VocabObject {
 }
 
 include!(concat!(env!("OUT_DIR"), "/vocab_table.rs"));
+include!(concat!(env!("OUT_DIR"), "/chk_table.rs"));
 
 pub const Q_LIBRARY: Id = Id(32768);
 pub const Q_PROGRAM: Id = Id(32769);
@@ -29,6 +30,24 @@ pub const Q_BUILTIN: Id = Id(32786);
 pub const Q_NAME: Id = Id(32787);
 pub const Q_HYP_CLAUSE: Id = Id(32788);
 pub const Q_ARG: Id = Id(32812);
+
+/// The shipped `chk:` vocabulary (add-certified-checking design D6), ids in `[40960, 41024)`.
+pub const CHK_LEDGER: Id = Id(40960);
+pub const CHK_VERDICT: Id = Id(40961);
+pub const CHK_CARRIER: Id = Id(40962);
+pub const CHK_SUBJECT: Id = Id(40963);
+pub const CHK_CONTEXT: Id = Id(40964);
+pub const CHK_REFINED: Id = Id(40965);
+pub const CHK_PREDICATE: Id = Id(40966);
+pub const CHK_JUDGED_AT: Id = Id(40967);
+pub const CHK_OUTCOME: Id = Id(40968);
+pub const CHK_STEPS: Id = Id(40969);
+pub const CHK_STEP_LIMIT: Id = Id(40970);
+pub const CHK_ENGINE: Id = Id(40971);
+pub const CHK_CERTIFICATE: Id = Id(40972);
+pub const CHK_NOTE: Id = Id(40973);
+pub const CHK_MODE: Id = Id(40974);
+pub const CHK_FRAME_DIGEST: Id = Id(40975);
 
 // @tg: implements:: [[openspec:query-codec#Shipped q: vocabulary]]
 /// The shipped `q:` elements, in the order of the Lean table.
@@ -52,31 +71,54 @@ pub fn vocab() -> Vec<Element> {
         .collect()
 }
 
+// @tg: implements:: [[openspec:certified-checking#Verdict records]]
+/// The shipped `chk:` elements, in the order of the Lean table (atoms: the Context `chk:Ledger`,
+/// the type `chk:Verdict` and the Verdict, mode and digest link types).
+pub fn chk_vocab() -> Vec<Element> {
+    CHK_ROWS
+        .iter()
+        .map(|&(id, home, ty)| Element {
+            id: Id(id),
+            home: Id(home),
+            ty: Id(ty),
+            link: None,
+            valid: Interval::ALWAYS,
+            tx: PRELUDE_TX,
+        })
+        .collect()
+}
+
 // @tg: implements:: [[openspec:kernel#Prelude]]
 // @tg: implements:: [[decisions#Shipped vocabulary as the initial graph]]
-/// The initial graph of every store: the prelude, then the shipped vocabulary.
+/// The initial graph of every store: the prelude, then the shipped vocabularies (`q:`, `chk:`).
 pub fn base() -> Vec<Element> {
     let mut g = p::prelude();
     g.extend(vocab());
+    g.extend(chk_vocab());
     g
 }
 
-/// An id of the shipped `q:` vocabulary.
+/// An id of a shipped vocabulary (`q:` or `chk:`).
 pub fn is_shipped_id(i: Id) -> bool {
-    VOCAB_ROWS.iter().any(|r| r.0 == i.0)
+    VOCAB_ROWS.iter().any(|r| r.0 == i.0) || CHK_ROWS.iter().any(|r| r.0 == i.0)
 }
 
 /// An Element of the shipped vocabulary, field for field (the `prelude` case
 /// of the well-formedness check accepts a reserved id only for these).
 pub fn is_shipped_element(e: &Element) -> bool {
     static V: OnceLock<Vec<Element>> = OnceLock::new();
-    V.get_or_init(vocab).contains(e)
+    V.get_or_init(|| vocab().into_iter().chain(chk_vocab()).collect()).contains(e)
 }
 
-/// The tables of the base, in the fixed order the base version hashes them
-/// (ADR 0072): the prelude, then each shipped vocabulary.
+/// The tables of the base, in the fixed order the base version hashes them (ADR 0072): the
+/// prelude of M0 and M1 (without `external`), the `q:` vocabulary, then what M6 adds: the
+/// prelude link type `external` and the `chk:` vocabulary. The tables only grow at the end, so a
+/// database seeded by earlier code carries the version of a prefix and `upgrade_base` seeds the
+/// rest; `external` sits in a table of its own so the first table, and the versions of every
+/// earlier binary, do not change.
 pub fn base_tables() -> Vec<(&'static str, Vec<Element>)> {
-    vec![("prelude", p::prelude()), ("q", vocab())]
+    let (external, prelude): (Vec<_>, Vec<_>) = p::prelude().into_iter().partition(|e| e.id == p::EXTERNAL);
+    vec![("prelude", prelude), ("q", vocab()), ("external", external), ("chk", chk_vocab())]
 }
 
 // @tg: implements:: [[tg.md/adr/0072-base-version-on-disk]]
@@ -136,7 +178,54 @@ mod tests {
         assert!(v.iter().all(|e| !is_prelude_id(e.id)));
         assert_eq!(VOCAB_NAMES.len(), 141);
         assert_eq!(BUILTIN_SPELLINGS.len(), 21);
-        assert_eq!(base().len(), 178);
+        assert_eq!(base().len(), 37 + 1 + 141 + 16);
+    }
+
+    // @tg: verifies:: [[openspec:kernel#Prelude#Fresh store has the shipped vocabularies]] {level: unit}
+    #[test]
+    fn chk_vocabulary_shape() {
+        let v = chk_vocab();
+        assert_eq!(v.len(), 16);
+        assert_eq!(CHK_NAMES.len(), 16);
+        assert!(v.iter().all(|e| e.home == p::ROOT && e.is_atom() && (40960..41024).contains(&e.id.0)));
+        let ids: Vec<u128> = v.iter().map(|e| e.id.0).collect();
+        assert_eq!(ids, (40960..40976).collect::<Vec<u128>>());
+        assert!(v.iter().all(|e| !is_prelude_id(e.id) && !is_shipped_q(e.id)));
+        let ledger = v.iter().find(|e| e.id == CHK_LEDGER).unwrap();
+        assert_eq!(ledger.ty, p::CONTEXT);
+        assert_eq!(CHK_FRAME_DIGEST, Id(40975));
+        assert!(CHK_NAMES.contains(&(40974, "chk:mode")));
+        // no `chk:` link type is a Membership type, and none is `sub_of` anything
+        assert!(v.iter().all(|e| e.ty != p::MEMBERSHIP && e.ty != p::SUB_OF));
+        assert!(is_shipped_id(CHK_LEDGER) && is_shipped_id(CHK_FRAME_DIGEST));
+        assert!(is_shipped_element(&v[0]));
+    }
+
+    fn is_shipped_q(i: Id) -> bool {
+        VOCAB_ROWS.iter().any(|r| r.0 == i.0)
+    }
+
+    // @tg: verifies:: [[openspec:kernel#Prelude#External predicate link type is in the prelude]] {level: unit}
+    // The first two tables are the base of M5-era binaries, byte for byte: a database seeded by
+    // them carries `base_versions[1]`, so `upgrade_base` can seed `external` and `chk:` into it.
+    #[test]
+    fn the_earlier_bases_are_prefixes_of_the_grown_one() {
+        let h = crate::identity::blake3;
+        let t = base_tables();
+        assert_eq!(t.iter().map(|t| (t.0, t.1.len())).collect::<Vec<_>>(),
+            vec![("prelude", 37), ("q", 141), ("external", 1), ("chk", 16)]);
+        assert_eq!(t[2].1[0].id, p::EXTERNAL);
+        let vs = base_versions(h);
+        assert_eq!(vs.len(), 4);
+        for i in 0..vs.len() {
+            for j in 0..i {
+                assert_ne!(vs[i], vs[j], "base versions {i} and {j} differ");
+            }
+        }
+        assert_eq!(vs[3], base_version(h));
+        // the prefix of n tables is the base of the n-th version
+        assert_eq!(base_prefix(2).len(), 37 + 141);
+        assert_eq!(base_prefix(4).len(), base().len());
     }
 
     // @tg: verifies:: [[openspec:query-codec#Shipped q: vocabulary#Fresh store has the q: vocabulary]] {level: unit}
@@ -243,7 +332,7 @@ mod tests {
     }
 
     #[test]
-    fn base_version_covers_both_tables() {
+    fn base_version_covers_every_table() {
         let h = crate::identity::blake3;
         let v = base_version(h);
         assert_eq!(v, base_version(h));

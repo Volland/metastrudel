@@ -223,7 +223,7 @@ def classifierTypes : List Id := [P.Type_, P.LinkType, P.Role, P.Attribute, P.Pa
 def predicateLinkTypes : List Id := [P.min_value, P.max_value, P.one_of, P.length, P.pattern]
 def preludeLinkTypes : List Id :=
   [P.Membership, P.sub_of, P.refines, P.domain, P.range, P.card, P.key, P.conforms_to, P.extends_, P.succeeds] ++
-  predicateLinkTypes
+  predicateLinkTypes ++ [P.external]
 
 /-- A `pattern` object: a Str whose UTF-8 parses as a pattern of design D6
 ([[tg.md/adr/0038-one-pattern-dialect]]). -/
@@ -263,6 +263,7 @@ def shapeOk (S : List Element) (e : Element) : Bool :=
       PS.isAtomType S s && match o with | .val v => (parseCard v).isSome | .ref _ => false
     else if e.type == P.pattern then
       PS.isAtomType S s && match o with | .val v => patternOk v | .ref _ => false
+    else if e.type == P.external then PS.isAtomType S s && ref?.isSome
     else if PS.isMembershipType S e.type then PS.isContext S s && ref?.isSome
     else if PS.typeIs S e.type P.Parameter then PS.typeIs S s P.conforms_to && refIs (PS.isType S)
     else true

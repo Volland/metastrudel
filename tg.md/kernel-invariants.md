@@ -117,12 +117,13 @@ The ids `[0, 2^16)` are reserved: the prelude uses `[1, 2^15)`, shipped vocabula
 | 11–20 | Membership, sub_of, refines, domain, range, card, key, conforms_to, extends, succeeds | Atom | LinkType |
 | 21–28 | Bool, Int, Dec, Str, Bytes, Time, Duration, Iri | Atom | Type |
 | 29–33 | min_value, max_value, one_of, length, pattern | Atom | LinkType |
+| 34 | external | Atom | LinkType |
 | 64 | Signature `sub_of` Context | Link | sub_of |
 | 65 | Parameter `sub_of` LinkType | Link | sub_of |
 | 66 | Role `sub_of` LinkType | Link | sub_of |
 | 67 | Attribute `sub_of` LinkType | Link | sub_of |
 
-Ids 29–33 are the refinement predicate link types of M1 ([[tg.md/adr/0037-value-refinement-link-types]]). Id 34 is reserved for M6's `external` (Atom, LinkType, home Root, [[tg.md/adr/0064-external-predicates-are-prelude-links]]) and stays unused until M6 adds its row. The shipped `q:` vocabulary (M2) is the 141 Elements of [[kernel-invariants#^q-vocab-table]].
+Ids 29–33 are the refinement predicate link types of M1 ([[tg.md/adr/0037-value-refinement-link-types]]). Id 34 is M6's `external`, the link type of External predicates ([[tg.md/adr/0064-external-predicates-are-prelude-links]]). The shipped `q:` vocabulary (M2) is the 141 Elements of [[kernel-invariants#^q-vocab-table]], and the shipped `chk:` vocabulary (M6) is the 16 Elements of [[kernel-invariants#^chk-vocab-table]].
 
 An atom type is an element whose declared type is Type. A link type is an element whose declared type is LinkType, Role, Attribute or Parameter. A **type** is an atom type or a link type. A **context** is an element whose declared type is Context or a subtype of it. Membership and the other Meta link types are used directly as the declared type of links, and users extend Membership with `sub_of`.
 
@@ -191,6 +192,22 @@ Shipped `q:Builtin` atoms (declared type `q:Builtin`), with their surface spelli
 
 </rule>
 
+<rule id="chk-vocab-table" strength="must">
+
+The shipped `chk:` vocabulary of M6 is 16 Elements with ids in `[40960, 41024)` (40960 to 40975 used), each with home Root and the prelude's intervals. The ids are append-only like `q:`'s. No `chk:` link type is a Membership type or a `sub_of` subtype of one.
+
+| Id | Element | Shape | Declared type |
+|---|---|---|---|
+| 40960 | `chk:Ledger` | Atom | Context |
+| 40961 | `chk:Verdict` | Atom | Type |
+| 40962–40973 | `chk:carrier`, `chk:subject`, `chk:context`, `chk:refined`, `chk:predicate`, `chk:judgedAt`, `chk:outcome`, `chk:steps`, `chk:stepLimit`, `chk:engine`, `chk:certificate`, `chk:note` | Atom | LinkType |
+| 40974 | `chk:mode` | Atom | LinkType |
+| 40975 | `chk:frameDigest` | Atom | LinkType |
+
+`chk:Ledger` homes every Verdict; a Verdict is an Atom of type `chk:Verdict` with the Links of the other types ([[tg.md/adr/0061-offline-verdicts-are-data]]). `chk:mode` marks the mode Str on an `external` Link ([[tg.md/adr/0064-external-predicates-are-prelude-links]]), and `chk:frameDigest` holds the digest of the judging view a Verdict was judged in ([[tg.md/adr/0070-verdict-currency-by-frame-digest]]).
+
+</rule>
+
 <rule id="layer" strength="must">
 
 The layer function assigns Meta, Schema or Data to the element, an Atom's declared type is an atom type and a Link's is a link type, and for an element outside Meta the declared type's layer is strictly above the element's.
@@ -214,6 +231,7 @@ A client Link whose declared type is a prelude link type, a link type that desce
 | `min_value`, `max_value`, `one_of` | an atom type | a Value |
 | `length` | an atom type | a Str `min..max` in the `card` syntax |
 | `pattern` | an atom type | a Str that parses as a pattern ([[tg.md/adr/0038-one-pattern-dialect]]) |
+| `external` | an atom type | an Element (the checking predicate) |
 | `key` | a type | a link type |
 | Membership or a descendant | a context | an Element |
 | `conforms_to` | a context | an element whose declared type is Signature |

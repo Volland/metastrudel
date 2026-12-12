@@ -31,6 +31,8 @@ pub const MAX_VALUE: Id = Id(30);
 pub const ONE_OF: Id = Id(31);
 pub const LENGTH: Id = Id(32);
 pub const PATTERN: Id = Id(33);
+/// The link type of External predicates (add-certified-checking, ADR 0064).
+pub const EXTERNAL: Id = Id(34);
 
 pub const PRELUDE_TX: Interval = Interval {
     start: 0,
@@ -65,7 +67,7 @@ mod tests {
     #[test]
     fn table_shape() {
         let p = prelude();
-        assert_eq!(p.len(), 37);
+        assert_eq!(p.len(), 38);
         assert!(p
             .iter()
             .all(|e| e.home == ROOT && e.id.0 > 0 && e.id.0 < 1 << 15));
@@ -88,6 +90,16 @@ mod tests {
             assert!(e.is_atom() && e.ty == LINK_TYPE && e.home == ROOT, "{name}");
             assert!(PRELUDE_NAMES.contains(&(id.0, name)), "{name}");
         }
-        assert!(!is_prelude_id(Id(34)), "id 34 is reserved until M6");
+    }
+
+    // @tg: verifies:: [[openspec:kernel#Prelude#External predicate link type is in the prelude]] {level: unit}
+    #[test]
+    fn external_is_in_the_prelude() {
+        let p = prelude();
+        let e = p.iter().find(|e| e.id == EXTERNAL).unwrap();
+        assert!(e.is_atom() && e.ty == LINK_TYPE && e.home == ROOT);
+        assert!(PRELUDE_NAMES.contains(&(34, "external")));
+        assert!(is_prelude_id(Id(34)));
+        assert!(!is_prelude_id(Id(35)), "the next id stays reserved");
     }
 }

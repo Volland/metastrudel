@@ -253,7 +253,7 @@ def layerOf (g : Graph) (x : Nat) : Option Layer :=
 /-! ## Kernel: Prelude -/
 
 -- Fresh store has the prelude; Root is its own home
-#guard (finalGraph []).length == 178 && (lookup prelude (.tx 0) P.Root).map (·.home) == some P.Root
+#guard (finalGraph []).length == 195 && (lookup prelude (.tx 0) P.Root).map (·.home) == some P.Root
 -- @tg: verifies:: [[openspec:kernel#Prelude#Fresh store has the shipped vocabularies]] {level: unit}
 #guard (lookup (finalGraph []) (.tx 0) Q.Program).map (fun e => (e.isAtom, e.type, e.home)) ==
     some (true, P.Type_, P.Root) &&
@@ -298,9 +298,23 @@ def age := 70811
   (lookup prelude (.tx 0) ⟨i⟩).map (fun e => (e.isAtom, e.type, e.home)) == some (true, P.LinkType, P.Root)
 #guard ([29, 30, 31, 32, 33].map fun i => (preludeNames.lookup ⟨i⟩)) ==
   [some "min_value", some "max_value", some "one_of", some "length", some "pattern"]
--- id 34 is reserved until M6: no Element has it
-#guard (lookup prelude (.tx 0) 34).isNone
-#guard lastViols [([atom 34 1 3], 100)] == [("prelude", [34])]
+-- External predicate link type is in the prelude: id 34, an Atom of type LinkType, home Root (add-certified-checking 2.1)
+-- @tg: verifies:: [[openspec:kernel#Prelude#External predicate link type is in the prelude]] {level: unit}
+#guard (lookup prelude (.tx 0) 34).map (fun e => (e.isAtom, e.type, e.home)) == some (true, P.LinkType, P.Root)
+#guard preludeNames.lookup ⟨34⟩ == some "external"
+-- the next id stays reserved
+#guard lastViols [([atom 35 1 3], 100)] == [("prelude", [35])]
+-- External predicate: a Link of `external` from a refined atom type to a checking predicate is well-formed
+-- @tg: verifies:: [[openspec:certified-checking#External predicate#Well-formed commit-mode predicate]] {level: unit}
+#guard okAt [([atom 70830 1 2, atom 70832 1 2, link 70831 1 13 70830 (ref 24)], 100),
+  ([link 70833 1 34 70830 (ref 70832)], 200)]
+-- the object must be an Element, not a Value
+-- @tg: verifies:: [[openspec:certified-checking#External predicate#External predicate on a Value]] {level: unit}
+#guard lastViols [([atom 70830 1 2, atom 70832 1 2, link 70831 1 13 70830 (ref 24)], 100),
+  ([link 70834 1 34 70830 (.val (.ofString "validEmail"))], 200)] == [("meta-shape", [70834])]
+-- the subject must be an atom type
+#guard lastViols [([atom 70836 1 3, atom 70832 1 2, link 70835 1 34 70836 (ref 70832)], 100)] ==
+  [("meta-shape", [70835])]
 -- Unparsable pattern
 #guard lastViols [([atom code 1 2], 100), ([link 70812 1 33 code (.val (.ofString "[a-"))], 200)] ==
   [("meta-shape", [70812])]
@@ -367,7 +381,8 @@ def teamSetup : Delta := [atom person 1 2, atom team42 1 10, atom alice team42 p
 -- Root holds only what is homed in it
 #guard let g := finalGraph [(teamSetup, 100)]
   let ids (p : ScanPattern) := (scan g (.tx 100) p).map (·.id.raw)
-  ids { memberOf := some P.Root, shape := some .atom, type := some (.exact ⟨10⟩) } == [1, team42] &&
+  -- chk:Ledger (40960) is an Atom of declared type Context homed in Root too
+  ids { memberOf := some P.Root, shape := some .atom, type := some (.exact ⟨10⟩) } == [1, 40960, team42] &&
   !(ids { memberOf := some P.Root }).contains alice &&
   (ids {}).contains alice && (ids {}).contains team42
 

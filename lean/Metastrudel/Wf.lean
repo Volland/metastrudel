@@ -95,7 +95,7 @@ def wfEl (H : Bytes → Bytes) (g : Graph) (S : List Element) (e : Element) : Bo
   !Rules.malformedEl S e && (Rules.danglingOf S e).isEmpty && layerOk S e && homeOk S e &&
   (Rules.exceeded g S e).isEmpty &&
   (isPreludeId e.id ||
-    ((!e.id.isReserved || qVocab.contains e) && (needsShape S e → shapeOk S e) &&
+    ((!e.id.isReserved || shipped.contains e) && (needsShape S e → shapeOk S e) &&
      (PS.isContentAddressed S e == e.id.isHashed) && Rules.keyHashOk H S e))
 
 /-- Content ids: every version of a content-addressed id has one key content. -/
