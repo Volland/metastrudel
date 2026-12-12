@@ -88,4 +88,5 @@ import Metastrudel.ViewWf
 import Metastrudel.Compaction
 import Metastrudel.CheckSmallTyping
 import Metastrudel.TypingVectors
+import Metastrudel.Check.External
 
