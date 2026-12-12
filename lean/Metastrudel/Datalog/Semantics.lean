@@ -2071,10 +2071,13 @@ theorem answers_scoped (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (m'
   fun hs hh => ScopedProof.answers_scoped_aux P g a s m' goal hs hh
 
 /-- On goals without Calls, `answers` is M3's `eval` on the query `ofDecoded`
-gives, read as tuples of the (distinct) head variables. -/
+gives, read as tuples of the (distinct) head variables. The clause must be ordered safe:
+the Datalog semantics reads a body left to right, the query semantics in no order, so a
+comparison written before the Match that binds its variable has answers in one and none in
+the other (`Datalog/Tests.lean`, `cmpFirst`). -/
 theorem answers_noCall_eq_eval (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (h : Id)
     (c : Query.Clause) (d : DClause) (q : Eval.Query) (vs : List Nat) :
-    lower h c = .ok d → Eval.ofDecoded s c = .ok q → Eval.Goal.hasCallL q.body = false →
+    lower h c = .ok d → OrderedSafe d → Eval.ofDecoded s c = .ok q → Eval.Goal.hasCallL q.body = false →
     Eval.Safe q → IsContext (view g a) s → d.args = vs.map DTerm.var → vs.Nodup →
     ∀ τ, τ ∈ Eval.eval g a s q ↔
       ∃ ts ∈ answers P g a s d, τ = (vs.zip ts).mergeSort fun u v => u.1 ≤ v.1 := sorry

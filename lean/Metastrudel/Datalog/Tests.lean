@@ -578,6 +578,33 @@ reach_trans : reach X Z <- link X Y <- reach Y Z.
   | .error _ => pure ()
   | _ => throw (IO.userError "a dropped LF session answers an error")
 
+/-! ### Ordered safety is what `answers_noCall_eq_eval` needs -/
+
+/-- `q X :- X < 3, val _ X`: the comparison is written before the Match that binds X. -/
+def cmpFirst : Query.Clause :=
+  .mk 0 [.var 0] [.call Eval.Builtin.lt [.var 0, .val (.int 3)],
+    .match_ ⟨none, none, some (.const 70331), none, some (.var 0), false, some .link⟩]
+
+/-- The same body with the Match first. -/
+def matchFirst : Query.Clause :=
+  .mk 0 [.var 0] [.match_ ⟨none, none, some (.const 70331), none, some (.var 0), false, some .link⟩,
+    .call Eval.Builtin.lt [.var 0, .val (.int 3)]]
+
+def queryCount (c : Query.Clause) : Nat :=
+  match Eval.ofDecoded (.ctx team42) c with
+  | .ok q => (Eval.eval valuesG now (.ctx team42) q).length
+  | .error _ => 999
+
+def datalogCount (c : Query.Clause) : Nat × Bool :=
+  match lower 0 c with
+  | .ok d => ((answers [] valuesG now (.ctx team42) d).length, orderedSafe.check d)
+  | .error _ => (998, false)
+
+-- @tg: verifies:: [[openspec:reasoning#Reasoning extends query semantics]] {level: unit}
+-- the query semantics has two answers (Int 1 and Int 2) either way; Datalog has them only in an ordered safe body
+#guard queryCount cmpFirst == 2 && queryCount matchFirst == 2
+#guard datalogCount cmpFirst == (0, false) && datalogCount matchFirst == (2, true)
+
 end HostPreds
 
 end Metastrudel.Datalog.Tests
