@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Fails if the number of `sorry` in lean/Metastrudel grew past lean/.sorry-baseline,
+# @tg: implements:: [[openspec:reasoning#Open proofs are tracked]]
+# @tg: verifies:: [[openspec:reasoning#Open proofs are tracked#The sorry count cannot grow unnoticed]] {level: unit}
 # or if any `axiom` is declared there (ADR 0020: Axioms.lean stays empty).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
