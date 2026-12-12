@@ -15,7 +15,7 @@ use metastrudel_core::kernel::Op;
 use metastrudel_core::prelude as p;
 use metastrudel_core::store::{NoopChecker, OpenStore, Store, WriteTx};
 use metastrudel_core::types::{AsOf, Id, Scope};
-use metastrudel_engine::frontend::{run_frontend, FrontendOutput, FrontendRunOptions};
+use metastrudel_engine::frontend::{run_frontend, FrontendOutput, FrontendRunError, FrontendRunOptions};
 use metastrudel_frontends::Lang;
 use metastrudel_id::SystemClock;
 use metastrudel_ref_bridge::gen::Choices;
@@ -28,11 +28,16 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::Arc;
 
+static ELPI_AGREED: AtomicUsize = AtomicUsize::new(0);
+static ELPI_EXHAUSTED: AtomicUsize = AtomicUsize::new(0);
 static RUN: AtomicUsize = AtomicUsize::new(0);
 static SKIPPED: AtomicUsize = AtomicUsize::new(0);
 static NONEMPTY: AtomicUsize = AtomicUsize::new(0);
 static NULLS: AtomicUsize = AtomicUsize::new(0);
 static ORDERED: AtomicUsize = AtomicUsize::new(0);
+
+/// Step limit of the lean-elpi arm: the cost of an exhausted case grows with its square.
+const ELPI_STEPS: u64 = 10_000;
 
 fn cases() -> u32 {
     std::env::var("DIFF_CASES").ok().and_then(|s| s.parse().ok()).unwrap_or(50)
@@ -111,6 +116,45 @@ fn run_case(lang: Lang, ch: &[u32]) -> Result<(), String> {
             J::Array(r.iter().map(|c| c.as_ref().map(term_j).unwrap_or(J::Null)).collect()).to_string()
         })
         .collect();
+    // The same query on lean-elpi, every component forced there: rows must equal the Datalog
+    // engine's (as a sequence when ORDER BY fixes the order), unless the run exhausts its steps
+    // (a program that does not terminate on lean-elpi is not a disagreement, task 8.2).
+    let elpi = run_frontend(
+        lang,
+        &query,
+        g::LIB,
+        view.scope,
+        &v,
+        FrontendRunOptions { lean_elpi: true, step_limit: Some(ELPI_STEPS), ..Default::default() },
+    );
+    match elpi {
+        Ok(FrontendOutput::Rows { rows, .. }) => {
+            let seq: Vec<String> = rows
+                .iter()
+                .map(|r| {
+                    J::Array(r.iter().map(|c| c.as_ref().map(term_j).unwrap_or(J::Null)).collect())
+                        .to_string()
+                })
+                .collect();
+            let same = if reply["ordered"] == json!(true) {
+                seq == got_seq
+            } else {
+                seq.iter().collect::<BTreeSet<_>>() == got_seq.iter().collect::<BTreeSet<_>>()
+            };
+            if !same {
+                return Err(format!(
+                    "lean-elpi rows differ from the Datalog engine's\nlean-elpi: {seq:?}\ndatalog:   {got_seq:?}\n{}",
+                    ctx()
+                ));
+            }
+            ELPI_AGREED.fetch_add(1, Relaxed);
+        }
+        Err(FrontendRunError::Run(r)) if r.outcome.as_deref() == Some("exhausted") => {
+            ELPI_EXHAUSTED.fetch_add(1, Relaxed);
+        }
+        Ok(FrontendOutput::Ask { .. }) => return Err("unexpected ASK on lean-elpi".into()),
+        Err(e) => return Err(format!("lean-elpi failed: {e:?}\n{}", ctx())),
+    }
     if reply["ordered"] == json!(true) {
         // With ORDER BY the sequence is the answer: order, offset and limit all count.
         ORDERED.fetch_add(1, Relaxed);
@@ -147,8 +191,8 @@ fn check(lang: Lang) {
     let strategy = prop::collection::vec(any::<u32>(), 120..=240);
     let r = runner.run(&strategy, |ch| run_case(lang, &ch).map_err(TestCaseError::fail));
     eprintln!(
-        "{lang:?} finished; counts so far over both languages (the tests share them): {} compared as sets, {} as ordered sequences, {} with rows, {} with unbound cells, {} skipped (kernel-invalid view)",
-        RUN.swap(0, Relaxed), ORDERED.swap(0, Relaxed), NONEMPTY.swap(0, Relaxed), NULLS.swap(0, Relaxed), SKIPPED.swap(0, Relaxed)
+        "{lang:?} finished; counts so far over both languages (the tests share them): {} compared as sets, {} as ordered sequences, {} with rows, {} with unbound cells, {} skipped (kernel-invalid view); lean-elpi: {} agreed, {} exhausted",
+        RUN.swap(0, Relaxed), ORDERED.swap(0, Relaxed), NONEMPTY.swap(0, Relaxed), NULLS.swap(0, Relaxed), SKIPPED.swap(0, Relaxed), ELPI_AGREED.swap(0, Relaxed), ELPI_EXHAUSTED.swap(0, Relaxed)
     );
     if let Err(e) = r {
         panic!("{e}");

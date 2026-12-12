@@ -1695,6 +1695,8 @@ The language is `--lang sparql|cypher`, else `[frontend] impl` of the file given
 
 The front-end differential asks `metastrudel-ref` for the reference rows of a generated query on a generated view and requires the Datalog engine's row set to equal them, and the reference's translated run to agree (add-query-frontends 8.1, 8.2).
 
+Each case also runs on lean-elpi (every component forced there, 10,000 steps) and its rows must equal the Datalog engine's, as a sequence under `ORDER BY` and as a set otherwise; a run that exhausts its steps counts as non-terminating, not as a disagreement.
+
 - motivated_by:: [[decisions#Translations are checked against the reference evaluators inside Lean]] {weight: primary}
 
 Mutation checks show what the tests can fail on. `scripts/mutation-check.sh` applies a one-edit mutant to a Lean source, turns the Lean `#guard`s into printed `#eval`s so the mutant reaches Rust, rebuilds the library and runs a cargo test. Naming auxiliary predicates by position fails the storing property, and removing relationship uniqueness fails the Cypher differential. Stripping the flag guards of filters survived the random differentials and the old scenarios, and `two_unbound_variables_are_not_equal` now kills it: two unbound values would otherwise compare equal. Emptying `guards` for joins is an equivalent mutant, since a well-designed pattern never joins on a possibly unbound variable (ADR 0069).
