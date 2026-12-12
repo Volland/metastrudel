@@ -297,7 +297,7 @@ Ask the store what changed since the tag through a transaction-time range scan. 
 
 ## Shipped vocabulary as the initial graph
 
-The `q:` vocabulary is 141 shipped Elements with fixed ids in `[2^15, 2^16)`, and every store starts from `base := prelude ++ qVocab` (add-query-codec D1).
+The `q:` vocabulary is 141 shipped Elements with fixed ids in `[2^15, 2^16)`, and every store starts from `base := prelude ++ shipped` (add-query-codec D1); M6 adds the 16 `chk:` Elements and `external` (id 34).
 
 - motivated_by:: [[tg.md/adr/0032-stored-query-homes-and-vocabulary-ids]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0078-hypothetical-clauses-are-not-rules]] {weight: secondary, note: "q:HypClause takes a free id: the table is append-only"}
@@ -306,6 +306,8 @@ The `q:` vocabulary is 141 shipped Elements with fixed ids in `[2^15, 2^16)`, an
 `WF` accepts a reserved id only for an Element of `qVocab`, which must still pass the shape, content-id and key checks; the `prelude` rule rejects a retract of any reserved id. Layers are unchanged: `q:Match` is Schema and a builtin is Data.
 
 In Rust, `metastrudel_core::vocab::base` is the one seed of every store and of every test graph that stands for a fresh store; `prelude::prelude` alone is the prelude table and nothing more. `vocab::base_version` hashes the base tables (the prelude, then `q`), each length-prefixed, for the database header of [[tg.md/adr/0072-base-version-on-disk]].
+
+M6 grows the base without changing an earlier version: `base_tables` is the prelude of M0 and M1 (37 Elements, without `external`), `q`, then `external` (one Element) and `chk` (16), so a database seeded by an earlier binary carries the version of a prefix and `upgrade_base` seeds the rest. `WF` accepts a reserved id for an Element of `shipped` (`qVocab` then `chkVocab`), and the kernel's `meta-shape` rule checks an `external` Link (subject an atom type, object an Element).
 
 <option id="shipped-base" outcome="chosen">
 
@@ -1708,6 +1710,17 @@ The generators add `ORDER BY` over selected columns with `LIMIT`, `OFFSET` or `S
 A scenario whose GIVEN differs from that fixture builds a small view of its own with the builder `B` of `frontend_scenarios.rs` and runs through the same reference-and-engine check. An `ASK` there is one empty row when true and none when false. Each scenario test carries a `verifies` edge to its scenario (add-query-frontends 10), and `tg trace frontends --gaps` lists the scenarios still without one.
 
 The scenario with a filter inside `EXISTS` found that `Sparql.Ref` ignored that filter, and the one with an optional part inside `EXISTS` found that the translator kept the part, which ADR 0069 says to drop when no filter reads it. Both are fixed (`dropOptionals` in `Sparql/Translate.lean`). The generators never put a filter inside `EXISTS`, so only a scenario written from the spec text caught them.
+
+## A judging view is a Frame without transaction times
+
+A Frame lists the live Elements an external predicate may read, each with its valid interval and without its transaction interval, sorted by id.
+
+`Check/Frame.lean` defines `frame` over the Meta and Schema Layers, the Members and Links of the obligation's Context, and the Members of the homes `ruleHomes` finds through M4's `ruleBaseV`. Its canonical bytes are `encElement` with the transaction interval fixed at `frameTx`, so a digest ignores transaction times and compaction. `encodeFrame_injective` holds for Elements within the encoding bounds (`FrameOk`), by `element_roundTrip` and prefix-freeness.
+
+- motivated_by:: [[adr/0062-external-rules-read-a-judging-view]]
+- motivated_by:: [[adr/0070-verdict-currency-by-frame-digest]]
+
+A rule base that does not decode gives `ruleHomes` only the predicate's own home; that solve ends `error` anyway.
 
 ## Conformance manifests follow from rules and change only by review
 
