@@ -379,20 +379,43 @@ def TypingRuleId.name : TypingRuleId → String
 
 def TypingRuleId.index (r : TypingRuleId) : Nat := (TypingRuleId.all.idxOf r)
 
-/-- The rule a violation names: a kernel rule or a typing rule (design D8). -/
+/-- Checker rule ids of category `tx` (`add-certified-checking` design D1, D2, D5, D6;
+[[tg.md/adr/0035-typing-violations-and-rule-ids]]): the rules of `metastrudel-tx`'s guards and
+of the ElpiChecker. -/
+inductive TxRuleId
+  | externalShape | externalPredicate | externalFails | externalBudget | externalError
+  | externalUnavailable | ledgerWrite | ledgerScope
+  deriving DecidableEq, Repr, Hashable, Inhabited
+
+def TxRuleId.all : List TxRuleId :=
+  [.externalShape, .externalPredicate, .externalFails, .externalBudget, .externalError,
+   .externalUnavailable, .ledgerWrite, .ledgerScope]
+
+def TxRuleId.name : TxRuleId → String
+  | .externalShape => "external-shape" | .externalPredicate => "external-predicate"
+  | .externalFails => "external-fails" | .externalBudget => "external-budget"
+  | .externalError => "external-error" | .externalUnavailable => "external-unavailable"
+  | .ledgerWrite => "ledger-write" | .ledgerScope => "ledger-scope"
+
+def TxRuleId.index (r : TxRuleId) : Nat := (TxRuleId.all.idxOf r)
+
+/-- The rule a violation names: a kernel rule, a typing rule or a `tx` rule (design D8). -/
 inductive RuleRef
   | kernel (r : RuleId)
   | typing (r : TypingRuleId)
+  | tx (r : TxRuleId)
   deriving DecidableEq, Repr, Hashable, Inhabited
 
 def RuleRef.name : RuleRef → String
   | .kernel r => r.name
   | .typing r => r.name
+  | .tx r => r.name
 
-/-- Kernel rules first, in `RuleId.all` order, then typing rules. -/
+/-- Kernel rules first, in `RuleId.all` order, then typing rules, then `tx` rules. -/
 def RuleRef.index : RuleRef → Nat
   | .kernel r => r.index
   | .typing r => RuleId.all.length + r.index
+  | .tx r => RuleId.all.length + TypingRuleId.all.length + r.index
 
 /-- The kernel and typing rule names are disjoint, so a rule name in JSON is unambiguous. -/
 theorem ruleNames_disjoint :
@@ -401,6 +424,8 @@ theorem ruleNames_disjoint :
 
 #guard (RuleId.all.map RuleId.name).all fun n => !(TypingRuleId.all.map TypingRuleId.name).contains n
 #guard TypingRuleId.all.length == 10 && (TypingRuleId.all.map TypingRuleId.name).eraseDups.length == 10
+#guard TxRuleId.all.length == 8 && (TxRuleId.all.map TxRuleId.name).eraseDups.length == 8
+#guard (TxRuleId.all.map TxRuleId.name).all fun n => !(RuleId.all.map RuleId.name ++ TypingRuleId.all.map TypingRuleId.name).contains n
 
 /-- Who reported a violation (ADR 0033). -/
 inductive Source

@@ -1,5 +1,6 @@
 import Metastrudel.Typing
 import Metastrudel.FastCheck
+import Metastrudel.CompactionLemmas
 
 /-!
 # External predicates: the mode, its shape rule, and the judge interface
@@ -130,6 +131,302 @@ private def str (s : String) : Value := .str s.toUTF8.toList
 #guard modeOf (some (str "fast")) == .commit 0        -- unparsable
 #guard modeOf (some (str "commit 0")) == .commit 0
 #guard modeOf (some (str "offline 7")) == .offline 7
+
+
+/-! ## The ElpiChecker's violations (design D2) -/
+
+/-- The aggregate cap on the budgets of a commit's commit-mode obligations (ADR 0088). -/
+def maxCommitSteps : Nat := 50000000
+
+/-- Every violation of the ElpiChecker has this source. -/
+def elpiSource : Source := .checker "elpi"
+
+/-- The violation of an Obligation: primary element the carrier, related the refined type and
+the checking predicate (sorted), in the obligation's Context. -/
+def obViolation (r : TxRuleId) (o : Obligation) : Violation :=
+  ⟨elpiSource, .tx r, o.carrier :: sortIds [o.refined, o.pred], some o.ctx⟩
+
+def isCommit (o : Obligation) : Bool :=
+  match o.mode with
+  | .commit _ => true
+  | .offline _ => false
+
+def budgetOf (o : Obligation) : Nat :=
+  match o.mode with
+  | .commit n => n
+  | .offline n => n
+
+/-- The commit-mode obligations of `os` as a set (two derivations of one obligation are one). -/
+def commitObs (os : List Obligation) : List Obligation :=
+  os.eraseDups.filter isCommit
+
+/-- The summed budget of the commit-mode obligations, each counted once. -/
+def commitSum (os : List Obligation) : Nat :=
+  ((commitObs os).map budgetOf).sum
+
+/-- The violation, if any, that a judge's answer gives an obligation. -/
+def outcomeViolation (o : Obligation) : Outcome → Option Violation
+  | .holds => none
+  | .fails => some (obViolation .externalFails o)
+  | .budget => some (obViolation .externalBudget o)
+  | .error => some (obViolation .externalError o)
+
+/-- The violations the ElpiChecker reports for `os` over `g`. `fr g o` is the judging view
+(`frame`, task 1.4). Over the cap, no obligation is judged and each is `external-budget`, so the
+result does not depend on the order of `os`. -/
+def elpiRaw {F : Type} (J : Judge F) (fr : Graph → Obligation → F) (g : Graph)
+    (os : List Obligation) : List Violation :=
+  if commitSum os > maxCommitSteps then (commitObs os).map (obViolation .externalBudget)
+  else (commitObs os).filterMap fun o => outcomeViolation o (J (fr g o) o)
+
+/-- The violation set the ElpiChecker reports: `elpiRaw`, sorted and without duplicates. -/
+def elpiViolations {F : Type} (J : Judge F) (fr : Graph → Obligation → F) (g : Graph)
+    (os : List Obligation) : List Violation :=
+  sortViolations (elpiRaw J fr g os)
+
+/-! ### Sorting violations of one source -/
+
+theorem key_inj_src {a b : Violation} (hs : a.source = b.source) (h : a.key = b.key) : a = b := by
+  obtain ⟨sa, ra, ea, ca⟩ := a
+  obtain ⟨sb, rb, eb, cb⟩ := b
+  simp only at hs
+  subst hs
+  simp only [Violation.key, List.append_assoc] at h
+  have h := List.append_cancel_left h
+  simp only [List.singleton_append, List.cons.injEq] at h
+  obtain ⟨hr, h⟩ := h
+  have hr' : ra = rb := CL.RuleRef.index_inj (by omega)
+  subst hr'
+  cases ca with
+  | none =>
+    cases cb with
+    | none =>
+      have h3 : ea.map (fun i => (i.raw : Int)) = eb.map (fun i => (i.raw : Int)) := by
+        simpa using h
+      rw [CL.map_raw_inj _ _ h3]
+    | some y => simp at h
+  | some x =>
+    cases cb with
+    | none => simp at h
+    | some y =>
+      have h2 : (x.raw : Int) = (y.raw : Int) ∧
+          ea.map (fun i => (i.raw : Int)) = eb.map (fun i => (i.raw : Int)) := by
+        simpa using h
+      obtain ⟨hxy, h3⟩ := h2
+      have hxy' : x.raw = y.raw := by exact_mod_cast hxy
+      have : x = y := by cases x; cases y; simp only at hxy'; rw [hxy']
+      subst this
+      rw [CL.map_raw_inj _ _ h3]
+
+theorem dedupAdj_sorted_src (s : Source) : ∀ (l : List Violation),
+    l.Pairwise (fun a b => decide (a.key ≤ b.key) = true) → (∀ a ∈ l, a.source = s) →
+    (dedupAdj l).Pairwise CL.VLt
+  | [], _, _ => by simp [dedupAdj]
+  | [a], _, _ => by simp [dedupAdj]
+  | a :: b :: rest, hp, hk => by
+    have ih := dedupAdj_sorted_src s (b :: rest) (List.pairwise_cons.1 hp).2
+      (fun x hx => hk x (by simp [hx]))
+    simp only [dedupAdj]
+    split
+    · exact ih
+    · rename_i hab
+      refine List.pairwise_cons.2 ⟨fun x hx => ?_, ih⟩
+      have hx' := mem_dedupAdj _ _ hx
+      have hax : a.key ≤ x.key := by simpa using (List.pairwise_cons.1 hp).1 x hx'
+      refine ⟨hax, fun hxa => ?_⟩
+      subst hxa
+      rcases List.mem_cons.1 hx' with rfl | hr
+      · exact hab rfl
+      · have hbx : b.key ≤ a.key := by
+          simpa using (List.pairwise_cons.1 (List.pairwise_cons.1 hp).2).1 a hr
+        have hab' : a.key ≤ b.key := by simpa using (List.pairwise_cons.1 hp).1 b (by simp)
+        exact hab (key_inj_src (by rw [hk a (by simp), hk b (by simp)]) (List.le_antisymm hab' hbx))
+
+theorem sortViolations_sorted_src {s : Source} (L : List Violation) (hk : ∀ a ∈ L, a.source = s) :
+    (sortViolations L).Pairwise CL.VLt := by
+  unfold sortViolations
+  apply dedupAdj_sorted_src s
+  · exact List.pairwise_mergeSort
+      (fun a b c h1 h2 => by simp only [decide_eq_true_eq] at *; exact List.le_trans h1 h2)
+      (fun a b => by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact List.le_total _ _) L
+  · intro a ha; exact hk a ((List.mergeSort_perm L _).mem_iff.1 ha)
+
+theorem eq_of_VLt_src {s : Source} {l₁ l₂ : List Violation} (hk₁ : ∀ a ∈ l₁, a.source = s)
+    (hk₂ : ∀ a ∈ l₂, a.source = s) (h₁ : l₁.Pairwise CL.VLt) (h₂ : l₂.Pairwise CL.VLt)
+    (hm : ∀ v, v ∈ l₁ ↔ v ∈ l₂) : l₁ = l₂ := by
+  have nd₁ : l₁.Nodup := h₁.imp (fun h => h.2)
+  have nd₂ : l₂.Nodup := h₂.imp (fun h => h.2)
+  apply List.Perm.eq_of_pairwise (le := CL.VLt) _ h₁ h₂ ((List.perm_ext_iff_of_nodup nd₁ nd₂).2 hm)
+  intro a b ha hb hab hba
+  exact absurd (key_inj_src (by rw [hk₁ a ha, hk₂ b hb]) (List.le_antisymm hab.1 hba.1)) hab.2
+
+/-- Sorting depends only on the members, for violations of one source. -/
+theorem sortViolations_perm_src {s : Source} {L L' : List Violation} (hk : ∀ a ∈ L, a.source = s)
+    (hp : L.Perm L') : sortViolations L = sortViolations L' := by
+  apply eq_of_VLt_src (s := s)
+  · intro a ha; exact hk a (CL.mem_sortViolations_iff.1 ha)
+  · intro a ha; exact hk a (hp.mem_iff.2 (CL.mem_sortViolations_iff.1 ha))
+  · exact sortViolations_sorted_src L hk
+  · exact sortViolations_sorted_src L' (fun a ha => hk a (hp.mem_iff.2 ha))
+  · intro v; rw [CL.mem_sortViolations_iff, CL.mem_sortViolations_iff]; exact hp.mem_iff
+
+/-! ### The laws -/
+
+theorem nodup_eraseDups' {α} [BEq α] [LawfulBEq α] : ∀ l : List α, l.eraseDups.Nodup
+  | [] => by simp
+  | a :: as => by
+    rw [List.eraseDups_cons]
+    have := nodup_eraseDups' (as.filter fun b => !b == a)
+    refine List.nodup_cons.2 ⟨?_, this⟩
+    intro hm
+    simp [List.mem_eraseDups] at hm
+termination_by l => l.length
+decreasing_by simp only [List.length_cons]; have := List.length_filter_le (fun b => !b == a) as; omega
+
+theorem commitObs_perm {os os' : List Obligation} (h : os.Perm os') :
+    (commitObs os).Perm (commitObs os') := by
+  unfold commitObs
+  apply List.Perm.filter
+  have nd := nodup_eraseDups' os
+  have nd' := nodup_eraseDups' os'
+  exact (List.perm_ext_iff_of_nodup nd nd').2 fun x => by
+    rw [List.mem_eraseDups, List.mem_eraseDups]; exact h.mem_iff
+
+theorem commitSum_perm {os os' : List Obligation} (h : os.Perm os') : commitSum os = commitSum os' :=
+  ((commitObs_perm h).map budgetOf).sum_nat
+
+theorem mem_commitObs {os : List Obligation} {o : Obligation} :
+    o ∈ commitObs os ↔ o ∈ os ∧ isCommit o = true := by
+  unfold commitObs
+  rw [List.mem_filter, List.mem_eraseDups]
+
+theorem obViolation_source (r : TxRuleId) (o : Obligation) : (obViolation r o).source = elpiSource :=
+  rfl
+
+theorem elpiRaw_source {F : Type} {J : Judge F} {fr : Graph → Obligation → F} {g : Graph}
+    {os : List Obligation} : ∀ v ∈ elpiRaw J fr g os, v.source = elpiSource := by
+  intro v hv
+  unfold elpiRaw at hv
+  split at hv
+  · obtain ⟨o, -, rfl⟩ := List.mem_map.1 hv
+    rfl
+  · obtain ⟨o, -, hx⟩ := List.mem_filterMap.1 hv
+    cases hj : J (fr g o) o <;> simp [outcomeViolation, hj] at hx <;> subst hx <;> rfl
+
+-- @tg: verifies:: [[openspec:certified-checking#External obligations]] {level: proof}
+-- @tg: verifies:: [[openspec:certified-checking#Fuel is counted per obligation]] {level: proof}
+theorem elpiViolations_perm {F : Type} {J : Judge F} {fr : Graph → Obligation → F} {g : Graph}
+    {os os' : List Obligation} (h : os.Perm os') :
+    elpiViolations J fr g os = elpiViolations J fr g os' := by
+  have hc := commitObs_perm h
+  have hs := commitSum_perm h
+  unfold elpiViolations elpiRaw
+  rw [← hs]
+  split
+  · apply sortViolations_perm_src (s := elpiSource)
+    · intro a ha
+      obtain ⟨o, -, rfl⟩ := List.mem_map.1 ha
+      rfl
+    · exact hc.map _
+  · apply sortViolations_perm_src (s := elpiSource)
+    · intro a ha
+      obtain ⟨o, -, hx⟩ := List.mem_filterMap.1 ha
+      cases hj : J (fr g o) o <;> simp [outcomeViolation, hj] at hx <;> subst hx <;> rfl
+    · exact hc.filterMap _
+
+-- @tg: verifies:: [[openspec:certified-checking#Checking violation granularity]] {level: proof}
+theorem elpiViolations_sorted_nodup {F : Type} {J : Judge F} {fr : Graph → Obligation → F}
+    {g : Graph} {os : List Obligation} :
+    (elpiViolations J fr g os).Pairwise CL.VLt ∧ (elpiViolations J fr g os).Nodup :=
+  have hp : (elpiViolations J fr g os).Pairwise CL.VLt :=
+    sortViolations_sorted_src _ elpiRaw_source
+  ⟨hp, hp.imp (fun h => h.2)⟩
+
+-- @tg: verifies:: [[openspec:certified-checking#Commit-mode judgment]] {level: proof}
+-- @tg: verifies:: [[openspec:certified-checking#Offline obligations do not block commit]] {level: proof}
+theorem elpiViolations_nil_iff {F : Type} {J : Judge F} {fr : Graph → Obligation → F} {g : Graph}
+    {os : List Obligation} :
+    elpiViolations J fr g os = [] ↔ (commitSum os ≤ maxCommitSteps ∧
+      ∀ o ∈ os, isCommit o = true → J (fr g o) o = .holds) := by
+  have hnil : ∀ L : List Violation, sortViolations L = [] ↔ L = [] := fun L => by
+    constructor
+    · intro h; cases L with
+      | nil => rfl
+      | cons x xs =>
+        have : x ∈ sortViolations (x :: xs) := CL.mem_sortViolations_iff.2 (by simp)
+        rw [h] at this; cases this
+    · intro h; subst h; simp [sortViolations, dedupAdj]
+  unfold elpiViolations elpiRaw
+  rw [hnil]
+  split
+  · rename_i hc
+    constructor
+    · intro h
+      exfalso
+      have hne : commitObs os ≠ [] := by
+        intro he
+        have : commitSum os = 0 := by simp [commitSum, he]
+        unfold maxCommitSteps at hc; omega
+      exact hne (List.map_eq_nil_iff.1 h)
+    · intro hh; exact absurd hh.1 (by omega)
+  · rename_i hc
+    constructor
+    · intro h
+      refine ⟨by omega, fun o ho hco => ?_⟩
+      have hmem : o ∈ commitObs os := mem_commitObs.2 ⟨ho, hco⟩
+      by_cases hj0 : J (fr g o) o = .holds
+      · exact hj0
+      exfalso
+      have : (outcomeViolation o (J (fr g o) o)).isSome = true := by
+        cases hj : J (fr g o) o <;> simp [outcomeViolation, hj] at hj0 ⊢
+      obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 this
+      have := (List.mem_filterMap (f := fun o => outcomeViolation o (J (fr g o) o))).2 ⟨o, hmem, hv⟩
+      rw [h] at this; cases this
+    · intro hh
+      have hall := hh.2
+      apply List.eq_nil_iff_forall_not_mem.2
+      intro v hv
+      obtain ⟨o, ho, hx⟩ := List.mem_filterMap.1 hv
+      obtain ⟨hos, hco⟩ := mem_commitObs.1 ho
+      rw [hall o hos hco] at hx
+      simp [outcomeViolation] at hx
+
+-- @tg: verifies:: [[openspec:certified-checking#Aggregate commit budget]] {level: proof}
+theorem elpiViolations_cap {F : Type} {J : Judge F} {fr : Graph → Obligation → F} {g : Graph}
+    {os : List Obligation} (h : commitSum os > maxCommitSteps) :
+    elpiViolations J fr g os = sortViolations ((commitObs os).map (obViolation .externalBudget)) := by
+  unfold elpiViolations elpiRaw
+  simp only [h, ite_true]
+
+/-! ### Scenarios of the ElpiChecker's violations -/
+
+private def ob (n : Nat) (m : ExtMode) : Obligation :=
+  ⟨⟨n⟩, m, ⟨1000⟩, ⟨2000 + n⟩, .ref ⟨2000 + n⟩, ⟨3000⟩⟩
+
+/-- A model judge: `budget` for `commit 0`, `fails` for the predicate 7, else `holds`. -/
+private def modelJudge : Judge Unit := fun _ o =>
+  if o.mode == .commit 0 then .budget else if o.pred.raw == 7 then .fails else .holds
+
+private def viol (os : List Obligation) : List (String × List Nat) :=
+  (elpiViolations modelJudge (fun _ _ => ()) [] os).map fun v => (v.rule.name, v.elements.map (·.raw))
+
+#guard viol [] == []
+-- a commit-mode obligation that holds: no violation; an offline one is not judged at all
+#guard viol [ob 1 (.commit 100), ob 7 (.offline 5)] == []
+#guard viol [ob 7 (.offline 5)] == []
+-- `fails` and, for a model judge's `commit 0`, `budget` (the checking predicate is not run)
+#guard viol [ob 7 (.commit 100)] == [("external-fails", [2007, 7, 3000])]
+#guard viol [ob 1 (.commit 0)] == [("external-budget", [2001, 1, 3000])]
+-- the order of the obligations, and a repeated obligation, change nothing
+#guard viol [ob 7 (.commit 100), ob 1 (.commit 0)] == viol [ob 1 (.commit 0), ob 7 (.commit 100)]
+#guard viol [ob 7 (.commit 100), ob 7 (.commit 100)] == viol [ob 7 (.commit 100)]
+-- over the aggregate cap nothing is judged and every commit-mode obligation is `external-budget`
+#guard maxCommitSteps == 50000000
+#guard commitSum [ob 1 (.commit 30000000), ob 2 (.commit 30000000)] == 60000000
+#guard viol [ob 1 (.commit 30000000), ob 2 (.commit 30000000), ob 7 (.offline 9)] ==
+  [("external-budget", [2001, 1, 3000]), ("external-budget", [2002, 2, 3000])]
+-- at the cap exactly, the obligations are judged
+#guard viol [ob 7 (.commit 50000000)] == [("external-fails", [2007, 7, 3000])]
 
 end Check
 end Metastrudel

@@ -109,4 +109,10 @@ For `domain`, `range` and `card` a row instance is one failing rule Link. `allow
 
 ## Category tx
 
-Reserved for M6: the checker rule ids of `metastrudel-tx`'s composed checker and its guards. It is empty until M6 adds its ids here (ADR 0035 amendment).
+The checker rule ids of `metastrudel-tx`'s composed checker and its guards (M6, ADR 0035 amendment). `TxRuleId` in `lean/Metastrudel/Graph.lean` names all eight (`external-shape`, `external-predicate`, `external-fails`, `external-budget`, `external-error`, `external-unavailable`, `ledger-write`, `ledger-scope`), and `RuleRef.tx` carries one in a Violation, after the kernel and typing rules in the key order. The ElpiChecker's three are defined; the guards' five wait for their tasks (add-certified-checking 1.3).
+
+| Rule id | Primary element | Related elements | Context |
+|---|---|---|---|
+| `external-fails`, `external-budget`, `external-error` | the obligation's carrier | its refined type and its checking predicate, sorted | the obligation's Context |
+
+Source `checker "elpi"`. One violation per commit-mode obligation, and over the aggregate cap of 50,000,000 steps every commit-mode obligation is `external-budget` and none is judged, so the set does not depend on the order of the obligations.
