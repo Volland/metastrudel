@@ -39,4 +39,5 @@ jobs:
         run: scripts/check-elpi-imports.sh
       - name: The Lean shells use no partial accessor (add-reasoning 6.7)
         run: scripts/check-elpi-partial.sh
-
+      - name: The sorry count and axiom checks fail where they must (add-reasoning-proofs)
+        run: scripts/test-sorry-count.sh

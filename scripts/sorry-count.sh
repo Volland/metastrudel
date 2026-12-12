@@ -5,8 +5,8 @@
 # or if any `axiom` is declared there (ADR 0020: Axioms.lean stays empty).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-src="$root/lean/Metastrudel"
-baseline="$(tr -d '[:space:]' < "$root/lean/.sorry-baseline")"
+src="${SORRY_COUNT_SRC:-$root/lean/Metastrudel}"
+baseline="$(tr -d '[:space:]' < "${SORRY_COUNT_BASELINE:-$root/lean/.sorry-baseline}")"
 count="$( (grep -rwo --include='*.lean' 'sorry' "$src" || true) | wc -l | tr -d ' ')"
 status=0
 if grep -rnE --include='*.lean' '^[[:space:]]*(private |protected |noncomputable )*axiom[[:space:]]' "$src"; then
