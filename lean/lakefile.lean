@@ -4,13 +4,10 @@ open System Lake DSL
 package Metastrudel where
   leanOptions := #[⟨`autoImplicit, false⟩]
 
-/-- lean-elpi, pinned to release 0.4.3 (parse-only Host API, printer and DSL operators; [[constraints#Constraints#lean-elpi platform]]).
-Metastrudel modules import only `Elpi.Host` and `Elpi.Host.Ast` from it
-(`Normalize.lean` the AST, `Surface.lean` the Host parser and printer). -/
--- TEMPORARY (add-reasoning 6.2, 6.3): the local lean-elpi branch `sliced-host-predicates`
--- (`Host.declareHost`, `Host.HostFn`, `Host.runSliceIO`, ADR 0052), not yet released.
--- Revert to `from git "https://github.com/Volland/lean-elpi" @ "<release>"` when it is.
-require «lean-elpi» from "../../lean-elpi-sliced"
+/-- lean-elpi, pinned to release 0.4.4 (host predicates in sliced runs and LF solves with host judgments on top of 0.4.3's parse-only Host API, printer and DSL operators; [[constraints#Constraints#lean-elpi platform]]).
+Metastrudel modules import only `Elpi.Host` and its submodules from it
+(`Normalize.lean` the AST, `Surface.lean` the Host parser and printer, `Elpi/` the host predicates and solves). -/
+require «lean-elpi» from git "https://github.com/Volland/lean-elpi" @ "v0.4.4"
 
 /-- The C shim of the codec ABI (design D9): plain C signatures over the
 `@[export metastrudel_*_impl]` functions of `Metastrudel.Export`. -/

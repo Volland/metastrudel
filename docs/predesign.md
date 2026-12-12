@@ -474,6 +474,8 @@ History: `add-query-engine` governs. `RunOptions` has no `args`, adds `deadline`
 
 History: `add-reasoning` governs, with ADRs 0043, 0079 and 0052.
 
+lean-elpi runs in-process through `Elpi.Host` alone: `Host.declareHost` declares the host predicates (`metastrudel.scan`, `get`, `member`, `call`, `lt`, `le`), `Host.HostFn` answers them and `Host.runSliceIO` runs a query in resumable fuel slices (lean-elpi 0.4.4, ADR 0052). `Reasoner` is the trait of `metastrudel-core::reason`, not the sketch below.
+
 ```rust
 pub trait Reasoner: Send + Sync {
     fn capabilities(&self) -> Caps;   // FirstOrder | HigherOrder | Hypothetical | Negation(Stratified)
