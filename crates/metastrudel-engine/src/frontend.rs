@@ -73,6 +73,9 @@ pub struct FrontendRunOptions {
     pub step_limit: Option<u64>,
     pub version_limit: Option<u64>,
     pub answer_limit: Option<usize>,
+    /// Run the translated program on lean-elpi (every SCC forced there), not on the router's
+    /// choice; for the agreement law and the outcome tests on both engines.
+    pub lean_elpi: bool,
 }
 
 // @tg: implements:: [[openspec:frontends#Front-end queries run unstored]]
@@ -118,7 +121,19 @@ pub fn run_compiled(
     let codec = Arc::new(LeanCodec::new().map_err(|_| {
         CompileError::Codec(metastrudel_core::query::CodecFailure::NotReady)
     })?);
-    let reasoner = Arc::new(RoutedReasoner::new().with_codec(codec.clone()));
+    let reasoner = if opts.lean_elpi {
+        let elpi = metastrudel_reason_elpi::ElpiReasoner::new().map_err(|_| {
+            CompileError::Codec(metastrudel_core::query::CodecFailure::NotReady)
+        })?;
+        Arc::new(
+            RoutedReasoner::new()
+                .with_codec(codec.clone())
+                .with_lean_elpi(Arc::new(elpi.forced()))
+                .forced_lean_elpi(),
+        )
+    } else {
+        Arc::new(RoutedReasoner::new().with_codec(codec.clone()))
+    };
     let supplied: Vec<RClause> = compiled
         .program
         .clauses

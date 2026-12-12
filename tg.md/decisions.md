@@ -1563,6 +1563,8 @@ A run passes the Compiled program as supplied clauses to the engines and runs on
 
 The query clause `q(B1, V1, …, Bn, Vn) :- entry(B1, V1, …, Bn, Vn)` has only variables in its head, so M3's accepted query form holds; union branches put constants in the heads of supplied clauses. `store_compiled(compiled, home)` commits the `q:` metagraph through the M2 encoder, with the auxiliary predicates homed with the entry. Hashed predicate names keep them private, the requirement "Auxiliary predicates are private to their query".
 
+The run runs on the router's choice by default. `FrontendRunOptions::lean_elpi` forces every component onto lean-elpi (`RoutedReasoner::forced_lean_elpi`; the supplied clauses travel as the fifth payload of the solve, and only `of` and stored predicates are reached through `metastrudel.call`), so the outcome rules of ADR 0075 (budgets, store faults) are tested on both engines.
+
 <option id="run-unstored" outcome="chosen">
 
 Run the program as a supplied rule base: reads stay reads, and time travel sees the program.

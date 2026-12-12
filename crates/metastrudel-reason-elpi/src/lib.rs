@@ -28,6 +28,7 @@ use metastrudel_core::reason::{
     BudgetMeter, CallHandler, CancelToken, Caps, Goal, Negation, Outcome, ReasonError, Reasoner,
     Route, RuleBase, Solutions, DEFAULT_SLICE, SUPPLIED,
 };
+use metastrudel_core::vocab::Q_PRED;
 use metastrudel_core::{Id, ReadView, Scope, Term};
 use metastrudel_lean_sys::{self as sys, EntryPoint, Lane, Pool};
 use std::time::Instant;
@@ -119,7 +120,17 @@ impl ElpiReasoner {
         }
         let started = budget.steps_used();
         let ctx = HostCtx::new(view, calls, budget, cancel);
-        let outcome_answers = self.run(rules, goal, scope, budget, cancel, &ctx);
+        // clauses a caller supplies (a checker's, a front-end program's) have no stored predicate in
+        // the view: they travel as decoded clauses, the stored ones as Elements
+        let supplied: Vec<Clause> = rules
+            .clauses
+            .iter()
+            .filter(|rc| {
+                rc.home == SUPPLIED || !matches!(view.get(rc.clause.pred), Ok(Some(e)) if e.ty == Q_PRED)
+            })
+            .map(|rc| rc.clause.clone())
+            .collect();
+        let outcome_answers = self.run(rules, goal, scope, budget, cancel, &ctx, supplied);
         let steps_used = budget.steps_used() - started;
         let (answers, outcome) = outcome_answers?;
         let mut answers = answers;
@@ -143,6 +154,7 @@ impl ElpiReasoner {
         budget: &BudgetMeter,
         cancel: &CancelToken,
         ctx: &HostCtx,
+        supplied: Vec<Clause>,
     ) -> Result<(Vec<Vec<Term>>, Outcome), ReasonError> {
         let tx = rules.elements.iter().map(|e| e.tx.start).max().unwrap_or(0);
         let (kind, m) = match scope {
@@ -159,13 +171,6 @@ impl ElpiReasoner {
                 // an output, however the slot is named: one variable per argument
                 _ => QTerm::Var(i as u32),
             })
-            .collect();
-        // clauses a checker supplies itself (not reached from a stored goal) travel as a fifth payload
-        let supplied: Vec<Clause> = rules
-            .clauses
-            .iter()
-            .filter(|rc| rc.home == SUPPLIED)
-            .map(|rc| rc.clause.clone())
             .collect();
         let mut start_req = vec![
             Payload::Ids(

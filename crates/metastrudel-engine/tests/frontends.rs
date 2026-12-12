@@ -239,6 +239,57 @@ fn exhausted_budget_returns_outcome_error_not_ask_false() {
     }
 }
 
+// @tg: verifies:: [[openspec:frontends#Results carry the run outcome]] {level: integration}
+#[test]
+fn exhausted_budget_returns_outcome_error_on_lean_elpi_too() {
+    let f = build_fixture();
+    let view = f.store.view(AsOf::Now).unwrap();
+    let opts = FrontendRunOptions { step_limit: Some(1), lean_elpi: true, ..Default::default() };
+    let err = run_frontend(
+        Lang::Sparql,
+        "ASK { ?x a ms:Person . ?x ms:knows ?y }",
+        f.lib,
+        Scope::All,
+        &view,
+        opts,
+    )
+    .expect_err("exhausted step budget must be a run error, not ASK false");
+    match err {
+        FrontendRunError::Run(r) => {
+            assert_eq!(r.kind, RunErrorKind::Outcome);
+            assert_eq!(r.outcome.as_deref(), Some("exhausted"));
+        }
+        other => panic!("expected RunError(Outcome::exhausted), got {other:?}"),
+    }
+}
+
+// @tg: verifies:: [[openspec:frontends#Results carry the run outcome]] {level: integration}
+#[test]
+fn both_engines_give_the_same_rows_for_the_fixture_queries() {
+    let f = build_fixture();
+    let view = f.store.view(AsOf::Now).unwrap();
+    let cases: [(Lang, &str); 3] = [
+        (Lang::Sparql, "SELECT ?x WHERE { ?x a ms:Person . ?x ms:knows ?y }"),
+        (Lang::Sparql, "ASK { ?x a ms:Person . ?x ms:knows ?y }"),
+        (Lang::Cypher, "MATCH (x:Person)-[:knows]->(y) RETURN x"),
+    ];
+    for (lang, q) in cases {
+        let run = |lean_elpi: bool| {
+            run_frontend(
+                lang,
+                q,
+                f.lib,
+                Scope::All,
+                &view,
+                FrontendRunOptions { lean_elpi, ..Default::default() },
+            )
+            .unwrap_or_else(|e| panic!("{q} (lean_elpi {lean_elpi}): {e:?}"))
+            .to_json()
+        };
+        assert_eq!(run(false), run(true), "{q}");
+    }
+}
+
 #[test]
 fn sparql_and_cypher_modifiers_agree_on_second_store_redb() {
     let mem = build_fixture();
@@ -373,6 +424,12 @@ fn injected() -> metastrudel_core::StoreError {
 // @tg: verifies:: [[openspec:frontends#Results carry the run outcome#Store fault ends the run]] {level: integration}
 #[test]
 fn store_fault_returns_failed_outcome_error_without_rows_or_boolean() {
+    for lean_elpi in [false, true] {
+        store_fault_outcomes(lean_elpi);
+    }
+}
+
+fn store_fault_outcomes(lean_elpi: bool) {
     let f = build_fixture();
     let view = f.store.view(AsOf::Now).unwrap();
     let cases: [(Lang, &str); 3] = [
@@ -394,7 +451,7 @@ fn store_fault_returns_failed_outcome_error_without_rows_or_boolean() {
             f.lib,
             Scope::All,
             &view,
-            FrontendRunOptions::default(),
+            FrontendRunOptions { lean_elpi, ..Default::default() },
         )
         .unwrap();
         let mut saw_failed = false;
@@ -405,20 +462,20 @@ fn store_fault_returns_failed_outcome_error_without_rows_or_boolean() {
                 f.lib,
                 Scope::All,
                 &faulty,
-                FrontendRunOptions::default(),
+                FrontendRunOptions { lean_elpi, ..Default::default() },
             ) {
                 // A fault must never be turned into an answer: success only if the
                 // run read nothing past the fault and matches the healthy result.
-                Ok(out) => assert_eq!(out.to_json(), healthy.to_json(), "{q} after {after}"),
+                Ok(out) => assert_eq!(out.to_json(), healthy.to_json(), "{q} after {after} (lean_elpi {lean_elpi})"),
                 Err(FrontendRunError::Run(r)) => {
-                    assert_eq!(r.kind, RunErrorKind::Outcome, "{q} after {after}");
-                    assert_eq!(r.outcome.as_deref(), Some("failed"), "{q} after {after}");
+                    assert_eq!(r.kind, RunErrorKind::Outcome, "{q} after {after} (lean_elpi {lean_elpi})");
+                    assert_eq!(r.outcome.as_deref(), Some("failed"), "{q} after {after} (lean_elpi {lean_elpi})");
                     saw_failed = true;
                 }
                 Err(other) => panic!("{q} after {after}: unexpected {other:?}"),
             }
         }
-        assert!(saw_failed, "no injected fault surfaced as a failed outcome for {q}");
+        assert!(saw_failed, "no injected fault surfaced as a failed outcome for {q} (lean_elpi {lean_elpi})");
     }
 }
 

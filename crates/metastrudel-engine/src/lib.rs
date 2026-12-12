@@ -119,6 +119,8 @@ pub struct RoutedReasoner {
     typer: Arc<TyperFactory>,
     codec: Option<Arc<dyn Codec + Send + Sync>>,
     lean_elpi: Option<Arc<dyn LeanElpiEngine>>,
+    /// Run every goal on lean-elpi, whatever the router decides (the agreement law's other side).
+    force_lean_elpi: bool,
 }
 
 impl Default for RoutedReasoner {
@@ -134,6 +136,7 @@ impl RoutedReasoner {
             typer: Arc::new(|| Arc::new(ViewTyper::new()) as Arc<dyn Typer>),
             codec: None,
             lean_elpi: None,
+            force_lean_elpi: false,
         }
     }
 
@@ -146,6 +149,13 @@ impl RoutedReasoner {
     /// The codec that collects rule bases ([`RoutedReasoner::solve_goal`]).
     pub fn with_codec(mut self, codec: Arc<dyn Codec + Send + Sync>) -> RoutedReasoner {
         self.codec = Some(codec);
+        self
+    }
+
+    /// Send every goal to the lean-elpi engine, which must be configured; `datalog` predicates and
+    /// `of` are still reached through `metastrudel.call` (an empty Datalog part: only `of`).
+    pub fn forced_lean_elpi(mut self) -> RoutedReasoner {
+        self.force_lean_elpi = true;
         self
     }
 
@@ -244,6 +254,14 @@ impl Reasoner for RoutedReasoner {
             }
         }
         let datalog = DatalogReasoner::new((self.typer)());
+        if self.force_lean_elpi {
+            let Some(engine) = &self.lean_elpi else {
+                return Err(ReasonError::Engine("forced lean-elpi, and no lean-elpi engine is configured".into()));
+            };
+            let none = RuleBase::from_clauses(rules.goal.clone(), Vec::new());
+            let calls = DatalogCalls::new(&datalog, &none);
+            return engine.solve(rules, goal, scope, view, budget, cancel, &calls).map(with_plan);
+        }
         let part = datalog_part(rules, &routes);
         if route_of(&routes, goal.pred) == Route::LeanElpi {
             let Some(engine) = &self.lean_elpi else {
