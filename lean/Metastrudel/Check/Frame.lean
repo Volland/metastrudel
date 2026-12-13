@@ -150,7 +150,7 @@ theorem encodeFrame_injective : ∀ {f f' : Frame}, FrameOk f → FrameOk f' →
 def mkEl (id home type : Nat) (link : Option (Nat × Term) := none) : Element :=
   ⟨⟨id⟩, ⟨home⟩, ⟨type⟩, link.map fun (s, o) => (⟨s⟩, o), ⟨0, none⟩, ⟨0, none⟩⟩
 
-namespace Sc
+namespace FrameTests
 
 def team42 := 80001
 def teamSig := 80002
@@ -193,6 +193,6 @@ def ids (f : Frame) : List Nat := f.map (·.id.raw)
 -- Distinct Frames have distinct encodings (here: dropping an Element changes the digest)
 #guard frameDigest (frame g ob) != frameDigest ((frame g ob).drop 1)
 
-end Sc
+end FrameTests
 end Check
 end Metastrudel

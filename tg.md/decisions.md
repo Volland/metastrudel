@@ -1722,6 +1722,17 @@ A Frame lists the live Elements an external predicate may read, each with its va
 
 A rule base that does not decode gives `ruleHomes` only the predicate's own home; that solve ends `error` anyway.
 
+## Verdict currency compares frame digests and reads the live set
+
+A Verdict is current when the digest of its obligation's Frame at the last commit equals the digest it stores; currency reads the live set only, so compaction cannot change it.
+
+`Check/Ledger.lean` defines `Verdict`, `verdictOps`, `Current`, `current.check`, `liveVerdicts`, `liveObligations` and `pending`. `current_sound` needs `NoCollision` and `FrameOk` for both Frames. `current_compact` holds because `frame` reads `liveSet`, which `compact` leaves unchanged. Link ids are counter-kind hashes of (Verdict, link type), since the kernel's `id-kind` rule keeps hashed ids for content-addressed Elements.
+
+- motivated_by:: [[adr/0070-verdict-currency-by-frame-digest]]
+- motivated_by:: [[adr/0061-offline-verdicts-are-data]]
+
+`pending` ranges over the obligations M1's `contextObligations` finds; task 1.5 adds the Element obligations to them.
+
 ## Conformance manifests follow from rules and change only by review
 
 The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).

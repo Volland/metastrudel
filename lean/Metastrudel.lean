@@ -90,4 +90,5 @@ import Metastrudel.CheckSmallTyping
 import Metastrudel.TypingVectors
 import Metastrudel.Check.External
 import Metastrudel.Check.Frame
+import Metastrudel.Check.Ledger
 
