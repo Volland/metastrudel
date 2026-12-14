@@ -8,9 +8,9 @@ Rules Metastrudel did not choose and cannot change on its own: the platforms and
 
 ## lean-elpi platform
 
-Metastrudel's Elpi runtime is lean-elpi 0.4.4, which pins Lean 4.35.0 with no Mathlib. Metastrudel's Lean package must use the same toolchain and must not pull in Mathlib unless an ADR accepts the build cost.
+Metastrudel's Elpi runtime is lean-elpi 0.4.6, which pins Lean 4.35.0 with no Mathlib. Metastrudel's Lean package must use the same toolchain and must not pull in Mathlib unless an ADR accepts the build cost.
 
-Source: lean-elpi `lean-toolchain`, `CHANGELOG.md` 0.4.4 (2026-12-12), checked 2026-12-12 at commit 2b8a615
+Source: lean-elpi `lean-toolchain`, `CHANGELOG.md` 0.4.6 (2026-12-14), checked 2026-12-14 at commit 707b200
 
 - constrains:: [[tg.md/adr/0014-rely-on-lean-elpi]] {strength: must, note: "toolchain pin and the Elpi.Host surface"}
 - constrains:: [[tg.md/adr/0011-match-and-call]] {strength: must, note: "stored-query encoding targets the lean-elpi AST"}
@@ -31,7 +31,8 @@ Coverage verified for the §7 DSL:
 | public term AST | `Elpi.Host.Ast` (names as strings) and `Elpi.Core.Term` |
 | host callbacks into Rust | `leanelpi_declare` / `leanelpi_solve_host`: JSON term trees, synchronous on the calling thread |
 | host predicates in sliced Lean runs | present in 0.4.4: `Host.declareHost`, `Host.HostFn`, `Host.runSliceIO` (slice-size independent, returns the fuel used) and `Host.solveSlicedIO`, as ADR 0052 asked (`loadAst` was not needed). `add-reasoning` section 6 builds on them |
-| LF solves with host judgments | present in 0.4.4: `Elpi.Host.LF` (`lfLoad`, `LFHostFn`, `lfSolveIO`): the first answer's proof term, bindings, fuel used and the host atoms the proof used (`lf.leaf`) |
+| LF solves with host judgments | present in 0.4.4 and later: `Elpi.Host.LF` (`lfLoad`, `LFHostFn`, `lfSolveIO`): the first answer's proof term, bindings, fuel used and the host atoms the proof used (`lf.leaf`) |
+| given judgment families | present in 0.4.6: `#given <family> = <LeanFn>` in an `#lf` file, `certifyProof` with a caller `leaf`, and `Elpi.Host.LF.lfExportSource` / `lfCertify`; Metastrudel's certificate builder (add-certified-checking 4.3) uses them |
 | bulk ground facts | `Host.addFacts` (proved atomic) |
 | dependent signatures and proofs | LF layer: λΠ checker, modes, totality, proof terms, export to Lean inductives, kernel-checked certificates |
 | source printer | `Host.Ast.print` (PR #3; released in 0.4.3) |
