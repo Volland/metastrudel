@@ -1743,6 +1743,16 @@ A Verdict is current when the digest of its obligation's Frame at the last commi
 
 The composed `txCheck` of task 1.3 supplies the hypothesis that its guard clears `ledgerWrite`.
 
+## The drain retracts every Verdict it does not keep and judges what is pending
+
+`drain J g t` is one Ledger delta: it retracts each live Verdict Atom that is not kept and asserts one new Verdict per pending obligation, judged by `J` in the judging view of `g`.
+
+`Check/Drain.lean` keeps a Verdict that is complete (`VerdictComplete`), current, offline, for a live obligation and the first of its obligation; every other Verdict Atom, orphans and duplicates included, is retracted and its Links cascade. `drain_quiescent` is a tracked open proof that rests on `ledger_commit_keeps_frames`. The `#guard`s run a drain through a stand-in `applyDelta` on hand-built graphs.
+
+- motivated_by:: [[adr/0061-offline-verdicts-are-data]]
+
+A new Verdict's id hashes the obligation and the drain time, so distinct drains give distinct ids.
+
 ## Conformance manifests follow from rules and change only by review
 
 The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).

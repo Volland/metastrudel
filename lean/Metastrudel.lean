@@ -92,4 +92,5 @@ import Metastrudel.Check.External
 import Metastrudel.Check.Frame
 import Metastrudel.Check.Ledger
 import Metastrudel.Check.LedgerIsolation
+import Metastrudel.Check.Drain
 
