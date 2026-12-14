@@ -7,6 +7,7 @@ import Metastrudel.CompactionVectors
 import Metastrudel.ReasonVectors
 import Metastrudel.CheckSmallReasoning
 import Metastrudel.Frontend.EvalRef
+import Metastrudel.Cert.Edb
 
 /-!
 # `metastrudel-ref`: the executable Lean reference
@@ -61,6 +62,12 @@ def gen (args : List String) : IO UInt32 := do
   writeJson (out / "chk-vocabulary.json") (Json.mkObj [("format", (formatVersion : Nat)),
     ("elements", Json.arr (chkVocab.map elementJ).toArray),
     ("names", Json.arr (chkVocabNames.map fun (i, n) => Json.mkObj [("id", Json.str (idHex i)), ("name", Json.str n)]).toArray)])
+  -- @tg: implements:: [[openspec:certified-checking#Certificate statement]]
+  writeJson (out / "certified-checking" / "cert-base" / "golden.json") (Json.mkObj [("format", (formatVersion : Nat)),
+    ("cases", Json.arr (Cert.Golden.cases.map fun (n, c) => Json.mkObj [("name", Json.str n),
+      ("certificate", Json.str (hexOf (Cert.encodeCert c))),
+      ("ctors", Json.arr ((Cert.ctorsOf (Cert.mkEdb c.facts)).map fun k => Json.str (Cert.ctorStr k)).toArray),
+      ("statement", Json.str (Cert.exprStr (Cert.mkStatement c)))]).toArray)])
   writeJson (out / "golden-ids.json") (Json.mkObj [("format", (formatVersion : Nat)), ("hash", Json.str "blake3"),
     ("ids", Json.arr (IdentityExamples.golden.map fun (n, i) =>
       Json.mkObj [("name", Json.str n), ("id", Json.str (idHex i))]).toArray)])

@@ -1259,7 +1259,10 @@ pub fn vector_paths(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
             for e in rd.flatten() {
                 let p = e.path();
                 if p.is_dir() {
-                    walk(&p, out);
+                    // `cert-base` holds golden data for `mkEdb` and `mkStatement`, not request vectors
+                    if p.file_name().and_then(|n| n.to_str()) != Some("cert-base") {
+                        walk(&p, out);
+                    }
                 } else if p.extension().is_some_and(|x| x == "json")
                     && !matches!(
                         p.file_name().and_then(|n| n.to_str()),

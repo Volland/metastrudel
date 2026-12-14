@@ -1763,6 +1763,16 @@ The encoding is canonical: ids are 16 bytes, integers 8 bytes, byte strings and 
 
 `Cert/Base.lean` imports `Check/Frame.lean`, so the Certificate environment of task 4.4 carries those modules besides `Init`.
 
+## A Certificate's statement is built from its listed facts alone
+
+`mkEdb` builds the declaration of `inductive Edb : Fact → Prop` with one constructor per listed fact, and `mkStatement` the Prop `Holds_p Edb M s`; both are total, in `Cert/Edb.lean`.
+
+`mkEdb_ctors` states their one semantic property, that the constructors are the facts in order, and `factsIn_iff` that `factsIn` decides `Holds` in the Frame (a fact about an Element outside the Frame fails). Golden vectors in `testvectors/v1/certified-checking/cert-base/golden.json` pin the exact output, and `metastrudel-ref gen` reproduces them. The name `Holds_p` is a placeholder in `holdsConst` until lean-elpi's LF export fixes it (task 4.3).
+
+- motivated_by:: [[adr/0063-certificates-state-derivability-from-listed-facts]]
+
+The vector loaders skip the `cert-base` directory, since it holds golden data and no request vectors.
+
 ## Conformance manifests follow from rules and change only by review
 
 The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).

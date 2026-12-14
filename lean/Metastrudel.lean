@@ -94,4 +94,5 @@ import Metastrudel.Check.Ledger
 import Metastrudel.Check.LedgerIsolation
 import Metastrudel.Check.Drain
 import Metastrudel.Cert.Base
+import Metastrudel.Cert.Edb
 
