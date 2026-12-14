@@ -1931,17 +1931,22 @@ theorem refined_sub {ext : ExtJudge} {S : List Element} {M k : Id} {t : Term} {r
 /-! ## External obligations (design D8) -/
 
 /-- The Obligations met while typing `t` against `T` with carrier `k`: one per
-External predicate of each refined type through which a Value has `T`
-(judged with `holdsAll`). `Typed.refined` covers Values only in M1. -/
+External predicate of each refined type that a derivation of `T` uses: a type `s` with `T` in
+its `sub_of` and Binding reach is a source, and every refined type on the `refines` chain of a
+source is used (it is a base, which `refined` requires typed). Judged with `holdsAll`. -/
 def termObligations (S : List Element) (M k : Id) : Term → Id → List Obligation
   | .val v, T =>
-    ((valTypes holdsAll S M k v).filter fun r => !(bases S r).isEmpty && (typeReach S M r).contains T).flatMap
+    let ts := valTypes holdsAll S M k v
+    let srcs := ts.filter fun s => (typeReach S M s).contains T
+    (ts.filter fun r => !(bases S r).isEmpty && srcs.any fun s => (reachRefines S s).contains r).flatMap
       fun r => (preds S r).filterMap fun
         | .external p mode => some ⟨p, mode, M, k, .val v, r⟩
         | _ => none
   | .ref x, T => match PS.find S x with
     | some e =>
-      ((elemTypes holdsAll S M x e.type).filter fun r => refinedAtomB S r && (typeReach S M r).contains T).flatMap
+      let ts := elemTypes holdsAll S M x e.type
+      let srcs := ts.filter fun s => (typeReach S M s).contains T
+      (ts.filter fun r => refinedAtomB S r && srcs.any fun s => (reachRefines S s).contains r).flatMap
         (elementObligations S M x)
     | none => []
 

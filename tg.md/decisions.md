@@ -1801,6 +1801,14 @@ An Element of declared type R has Obligations for R and for every refined atom t
 
 - motivated_by:: [[decisions#Affected contexts]]
 
+## The composed Checker is sound against the obligations it judges
+
+The composed Checker runs the tx guard, the FastChecker and the ElpiChecker in order and returns the first non-empty result; it is sound for every affected Context and not complete.
+
+`deferred_cover` shows that a Context judged clean under `holdsAll` is clean under any judgment that holds its deferred obligations, so `txCheck_sound` follows from `fastcheck_sound` and `elpiViolations_nil_iff`. The cover needs the Context's refinements to be well formed and no bound Parameter to be a refined atom type, and it needs `termObligations` to list the predicates of every refined type on a source's chain. Two proofs of the store invariant are tracked open: `obligations_affected` and `ledger_step` in `Check/Tx.lean`.
+
+- motivated_by:: [[decisions#An Element of a refined atom type has its base, and the type when its predicates hold]]
+
 ## Conformance manifests follow from rules and change only by review
 
 The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).

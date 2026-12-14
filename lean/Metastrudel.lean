@@ -93,6 +93,8 @@ import Metastrudel.Check.Frame
 import Metastrudel.Check.Ledger
 import Metastrudel.Check.LedgerIsolation
 import Metastrudel.Check.Drain
+import Metastrudel.Check.Cover
+import Metastrudel.Check.Tx
 import Metastrudel.Cert.Base
 import Metastrudel.Cert.Edb
 import Metastrudel.Elpi.LF
