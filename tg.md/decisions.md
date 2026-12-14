@@ -1753,6 +1753,16 @@ The composed `txCheck` of task 1.3 supplies the hypothesis that its guard clears
 
 A new Verdict's id hashes the obligation and the drain time, so distinct drains give distinct ids.
 
+## Certificates are encoded by one codec framework with its laws proved once
+
+`Cert/Base.lean` builds the Certificate encoding from `Cd`, a parser with its round trip and canonicity, and combinators for pairs, lists and bijections, so each field costs one line.
+
+The encoding is canonical: ids are 16 bytes, integers 8 bytes, byte strings and lists carry a four-byte length or count, a fact has a tag byte. `decode_encode_cert` and `encode_decode_cert` hold for Certificates whose fields are within the bounds of M0's encodings (`CertOk`). The comparison operators of a fact are M3's `eq`, `ne`, `lt` and `le`.
+
+- motivated_by:: [[adr/0063-certificates-state-derivability-from-listed-facts]]
+
+`Cert/Base.lean` imports `Check/Frame.lean`, so the Certificate environment of task 4.4 carries those modules besides `Init`.
+
 ## Conformance manifests follow from rules and change only by review
 
 The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).
