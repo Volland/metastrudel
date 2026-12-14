@@ -1773,6 +1773,16 @@ The encoding is canonical: ids are 16 bytes, integers 8 bytes, byte strings and 
 
 The vector loaders skip the `cert-base` directory, since it holds golden data and no request vectors.
 
+## An LF checking predicate answers its facts from the Frame and cites them as leaves
+
+A checking predicate is an LF signature that starts with the shipped prelude; its fact judgment `edb` is given, so the proof's leaves are the facts it relied on.
+
+`Elpi/LF.lean` holds the prelude (`lfPrelude`, bridged types and fact constructors, `#given edb = Metastrudel.Cert.Edb`), the host function `frameHostFn` (a fully bound fact is decided by `holdsB`, a partly bound one is matched against the Frame's Elements and Memberships) and `buildCertificate`, which turns the leaves into the sorted, duplicate-free fact list, the exported source into `decls` and the printed proof into `proof`. The statement the export gives equals `mkStatement`; the checking predicate takes `(ctx : id) (subject : term)`. Only the Value kind Int is in the prelude; other kinds need bridged constructors.
+
+- motivated_by:: [[adr/0063-certificates-state-derivability-from-listed-facts]]
+
+The build needs lean-elpi's `add-given-judgment-families`, so `lean/lakefile.lean` points at the development copy until that change is released.
+
 ## Conformance manifests follow from rules and change only by review
 
 The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).

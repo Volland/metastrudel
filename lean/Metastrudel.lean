@@ -95,4 +95,5 @@ import Metastrudel.Check.LedgerIsolation
 import Metastrudel.Check.Drain
 import Metastrudel.Cert.Base
 import Metastrudel.Cert.Edb
+import Metastrudel.Elpi.LF
 

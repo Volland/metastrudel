@@ -7,7 +7,9 @@ package Metastrudel where
 /-- lean-elpi, pinned to release 0.4.4 (host predicates in sliced runs and LF solves with host judgments on top of 0.4.3's parse-only Host API, printer and DSL operators; [[constraints#Constraints#lean-elpi platform]]).
 Metastrudel modules import only `Elpi.Host` and its submodules from it
 (`Normalize.lean` the AST, `Surface.lean` the Host parser and printer, `Elpi/` the host predicates and solves). -/
-require «lean-elpi» from git "https://github.com/Volland/lean-elpi" @ "v0.4.4"
+-- Until lean-elpi releases `add-given-judgment-families` (branch of that name, not pushed), the
+-- development copy is used; the pin returns to a release tag with that release (task 4.3).
+require «lean-elpi» from "../../lean-elpi"
 
 /-- The C shim of the codec ABI (design D9): plain C signatures over the
 `@[export metastrudel_*_impl]` functions of `Metastrudel.Export`. -/

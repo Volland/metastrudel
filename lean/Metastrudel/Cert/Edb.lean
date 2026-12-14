@@ -110,14 +110,19 @@ def ctorsOf : Declaration → List Constructor
 theorem mkEdb_ctors (fs : List Fact) : ctorsOf (mkEdb fs) = fs.mapIdx factCtor := by
   simp [mkEdb, ctorsOf]
 
-/-- The name of the exported judgment of the checking predicate `p`. Fixed by lean-elpi's LF
-export (task 4.3); this is the one place that names it. -/
-def holdsConst (p : Id) : Expr := mkConst (Name.mkSimple s!"Holds_{p.raw}")
+/-- The namespace of the exported signature of a checking predicate (`Elpi/LF.lean`'s `sigName`,
+capitalised by the export). -/
+def exportNs : Name := `Mscert
 
-/-- The Prop the Certificate proves: `Holds_p Edb M s` for the Context and subject of its
-obligation. -/
+/-- The exported judgment of the checking predicate `p`: the family `holds_<p>` of its LF signature. -/
+def holdsConst (p : Id) : Expr := mkConst (exportNs ++ Name.mkSimple s!"Holds_{p.raw}")
+
+/-- The Prop the Certificate proves: the judgment of the checking predicate for the Context and
+the subject of its obligation (a checking predicate takes `(ctx : id) (subject : term)`). The facts
+are not part of it: the exported rules premise the fact judgment `Edb`, which `mkEdb` defines
+from the listed facts. -/
 def mkStatement (c : Certificate) : Expr :=
-  mkApp3 (holdsConst c.ob.pred) (mkConst edbName) (idE c.ob.ctx) (termE c.ob.subject)
+  mkApp2 (holdsConst c.ob.pred) (idE c.ob.ctx) (termE c.ob.subject)
 
 /-! ## Printing, for the golden vectors -/
 
