@@ -1793,6 +1793,14 @@ The re-export step of a Certificate check reads the LF source from the predicate
 
 `chk:lfSource` joined the `chk:` table before that table shipped, so the base versions already published are unchanged.
 
+## An Element of a refined atom type has its base, and the type when its predicates hold
+
+A refined atom type classifies Elements: an Element has the terminal of its refines chain unconditionally and each refined type on the chain only when its bases are typed and its External predicates hold, as Obligations carried by the Element.
+
+An Element of declared type R has Obligations for R and for every refined atom type on R's chain, in each closed Context it is a Member of ([[openspec:certified-checking#Element obligations]] cannot be linked from here; see add-certified-checking 1.5). `refined` for Values refuses a refined atom type, so a Value typed by the base through `sub_of` is not the refined type. The affected-set proof for this case is a tracked `sorry` (`tyD` in `FastCheck.lean`).
+
+- motivated_by:: [[decisions#Affected contexts]]
+
 ## Conformance manifests follow from rules and change only by review
 
 The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).

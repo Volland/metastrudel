@@ -74,19 +74,32 @@ def reachRefines (S : List Element) (r : Id) : List Id :=
 /-- The reflexive, transitive closure of present `refines` Links. -/
 def reachesRefines (S : List Element) (r r' : Id) : Prop := Reach (refinesEdges S) r r'
 
-/-- The base primitive of `r`: `none` when `r` has no present `refines` Link,
-or when the types its `refines` chain reaches that refine nothing are not
-one Primitive. -/
-def baseOf (S : List Element) (r : Id) : Option Id :=
+/-- The terminal of the `refines` chain of `r`: `none` when `r` has no present
+`refines` Link, or when the types its chain reaches that refine nothing are not
+one type. -/
+def termOf (S : List Element) (r : Id) : Option Id :=
   if (bases S r).isEmpty then none else
   match (reachRefines S r).filter (fun x => (bases S x).isEmpty) with
   | [] => none
-  | p :: rest => if rest.all (· == p) && isPrimitive p then some p else none
+  | p :: rest => if rest.all (· == p) then some p else none
+
+/-- The base primitive of `r`: its terminal, when that is a Primitive. -/
+def baseOf (S : List Element) (r : Id) : Option Id :=
+  (termOf S r).filter isPrimitive
+
+/-- The Prop side of `termOf`. -/
+def IsTerm (S : List Element) (r p : Id) : Prop :=
+  bases S r ≠ [] ∧ reachesRefines S r p ∧ bases S p = [] ∧
+  ∀ x, reachesRefines S r x → bases S x = [] → x = p
 
 /-- The Prop side of `baseOf`. -/
 def IsBase (S : List Element) (r p : Id) : Prop :=
   bases S r ≠ [] ∧ isPrimitive p = true ∧ reachesRefines S r p ∧ bases S p = [] ∧
   ∀ x, reachesRefines S r x → bases S x = [] → x = p
+
+theorem isBase_iff {S : List Element} {r p : Id} :
+    IsBase S r p ↔ IsTerm S r p ∧ isPrimitive p = true :=
+  ⟨fun ⟨a, b, c, d, e⟩ => ⟨⟨a, c, d, e⟩, b⟩, fun ⟨⟨a, c, d, e⟩, b⟩ => ⟨a, b, c, d, e⟩⟩
 
 theorem mem_bases {S : List Element} {r b : Id} : b ∈ bases S r ↔ (r, b) ∈ refinesEdges S := by
   simp only [bases, List.mem_filterMap]
@@ -102,8 +115,8 @@ theorem bases_ne_nil {S : List Element} {r : Id} : bases S r ≠ [] ↔ ∃ b, (
 theorem mem_reachRefines {S : List Element} {r x : Id} : x ∈ reachRefines S r ↔ reachesRefines S r x :=
   mem_reachFrom_iff _ _ _ _ (Nat.le_refl _)
 
-theorem baseOf_eq_some {S : List Element} {r p : Id} : baseOf S r = some p ↔ IsBase S r p := by
-  unfold baseOf IsBase
+theorem termOf_eq_some {S : List Element} {r p : Id} : termOf S r = some p ↔ IsTerm S r p := by
+  unfold termOf IsTerm
   by_cases hb : (bases S r).isEmpty = true
   · simp only [hb, ite_true, reduceCtorEq, false_iff]
     rintro ⟨h, -⟩; exact h (List.isEmpty_iff.1 hb)
@@ -120,15 +133,15 @@ theorem baseOf_eq_some {S : List Element} {r p : Id} : baseOf S r = some p ↔ I
         split at h
         · rename_i hc
           simp only [Option.some.injEq] at h; subst h
-          simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hc
+          simp only [List.all_eq_true, beq_iff_eq] at hc
           have hq' := (hmem q).1 (by rw [hq]; simp)
-          refine ⟨hb', hc.2, hq'.1, hq'.2, fun x hx hx0 => ?_⟩
+          refine ⟨hb', hq'.1, hq'.2, fun x hx hx0 => ?_⟩
           have : x ∈ q :: rest := by rw [← hq]; exact (hmem x).2 ⟨hx, hx0⟩
           rcases List.mem_cons.1 this with h | h
           · exact h
-          · exact hc.1 x h
+          · exact hc x h
         · cases h
-    · rintro ⟨-, hp, hr, hp0, hall⟩
+    · rintro ⟨-, hr, hp0, hall⟩
       have hpm := (hmem p).2 ⟨hr, hp0⟩
       split
       · rename_i he; rw [he] at hpm; cases hpm
@@ -136,12 +149,19 @@ theorem baseOf_eq_some {S : List Element} {r p : Id} : baseOf S r = some p ↔ I
         have hqp : q = p := by
           have := (hmem q).1 (by rw [hq]; simp); exact hall q this.1 this.2
         subst hqp
-        have : (rest.all (· == q) && isPrimitive q) = true := by
-          simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq]
-          refine ⟨fun x hx => ?_, hp⟩
+        have : rest.all (· == q) = true := by
+          simp only [List.all_eq_true, beq_iff_eq]
+          intro x hx
           have := (hmem x).1 (by rw [hq]; exact List.mem_cons_of_mem _ hx)
           exact hall x this.1 this.2
         simp [this]
+
+theorem baseOf_eq_some {S : List Element} {r p : Id} : baseOf S r = some p ↔ IsBase S r p := by
+  rw [isBase_iff, ← termOf_eq_some, baseOf]
+  cases h : termOf S r with
+  | none => simp
+  | some q =>
+    by_cases hq : isPrimitive q = true <;> simp [Option.filter, hq] <;> intro h <;> subst h <;> simp_all
 
 /-- A `Reach` path either is empty or starts with an edge. -/
 theorem Reach.head {es : List (Id × Id)} {s x : Id} (h : Reach es s x) :
@@ -299,14 +319,84 @@ def typeEdges (S : List Element) (M : Id) : List (Id × Id) := PS.subOfEdges S +
 
 /-! ## Derived typing (design D1) -/
 
+/-- `r` ends its `refines` chain at one atom type that is not a Primitive (a
+refined atom type, M6: [[tg.md/adr/0081-refined-value-types]]). -/
+def refinedAtomB (S : List Element) (r : Id) : Bool :=
+  match termOf S r with | some p => !isPrimitive p | none => false
+
+def RefinedAtom (S : List Element) (r : Id) : Prop := ∃ p, IsTerm S r p ∧ isPrimitive p = false
+
+theorem refinedAtomB_iff {S : List Element} {r : Id} : refinedAtomB S r = true ↔ RefinedAtom S r := by
+  unfold refinedAtomB RefinedAtom
+  cases h : termOf S r with
+  | none =>
+    simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+    intro p hp; rw [← termOf_eq_some, h] at hp; cases hp
+  | some p =>
+    simp only [Bool.not_eq_true']
+    constructor
+    · intro hp; exact ⟨p, termOf_eq_some.1 h, hp⟩
+    · rintro ⟨q, hq, hp⟩; rw [← termOf_eq_some, h] at hq; cases hq; exact hp
+
+/-- Whether `y` is a refined atom type depends only on the bases of the types its chain reaches. -/
+theorem refinedAtomB_congr {S S' : List Element} {y : Id}
+    (h : ∀ z, reachesRefines S y z → ∀ b, b ∈ bases S z ↔ b ∈ bases S' z) :
+    refinedAtomB S y = refinedAtomB S' y := by
+  have hr : ∀ z, reachesRefines S y z ↔ reachesRefines S' y z := by
+    intro z; constructor
+    · intro hz
+      induction hz with
+      | refl => exact .refl
+      | @step z' w hz' he ih =>
+        exact .step ih (mem_bases.1 ((h z' hz' w).1 (mem_bases.2 he)))
+    · intro hz
+      induction hz with
+      | refl => exact .refl
+      | @step z' w hz' he ih =>
+        exact .step ih (mem_bases.1 ((h z' ih w).2 (mem_bases.2 he)))
+  have h0 : ∀ z, reachesRefines S y z → (bases S z = [] ↔ bases S' z = []) := by
+    intro z hz
+    simp only [List.eq_nil_iff_forall_not_mem]
+    exact forall_congr' fun b => not_congr (h z hz b)
+  have hT : ∀ q, IsTerm S y q ↔ IsTerm S' y q := by
+    intro q
+    unfold IsTerm
+    have hy0 := h0 y .refl
+    constructor
+    · rintro ⟨a, b, c, d⟩
+      refine ⟨fun h' => a (hy0.2 h'), (hr q).1 b, (h0 q b).1 c, fun x hx hx0 => ?_⟩
+      exact d x ((hr x).2 hx) ((h0 x ((hr x).2 hx)).2 hx0)
+    · rintro ⟨a, b, c, d⟩
+      refine ⟨fun h' => a (hy0.1 h'), (hr q).2 b, (h0 q ((hr q).2 b)).2 c, fun x hx hx0 => ?_⟩
+      exact d x ((hr x).1 hx) ((h0 x hx).1 hx0)
+  apply Bool.eq_iff_iff.2
+  rw [refinedAtomB_iff, refinedAtomB_iff]
+  exact exists_congr fun q => and_congr (hT q) Iff.rfl
+
+/-- The Obligations an Element `x` of the refined atom type `r` raises in `M`: one per
+External predicate of `r`, with `x` itself as carrier and subject (design D5). -/
+def elementObligations (S : List Element) (M x r : Id) : List Obligation :=
+  (preds S r).filterMap fun
+    | .external p mode => some ⟨p, mode, M, x, .ref x, r⟩
+    | _ => none
+
 /-- `M ⊢ t : T` over the present set `S`, judging External predicates with
-`ext` and naming `k` as the carrier of their Obligations. -/
+`ext` and naming `k` as the carrier of their Obligations. An Element of a refined
+atom type has the terminal of its chain unconditionally, and a refined type of the
+chain when its bases are typed and its External predicates hold (`refinedEl`). -/
 inductive Typed (ext : ExtJudge) (S : List Element) (M k : Id) : Term → Id → Prop
-  | declared {x : Id} {e : Element} : PS.find S x = some e → Typed ext S M k (.ref x) e.type
+  | declared {x : Id} {e : Element} : PS.find S x = some e → refinedAtomB S e.type = false →
+      Typed ext S M k (.ref x) e.type
+  | baseEl {x b : Id} {e : Element} : PS.find S x = some e → refinedAtomB S e.type = true →
+      reachesRefines S e.type b → bases S b = [] → Typed ext S M k (.ref x) b
+  | refinedEl {x r : Id} {e : Element} : PS.find S x = some e → reachesRefines S e.type r →
+      refinedAtomB S r = true → (∀ b ∈ bases S r, Typed ext S M k (.ref x) b) →
+      (∀ o ∈ elementObligations S M x r, ext o = true) → Typed ext S M k (.ref x) r
   | sub {t : Term} {a b : Id} : Typed ext S M k t a → (a, b) ∈ PS.subOfEdges S → Typed ext S M k t b
   | bound {t : Term} {a p : Id} : Typed ext S M k t a → Binds S M p a → Typed ext S M k t p
   | prim {v : Value} : Typed ext S M k (.val v) (primType v)
-  | refined {v : Value} {r : Id} : bases S r ≠ [] → (∀ b ∈ bases S r, Typed ext S M k (.val v) b) →
+  | refined {v : Value} {r : Id} : bases S r ≠ [] → refinedAtomB S r = false →
+      (∀ b ∈ bases S r, Typed ext S M k (.val v) b) →
       predsHold ext S M k r v → Typed ext S M k (.val v) r
 
 /-- Every type reached from `s` by `sub_of` and the Bindings of `M`. -/
@@ -326,55 +416,85 @@ theorem mem_typesFrom {S : List Element} {M x : Id} {L : List Id} :
 /-- The refined types: subjects of present `refines` Links. -/
 def refCands (S : List Element) : List Id := (refinesEdges S).map (·.1)
 
-/-- `r` is a refined type whose bases are all in `T` and whose predicates `v` meets. -/
+/-- `r` is a refined type (of Values: not a refined atom type) whose bases are all in `T` and
+whose predicates `v` meets. -/
 def refinedStep (ext : ExtJudge) (S : List Element) (M k : Id) (v : Value) (T : List Id) (r : Id) : Bool :=
-  !(bases S r).isEmpty && (bases S r).all T.contains && predsB ext S M k r v
+  !(bases S r).isEmpty && !refinedAtomB S r && (bases S r).all T.contains && predsB ext S M k r v
 
-/-- One round of the type set of a Value: its Primitive and the refined types
-that `T` admits, closed under `sub_of` and Bindings. -/
-def valStep (ext : ExtJudge) (S : List Element) (M k : Id) (v : Value) (T : List Id) : List Id :=
-  typesFrom S M (primType v :: (refCands S).filter (refinedStep ext S M k v T))
+/-- `r`, a refined atom type on the chain of `t0`, whose bases are all in `T` and
+whose External predicates hold for the Element `x`. -/
+def elementStep (ext : ExtJudge) (S : List Element) (M x t0 : Id) (T : List Id) (r : Id) : Bool :=
+  refinedAtomB S r && (reachRefines S t0).contains r && (bases S r).all T.contains &&
+    (elementObligations S M x r).all ext
 
-def valTypesF (ext : ExtJudge) (S : List Element) (M k : Id) (v : Value) : Nat → List Id
+/-! ### The type set of a term
+
+Both kinds of term close a seed and the refined types that the round before admits,
+under `sub_of` and Bindings; the admitted types only grow, so the iteration
+stabilizes after `|refCands| + 2` rounds. -/
+
+/-- The admitting predicate only grows with the type set. -/
+def Mono (adm : List Id → Id → Bool) : Prop :=
+  ∀ A B : List Id, (∀ x ∈ A, x ∈ B) → ∀ r, adm A r = true → adm B r = true
+
+/-- One round: the seed and the refined types `adm T` admits, closed under `sub_of` and Bindings. -/
+def gStep (S : List Element) (M : Id) (seed : List Id) (adm : List Id → Id → Bool) (T : List Id) : List Id :=
+  typesFrom S M (seed ++ (refCands S).filter (adm T))
+
+def gTypesF (S : List Element) (M : Id) (seed : List Id) (adm : List Id → Id → Bool) : Nat → List Id
   | 0 => []
-  | n + 1 => valStep ext S M k v (valTypesF ext S M k v n)
+  | n + 1 => gStep S M seed adm (gTypesF S M seed adm n)
 
-/-- The type set of a Value. The fuel `|refCands| + 2` is enough:
-`valTypes_fixpoint`. -/
+/-- The fuel `|refCands| + 2` is enough: `gTypes_fixpoint`. -/
+def gTypes (S : List Element) (M : Id) (seed : List Id) (adm : List Id → Id → Bool) : List Id :=
+  gTypesF S M seed adm ((refCands S).length + 2)
+
+/-- The type set of a Value (fixpoint of `valStep`). -/
+def valStep (ext : ExtJudge) (S : List Element) (M k : Id) (v : Value) (T : List Id) : List Id :=
+  gStep S M [primType v] (refinedStep ext S M k v) T
+
+def valTypesF (ext : ExtJudge) (S : List Element) (M k : Id) (v : Value) : Nat → List Id :=
+  gTypesF S M [primType v] (refinedStep ext S M k v)
+
 def valTypes (ext : ExtJudge) (S : List Element) (M k : Id) (v : Value) : List Id :=
-  valTypesF ext S M k v ((refCands S).length + 2)
+  gTypes S M [primType v] (refinedStep ext S M k v)
+
+/-- The seed of an Element whose declared type is `t0`: the terminal of its chain
+when `t0` is a refined atom type, else `t0`. -/
+def elemSeed (S : List Element) (t0 : Id) : List Id :=
+  if refinedAtomB S t0 then (reachRefines S t0).filter fun b => (bases S b).isEmpty else [t0]
+
+/-- The type set of the Element `x` of declared type `t0`. -/
+def elemTypes (ext : ExtJudge) (S : List Element) (M x t0 : Id) : List Id :=
+  gTypes S M (elemSeed S t0) (elementStep ext S M x t0)
 
 -- @tg: implements:: [[openspec:typing#Derived typing]]
 /-- The decision of `Typed`. -/
 def typedB (ext : ExtJudge) (S : List Element) (M k : Id) : Term → Id → Bool
   | .ref x, T => match PS.find S x with
-    | some e => (typeReach S M e.type).contains T
+    | some e => (elemTypes ext S M x e.type).contains T
     | none => false
   | .val v, T => (valTypes ext S M k v).contains T
 
 /-! ### The fixpoint -/
 
 section Fix
-variable {ext : ExtJudge} {S : List Element} {M k : Id} {v : Value}
+variable {S : List Element} {M : Id} {seed : List Id} {adm : List Id → Id → Bool}
 
-theorem refinedStep_mono {A B : List Id} (h : ∀ x ∈ A, x ∈ B) {r : Id}
-    (hr : refinedStep ext S M k v A r = true) : refinedStep ext S M k v B r = true := by
-  simp only [refinedStep, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at hr ⊢
-  exact ⟨⟨hr.1.1, fun x hx => h x (hr.1.2 x hx)⟩, hr.2⟩
-
-theorem valStep_mono {A B : List Id} (h : ∀ x ∈ A, x ∈ B) : ∀ x ∈ valStep ext S M k v A,
-    x ∈ valStep ext S M k v B := by
+theorem gStep_mono (hm : Mono adm) {A B : List Id} (h : ∀ x ∈ A, x ∈ B) : ∀ x ∈ gStep S M seed adm A,
+    x ∈ gStep S M seed adm B := by
   intro x hx
-  simp only [valStep, mem_typesFrom, List.mem_cons, List.mem_filter] at hx ⊢
+  simp only [gStep, mem_typesFrom, List.mem_append, List.mem_filter] at hx ⊢
   obtain ⟨s, hs, hr⟩ := hx
   refine ⟨s, ?_, hr⟩
-  rcases hs with rfl | ⟨hs1, hs2⟩
-  · exact .inl rfl
-  · exact .inr ⟨hs1, refinedStep_mono h hs2⟩
+  rcases hs with hs | ⟨hs1, hs2⟩
+  · exact .inl hs
+  · exact .inr ⟨hs1, hm A B h _ hs2⟩
 
-theorem valTypesF_mono : ∀ n, ∀ x ∈ valTypesF ext S M k v n, x ∈ valTypesF ext S M k v (n + 1)
-  | 0 => by simp [valTypesF]
-  | n + 1 => valStep_mono (valTypesF_mono n)
+theorem gTypesF_mono (hm : Mono adm) :
+    ∀ n, ∀ x ∈ gTypesF S M seed adm n, x ∈ gTypesF S M seed adm (n + 1)
+  | 0 => by simp [gTypesF]
+  | n + 1 => gStep_mono hm (gTypesF_mono hm n)
 
 theorem length_filter_mono {α} (l : List α) (p q : α → Bool) (h : ∀ x ∈ l, p x = true → q x = true) :
     (l.filter p).length ≤ (l.filter q).length := by
@@ -407,66 +527,87 @@ theorem filter_eq_of_length {α} (l : List α) (p q : α → Bool) (h : ∀ x �
         exact ih h' hl
 
 /-- The number of refined types admitted after `n` rounds. -/
-def admitted (n : Nat) : Nat :=
-  ((refCands S).filter (refinedStep ext S M k v (valTypesF ext S M k v n))).length
+def gAdmitted (S : List Element) (M : Id) (seed : List Id) (adm : List Id → Id → Bool) (n : Nat) : Nat :=
+  ((refCands S).filter (adm (gTypesF S M seed adm n))).length
 
-theorem admitted_mono (n : Nat) : admitted (ext := ext) (S := S) (M := M) (k := k) (v := v) n ≤
-    admitted (ext := ext) (S := S) (M := M) (k := k) (v := v) (n + 1) :=
-  length_filter_mono _ _ _ fun _ _ => refinedStep_mono (valTypesF_mono n)
+theorem gAdmitted_mono (hm : Mono adm) (n : Nat) :
+    gAdmitted S M seed adm n ≤ gAdmitted S M seed adm (n + 1) :=
+  length_filter_mono _ _ _ fun _ _ h => hm _ _ (gTypesF_mono hm n) _ h
 
-theorem admitted_le (n : Nat) : admitted (ext := ext) (S := S) (M := M) (k := k) (v := v) n ≤
-    (refCands S).length := List.length_filter_le _ _
+theorem gAdmitted_le (n : Nat) : gAdmitted S M seed adm n ≤ (refCands S).length :=
+  List.length_filter_le _ _
 
-theorem admitted_stalls : ∃ n, n ≤ (refCands S).length ∧
-    admitted (ext := ext) (S := S) (M := M) (k := k) (v := v) n =
-    admitted (ext := ext) (S := S) (M := M) (k := k) (v := v) (n + 1) := by
+theorem gAdmitted_stalls (hm : Mono adm) :
+    ∃ n, n ≤ (refCands S).length ∧ gAdmitted S M seed adm n = gAdmitted S M seed adm (n + 1) := by
   apply Classical.byContradiction
   intro hne
   have hlt : ∀ n, n ≤ (refCands S).length →
-      admitted (ext := ext) (S := S) (M := M) (k := k) (v := v) n <
-      admitted (ext := ext) (S := S) (M := M) (k := k) (v := v) (n + 1) := by
+      gAdmitted S M seed adm n < gAdmitted S M seed adm (n + 1) := by
     intro n hn
-    have := admitted_mono (ext := ext) (S := S) (M := M) (k := k) (v := v) n
-    have : admitted (ext := ext) (S := S) (M := M) (k := k) (v := v) n ≠
-        admitted (ext := ext) (S := S) (M := M) (k := k) (v := v) (n + 1) :=
+    have := gAdmitted_mono hm (S := S) (M := M) (seed := seed) n
+    have : gAdmitted S M seed adm n ≠ gAdmitted S M seed adm (n + 1) :=
       fun h => hne ⟨n, hn, h⟩
     omega
-  have hge : ∀ n, n ≤ (refCands S).length + 1 →
-      n ≤ admitted (ext := ext) (S := S) (M := M) (k := k) (v := v) n := by
+  have hge : ∀ n, n ≤ (refCands S).length + 1 → n ≤ gAdmitted S M seed adm n := by
     intro n
     induction n with
     | zero => intro _; exact Nat.zero_le _
     | succ n ih => intro hn; have := hlt n (by omega); have := ih (by omega); omega
   have := hge _ (Nat.le_refl _)
-  have := admitted_le (ext := ext) (S := S) (M := M) (k := k) (v := v) ((refCands S).length + 1)
+  have := gAdmitted_le (S := S) (M := M) (seed := seed) (adm := adm) ((refCands S).length + 1)
   omega
 
-theorem valTypesF_stable {n : Nat}
-    (h : valTypesF ext S M k v (n + 1) = valTypesF ext S M k v (n + 2)) :
-    ∀ m, valTypesF ext S M k v (n + 1 + m) = valTypesF ext S M k v (n + 1) := by
+theorem gTypesF_stable {n : Nat}
+    (h : gTypesF S M seed adm (n + 1) = gTypesF S M seed adm (n + 2)) :
+    ∀ m, gTypesF S M seed adm (n + 1 + m) = gTypesF S M seed adm (n + 1) := by
   intro m
   induction m with
   | zero => rfl
   | succ m ih =>
-    show valStep ext S M k v (valTypesF ext S M k v (n + 1 + m)) = _
+    show gStep S M seed adm (gTypesF S M seed adm (n + 1 + m)) = _
     rw [ih]; exact h.symm
 
-/-- The type set of a Value is a fixpoint of `valStep`. -/
-theorem valTypes_fixpoint : valStep ext S M k v (valTypes ext S M k v) = valTypes ext S M k v := by
-  obtain ⟨n, hn, heq⟩ := admitted_stalls (ext := ext) (S := S) (M := M) (k := k) (v := v)
-  have hf := filter_eq_of_length _ _ _ (fun _ _ => refinedStep_mono (valTypesF_mono n)) heq
-  have h12 : valTypesF ext S M k v (n + 1) = valTypesF ext S M k v (n + 2) := by
-    show valStep ext S M k v _ = valStep ext S M k v _
-    unfold valStep; rw [hf]
-  have hst := valTypesF_stable h12
-  have e1 : valTypes ext S M k v = valTypesF ext S M k v (n + 1) := by
-    unfold valTypes
+/-- The type set is a fixpoint of `gStep`. -/
+theorem gTypes_fixpoint (hm : Mono adm) :
+    gStep S M seed adm (gTypes S M seed adm) = gTypes S M seed adm := by
+  obtain ⟨n, hn, heq⟩ := gAdmitted_stalls hm (S := S) (M := M) (seed := seed)
+  have hmo := gTypesF_mono hm (S := S) (M := M) (seed := seed) n
+  have hf := filter_eq_of_length _ _ _ (fun _ _ h => hm _ _ hmo _ h) heq
+  have h12 : gTypesF S M seed adm (n + 1) = gTypesF S M seed adm (n + 2) := by
+    show gStep S M seed adm _ = gStep S M seed adm _
+    unfold gStep; rw [hf]
+  have hst := gTypesF_stable h12
+  have e1 : gTypes S M seed adm = gTypesF S M seed adm (n + 1) := by
+    unfold gTypes
     have := hst ((refCands S).length + 1 - n); rw [← this]; congr 1; omega
-  have e2 : valStep ext S M k v (valTypes ext S M k v) = valTypesF ext S M k v (n + 1) := by
+  have e2 : gStep S M seed adm (gTypes S M seed adm) = gTypesF S M seed adm (n + 1) := by
     rw [e1]; exact h12.symm
   rw [e2, e1]
 
+/-- The type set is closed under `sub_of` and Bindings. -/
+theorem gTypes_closed (hm : Mono adm) {a b : Id} (ha : a ∈ gTypes S M seed adm)
+    (he : (a, b) ∈ typeEdges S M) : b ∈ gTypes S M seed adm := by
+  rw [← gTypes_fixpoint hm] at ha ⊢
+  simp only [gStep, mem_typesFrom] at ha ⊢
+  obtain ⟨s, hs, hr⟩ := ha; exact ⟨s, hs, .step hr he⟩
+
+theorem refinedStep_mono {ext : ExtJudge} {S : List Element} {M k : Id} {v : Value} :
+    Mono (refinedStep ext S M k v) := by
+  intro A B h r hr
+  simp only [refinedStep, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at hr ⊢
+  exact ⟨⟨hr.1.1, fun x hx => h x (hr.1.2 x hx)⟩, hr.2⟩
+
+theorem elementStep_mono {ext : ExtJudge} {S : List Element} {M x t0 : Id} :
+    Mono (elementStep ext S M x t0) := by
+  intro A B h r hr
+  simp only [elementStep, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at hr ⊢
+  exact ⟨⟨⟨hr.1.1.1, hr.1.1.2⟩, fun y hy => h y (hr.1.2 y hy)⟩, hr.2⟩
+
 end Fix
+
+theorem valTypes_fixpoint {ext : ExtJudge} {S : List Element} {M k : Id} {v : Value} :
+    valStep ext S M k v (valTypes ext S M k v) = valTypes ext S M k v :=
+  gTypes_fixpoint refinedStep_mono
 
 /-! ### `typed_check_iff` -/
 
@@ -481,56 +622,110 @@ theorem typed_reach {ext : ExtJudge} {S : List Element} {M k : Id} {t : Term} {s
 
 theorem valTypesF_sound {ext : ExtJudge} {S : List Element} {M k : Id} {v : Value} :
     ∀ n, ∀ x ∈ valTypesF ext S M k v n, Typed ext S M k (.val v) x
-  | 0 => by simp [valTypesF]
+  | 0 => by simp [valTypesF, gTypesF]
   | n + 1 => by
     intro x hx
-    simp only [valTypesF, valStep, mem_typesFrom, List.mem_cons, List.mem_filter] at hx
+    simp only [valTypesF, gTypesF, gStep, mem_typesFrom, List.mem_append, List.mem_singleton,
+      List.mem_filter] at hx
     obtain ⟨s, hs, hr⟩ := hx
     refine typed_reach hr ?_
     rcases hs with rfl | ⟨_, hs⟩
     · exact .prim
     · simp only [refinedStep, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
         List.all_eq_true, List.contains_iff_mem] at hs
-      exact .refined hs.1.1 (fun b hb => valTypesF_sound n b (hs.1.2 b hb)) (predsB_iff.1 hs.2)
+      exact .refined hs.1.1.1 hs.1.1.2 (fun b hb => valTypesF_sound n b (hs.1.2 b hb)) (predsB_iff.1 hs.2)
+
+theorem elemTypesF_sound {ext : ExtJudge} {S : List Element} {M k x : Id} {e : Element}
+    (hf : PS.find S x = some e) :
+    ∀ n, ∀ y ∈ gTypesF S M (elemSeed S e.type) (elementStep ext S M x e.type) n,
+      Typed ext S M k (.ref x) y
+  | 0 => by simp [gTypesF]
+  | n + 1 => by
+    intro y hy
+    simp only [gTypesF, gStep, mem_typesFrom, List.mem_append, List.mem_filter] at hy
+    obtain ⟨s, hs, hr⟩ := hy
+    refine typed_reach hr ?_
+    rcases hs with hs | ⟨hc, hs⟩
+    · unfold elemSeed at hs
+      by_cases hr : refinedAtomB S e.type = true
+      · rw [if_pos hr] at hs
+        simp only [List.mem_filter, mem_reachRefines, List.isEmpty_iff] at hs
+        exact .baseEl hf hr hs.1 hs.2
+      · have hr' : refinedAtomB S e.type = false := by simpa using hr
+        rw [if_neg hr] at hs
+        rcases List.mem_singleton.1 hs with rfl
+        exact .declared hf hr'
+    · simp only [elementStep, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem,
+        mem_reachRefines] at hs
+      exact .refinedEl hf hs.1.1.2 hs.1.1.1 (fun b hb => elemTypesF_sound hf n b (hs.1.2 b hb))
+        (fun o ho => hs.2 o ho)
 
 theorem typed_complete {ext : ExtJudge} {S : List Element} {M k : Id} {t : Term} {T : Id}
     (h : Typed ext S M k t T) :
-    (∀ x, t = .ref x → ∃ e, PS.find S x = some e ∧ Reach (typeEdges S M) e.type T) ∧
+    (∀ x, t = .ref x → ∃ e, PS.find S x = some e ∧ T ∈ elemTypes ext S M x e.type) ∧
     (∀ v, t = .val v → T ∈ valTypes ext S M k v) := by
   have hclosed : ∀ v a b, a ∈ valTypes ext S M k v → (a, b) ∈ typeEdges S M →
-      b ∈ valTypes ext S M k v := by
-    intro v a b ha he
-    rw [← valTypes_fixpoint] at ha ⊢
-    simp only [valStep, mem_typesFrom] at ha ⊢
-    obtain ⟨s, hs, hr⟩ := ha; exact ⟨s, hs, .step hr he⟩
+      b ∈ valTypes ext S M k v := fun v a b ha he => gTypes_closed refinedStep_mono ha he
+  have hclosedE : ∀ x t0 a b, a ∈ elemTypes ext S M x t0 → (a, b) ∈ typeEdges S M →
+      b ∈ elemTypes ext S M x t0 := fun x t0 a b ha he => gTypes_closed elementStep_mono ha he
   induction h with
-  | declared hf =>
-    refine ⟨fun x hx => ?_, (fun v hv => by cases hv)⟩
-    cases hx; exact ⟨_, hf, .refl⟩
+  | @declared x e hf hr =>
+    refine ⟨fun y hy => ?_, (fun v hv => by cases hv)⟩
+    cases hy; refine ⟨e, hf, ?_⟩
+    unfold elemTypes; rw [← gTypes_fixpoint elementStep_mono]
+    simp only [gStep, mem_typesFrom, List.mem_append]
+    refine ⟨e.type, .inl ?_, .refl⟩
+    simp [elemSeed, hr]
+  | @baseEl x b e hf hr hrb hb0 =>
+    refine ⟨fun y hy => ?_, (fun v hv => by cases hv)⟩
+    cases hy; refine ⟨e, hf, ?_⟩
+    unfold elemTypes; rw [← gTypes_fixpoint elementStep_mono]
+    simp only [gStep, mem_typesFrom, List.mem_append]
+    refine ⟨b, .inl ?_, .refl⟩
+    simp [elemSeed, hr, List.mem_filter, mem_reachRefines, hrb, hb0]
+  | @refinedEl x r e hf hrr hra hall hobl ih =>
+    refine ⟨fun y hy => ?_, (fun v hv => by cases hv)⟩
+    cases hy; refine ⟨e, hf, ?_⟩
+    unfold elemTypes; rw [← gTypes_fixpoint elementStep_mono]
+    simp only [gStep, mem_typesFrom, List.mem_append]
+    refine ⟨r, .inr ?_, .refl⟩
+    have hne : bases S r ≠ [] := by
+      have := refinedAtomB_iff.1 hra
+      obtain ⟨p, hp, -⟩ := this; exact hp.1
+    obtain ⟨b, hrb⟩ := bases_ne_nil.1 hne
+    refine List.mem_filter.2 ⟨List.mem_map.2 ⟨(r, b), hrb, rfl⟩, ?_⟩
+    simp only [elementStep, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem,
+      mem_reachRefines]
+    refine ⟨⟨⟨hra, hrr⟩, fun b hb => ?_⟩, fun o ho => hobl o ho⟩
+    obtain ⟨e', hf', hmem⟩ := (ih b hb).1 x rfl
+    rw [hf] at hf'; cases hf'
+    exact hmem
   | sub _ he ih =>
     refine ⟨fun x hx => ?_, fun v hv => hclosed v _ _ (ih.2 v hv) (List.mem_append_left _ he)⟩
-    obtain ⟨e, hf, hr⟩ := ih.1 x hx; exact ⟨e, hf, .step hr (List.mem_append_left _ he)⟩
+    obtain ⟨e, hf, hr⟩ := ih.1 x hx
+    exact ⟨e, hf, hclosedE _ _ _ _ hr (List.mem_append_left _ he)⟩
   | bound _ hb ih =>
     have he := List.mem_append_right (PS.subOfEdges S) (mem_bindEdges.2 hb)
     refine ⟨fun x hx => ?_, fun v hv => hclosed v _ _ (ih.2 v hv) he⟩
-    obtain ⟨e, hf, hr⟩ := ih.1 x hx; exact ⟨e, hf, .step hr he⟩
+    obtain ⟨e, hf, hr⟩ := ih.1 x hx
+    exact ⟨e, hf, hclosedE _ _ _ _ hr he⟩
   | @prim v =>
     refine ⟨(fun x hx => by cases hx), fun v' hv => ?_⟩
     cases hv
-    rw [← valTypes_fixpoint]
-    simp only [valStep, mem_typesFrom]
-    exact ⟨_, List.mem_cons_self .., .refl⟩
-  | @refined v r hb _ hp ih =>
+    unfold valTypes; rw [← gTypes_fixpoint refinedStep_mono]
+    simp only [gStep, mem_typesFrom, List.mem_append, List.mem_singleton]
+    exact ⟨_, .inl rfl, .refl⟩
+  | @refined v r hb hna _ hp ih =>
     refine ⟨(fun x hx => by cases hx), fun v' hv => ?_⟩
     cases hv
-    rw [← valTypes_fixpoint]
-    simp only [valStep, mem_typesFrom]
-    refine ⟨r, ?_, .refl⟩
+    unfold valTypes; rw [← gTypes_fixpoint refinedStep_mono]
+    simp only [gStep, mem_typesFrom, List.mem_append]
+    refine ⟨r, .inr ?_, .refl⟩
     obtain ⟨b, hrb⟩ := bases_ne_nil.1 hb
-    refine List.mem_cons_of_mem _ (List.mem_filter.2 ⟨List.mem_map.2 ⟨(r, b), hrb, rfl⟩, ?_⟩)
+    refine List.mem_filter.2 ⟨List.mem_map.2 ⟨(r, b), hrb, rfl⟩, ?_⟩
     simp only [refinedStep, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
       List.all_eq_true, List.contains_iff_mem]
-    exact ⟨⟨hb, fun b hb' => (ih b hb').2 v rfl⟩, predsB_iff.2 hp⟩
+    exact ⟨⟨⟨hb, hna⟩, fun b hb' => (ih b hb').2 v rfl⟩, predsB_iff.2 hp⟩
 
 -- @tg: verifies:: [[openspec:typing#Derived typing]] {level: proof}
 -- @tg: verifies:: [[openspec:typing#Value refinement semantics]] {level: proof}
@@ -544,7 +739,7 @@ theorem typed_check_iff {ext : ExtJudge} {S : List Element} {M k : Id} {t : Term
       simp only [typedB] at h
       split at h
       · rename_i e hf
-        exact typed_reach (mem_typeReach.1 (List.contains_iff_mem.1 h)) (.declared hf)
+        exact elemTypesF_sound hf _ _ (List.contains_iff_mem.1 h)
       · cases h
     | val v =>
       simp only [typedB, List.contains_iff_mem] at h
@@ -554,7 +749,7 @@ theorem typed_check_iff {ext : ExtJudge} {S : List Element} {M k : Id} {t : Term
     cases t with
     | ref x =>
       obtain ⟨e, hf, hr⟩ := hc.1 x rfl
-      simp only [typedB, hf, List.contains_iff_mem]; exact mem_typeReach.2 hr
+      simp only [typedB, hf, List.contains_iff_mem]; exact hr
     | val v => simp only [typedB, List.contains_iff_mem]; exact hc.2 v rfl
 
 instance (ext : ExtJudge) (S : List Element) (M k : Id) (t : Term) (T : Id) :
@@ -580,12 +775,14 @@ theorem typed_sub {ext : ExtJudge} {S : List Element} {M k : Id} {t : Term} {a b
 theorem typed_ext_mono {ext ext' : ExtJudge} {S : List Element} {M k : Id} {t : Term} {T : Id}
     (hx : ∀ o, ext o = true → ext' o = true) (h : Typed ext S M k t T) : Typed ext' S M k t T := by
   induction h with
-  | declared hf => exact .declared hf
+  | declared hf hr => exact .declared hf hr
+  | baseEl hf hr hrb hb0 => exact .baseEl hf hr hrb hb0
+  | refinedEl hf hrr hra _ hobl ih => exact .refinedEl hf hrr hra ih (fun o ho => hx _ (hobl o ho))
   | sub _ he ih => exact .sub ih he
   | bound _ hb ih => exact .bound ih hb
   | prim => exact .prim
-  | refined hb _ hp ih =>
-    refine .refined hb ih ⟨fun p hpm => ?_, hp.2⟩
+  | refined hb hna _ hp ih =>
+    refine .refined hb hna ih ⟨fun p hpm => ?_, hp.2⟩
     have := hp.1 p hpm
     cases p <;> first | exact this | exact hx _ this
 
@@ -593,12 +790,14 @@ theorem typed_carrier_imp {ext : ExtJudge} {S : List Element} {M k k' : Id} {t :
     (hc : ∀ o k', ext { o with carrier := k' } = ext o) (h : Typed ext S M k t T) :
     Typed ext S M k' t T := by
   induction h with
-  | declared hf => exact .declared hf
+  | declared hf hr => exact .declared hf hr
+  | baseEl hf hr hrb hb0 => exact .baseEl hf hr hrb hb0
+  | refinedEl hf hrr hra _ hobl ih => exact .refinedEl hf hrr hra ih hobl
   | sub _ he ih => exact .sub ih he
   | bound _ hb ih => exact .bound ih hb
   | prim => exact .prim
-  | refined hb _ hp ih =>
-    refine .refined hb ih ⟨fun p hpm => ?_, hp.2⟩
+  | refined hb hna _ hp ih =>
+    refine .refined hb hna ih ⟨fun p hpm => ?_, hp.2⟩
     have := hp.1 p hpm
     cases p with
     | external q mode =>
@@ -1312,12 +1511,12 @@ theorem fitsB_iff {S : List Element} {r p : Id} : fitsB S r p = true ↔ Fits S 
 
 /-- `r`, the subject of a `refines` or predicate Link, is well formed. -/
 def refOkB (S : List Element) (r : Id) : Bool :=
-  !isPrimitive r && (match baseOf S r with | some p => fitsB S r p | none => false) &&
+  !isPrimitive r && (match termOf S r with | some p => fitsB S r p | none => false) &&
     !((bases S r).any fun b => (reachRefines S b).contains r)
 
-/-- A `sub_of` Link into a Primitive or a refined type has a subject that refines it. -/
+/-- A `sub_of` Link into a Primitive or a refined type (of a Primitive or of an atom type) has a subject that refines it. -/
 def subOfOkB (S : List Element) (a r : Id) : Bool :=
-  !(isPrimitive r || (baseOf S r).isSome) || (reachRefines S a).contains r
+  !(isPrimitive r || (termOf S r).isSome) || (reachRefines S a).contains r
 
 namespace refinement
 /-- [[typing-rules#^refinement]] -/
@@ -1340,9 +1539,9 @@ Link is not a Primitive, has a base primitive `p` its predicates fit, and does
 not reach itself through `refines`; and a `sub_of` Link into a Primitive or a
 refined type has a subject that refines it. -/
 def Refinement (S : List Element) : Prop :=
-  (∀ r ∈ refSubjects S, isPrimitive r = false ∧ (∃ p, IsBase S r p ∧ Fits S r p) ∧
+  (∀ r ∈ refSubjects S, isPrimitive r = false ∧ (∃ p, IsTerm S r p ∧ Fits S r p) ∧
     ∀ b ∈ bases S r, ¬ reachesRefines S b r) ∧
-  (∀ a r, (a, r) ∈ PS.subOfEdges S → (isPrimitive r = true ∨ ∃ p, IsBase S r p) → reachesRefines S a r)
+  (∀ a r, (a, r) ∈ PS.subOfEdges S → (isPrimitive r = true ∨ ∃ p, IsTerm S r p) → reachesRefines S a r)
 
 /-- [[typing-rules#^refined-instance]]: no live Element has a Primitive or a
 refined type as its declared type. -/
@@ -1363,17 +1562,17 @@ theorem refinement.check_iff {S : List Element} :
   · apply forall_congr'; intro r; apply imp_congr_right; intro _
     simp only [refOkB, Bool.not_eq_false', Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false,
       List.contains_iff_mem, mem_reachRefines]
-    have hb : (match baseOf S r with | some p => fitsB S r p | none => false) = true ↔
-        ∃ p, IsBase S r p ∧ Fits S r p := by
-      cases h : baseOf S r with
+    have hb : (match termOf S r with | some p => fitsB S r p | none => false) = true ↔
+        ∃ p, IsTerm S r p ∧ Fits S r p := by
+      cases h : termOf S r with
       | none =>
         simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
-        intro p hp; rw [← baseOf_eq_some, h] at hp; cases hp
+        intro p hp; rw [← termOf_eq_some, h] at hp; cases hp
       | some p =>
         rw [fitsB_iff]
         constructor
-        · intro hf; exact ⟨p, baseOf_eq_some.1 h, hf⟩
-        · rintro ⟨q, hq, hf⟩; rw [← baseOf_eq_some, h] at hq; cases hq; exact hf
+        · intro hf; exact ⟨p, termOf_eq_some.1 h, hf⟩
+        · rintro ⟨q, hq, hf⟩; rw [← termOf_eq_some, h] at hq; cases hq; exact hf
     rw [hb]
     constructor
     · rintro ⟨⟨h1, h2⟩, h3⟩; exact ⟨h1, h2, fun b hb hr => h3 b hb hr⟩
@@ -1385,17 +1584,17 @@ theorem refinement.check_iff {S : List Element} :
     · rintro (⟨h1, h2⟩ | h) hc
       · rcases hc with hc | ⟨p, hp⟩
         · rw [h1] at hc; cases hc
-        · cases h2' : baseOf S r with
-          | none => rw [← baseOf_eq_some, h2'] at hp; cases hp
+        · cases h2' : termOf S r with
+          | none => rw [← termOf_eq_some, h2'] at hp; cases hp
           | some _ => rw [h2'] at h2; cases h2
       · exact h
     · intro h
-      by_cases hc : isPrimitive r = true ∨ ∃ p, IsBase S r p
+      by_cases hc : isPrimitive r = true ∨ ∃ p, IsTerm S r p
       · exact .inr (h hc)
       · refine .inl ⟨by simpa using fun h' => hc (.inl h'), ?_⟩
-        cases h2 : baseOf S r with
+        cases h2 : termOf S r with
         | none => rfl
-        | some p => exact absurd (.inr ⟨p, baseOf_eq_some.1 h2⟩) hc
+        | some p => exact absurd (.inr ⟨p, termOf_eq_some.1 h2⟩) hc
 
 -- @tg: verifies:: [[openspec:typing#Refined types classify values]] {level: proof}
 -- @tg: verifies:: [[typing-rules#^refined-instance]] {level: proof}
@@ -1572,19 +1771,32 @@ theorem bases_nil_of_prim {S : List Element} {x : Id} (hR : Refinement S) (hx : 
   have := (hR.1 x (refines_mem_refSubjects hb)).1
   rw [hx] at this; cases this
 
-theorem isBase_of_subject {S : List Element} {a : Id} (hR : Refinement S) (hne : bases S a ≠ []) :
-    ∃ q, IsBase S a q := by
+theorem isTerm_of_subject {S : List Element} {a : Id} (hR : Refinement S) (hne : bases S a ≠ []) :
+    ∃ q, IsTerm S a q := by
   obtain ⟨b, hb⟩ := bases_ne_nil.1 hne
   obtain ⟨-, ⟨q, hq, -⟩, -⟩ := hR.1 a (refines_mem_refSubjects hb)
   exact ⟨q, hq⟩
+
+/-- A type with a `refines` Link whose terminal is a Primitive has that Primitive as its base. -/
+theorem isBase_of_subject {S : List Element} {a : Id} (hR : Refinement S) (hne : bases S a ≠ [])
+    (hb : (baseOf S a).isSome = true) : ∃ q, IsBase S a q := by
+  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.1 hb
+  exact ⟨q, baseOf_eq_some.1 hq⟩
+
+theorem isTerm_of_reaches {S : List Element} {a T p : Id}
+    (hr : reachesRefines S a T) (hne : bases S a ≠ []) (hb : IsTerm S T p)
+    (hq : ∃ q, IsTerm S a q) : IsTerm S a p := by
+  obtain ⟨q, hq⟩ := hq
+  have : p = q := hq.2.2.2 p (Reach.trans hr hb.2.1) hb.2.2.1
+  subst this; exact hq
 
 theorem isBase_of_reaches {S : List Element} {a T p : Id} (hR : Refinement S)
     (hr : reachesRefines S a T) (hb : IsBase S T p) : IsBase S a p := by
   rcases Reach.head hr with rfl | ⟨y, hy, _⟩
   · exact hb
-  · obtain ⟨q, hq⟩ := isBase_of_subject hR (bases_ne_nil.2 ⟨y, hy⟩)
-    have : p = q := hq.2.2.2.2 p (Reach.trans hr hb.2.2.1) hb.2.2.2.1
-    subst this; exact hq
+  · obtain ⟨q, hq⟩ := isTerm_of_subject hR (bases_ne_nil.2 ⟨y, hy⟩)
+    have : p = q := hq.2.2.2 p (Reach.trans hr hb.2.2.1) hb.2.2.2.1
+    subst this; exact isBase_iff.2 ⟨hq, hb.2.1⟩
 
 theorem binds_link {S : List Element} {M p a : Id} (h : Binds S M p a) : ∃ l ∈ S, l.type = p := by
   obtain ⟨c, s, -, -, hb⟩ := h
@@ -1606,20 +1818,28 @@ theorem refined_core {ext : ExtJudge} {S : List Element} {M k : Id} {t : Term} {
       ∀ r', reachesRefines S T r' → predsHold ext S M k r' v) ∧
     (∀ v, t = .val v → isPrimitive T = true → primType v = T) := by
   induction h with
-  | declared hf =>
+  | declared hf _ =>
     exact ⟨fun p hp => absurd hp ((hI _ (find_mem hf)).2 p), fun v hv => by cases hv⟩
+  | baseEl _ _ _ hb0 =>
+    exact ⟨fun p hp => absurd hb0 hp.1, fun v hv => by cases hv⟩
+  | @refinedEl x r e hf hrr hra _ _ _ =>
+    refine ⟨fun p hp => ?_, fun v hv => by cases hv⟩
+    obtain ⟨q, hq, hnp⟩ := refinedAtomB_iff.1 hra
+    have := hp.2.2.2.2 q hq.2.1 hq.2.2.1
+    subst this; rw [hp.2.1] at hnp; cases hnp
   | @sub t a T _ he ih =>
     refine ⟨fun p hp => ?_, fun v hv hprim => ?_⟩
-    · have har := hR.2 a T he (.inr ⟨p, hp⟩)
+    · have har := hR.2 a T he (.inr ⟨p, (isBase_iff.1 hp).1⟩)
       obtain ⟨v, ht, hpv, hpr⟩ := ih.1 p (isBase_of_reaches hR har hp)
       exact ⟨v, ht, hpv, fun r' hr' => hpr r' (Reach.trans har hr')⟩
     · have har := hR.2 a T he (.inl hprim)
       rcases Reach.head har with rfl | ⟨y, hy, _⟩
       · exact ih.2 v hv hprim
-      · obtain ⟨q, hq⟩ := isBase_of_subject hR (bases_ne_nil.2 ⟨y, hy⟩)
-        have hTq : T = q := hq.2.2.2.2 T har (bases_nil_of_prim hR hprim)
-        obtain ⟨v', ht', hpv', -⟩ := ih.1 q hq
-        rw [hv] at ht'; cases ht'; rw [hTq]; exact hpv'
+      · obtain ⟨q, hq⟩ := isTerm_of_subject hR (bases_ne_nil.2 ⟨y, hy⟩)
+        have hTq : T = q := hq.2.2.2 T har (bases_nil_of_prim hR hprim)
+        subst hTq
+        obtain ⟨v', ht', hpv', -⟩ := ih.1 T (isBase_iff.2 ⟨hq, hprim⟩)
+        rw [hv] at ht'; cases ht'; exact hpv'
   | bound _ hb _ =>
     obtain ⟨l, hl, ht⟩ := binds_link hb
     refine ⟨fun p hp => absurd (ht ▸ hp) ((hI l hl).2 p), fun v _ hprim => ?_⟩
@@ -1627,7 +1847,7 @@ theorem refined_core {ext : ExtJudge} {S : List Element} {M k : Id} {t : Term} {
   | @prim v =>
     refine ⟨fun p hp => ?_, fun v' hv _ => by cases hv; rfl⟩
     have := hp.1; rw [bases_nil_of_prim hR (isPrimitive_primType v)] at this; exact absurd rfl this
-  | @refined v r hb _ hp ih =>
+  | @refined v r hb _ _ hp ih =>
     refine ⟨fun p hrp => ?_, fun v' _ hprim => ?_⟩
     · have hbase : ∀ b ∈ bases S r, primType v = p ∧ ∀ r', reachesRefines S b r' → predsHold ext S M k r' v := by
         intro b hbm
@@ -1637,10 +1857,10 @@ theorem refined_core {ext : ExtJudge} {S : List Element} {M k : Id} {t : Term} {
           refine ⟨?_, fun r' hr' => ?_⟩
           · rw [← hbp]; exact (ih b hbm).2 v rfl (hbp ▸ hrp.2.1)
           · rw [reach_of_base h0 hr']; exact predsHold_of_base hR h0
-        · obtain ⟨q, hq⟩ := isBase_of_subject hR h0
-          have hqp : q = p := hrp.2.2.2.2 q (Reach.trans hrb hq.2.2.1) hq.2.2.2.1
+        · obtain ⟨q, hq⟩ := isTerm_of_subject hR h0
+          have hqp : q = p := hrp.2.2.2.2 q (Reach.trans hrb hq.2.1) hq.2.2.1
           subst hqp
-          obtain ⟨v', ht, hpv, hpr⟩ := (ih b hbm).1 q hq
+          obtain ⟨v', ht, hpv, hpr⟩ := (ih b hbm).1 q (isBase_iff.2 ⟨hq, hrp.2.1⟩)
           cases ht; exact ⟨hpv, hpr⟩
       obtain ⟨b0, hb0⟩ := List.exists_mem_of_ne_nil _ hb
       refine ⟨v, rfl, (hbase b0 hb0).1, fun r' hr' => ?_⟩
@@ -1659,36 +1879,53 @@ theorem refined_sound {ext : ExtJudge} {S : List Element} {M k : Id} {t : Term} 
   (refined_core hr.1 hr.2 h).1 p (baseOf_eq_some.1 hb)
 
 -- @tg: verifies:: [[openspec:typing#Value refinement semantics]] {level: proof}
-/-- With well-formed refinements, a Term that has a type has every type it refines. -/
+/-- With well-formed refinements, a Term that has a type has every type it refines, provided
+no Parameter that `M` binds is a refined atom type (`bound` would skip its obligations). -/
 theorem refined_sub {ext : ExtJudge} {S : List Element} {M k : Id} {t : Term} {r b : Id}
-    (hr : RefinementsOk S) (h : Typed ext S M k t r) (hb : reachesRefines S r b) :
+    (hr : RefinementsOk S) (hN : ∀ p a, Binds S M p a → refinedAtomB S p = false)
+    (h : Typed ext S M k t r) (hb : reachesRefines S r b) :
     Typed ext S M k t b := by
   obtain ⟨hR, hI⟩ := hr
   induction h generalizing b with
-  | declared hf =>
+  | @declared x e hf hra =>
     rcases Reach.head hb with rfl | ⟨y, hy, _⟩
-    · exact .declared hf
-    · obtain ⟨q, hq⟩ := isBase_of_subject hR (bases_ne_nil.2 ⟨y, hy⟩)
-      exact absurd hq ((hI _ (find_mem hf)).2 q)
+    · exact .declared hf hra
+    · -- the declared type refines something: it is a refined type of a Primitive (excluded by
+      -- `RefinedInstance`) or of an atom type (excluded by `hra`)
+      obtain ⟨q, hq⟩ := isTerm_of_subject hR (bases_ne_nil.2 ⟨y, hy⟩)
+      by_cases hqp : isPrimitive q = true
+      · exact absurd (isBase_iff.2 ⟨hq, hqp⟩) ((hI _ (find_mem hf)).2 q)
+      · have : refinedAtomB S e.type = true :=
+          refinedAtomB_iff.2 ⟨q, hq, by simpa using hqp⟩
+        rw [hra] at this; cases this
+  | @baseEl x b0 e hf hra hrb hb0 =>
+    exact reach_of_base hb0 hb ▸ .baseEl hf hra hrb hb0
+  | @refinedEl x r e hf hrr hra hall hobl ih =>
+    rcases Reach.head hb with rfl | ⟨y, hy, hyb⟩
+    · exact .refinedEl hf hrr hra hall hobl
+    · exact ih y (mem_bases.2 hy) hyb
   | @sub t a T hta he ih =>
     rcases Reach.head hb with rfl | ⟨y, hy, _⟩
     · exact .sub hta he
-    · obtain ⟨q, hq⟩ := isBase_of_subject hR (bases_ne_nil.2 ⟨y, hy⟩)
+    · obtain ⟨q, hq⟩ := isTerm_of_subject hR (bases_ne_nil.2 ⟨y, hy⟩)
       exact ih (Reach.trans (hR.2 a T he (.inr ⟨q, hq⟩)) hb)
   | bound hta hbd _ =>
     rcases Reach.head hb with rfl | ⟨y, hy, _⟩
     · exact .bound hta hbd
-    · obtain ⟨q, hq⟩ := isBase_of_subject hR (bases_ne_nil.2 ⟨y, hy⟩)
+    · obtain ⟨q, hq⟩ := isTerm_of_subject hR (bases_ne_nil.2 ⟨y, hy⟩)
       obtain ⟨l, hl, ht⟩ := binds_link hbd
-      exact absurd (ht ▸ hq) ((hI l hl).2 q)
+      by_cases hqp : isPrimitive q = true
+      · exact absurd (ht ▸ isBase_iff.2 ⟨hq, hqp⟩) ((hI l hl).2 q)
+      · have := refinedAtomB_iff.2 ⟨q, hq, by simpa using hqp⟩
+        rw [hN _ _ hbd] at this; cases this
   | @prim v =>
     rcases Reach.head hb with rfl | ⟨y, hy, _⟩
     · exact .prim
     · have := bases_nil_of_prim hR (isPrimitive_primType v)
       have hm := mem_bases.2 hy; rw [this] at hm; cases hm
-  | refined hne hall hp ih =>
+  | refined hne hna hall hp ih =>
     rcases Reach.head hb with rfl | ⟨y, hy, hyb⟩
-    · exact .refined hne hall hp
+    · exact .refined hne hna hall hp
     · exact ih y (mem_bases.2 hy) hyb
 
 /-! ## External obligations (design D8) -/
@@ -1702,20 +1939,36 @@ def termObligations (S : List Element) (M k : Id) : Term → Id → List Obligat
       fun r => (preds S r).filterMap fun
         | .external p mode => some ⟨p, mode, M, k, .val v, r⟩
         | _ => none
-  | .ref _, _ => []
+  | .ref x, T => match PS.find S x with
+    | some e =>
+      ((elemTypes holdsAll S M x e.type).filter fun r => refinedAtomB S r && (typeReach S M r).contains T).flatMap
+        (elementObligations S M x)
+    | none => []
+
+/-- The Obligations the Members of the closed Context `M` raise by their own declared type: one per
+External predicate of each refined atom type on the `refines` chain of an Element's type
+([[openspec:certified-checking#Element obligations]]), with the Element as carrier and subject. -/
+def memberObligations (S : List Element) (M : Id) : List Obligation :=
+  (members S M).flatMap fun x => match PS.find S x with
+    | some e =>
+      if refinedAtomB S e.type then
+        ((reachRefines S e.type).filter (refinedAtomB S)).flatMap (elementObligations S M x)
+      else []
+    | none => []
 
 /-- The Obligations met by the `domain` and `range` rules of the closed Context
-`M` (`card` and `member-card` type Members, which are Elements). Task 6.2's
-`deferred` collects them over the affected closed Contexts. -/
+`M` (`card` and `member-card` type Members, which are Elements), and by its
+Members' own refined atom types. Task 6.2's `deferred` collects them over the
+affected closed Contexts. -/
 def contextObligations (S : List Element) (M : Id) : List Obligation :=
-  ((linkRulePairs S M (table S M)).flatMap fun p =>
+  (((linkRulePairs S M (table S M)).flatMap fun p =>
     match p.1.link with
     | some (s, o) =>
       if PS.descends S p.1.type p.2.lt then
         (match domainOf p.2 with | some D => termObligations S M p.1.id (.ref s) D | none => []) ++
         (match rangeOf p.2 with | some D => termObligations S M p.1.id o D | none => [])
       else []
-    | none => []).eraseDups
+    | none => []) ++ memberObligations S M).eraseDups
 
 /-! ## The whole judgment -/
 
@@ -2008,7 +2261,7 @@ def adultRefAge : List Op :=
 #guard scen [[atom 72910 lib 2]] [link 72911 lib 33 72910 (str "[A-Z]+")] == ok [v "refinement" [72910] none]
 
 -- @tg: verifies:: [[openspec:typing#Refinement well-formedness#Refinement of an atom type]] {level: unit}
-#guard scen [[atom adult lib 2]] [link 72921 lib 13 adult (ref person)] == ok [v "refinement" [adult] none]
+#guard scen [[atom adult lib 2, link 72921 lib 13 adult (ref person)]] [link 72922 lib 29 adult (int 18)] == ok [v "refinement" [adult] none]
 
 -- @tg: verifies:: [[openspec:typing#Refinement well-formedness#Refinement cycle]] {level: unit}
 #guard scen [[atom 72930 lib 2, atom 72931 lib 2, link 72932 lib 13 72931 (ref 24), link 72933 lib 13 72930 (ref 72931)]]
@@ -2121,6 +2374,32 @@ def extView2 : Option (List Element) :=
 #guard extView2.map (fun S =>
   (allTypingViolations holdsAll S, contextObligations S ⟨team42⟩)) ==
   some ([], [⟨⟨validEmail⟩, .commit 100, ⟨team42⟩, ⟨emailLink⟩, str "x", ⟨emailT⟩⟩])
+
+/-! ### Refined atom types (add-certified-checking 1.5)
+
+Audited (72700) `refines` Report (72701), an atom type that is not a Primitive, with the External
+predicate fullAudit (72702) in mode `offline 1000000`, and Report `sub_of` the allowed type person;
+report9 (72703) has declared type Audited and is a Member of the closed Context team42. -/
+def auditedView : Option (List Element) :=
+  (live [[atom 72700 lib 2, atom 72701 lib 2, link 72704 lib 13 72700 (ref 72701), link 72708 lib 12 72701 (ref person), conf42],
+         [atom 72703 lib 72700, link 72705 lib 11 team42 (ref 72703)]]).map fun S =>
+    S ++ [mkEl 72702 lib 2 none, mkEl 72706 lib extLinkType.raw (some (⟨72700⟩, .ref ⟨72702⟩)),
+          mkEl 72707 lib name (some (⟨72706⟩, str "offline 1000000"))]
+
+-- @tg: verifies:: [[openspec:certified-checking#Element refinements#External predicate on an atom type]] {level: unit}
+-- @tg: verifies:: [[openspec:typing#Refined types classify values#Element of a refined atom type is allowed]] {level: unit}
+#guard auditedView.map (fun S => allTypingViolations holdsAll S) == some []
+
+-- @tg: verifies:: [[openspec:certified-checking#Element obligations#Element of a refined atom type raises an obligation]] {level: unit}
+-- @tg: verifies:: [[openspec:typing#External refinements without an ElpiChecker#Element of a refined atom type is deferred]] {level: unit}
+#guard auditedView.map (fun S => contextObligations S ⟨team42⟩) ==
+  some [⟨⟨72702⟩, .offline 1000000, ⟨team42⟩, ⟨72703⟩, .ref ⟨72703⟩, ⟨72700⟩⟩]
+
+-- the Element has the base Report whatever the predicate answers, and Audited only when it holds
+#guard auditedView.map (fun S =>
+  (typedB holdsNone S ⟨team42⟩ ⟨72703⟩ (.ref ⟨72703⟩) ⟨72701⟩,
+   typedB holdsNone S ⟨team42⟩ ⟨72703⟩ (.ref ⟨72703⟩) ⟨72700⟩,
+   typedB holdsAll S ⟨team42⟩ ⟨72703⟩ (.ref ⟨72703⟩) ⟨72700⟩)) == some (true, false, true)
 
 -- @tg: verifies:: [[openspec:typing#External refinements without an ElpiChecker#External predicates are stored]] {level: unit}
 #guard isPreludeId extLinkType && prelude.any (fun e => e.id == extLinkType && e.type == P.LinkType && e.link.isNone)

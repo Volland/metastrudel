@@ -333,12 +333,6 @@ def refinesFn (e : Element) : Option (Id × Id) :=
 theorem subOfEdges_eq (S : List Element) : PS.subOfEdges S = S.filterMap subOfFn := rfl
 theorem refinesEdges_eq (S : List Element) : refinesEdges S = S.filterMap refinesFn := rfl
 
-theorem typed_ref_iff {ext : ExtJudge} {S : List Element} {M k x D : Id} :
-    Typed ext S M k (.ref x) D ↔ ∃ e, PS.find S x = some e ∧ Reach (typeEdges S M) e.type D := by
-  constructor
-  · intro h; exact (typed_complete h).1 x rfl
-  · rintro ⟨e, hf, hr⟩; exact typed_reach hr (.declared hf)
-
 /-- One direction of a path transfer: every edge of `es` is in `es'` or is
 `f t` for a touched `t ∈ A`, and no such edge's target reaches `D` along `es'`. -/
 theorem reach_transfer {es es' : List (Id × Id)} {a D : Id}
@@ -346,29 +340,6 @@ theorem reach_transfer {es es' : List (Id × Id)} {a D : Id}
   rcases reach_last_new (es := es') h with h | ⟨u, v, h1, h2, -, h4⟩
   · exact h
   · exact absurd h4 (hnew (u, v) h1 h2 v rfl)
-
-theorem Frame.typed_ref_transfer {ext : ExtJudge} (F : Frame G P T) {M k x D : Id}
-    (hbind : ∀ p, p ∈ bindEdges G M ↔ p ∈ bindEdges P M) (hx : ¬ TId T x)
-    (hU : ∀ t ∈ T, ∀ u v, subOfFn t = some (u, v) →
-      ¬ Reach (typeEdges G M) v D ∧ ¬ Reach (typeEdges P M) v D) :
-    Typed ext G M k (.ref x) D ↔ Typed ext P M k (.ref x) D := by
-  rw [typed_ref_iff, typed_ref_iff, F.find_eq hx]
-  have one : ∀ {A B : List Element}, Frame A B T → (∀ p, p ∈ bindEdges A M ↔ p ∈ bindEdges B M) →
-      (∀ t ∈ T, ∀ u v, subOfFn t = some (u, v) → ¬ Reach (typeEdges B M) v D) →
-      ∀ a, Reach (typeEdges A M) a D → Reach (typeEdges B M) a D := by
-    intro A B F hb hU a h
-    refine reach_transfer (fun p hp hn v hv => ?_) h
-    rcases List.mem_append.1 hp with hp | hp
-    · rw [subOfEdges_eq] at hp
-      rcases F.filterMap_sub (fP := subOfFn) (fun _ _ _ => rfl) hp with h' | ⟨t, ht, -, hf⟩
-      · exact absurd (List.mem_append_left _ h') hn
-      · subst hv; exact hU t ht p.1 p.2 hf
-    · exact absurd (List.mem_append_right _ ((hb p).1 hp)) hn
-  constructor
-  · rintro ⟨e, hf, hr⟩
-    exact ⟨e, hf, one F hbind (fun t ht u v hf => (hU t ht u v hf).2) _ hr⟩
-  · rintro ⟨e, hf, hr⟩
-    exact ⟨e, hf, one F.symm (fun p => (hbind p).symm) (fun t ht u v hf => (hU t ht u v hf).1) _ hr⟩
 
 /-- The order edge an Element states (`sub_of` or `refines`). -/
 theorem mem_ordEdges {S : List Element} {p : Id × Id} :
@@ -1327,9 +1298,9 @@ theorem TabHyp.ctxHyp {M : Id} (H : TabHyp G P T M)
     (hDesc : ∀ a, ∀ r ∈ (table G M).rules, PS.descends G a r.lt = PS.descends P a r.lt)
     (hLe : ∀ a A, ((∃ c, A ∈ allowed G M c) ∨ ∃ r ∈ (table G M).rules, namedType r = some A) →
       (TypeLe G a A ↔ TypeLe P a A))
-    (hU : ∀ D, ((∃ r ∈ (table G M).rules, namedType r = some D) ∨ ∃ m ∈ (table G M).memberCards, m.type = D) →
-      ∀ t ∈ T, ∀ u v, subOfFn t = some (u, v) →
-      ¬ Reach (typeEdges G M) v D ∧ ¬ Reach (typeEdges P M) v D)
+    (hTyD : ∀ x k D, ¬ TId T x → ((∃ r ∈ (table G M).rules, namedType r = some D) ∨
+      ∃ m ∈ (table G M).memberCards, m.type = D) →
+      (Typed holdsAll G M k (.ref x) D ↔ Typed holdsAll P M k (.ref x) D))
     (hTyV : ∀ v k D, (∃ r ∈ (table G M).rules, rangeOf r = some D) →
       Typed holdsAll G M k (.val v) D → Typed holdsAll P M k (.val v) D)
     (hLtP : ∀ L ∈ linkTypes P, L ∈ linkTypes G ∨ ∀ r ∈ (table G M).rules, PS.descends P L r.lt = false)
@@ -1345,7 +1316,7 @@ theorem TabHyp.ctxHyp {M : Id} (H : TabHyp G P T M)
   hSurv := H.hS
   hDesc := hDesc
   hLe := hLe
-  hTyD := fun x k D hx hD => H.F.typed_ref_transfer (fun _ => H.bindEdges_iff) hx (hU D hD)
+  hTyD := hTyD
   hTyV := hTyV
   hParam := fun D ⟨r, hr, hD⟩ => by rw [isParam, isParam, H.F.typeIs_eq (H.named_untouched hr hD)]
   hLtP := hLtP
@@ -1460,8 +1431,8 @@ path of `sub_of` Links and Bindings (`spine`). -/
 /-- A Value typed by its Primitive, and by refined types through their bases only. -/
 inductive Canon (ext : ExtJudge) (S : List Element) (M k : Id) (v : Value) : Id → Prop
   | prim : Canon ext S M k v (primType v)
-  | refined {r : Id} : bases S r ≠ [] → (∀ b ∈ bases S r, Canon ext S M k v b) →
-      predsHold ext S M k r v → Canon ext S M k v r
+  | refined {r : Id} : bases S r ≠ [] → refinedAtomB S r = false →
+      (∀ b ∈ bases S r, Canon ext S M k v b) → predsHold ext S M k r v → Canon ext S M k v r
 
 section Canon
 variable {ext : ExtJudge} {S : List Element} {M k : Id} {v : Value}
@@ -1469,7 +1440,7 @@ variable {ext : ExtJudge} {S : List Element} {M k : Id} {v : Value}
 theorem Canon.typed {x : Id} (h : Canon ext S M k v x) : Typed ext S M k (.val v) x := by
   induction h with
   | prim => exact .prim
-  | refined hb _ hp ih => exact .refined hb ih hp
+  | refined hb hna _ hp ih => exact .refined hb hna ih hp
 
 theorem Canon.up (hR : Refinement S) {a x : Id} (h : Canon ext S M k v a) (hr : reachesRefines S a x) :
     Canon ext S M k v x := by
@@ -1479,55 +1450,99 @@ theorem Canon.up (hR : Refinement S) {a x : Id} (h : Canon ext S M k v a) (hr : 
     · exact .prim
     · have := bases_nil_of_prim hR (isPrimitive_primType v)
       have hm := mem_bases.2 hy; rw [this] at hm; cases hm
-  | refined hb hall hp ih =>
+  | refined hb hna hall hp ih =>
     rcases Reach.head hr with rfl | ⟨y, hy, hyx⟩
-    · exact .refined hb hall hp
+    · exact .refined hb hna hall hp
     · exact ih y (mem_bases.2 hy) hyx
 
+/-- The types a Value can have through its `refines` chain: a Primitive, or a refined type of one. -/
+def ValueType (S : List Element) (x : Id) : Prop :=
+  isPrimitive x = true ∨ (bases S x ≠ [] ∧ refinedAtomB S x = false)
+
 omit ext M k v in
-theorem base_prim_or_refined (hR : Refinement S) {r b : Id} (hb : b ∈ bases S r) :
-    isPrimitive b = true ∨ bases S b ≠ [] := by
+/-- What a refined type that is not a refined atom type refines is not one either. -/
+theorem nonatom_of_base (hR : Refinement S) {r b : Id} (hna : refinedAtomB S r = false)
+    (hb : b ∈ bases S r) (hne : bases S b ≠ []) : refinedAtomB S b = false := by
+  refine Classical.byContradiction fun h => ?_
+  have h' : refinedAtomB S b = true := by simpa using h
+  obtain ⟨q', hq', hnp⟩ := refinedAtomB_iff.1 h'
+  have hr := isTerm_of_subject hR (List.ne_nil_of_mem hb)
+  have := isTerm_of_reaches (.step .refl (mem_bases.1 hb)) (List.ne_nil_of_mem hb) hq' hr
+  rw [refinedAtomB_iff.2 ⟨q', this, hnp⟩] at hna; cases hna
+
+omit ext M k v in
+theorem base_valueType (hR : Refinement S) {r b : Id} (hna : refinedAtomB S r = false)
+    (hb : b ∈ bases S r) : ValueType S b := by
   by_cases h0 : bases S b = []
   · left
-    obtain ⟨q, hq⟩ := isBase_of_subject hR (List.ne_nil_of_mem hb)
-    rw [hq.2.2.2.2 b (.step .refl (mem_bases.1 hb)) h0]; exact hq.2.1
-  · exact .inr h0
+    obtain ⟨q, hq⟩ := isTerm_of_subject hR (List.ne_nil_of_mem hb)
+    have hbq : b = q := hq.2.2.2 b (.step .refl (mem_bases.1 hb)) h0
+    subst hbq
+    refine Classical.byContradiction fun hnp => ?_
+    have := refinedAtomB_iff.2 ⟨b, hq, by simpa using hnp⟩
+    rw [hna] at this; cases this
+  · exact .inr ⟨h0, nonatom_of_base hR hna hb h0⟩
+
+omit ext M k v in
+/-- A refined type that reaches a value type along `refines` is not a refined atom type. -/
+theorem nonatom_of_reaches (hR : Refinement S) {a x : Id} (har : reachesRefines S a x)
+    (hne : bases S a ≠ []) (hx : ValueType S x) : refinedAtomB S a = false := by
+  refine Classical.byContradiction fun h => ?_
+  have h' : refinedAtomB S a = true := by simpa using h
+  obtain ⟨q', hq', hnp⟩ := refinedAtomB_iff.1 h'
+  rcases hx with hx | ⟨hbx, hxa⟩
+  · have := hq'.2.2.2 x har (bases_nil_of_prim hR hx)
+    subst this; rw [hx] at hnp; cases hnp
+  · obtain ⟨q, hq⟩ := isTerm_of_subject hR hbx
+    have hqa : IsTerm S a q := isTerm_of_reaches har hne hq ⟨q', hq'⟩
+    have hqq : q = q' := hq'.2.2.2 q hqa.2.1 hqa.2.2.1
+    subst hqq
+    have hxt := refinedAtomB_iff.2 ⟨q, hq, hnp⟩
+    rw [hxa] at hxt; cases hxt
 
 theorem canon_of_typed (hR : Refinement S) (hI : RefinedInstance S) {t : Term} {x : Id}
     (h : Typed ext S M k t x) :
-    ∀ v, t = .val v → (isPrimitive x = true ∨ bases S x ≠ []) → Canon ext S M k v x := by
+    ∀ v, t = .val v → ValueType S x → Canon ext S M k v x := by
   induction h with
-  | declared _ => intro v hv; cases hv
+  | declared _ _ => intro v hv; cases hv
+  | baseEl _ _ _ _ => intro v hv; cases hv
+  | refinedEl _ _ _ _ _ _ => intro v hv; cases hv
   | @sub t a x _ he ih =>
     intro v hv hx
     have har : reachesRefines S a x := hR.2 a x he (by
-      rcases hx with hx | hx
+      rcases hx with hx | ⟨hb, _⟩
       · exact .inl hx
-      · exact .inr (isBase_of_subject hR hx))
-    have ha : isPrimitive a = true ∨ bases S a ≠ [] := by
+      · exact .inr (isTerm_of_subject hR hb))
+    have ha : ValueType S a := by
       rcases Reach.head har with rfl | ⟨y, hy, _⟩
       · exact hx
-      · exact .inr (bases_ne_nil.2 ⟨y, hy⟩)
+      · exact .inr ⟨bases_ne_nil.2 ⟨y, hy⟩, nonatom_of_reaches hR har (bases_ne_nil.2 ⟨y, hy⟩) hx⟩
     exact (ih v hv ha).up hR har
   | bound _ hb _ =>
     intro v _ hx
     obtain ⟨l, hl, ht⟩ := binds_link hb
     exfalso
-    rcases hx with hx | hx
+    rcases hx with hx | ⟨hbx, hna⟩
     · have := (hI l hl).1; rw [ht, hx] at this; cases this
-    · obtain ⟨q, hq⟩ := isBase_of_subject hR hx
-      exact (hI l hl).2 q (by rw [ht]; exact hq)
+    · obtain ⟨q, hq⟩ := isTerm_of_subject hR hbx
+      have hqp : isPrimitive q = true := by
+        refine Classical.byContradiction fun hnp => ?_
+        have := refinedAtomB_iff.2 ⟨q, hq, by simpa using hnp⟩
+        rw [hna] at this; cases this
+      exact (hI l hl).2 q (by rw [ht]; exact isBase_iff.2 ⟨hq, hqp⟩)
   | prim => intro v hv _; cases hv; exact .prim
-  | refined hb _ hp ih =>
+  | refined hb hna _ hp ih =>
     intro v hv _; cases hv
-    exact .refined hb (fun b hb' => ih b hb' _ rfl (base_prim_or_refined hR hb')) hp
+    exact .refined hb hna (fun b hb' => ih b hb' _ rfl (base_valueType hR hna hb')) hp
 
 /-- A typing of a Value: a canonical type, then `sub_of` Links and Bindings. -/
 theorem spine (hR : Refinement S) (hI : RefinedInstance S) {D : Id} (h : Typed ext S M k (.val v) D) :
     ∃ x0, Canon ext S M k v x0 ∧ Reach (typeEdges S M) x0 D := by
   generalize ht : Term.val v = t at h
   induction h with
-  | declared _ => cases ht
+  | declared _ _ => cases ht
+  | baseEl _ _ _ _ => cases ht
+  | refinedEl _ _ _ _ _ _ => cases ht
   | sub _ he ih =>
     obtain ⟨x0, hc, hr⟩ := ih ht
     exact ⟨x0, hc, .step hr (List.mem_append_left _ he)⟩
@@ -1535,9 +1550,9 @@ theorem spine (hR : Refinement S) (hI : RefinedInstance S) {D : Id} (h : Typed e
     obtain ⟨x0, hc, hr⟩ := ih ht
     exact ⟨x0, hc, .step hr (List.mem_append_right _ (mem_bindEdges.2 hb))⟩
   | prim => cases ht; exact ⟨_, .prim, .refl⟩
-  | refined hb hall hp _ =>
+  | refined hb hna hall hp _ =>
     cases ht
-    exact ⟨_, canon_of_typed hR hI (.refined hb hall hp) _ rfl (.inr hb), .refl⟩
+    exact ⟨_, canon_of_typed hR hI (.refined hb hna hall hp) _ rfl (.inr ⟨hb, hna⟩), .refl⟩
 
 end Canon
 

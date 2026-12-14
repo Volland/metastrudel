@@ -439,8 +439,11 @@ theorem filter_untouched {c : Cand} (hc : c.Shaped) (q : Element → Bool)
   · simp
   · have := h e (List.mem_append_right _ (List.mem_filter.2 ⟨he, hC⟩)); simp [this]
 
+theorem termOf_congr {S S' : List Element} (h : refinesEdges S = refinesEdges S') : termOf S = termOf S' := by
+  funext r; unfold termOf bases reachRefines; rw [h]
+
 theorem baseOf_congr {S S' : List Element} (h : refinesEdges S = refinesEdges S') : baseOf S = baseOf S' := by
-  funext r; unfold baseOf bases reachRefines; rw [h]
+  funext r; unfold baseOf; rw [termOf_congr h]
 
 /-- The Elements `refinement` reads: Links of a type `refLinkType` names. -/
 def refRel (e : Element) : Bool := refLinkType e.type
@@ -476,7 +479,7 @@ theorem fitsB_rel (S : List Element) (r p : Id) : fitsB (S.filter refRel) r p = 
 theorem refinement_rel (S : List Element) :
     refinement.violations (S.filter refRel) = refinement.violations S := by
   have he := refinesEdges_rel S
-  have hb := baseOf_congr he
+  have hb := termOf_congr he
   simp only [refinement.violations, refOkB, subOfOkB, refSubjects_rel, subOfEdges_rel, fitsB_rel, hb,
     bases, reachRefines, he]
 
@@ -1027,11 +1030,25 @@ theorem hLb' : ∀ e ∈ c.G, PS.isType c.G e.id = true → ∀ r ∈ (table c.G
     exact K.up5 hm (.inl rfl) hM (mem_delta5_edge hlT hty hlk).2 hyr (names_rule_named hr hD)
 
 theorem ctxHyp'
+    (hTyD : ∀ x k D, ¬ TId (touchedOf c) x → ((∃ r ∈ (table c.G m).rules, namedType r = some D) ∨
+      ∃ mc ∈ (table c.G m).memberCards, mc.type = D) →
+      (Typed holdsAll c.G m k (.ref x) D ↔ Typed holdsAll c.P m k (.ref x) D))
     (hTyV : ∀ v k D, (∃ r ∈ (table c.G m).rules, rangeOf r = some D) →
       Typed holdsAll c.G m k (.val v) D → Typed holdsAll c.P m k (.val v) D) :
     CtxHyp c.G c.P (touchedOf c) m :=
-  (K.tabHyp hm).ctxHyp (K.hMem' hm) (K.hMemT' hm) (K.hDesc' hm hM hMP) (K.hLe' hm hM hMP) (K.hU' hm hM hMP)
-    hTyV (K.hLtP' hm hM hMP) (K.hLb' hm hM hMP)
+  (K.tabHyp hm).ctxHyp (K.hMem' hm) (K.hMemT' hm) (K.hDesc' hm hM hMP) (K.hLe' hm hM hMP)
+    hTyD hTyV (K.hLtP' hm hM hMP) (K.hLb' hm hM hMP)
+
+/-- Typing an untouched Element by a type a rule names does not change outside the affected set.
+Tracked open proof (task 1.5): the Element's `refines` chain and the External predicates on it are
+read by `refinedEl`, so the proof needs the analogue of `spine` and `tyV` for Elements: the declared
+type `t0` of `x` is not in `Δ↓` (else every type above a source of `t0` is in `U`), so the chain of
+`t0`, its `refines` Links and its predicate Links are the same in `c.G` and `c.P`, and the types
+reached from it by `sub_of` and Bindings agree up to `D`. -/
+theorem tyD (hR : RefinementsOk c.G) {x k D : Id} (hx : ¬ TId (touchedOf c) x)
+    (hD : (∃ r ∈ (table c.G m).rules, namedType r = some D) ∨ ∃ mc ∈ (table c.G m).memberCards, mc.type = D) :
+    Typed holdsAll c.G m k (.ref x) D ↔ Typed holdsAll c.P m k (.ref x) D := by
+  sorry
 
 theorem tyV (hR : RefinementsOk c.G)
     {v : Value} {k D : Id} (hD : ∃ r ∈ (table c.G m).rules, rangeOf r = some D)
@@ -1065,56 +1082,62 @@ theorem tyV (hR : RefinementsOk c.G)
   have hx0 : Typed holdsAll c.P m k (.val v) x0 := by
     suffices ∀ y, Canon holdsAll c.G m k v y → Reach (refinesEdges c.G) x0 y →
         Typed holdsAll c.P m k (.val v) y from this x0 hc .refl
+    have hunZ : ∀ y, Reach (refinesEdges c.G) x0 y → ∀ t ∈ touchedOf c,
+        (t.type = P.refines ∨ isPredLinkType t.type = true) → t.subject? ≠ some y := by
+      intro y hxy t ht hty hs
+      have hy5 : y ∈ delta5 c := by
+        rcases hty with hty | hty
+        · simp only [Element.subject?, Option.map_eq_some_iff] at hs
+          obtain ⟨⟨a, o⟩, hl, rfl⟩ := hs
+          cases o with
+          | ref b => exact (mem_delta5_edge ht (.inr hty) hl).1
+          | val w =>
+            refine List.mem_flatMap.2 ⟨t, ht, ?_⟩
+            have : (t.type == P.sub_of || t.type == P.refines) = true := by simp [hty]
+            simp [this, hl]
+        · by_cases hsr : t.type = P.sub_of ∨ t.type = P.refines
+          · simp only [Element.subject?, Option.map_eq_some_iff] at hs
+            obtain ⟨⟨a, o⟩, hl, rfl⟩ := hs
+            refine List.mem_flatMap.2 ⟨t, ht, ?_⟩
+            have : (t.type == P.sub_of || t.type == P.refines) = true := by
+              rcases hsr with h | h <;> simp [h]
+            simp only [this, ite_true, hl]
+            cases o <;> simp
+          · exact mem_delta5_pred ht hty hs
+      have hx0d : x0 ∈ deltaDown c c.G := by
+        unfold deltaDown
+        refine reachFrom_complete _ _ (Nat.le_refl _) hy5 (reach_rev (Reach.mono (fun p hp => ?_) hxy))
+        exact List.mem_append_left _ hp
+      exact hdown x0 hx0d hr
+    have hbasesZ : ∀ y, Reach (refinesEdges c.G) x0 y → ∀ b, b ∈ bases c.G y ↔ b ∈ bases c.P y := by
+      intro y hxy b
+      have hun := hunZ y hxy
+      rw [mem_bases, mem_bases, refinesEdges_eq, refinesEdges_eq]
+      constructor
+      · intro hb'
+        obtain ⟨e, he, hf⟩ := List.mem_filterMap.1 hb'
+        obtain ⟨hty, hl⟩ := ordFn_some (.inr hf)
+        rcases K.frame.gp e he with hp | ht
+        · exact List.mem_filterMap.2 ⟨e, hp, hf⟩
+        · exact absurd (by simp [Element.subject?, hl]) (hun e ht (.inl (hty.resolve_left (by
+            intro h'; simp (config := {decide := true}) [refinesFn, h'] at hf))))
+      · intro hb'
+        obtain ⟨e, he, hf⟩ := List.mem_filterMap.1 hb'
+        obtain ⟨hty, hl⟩ := ordFn_some (.inr hf)
+        rcases K.frame.pg e he with hg | ht
+        · exact List.mem_filterMap.2 ⟨e, hg, hf⟩
+        · exact absurd (by simp [Element.subject?, hl]) (hun e ht (.inl (hty.resolve_left (by
+            intro h'; simp (config := {decide := true}) [refinesFn, h'] at hf))))
+    have hatomZ : ∀ y, Reach (refinesEdges c.G) x0 y → refinedAtomB c.G y = refinedAtomB c.P y :=
+      fun y hxy => refinedAtomB_congr (fun z hz b => hbasesZ z (Reach.trans hxy hz) b)
     intro y hy
     induction hy with
     | prim => intro _; exact .prim
-    | @refined y hb _ hp ih =>
+    | @refined y hb hna _ hp ih =>
       intro hxy
-      have hun : ∀ t ∈ touchedOf c, (t.type = P.refines ∨ isPredLinkType t.type = true) →
-          t.subject? ≠ some y := by
-        intro t ht hty hs
-        have hy5 : y ∈ delta5 c := by
-          rcases hty with hty | hty
-          · simp only [Element.subject?, Option.map_eq_some_iff] at hs
-            obtain ⟨⟨a, o⟩, hl, rfl⟩ := hs
-            cases o with
-            | ref b => exact (mem_delta5_edge ht (.inr hty) hl).1
-            | val w =>
-              refine List.mem_flatMap.2 ⟨t, ht, ?_⟩
-              have : (t.type == P.sub_of || t.type == P.refines) = true := by simp [hty]
-              simp [this, hl]
-          · by_cases hsr : t.type = P.sub_of ∨ t.type = P.refines
-            · simp only [Element.subject?, Option.map_eq_some_iff] at hs
-              obtain ⟨⟨a, o⟩, hl, rfl⟩ := hs
-              refine List.mem_flatMap.2 ⟨t, ht, ?_⟩
-              have : (t.type == P.sub_of || t.type == P.refines) = true := by
-                rcases hsr with h | h <;> simp [h]
-              simp only [this, ite_true, hl]
-              cases o <;> simp
-            · exact mem_delta5_pred ht hty hs
-        have hx0d : x0 ∈ deltaDown c c.G := by
-          unfold deltaDown
-          refine reachFrom_complete _ _ (Nat.le_refl _) hy5 (reach_rev (Reach.mono (fun p hp => ?_) hxy))
-          exact List.mem_append_left _ hp
-        exact hdown x0 hx0d hr
-      have hbases : ∀ b, b ∈ bases c.G y ↔ b ∈ bases c.P y := by
-        intro b
-        rw [mem_bases, mem_bases, refinesEdges_eq, refinesEdges_eq]
-        constructor
-        · intro hb'
-          obtain ⟨e, he, hf⟩ := List.mem_filterMap.1 hb'
-          obtain ⟨hty, hl⟩ := ordFn_some (.inr hf)
-          rcases K.frame.gp e he with hp | ht
-          · exact List.mem_filterMap.2 ⟨e, hp, hf⟩
-          · exact absurd (by simp [Element.subject?, hl]) (hun e ht (.inl (hty.resolve_left (by
-              intro h'; simp (config := {decide := true}) [refinesFn, h'] at hf))))
-        · intro hb'
-          obtain ⟨e, he, hf⟩ := List.mem_filterMap.1 hb'
-          obtain ⟨hty, hl⟩ := ordFn_some (.inr hf)
-          rcases K.frame.pg e he with hg | ht
-          · exact List.mem_filterMap.2 ⟨e, hg, hf⟩
-          · exact absurd (by simp [Element.subject?, hl]) (hun e ht (.inl (hty.resolve_left (by
-              intro h'; simp (config := {decide := true}) [refinesFn, h'] at hf))))
+      have hun := hunZ y hxy
+      have hbases := hbasesZ y hxy
+      have hna' : refinedAtomB c.P y = false := (hatomZ y hxy) ▸ hna
       have hpre : ∀ p, (∀ q mo, p ≠ .external q mo) → (p ∈ preds c.G y ↔ p ∈ preds c.P y) := by
         intro p hp
         rw [mem_preds, mem_preds]
@@ -1139,7 +1162,7 @@ theorem tyV (hR : RefinementsOk c.G)
             rw [mem_oneOfs, ← hpre _ (by intro q mo h; cases h), ← mem_oneOfs, h0] at hw; cases hw
           · right
             rw [mem_oneOfs, ← hpre _ (by intro q mo h; cases h), ← mem_oneOfs]; exact h0
-      refine .refined ?_ (fun b hb' => ih b ((hbases b).2 hb') (.step hxy (mem_bases.1 ((hbases b).2 hb')))) hpP
+      refine .refined ?_ hna' (fun b hb' => ih b ((hbases b).2 hb') (.step hxy (mem_bases.1 ((hbases b).2 hb')))) hpP
       intro h0
       obtain ⟨b, hb'⟩ := List.exists_mem_of_ne_nil _ hb
       have := (hbases b).1 hb'; rw [h0] at this; cases this
@@ -1395,7 +1418,8 @@ theorem affected_complete {c : Cand} {m : Id} (hk : Rules.all c = []) (hwf : WF 
         | cons _ _ => rfl
       have hM := mem_closedContexts hcsG
       have hMP := mem_closedContexts hcs
-      exact contextViolations_nil ((K.ctxHyp' h hM hMP (fun _ _ _ hD hty => K.tyV h hM hMP hGr hD hty)).conforms_t
+      exact contextViolations_nil ((K.ctxHyp' h hM hMP (fun _ _ _ hx hD => K.tyD h hM hMP hGr hx hD)
+        (fun _ _ _ hD hty => K.tyV h hM hMP hGr hD hty)).conforms_t
         (hGc m hclG))
     · rfl
   · split
@@ -1434,32 +1458,55 @@ theorem fastcheck_preserves_typedwf {c : Cand} (hk : Rules.all c = []) (hwf : WF
     have hP' := typedWF_iff_judged.1 hP
     exact fastcheck_exact ⟨fun m _ => hP'.1 m, fun _ => refinementsOk_iff_nil.2 hP'.2⟩
 
+theorem elementObligations_ctx {S : List Element} {M x r : Id} {o : Obligation}
+    (h : o ∈ elementObligations S M x r) : o.ctx = M := by
+  simp only [elementObligations, List.mem_filterMap] at h
+  obtain ⟨p, -, hp⟩ := h
+  split at hp
+  · cases hp; rfl
+  · cases hp
+
 theorem mem_contextObligations_ctx {S : List Element} {M : Id} {o : Obligation}
     (h : o ∈ contextObligations S M) : o.ctx = M := by
   have tm : ∀ k t T, o ∈ termObligations S M k t T → o.ctx = M := by
     intro k t T ht
     cases t with
-    | ref _ => simp [termObligations] at ht
+    | ref x =>
+      simp only [termObligations] at ht
+      split at ht
+      · simp only [List.mem_flatMap] at ht
+        obtain ⟨r, -, hr⟩ := ht
+        exact elementObligations_ctx hr
+      · cases ht
     | val v =>
       simp only [termObligations, List.mem_flatMap, List.mem_filterMap] at ht
       obtain ⟨_, -, p, -, hp⟩ := ht
       split at hp
       · cases hp; rfl
       · cases hp
-  simp only [contextObligations, List.mem_eraseDups, List.mem_flatMap] at h
-  obtain ⟨p, -, hp⟩ := h
-  split at hp
+  simp only [contextObligations, List.mem_eraseDups, List.mem_append, List.mem_flatMap] at h
+  rcases h with ⟨p, -, hp⟩ | hm
   · split at hp
-    · simp only [List.mem_append] at hp
-      rcases hp with hp | hp
-      · split at hp
-        · exact tm _ _ _ hp
-        · cases hp
-      · split at hp
-        · exact tm _ _ _ hp
-        · cases hp
+    · split at hp
+      · simp only [List.mem_append] at hp
+        rcases hp with hp | hp
+        · split at hp
+          · exact tm _ _ _ hp
+          · cases hp
+        · split at hp
+          · exact tm _ _ _ hp
+          · cases hp
+      · cases hp
     · cases hp
-  · cases hp
+  · simp only [memberObligations, List.mem_flatMap] at hm
+    obtain ⟨x, -, hx⟩ := hm
+    split at hx
+    · split at hx
+      · simp only [List.mem_flatMap] at hx
+        obtain ⟨r, -, hr⟩ := hx
+        exact elementObligations_ctx hr
+      · cases hx
+    · cases hx
 
 -- @tg: verifies:: [[openspec:typing#External refinements without an ElpiChecker]] {level: proof}
 /-- Every deferred Obligation belongs to an affected closed Context. -/
@@ -1665,13 +1712,14 @@ def adultGiven : List Delta :=
   check adultGiven [link 73352 lib 30 ageT (int 10)]
 
 /-- Why `affected_complete` assumes `TypedWF holdsAll c.G`: r0 (73500) `refines` Int and
-is `sub_of` the plain type b (73501), r' (73502) `refines` b (a `refinement` violation
-before), Team has `age range r'`, and team42 has `age alice 5`. A `min_value 10` on r0
+is `sub_of` the plain type b (73501), r' (73502) `refines` b and Int (two terminals, a
+`refinement` violation before), Team has `age range r'`, and team42 has `age alice 5`. A `min_value 10` on r0
 changes whether 5 is an r' (through b), yet `U` holds only the types at or above r0. -/
 def ceGiven : List Delta :=
   [[conf42, atom 73500 lib 2, atom 73501 lib 2, atom 73502 lib 2,
     link 73503 lib 13 73500 (ref 22), link 73504 lib 12 73500 (ref 73501),
-    link 73505 lib 13 73502 (ref 73501), link 73506 team 15 age (ref 73502)],
+    link 73505 lib 13 73502 (ref 73501), link 73509 lib 13 73502 (ref 22),
+    link 73506 team 15 age (ref 73502)],
    [link 73507 team42 age alice (int 5)]]
 def ceWhen : Delta := [link 73508 lib 29 73500 (int 10)]
 
