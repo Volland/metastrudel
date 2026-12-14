@@ -1733,6 +1733,16 @@ A Verdict is current when the digest of its obligation's Frame at the last commi
 
 `pending` ranges over the obligations M1's `contextObligations` finds; task 1.5 adds the Element obligations to them.
 
+## The Ledger stays isolated through the client rule and fresh Ledger asserts
+
+`ledger_isolated` proves that no live Link outside chk:Ledger names a Ledger-homed Element, for graphs reached by client commits that clear `ledgerWrite` and by Ledger commits.
+
+`Check/LedgerIsolation.lean` states the client rule `ledgerWrite` and the Ledger delta `LedgerDelta`. The proof (`iso_post`) uses the commit's membership lemma `mem_P'` and the referential integrity `RI`. A Ledger delta must assert fresh ids, because an old Link could otherwise name a retracted id that a new Ledger Element reuses. `ledger_commit_keeps_frames` is a tracked open proof, with hypotheses that the Context and the rule-base homes are not the Ledger.
+
+- motivated_by:: [[adr/0061-offline-verdicts-are-data]]
+
+The composed `txCheck` of task 1.3 supplies the hypothesis that its guard clears `ledgerWrite`.
+
 ## Conformance manifests follow from rules and change only by review
 
 The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).
