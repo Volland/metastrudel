@@ -1809,6 +1809,14 @@ The composed Checker runs the tx guard, the FastChecker and the ElpiChecker in o
 
 - motivated_by:: [[decisions#An Element of a refined atom type has its base, and the type when its predicates hold]]
 
+## The reference judge runs lean-elpi over the Frame and stops at its first answer
+
+`refJudge` judges an obligation by running lean-elpi in Lean over the Frame of the obligation, with every clause on lean-elpi, a step limit of the obligation's budget, and the first answer ending the search.
+
+The Frame's Elements are the whole graph, so a Member of another Context is invisible to the rule. The deterministic errors (a rule base that does not decode, an unknown predicate, a wrong arity) are `error`, an exhausted limit is `budget`, and `commit 0` is `budget` without reading the Frame. `metastrudel-ref serve` answers `obligations`, `judge`, `commit-tx`, `drain` and `cert` over the same graph builder as its other kinds.
+
+- motivated_by:: [[decisions#The composed Checker is sound against the obligations it judges]]
+
 ## Conformance manifests follow from rules and change only by review
 
 The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).

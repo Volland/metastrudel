@@ -9,6 +9,7 @@ import Metastrudel.CheckSmallReasoning
 import Metastrudel.Frontend.EvalRef
 import Metastrudel.Cert.Edb
 import Metastrudel.Cert.Check
+import Metastrudel.Check.RefServe
 
 /-!
 # `metastrudel-ref`: the executable Lean reference
@@ -143,6 +144,9 @@ partial def serveLoop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit :
       | .ok j =>
         if j.getObjValD "kind" == Json.str "frontend-eval" then
           pure (Frontend.EvalRef.serveJson j)
+        else if ["obligations", "judge", "commit-tx", "drain", "cert"].any
+            (fun k => j.getObjValD "kind" == Json.str k) then
+          Check.RefServe.serveCheck j
         else
           match parseRequest j with
           | .ok r => Datalog.Solve.runAllIO r

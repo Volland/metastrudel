@@ -50,6 +50,7 @@ extern lean_object *metastrudel_frontend_render_impl(lean_object *req);
 extern lean_object *metastrudel_frontend_assemble_impl(lean_object *req);
 extern lean_object *metastrudel_cert_build_impl(lean_object *req);
 extern lean_object *metastrudel_cert_check_impl(lean_object *req);
+extern lean_object *metastrudel_elpi_judge_impl(lean_object *req);
 
 static atomic_int state = ST_UNINIT;
 static pthread_mutex_t lifecycle = PTHREAD_MUTEX_INITIALIZER;
@@ -247,4 +248,8 @@ int32_t metastrudel_cert_build(const uint8_t *req, size_t len, uint8_t **out, si
 
 int32_t metastrudel_cert_check(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
     return call(metastrudel_cert_check_impl, req, len, out, out_len);
+}
+
+int32_t metastrudel_elpi_judge(const uint8_t *req, size_t len, uint8_t **out, size_t *out_len) {
+    return call(metastrudel_elpi_judge_impl, req, len, out, out_len);
 }

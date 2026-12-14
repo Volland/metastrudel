@@ -95,6 +95,10 @@ import Metastrudel.Check.LedgerIsolation
 import Metastrudel.Check.Drain
 import Metastrudel.Check.Cover
 import Metastrudel.Check.Tx
+import Metastrudel.Check.RefJudge
+import Metastrudel.Check.RefJudgeExport
+import Metastrudel.Check.RefServe
+import Metastrudel.Check.RefServeTests
 import Metastrudel.Cert.Base
 import Metastrudel.Cert.Edb
 import Metastrudel.Elpi.LF
