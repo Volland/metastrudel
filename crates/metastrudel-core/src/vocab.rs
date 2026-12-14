@@ -48,6 +48,7 @@ pub const CHK_CERTIFICATE: Id = Id(40972);
 pub const CHK_NOTE: Id = Id(40973);
 pub const CHK_MODE: Id = Id(40974);
 pub const CHK_FRAME_DIGEST: Id = Id(40975);
+pub const CHK_LF_SOURCE: Id = Id(40976);
 
 // @tg: implements:: [[openspec:query-codec#Shipped q: vocabulary]]
 /// The shipped `q:` elements, in the order of the Lean table.
@@ -178,22 +179,23 @@ mod tests {
         assert!(v.iter().all(|e| !is_prelude_id(e.id)));
         assert_eq!(VOCAB_NAMES.len(), 141);
         assert_eq!(BUILTIN_SPELLINGS.len(), 21);
-        assert_eq!(base().len(), 37 + 1 + 141 + 16);
+        assert_eq!(base().len(), 37 + 1 + 141 + 17);
     }
 
     // @tg: verifies:: [[openspec:kernel#Prelude#Fresh store has the shipped vocabularies]] {level: unit}
     #[test]
     fn chk_vocabulary_shape() {
         let v = chk_vocab();
-        assert_eq!(v.len(), 16);
-        assert_eq!(CHK_NAMES.len(), 16);
+        assert_eq!(v.len(), 17);
+        assert_eq!(CHK_NAMES.len(), 17);
         assert!(v.iter().all(|e| e.home == p::ROOT && e.is_atom() && (40960..41024).contains(&e.id.0)));
         let ids: Vec<u128> = v.iter().map(|e| e.id.0).collect();
-        assert_eq!(ids, (40960..40976).collect::<Vec<u128>>());
+        assert_eq!(ids, (40960..40977).collect::<Vec<u128>>());
         assert!(v.iter().all(|e| !is_prelude_id(e.id) && !is_shipped_q(e.id)));
         let ledger = v.iter().find(|e| e.id == CHK_LEDGER).unwrap();
         assert_eq!(ledger.ty, p::CONTEXT);
         assert_eq!(CHK_FRAME_DIGEST, Id(40975));
+        assert_eq!(CHK_LF_SOURCE, Id(40976));
         assert!(CHK_NAMES.contains(&(40974, "chk:mode")));
         // no `chk:` link type is a Membership type, and none is `sub_of` anything
         assert!(v.iter().all(|e| e.ty != p::MEMBERSHIP && e.ty != p::SUB_OF));
@@ -213,7 +215,7 @@ mod tests {
         let h = crate::identity::blake3;
         let t = base_tables();
         assert_eq!(t.iter().map(|t| (t.0, t.1.len())).collect::<Vec<_>>(),
-            vec![("prelude", 37), ("q", 141), ("external", 1), ("chk", 16)]);
+            vec![("prelude", 37), ("q", 141), ("external", 1), ("chk", 17)]);
         assert_eq!(t[2].1[0].id, p::EXTERNAL);
         let vs = base_versions(h);
         assert_eq!(vs.len(), 4);

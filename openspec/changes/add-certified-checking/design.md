@@ -215,7 +215,7 @@ Rust: `metastrudel-tx::TxChecker { writer: Writer::Client | Writer::Ledger, fast
 
 ### D6. Verdicts in the Ledger ([[tg.md/adr/0061-offline-verdicts-are-data]])
 
-Lean (`Check/Ledger.lean`): the `chk:` table (ids 40960–40975, one `#guard` that they are distinct and inside `[40960, 41024)`), and
+Lean (`Check/Ledger.lean`): the `chk:` table (ids 40960–40976, one `#guard` that they are distinct and inside `[40960, 41024)`), and
 
 ```lean
 structure Verdict where
@@ -293,7 +293,7 @@ theorem factsIn_iff : factsIn f c = true ↔ FactsIn f c
 `Cert/Check.lean` (an executable shell, `IO` allowed) checks in this order and stops at the first failure, which names the step:
 
 1. **frame**: fix F as above, or report `unverifiable`;
-2. **re-export**: decode the checking predicate from F with `Codec.lean`, export it with lean-elpi, and compare with `c.decls` byte for byte;
+2. **re-export**: read the checking predicate's LF source from its Atom in F (the object of its `chk:lfSource` Link, id 40976, after the shipped prelude), export it with lean-elpi, and compare with `c.decls` byte for byte;
 3. **declarations**: `addDecl` `mkEdb c.facts`, then each of `c.decls`, in a fresh environment importing only `Init` and `Metastrudel.Cert.Base`;
 4. **proof**: `addDecl` the theorem `cert : mkStatement c := proof`;
 5. **axioms**: collect the axioms `cert` depends on and require a subset of `propext`, `Quot.sound`, `Classical.choice`;

@@ -3,6 +3,7 @@ import Metastrudel.Surface
 import Metastrudel.Wire
 import Metastrudel.Frontend.Bridge
 import Metastrudel.Elpi.Solve
+import Metastrudel.Cert.Check
 
 /-!
 # The codec ABI exports
@@ -334,6 +335,45 @@ def solveLFReq (b : Bytes) : IO Bytes := do
     | .error m => pure (respond .ok [.ids [⟨2⟩, ⟨0⟩], .text "", .text "", .text "", .text m])
   | _ => pure malformedReq
 
+/- Certificates (add-certified-checking D8). `certCheck`: `[elements g, ids [horizon], text certHex]`
+→ `[ids [status], text message]`, status 0 passed, 1 failed, 3 unverifiable, 2 malformed Certificate.
+`certBuild`: `[elements g, text rules, text goal, ids [pred, ctx, carrier, refined, judgedAt, steps,
+offlineN], text subjectHex]` → `[ids [status], text certHex or message]`, status 0 built, 1 no
+answer, 2 failed. A Certificate crosses the ABI as hex text. -/
+open Metastrudel.Cert Metastrudel.Check Metastrudel.Typing in
+def certCheckReq (b : Bytes) : IO Bytes := do
+  match decodeRequest b with
+  | some [.elements es, .ids [h], .text hex] =>
+    match hexBytes hex with
+    | none => pure (respond .ok [.ids [⟨2⟩], .text "the Certificate is not hex"])
+    | some bs =>
+      match decodeCert bs with
+      | none => pure (respond .ok [.ids [⟨2⟩], .text "the Certificate does not decode"])
+      | some c =>
+        match ← checkCertificate es (h.raw : Int) c with
+        | .passed => pure (respond .ok [.ids [⟨0⟩], .text "passed"])
+        | .unverifiable w => pure (respond .ok [.ids [⟨3⟩], .text w])
+        | .failed st m => pure (respond .ok [.ids [⟨1⟩], .text s!"{st.name}: {m}"])
+  | _ => pure malformedReq
+
+open Metastrudel.Cert Metastrudel.Check Metastrudel.Typing in
+def certBuildReq (b : Bytes) : IO Bytes := do
+  match decodeRequest b with
+  | some [.elements es, .text rules, .text goal, .ids [p, ctx, carrier, refined, t, steps, n], .text subj] =>
+    match hexBytes subj with
+    | none => pure (respond .ok [.ids [⟨2⟩], .text "the subject is not hex"])
+    | some sb =>
+      match decTerm sb with
+      | some (s, []) =>
+        let ob : Obligation := ⟨p, .offline n.raw, ctx, carrier, s, refined⟩
+        let f := frame es ob
+        match ← buildCertificate (lfPrelude ++ rules) ob (t.raw : Int) (frameDigest f) f goal steps.raw with
+        | .certificate c _ => pure (respond .ok [.ids [⟨0⟩], .text (Metastrudel.Cert.bytesHex (encodeCert c))])
+        | .noAnswer => pure (respond .ok [.ids [⟨1⟩], .text ""])
+        | .failed m => pure (respond .ok [.ids [⟨2⟩], .text m])
+      | _ => pure (respond .ok [.ids [⟨2⟩], .text "the subject does not decode"])
+  | _ => pure malformedReq
+
 /-! ## Exports
 
 Each runs its entry point inside `IO`, so an exception becomes status 4 and
@@ -395,6 +435,13 @@ def solveLFImpl (req : ByteArray) : IO ByteArray := guardedIO solveLFReq req
 
 @[export metastrudel_solve_drop_impl]
 def solveDropImpl (req : ByteArray) : IO ByteArray := guardedIO solveDropReq req
+
+-- @tg: implements:: [[openspec:certified-checking#Certificates are checked by the Lean kernel]]
+@[export metastrudel_cert_build_impl]
+def certBuildImpl (req : ByteArray) : IO ByteArray := guardedIO certBuildReq req
+
+@[export metastrudel_cert_check_impl]
+def certCheckImpl (req : ByteArray) : IO ByteArray := guardedIO certCheckReq req
 
 @[export metastrudel_frontend_names_impl]
 def frontendNamesImpl (req : ByteArray) : IO ByteArray := guarded frontendNamesReq req

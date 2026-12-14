@@ -184,14 +184,15 @@ def parseLExp (s : String) : Option LExp :=
   | none => none
 
 open Lean Elpi.LF in
-/-- The Lean expression of a proof term (no `leaf`: those are replaced before the kernel sees it). -/
-partial def lexpToExpr (leaf : Expr → Option Expr) : LExp → Option Expr
+/-- The Lean expression of a proof term. `leaf` proves the atoms of the given family; `lvls` gives
+the universe levels of a constant that has universe parameters (the export's own constants have none). -/
+partial def lexpToExpr (leaf : Expr → Option Expr) (lvls : Name → List Level := fun _ => []) : LExp → Option Expr
   | .app c as => do
-    let args ← as.mapM (lexpToExpr leaf)
-    return mkAppN (mkConst c.toName) args
+    let args ← as.mapM (lexpToExpr leaf lvls)
+    return mkAppN (mkConst c.toName (lvls c.toName)) args
   | .nat n => some (mkRawNatLit n)
   | .loc _ => none
-  | .leaf a => do leaf (← lexpToExpr leaf a)
+  | .leaf a => do leaf (← lexpToExpr leaf lvls a)
 
 /-! ## Certificates -/
 
@@ -291,7 +292,7 @@ def goal (s : Nat) : String := s!"holds_70001 (mkid 70002) (tref (mkid {s}))"
     let some pr := parseLExp (String.fromUTF8! ⟨c.proof.toArray⟩) | throw (.userError "the proof does not parse")
     unless (pr.leaves #[]).size == 1 do throw (.userError "one leaf")
     -- the statement the export gives is `mkStatement`
-    unless lexpToExpr (fun _ => none) st == some (mkStatement c) do throw (.userError s!"statement {st.src}")
+    unless lexpToExpr (fun _ => none) (fun _ => []) st == some (mkStatement c) do throw (.userError s!"statement {st.src}")
     -- a fact outside the Frame has no proof
   | .noAnswer => throw (.userError "no answer")
   | .failed m => throw (.userError m)

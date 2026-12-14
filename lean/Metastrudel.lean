@@ -96,4 +96,6 @@ import Metastrudel.Check.Drain
 import Metastrudel.Cert.Base
 import Metastrudel.Cert.Edb
 import Metastrudel.Elpi.LF
+import Metastrudel.Cert.Check
+import Metastrudel.Cert.CheckTests
 

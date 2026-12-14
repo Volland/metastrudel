@@ -253,7 +253,7 @@ def layerOf (g : Graph) (x : Nat) : Option Layer :=
 /-! ## Kernel: Prelude -/
 
 -- Fresh store has the prelude; Root is its own home
-#guard (finalGraph []).length == 195 && (lookup prelude (.tx 0) P.Root).map (·.home) == some P.Root
+#guard (finalGraph []).length == 196 && (lookup prelude (.tx 0) P.Root).map (·.home) == some P.Root
 -- @tg: verifies:: [[openspec:kernel#Prelude#Fresh store has the shipped vocabularies]] {level: unit}
 #guard (lookup (finalGraph []) (.tx 0) Q.Program).map (fun e => (e.isAtom, e.type, e.home)) ==
     some (true, P.Type_, P.Root) &&

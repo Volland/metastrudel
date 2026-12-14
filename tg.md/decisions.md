@@ -1783,6 +1783,16 @@ A checking predicate is an LF signature that starts with the shipped prelude; it
 
 The build needs lean-elpi's `add-given-judgment-families`, so `lean/lakefile.lean` points at the development copy until that change is released.
 
+## A checking predicate's LF source is stored on its own Atom
+
+The re-export step of a Certificate check reads the LF source from the predicate's Atom: a Str Link of type `chk:lfSource` (id 40976) whose subject is the predicate.
+
+`Cert/Check.lean` prepends the shipped prelude to that source, exports it through `Elpi.Host` and compares the bytes with the Certificate's `decls`. The Link is a Member of the predicate's home, so it is in the judging view and its digest. The check runs six steps and names the first that fails: frame, re-export, declarations, proof, axioms, facts; a Certificate below the compaction horizon is `unverifiable`. The other option, translating stored clauses into LF rules, was set aside as larger and less exact.
+
+- motivated_by:: [[adr/0063-certificates-state-derivability-from-listed-facts]]
+
+`chk:lfSource` joined the `chk:` table before that table shipped, so the base versions already published are unchanged.
+
 ## Conformance manifests follow from rules and change only by review
 
 The W3C SPARQL and openCypher TCK suites are classified in manifests that a script derives from the design's rules; a contradicting run is a bug or a reviewed change, never an automatic update (add-query-frontends 9.1 to 9.3).

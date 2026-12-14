@@ -328,10 +328,11 @@ def qVocabIds : List Id := qVocab.map (·.id)
 
 /-! ## The shipped `chk:` vocabulary (add-certified-checking design D1, D6)
 
-The 16 Elements of `chk:` in `[40960, 41024)`: the shipped Context `chk:Ledger` (declared type
-Context) that homes every Verdict, the type `chk:Verdict`, and 14 link types: the Verdict's
-own Links, `chk:mode` (the mode Link of an `external` Link) and `chk:frameDigest` (id 40975,
-the last, added with ADR 0070). Every one has home Root and the prelude's intervals. The ids
+The 17 Elements of `chk:` in `[40960, 41024)`: the shipped Context `chk:Ledger` (declared type
+Context) that homes every Verdict, the type `chk:Verdict`, and 15 link types: the Verdict's
+own Links, `chk:mode` (the mode Link of an `external` Link), `chk:frameDigest` (id 40975, added
+with ADR 0070) and `chk:lfSource` (id 40976, the LF source of a checking predicate, a Str Link
+from the predicate's Atom). Every one has home Root and the prelude's intervals. The ids
 are append-only like `q:`'s. No `chk:` link type is a Membership type: the Verdict Links are
 plain link types, so a Ledger commit never joins a client Context. The table is `Check/Ledger.lean`'s
 vocabulary; it lives here because `base` is defined before the Check modules. -/
@@ -353,13 +354,15 @@ def certificate : Id := 40972
 def note : Id := 40973
 def mode : Id := 40974
 def frameDigest : Id := 40975
+def lfSource : Id := 40976
 
 end Chk
 
 /-- The Verdict's link types, `chk:mode` and `chk:frameDigest`, in id order. -/
 def chkLinkTypes : List Id :=
   [Chk.carrier, Chk.subject, Chk.context, Chk.refined, Chk.predicate, Chk.judgedAt, Chk.outcome,
-   Chk.steps, Chk.stepLimit, Chk.engine, Chk.certificate, Chk.note, Chk.mode, Chk.frameDigest]
+   Chk.steps, Chk.stepLimit, Chk.engine, Chk.certificate, Chk.note, Chk.mode, Chk.frameDigest,
+   Chk.lfSource]
 
 -- @tg: implements:: [[openspec:certified-checking#Verdict records]]
 /-- The shipped `chk:` vocabulary, in id order. -/
@@ -371,7 +374,8 @@ def chkVocabNames : List (Id × String) :=
   [(40960, "chk:Ledger"), (40961, "chk:Verdict"), (40962, "chk:carrier"), (40963, "chk:subject"),
    (40964, "chk:context"), (40965, "chk:refined"), (40966, "chk:predicate"), (40967, "chk:judgedAt"),
    (40968, "chk:outcome"), (40969, "chk:steps"), (40970, "chk:stepLimit"), (40971, "chk:engine"),
-   (40972, "chk:certificate"), (40973, "chk:note"), (40974, "chk:mode"), (40975, "chk:frameDigest")]
+   (40972, "chk:certificate"), (40973, "chk:note"), (40974, "chk:mode"), (40975, "chk:frameDigest"),
+   (40976, "chk:lfSource")]
 
 def chkVocabIds : List Id := chkVocab.map (·.id)
 
@@ -408,17 +412,17 @@ def base : List Element := prelude ++ shipped
 #guard qVocab.contains (shippedCard 33170 33128 [48, 46, 46, 42])
 
 -- the `chk:` table
-#guard chkVocab.length == 16
-#guard chkVocabIds.eraseDups.length == 16
+#guard chkVocab.length == 17
+#guard chkVocabIds.eraseDups.length == 17
 #guard chkVocabIds.all fun i => 40960 ≤ i.raw && i.raw < 41024
 #guard chkVocabIds.all fun i => !isPreludeId i && !qVocabIds.contains i
-#guard chkVocabIds == (List.range 16).map fun i => Id.mk (40960 + i)
+#guard chkVocabIds == (List.range 17).map fun i => Id.mk (40960 + i)
 #guard (chkVocabNames.map (·.1)) == chkVocabIds
 #guard Chk.frameDigest == 40975
 #guard chkVocab.all fun e => e.home == P.Root && e.valid == Interval.always && e.tx == preludeTx
 #guard (chkVocab.find? (·.id == Chk.Ledger)).map (fun e => (e.isAtom, e.type)) == some (true, P.Context)
 -- no `chk:` link type descends from Membership: none of them is `sub_of` anything
 #guard chkVocab.all fun e => e.type != P.sub_of && e.type != P.Membership
-#guard ((shipped ++ prelude).map (·.id)).eraseDups.length == 37 + 1 + 141 + 16
+#guard ((shipped ++ prelude).map (·.id)).eraseDups.length == 37 + 1 + 141 + 17
 
 end Metastrudel

@@ -8,6 +8,7 @@ import Metastrudel.ReasonVectors
 import Metastrudel.CheckSmallReasoning
 import Metastrudel.Frontend.EvalRef
 import Metastrudel.Cert.Edb
+import Metastrudel.Cert.Check
 
 /-!
 # `metastrudel-ref`: the executable Lean reference
@@ -206,9 +207,31 @@ def checkSmall (args : List String) : IO UInt32 := do
   | none => IO.println "every accepted commit kept WF; every compaction kept WF and every later commit agreed"; return 0
   | some f => IO.eprintln s!"FAILED: {f}"; return 1
 
+/-- `cert-check <certificate-hex-file> --graph <vector.json> [--horizon N]` (design D8): re-check a
+stored Certificate against the graph of a vector's commits. Exit 0 passed, 1 failed (the step is
+named), 3 unverifiable, 2 a malformed argument. -/
+def certCheck (args : List String) : IO UInt32 := do
+  let some file := args.head? | IO.eprintln "cert-check: a Certificate file is required"; return 2
+  let some gpath := argOf args "--graph" | IO.eprintln "cert-check: --graph <vector.json> is required"; return 2
+  let horizon : Int := ((argOf args "--horizon" >>= String.toInt?).getD 0)
+  let hex := (← IO.FS.readFile file).trimAscii.toString
+  let some bs := Cert.hexBytes hex | IO.eprintln "cert-check: the Certificate file is not hex"; return 2
+  let some c := Cert.decodeCert bs | IO.eprintln "cert-check: the Certificate does not decode"; return 2
+  let j ← match Json.parse (← IO.FS.readFile gpath) with
+    | .ok j => pure j
+    | .error e => IO.eprintln s!"cert-check: {gpath}: {e}"; return 2
+  let req ← match parseRequest (j.getObjValD "request") with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"cert-check: {e}"; return 2
+  let (g, _) := Sc.replay blake3 req.commits
+  let r ← Cert.checkCertificate g horizon c
+  IO.println r.show
+  return (match r with | .passed => 0 | .failed _ _ => 1 | .unverifiable _ => 3)
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | "gen" :: rest => gen rest
+  | "cert-check" :: rest => certCheck rest
   | "serve" :: _ => serveLoop (← IO.getStdin) (← IO.getStdout); return 0
   | "check-small" :: rest => checkSmall rest
   | _ => IO.eprintln "usage: metastrudel-ref (gen --seed N --count K --out DIR | serve | check-small [--disable RULE] [--depth D] [--no-compact] | check-small --typing [--disable-affected N] [--source NAME] | check-small --reasoning [--neg-reads-current])"; return 2

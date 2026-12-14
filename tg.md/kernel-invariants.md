@@ -194,7 +194,7 @@ Shipped `q:Builtin` atoms (declared type `q:Builtin`), with their surface spelli
 
 <rule id="chk-vocab-table" strength="must">
 
-The shipped `chk:` vocabulary of M6 is 16 Elements with ids in `[40960, 41024)` (40960 to 40975 used), each with home Root and the prelude's intervals. The ids are append-only like `q:`'s. No `chk:` link type is a Membership type or a `sub_of` subtype of one.
+The shipped `chk:` vocabulary of M6 is 17 Elements with ids in `[40960, 41024)` (40960 to 40976 used), each with home Root and the prelude's intervals. The ids are append-only like `q:`'s. No `chk:` link type is a Membership type or a `sub_of` subtype of one.
 
 | Id | Element | Shape | Declared type |
 |---|---|---|---|
@@ -203,8 +203,9 @@ The shipped `chk:` vocabulary of M6 is 16 Elements with ids in `[40960, 41024)` 
 | 40962–40973 | `chk:carrier`, `chk:subject`, `chk:context`, `chk:refined`, `chk:predicate`, `chk:judgedAt`, `chk:outcome`, `chk:steps`, `chk:stepLimit`, `chk:engine`, `chk:certificate`, `chk:note` | Atom | LinkType |
 | 40974 | `chk:mode` | Atom | LinkType |
 | 40975 | `chk:frameDigest` | Atom | LinkType |
+| 40976 | `chk:lfSource` | Atom | LinkType |
 
-`chk:Ledger` homes every Verdict; a Verdict is an Atom of type `chk:Verdict` with the Links of the other types ([[tg.md/adr/0061-offline-verdicts-are-data]]). `chk:mode` marks the mode Str on an `external` Link ([[tg.md/adr/0064-external-predicates-are-prelude-links]]), and `chk:frameDigest` holds the digest of the judging view a Verdict was judged in ([[tg.md/adr/0070-verdict-currency-by-frame-digest]]).
+`chk:Ledger` homes every Verdict; a Verdict is an Atom of type `chk:Verdict` with the Links of the other types ([[tg.md/adr/0061-offline-verdicts-are-data]]). `chk:mode` marks the mode Str on an `external` Link ([[tg.md/adr/0064-external-predicates-are-prelude-links]]), and `chk:frameDigest` holds the digest of the judging view a Verdict was judged in ([[tg.md/adr/0070-verdict-currency-by-frame-digest]]). `chk:lfSource` is a Str Link from a checking predicate's Atom to its LF source, the signature a Certificate is checked against ([[tg.md/adr/0063-certificates-state-derivability-from-listed-facts]]).
 
 </rule>
 
