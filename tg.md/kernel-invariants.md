@@ -88,7 +88,7 @@ Every element has exactly one layer, computed by one fixed function, and the Met
 
 The layer of an element is given by the first case that applies:
 
-1. A prelude element is Meta.
+1. A prelude element, and a shipped link type (the `q:` link types and Attributes `[32800, 32825)` and the `chk:` link types `[40962, 40977)`), is Meta.
 2. A Link has the layer of its subject. A Link whose subject chain does not reach an Atom within as many steps as the graph has elements has no layer.
 3. An Atom whose declared type is the prelude type Type, LinkType, Role, Attribute, Signature or Parameter is Schema.
 4. An Atom whose declared type is the prelude type Node, Edge or Context is Data.

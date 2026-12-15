@@ -161,7 +161,7 @@ def dataTypes : List Id := [P.Node, P.Edge, P.Context]
 def layerF (S : List Element) : Nat → Element → Option Layer
   | 0, _ => none
   | n + 1, e =>
-    if isPreludeId e.id then some .meta_
+    if isMetaId e.id then some .meta_
     else match e.link with
       | some (s, _) => match PS.find S s with
         | some se => layerF S n se

@@ -15,6 +15,10 @@ Request whose commits build the graph, kernel-checked) and a kind:
 * `commit-tx`: the commit `then` (a Request with one commit) through `chkTx refJudge`; `reasoner`
   false leaves the ElpiChecker unavailable.
 * `drain`: the Ledger delta `drain refJudge` computes at `time`.
+* `history`: `steps`, each one of `{"commit": Request, "reasoner": bool}` (a client commit through
+  `chkTx refJudge`; a rejected one leaves the graph), `{"drain": t}` (the Ledger commit of
+  `drain refJudge` at `t`, applied), `{"obligations": true}`, `{"pending": true}` and
+  `{"verdicts": true}` (each live Verdict with its currency). The reply lists one result per step.
 * `cert`: `op` `check` re-checks the Certificate `certificate` (hex); `op` `build` builds one for the
   obligation `obligation` from the LF source `rules` and the goal `goal`.
 -/
@@ -59,6 +63,51 @@ def judgeJ (g : Graph) (o : Obligation) : IO Json := do
   pure (Json.mkObj [("obligation", obJ o), ("outcome", Json.str (outcomeStr r.outcome)),
     ("steps", toJson r.steps), ("frameDigest", Json.str (digestHex f))])
 
+/-- The checking predicates that load: those a `q:arity` Link of 2 describes in `L` (the reference
+has no LF check to run, so the loading rule is the arity). -/
+def loadsOf (L : List Element) (p : Id) : Bool :=
+  L.any fun e => e.type == Q.arity && (match e.link with | some (s, .val (.int 2)) => s == p | _ => false)
+
+/-- The composed Checker of a `commit-tx` request: with or without the reasoner. -/
+def checkerOf (reasoner : Bool) : Cand → List Violation :=
+  if reasoner then fun c => Check.chkTx Check.refJudge (some (loadsOf c.post.liveSet)) c
+  else Check.chkTxNoReasoner
+
+def verdictJ (g : Graph) (v : Verdict) : Json :=
+  Json.mkObj ([("obligation", obJ v.ob), ("outcome", Json.str v.outcome.name), ("judgedAt", toJson v.judgedAt),
+    ("limit", toJson v.limit), ("engine", Json.str v.engine),
+    ("current", Json.bool (Check.current.check g v))] ++
+    (match v.cert with | some c => [("certificate", Json.str (Cert.bytesHex c))] | none => []) ++
+    (match v.note with | some n => [("note", Json.str n)] | none => []))
+
+/-- One step of a `history` request: the graph after it and its result. -/
+def stepOf (g : Graph) (s : Json) : Except String (Graph × Json) :=
+  match s.getObjVal? "commit" with
+  | .ok c => do
+    let r ← parseRequest c
+    match r.commits with
+    | [(d, clock)] =>
+      match Typing.commitChecked (checkerOf ((s.getObjValD "reasoner") != Json.bool false)) blake3 g d clock with
+      | .ok (g', res) => pure (g', Json.mkObj [("ok", Json.bool true), ("lastTx", toJson res.tx)])
+      | .error vs => pure (g, Json.mkObj [("ok", Json.bool false), ("violations", Json.arr (vs.map violationJ).toArray)])
+    | _ => throw "a `commit` step needs exactly one commit"
+  | .error _ =>
+  match s.getObjVal? "drain" with
+  | .ok t =>
+    let t : Int := (t.getInt?.toOption).getD 0
+    let d := Check.drain Check.refJudge g t
+    match commit blake3 g d t with
+    | .ok (g', _) => pure (g', Json.mkObj [("ok", Json.bool true), ("delta", Json.arr (d.map opJ).toArray)])
+    | .error vs => pure (g, Json.mkObj [("ok", Json.bool false), ("violations", Json.arr (vs.map violationJ).toArray)])
+  | .error _ =>
+    if s.getObjVal? "obligations" |>.isOk then
+      pure (g, Json.mkObj [("obligations", Json.arr ((Check.liveObligations g).map obJ).toArray)])
+    else if s.getObjVal? "pending" |>.isOk then
+      pure (g, Json.mkObj [("pending", Json.arr ((Check.pending g).map obJ).toArray)])
+    else if s.getObjVal? "verdicts" |>.isOk then
+      pure (g, Json.mkObj [("verdicts", Json.arr ((Check.liveVerdicts g).map (verdictJ g)).toArray)])
+    else throw "unknown history step"
+
 /-- Answer one request. -/
 def serveCheck (j : Json) : IO Json := do
   let kind := (j.getObjValD "kind").getStr?.toOption.getD ""
@@ -85,9 +134,7 @@ def serveCheck (j : Json) : IO Json := do
       | .ok r =>
         match r.commits with
         | [(d, clock)] =>
-          let loads : Option (Id → Bool) :=
-            if (j.getObjValD "reasoner") == Json.bool false then none else some fun _ => true
-          match Typing.commitChecked (Check.chkTx Check.refJudge loads) blake3 g d clock with
+          match Typing.commitChecked (checkerOf ((j.getObjValD "reasoner") != Json.bool false)) blake3 g d clock with
           | .ok (_, res) => return Json.mkObj [("ok", Json.bool true), ("lastTx", toJson res.tx)]
           | .error vs => return Json.mkObj [("ok", Json.bool false), ("violations", Json.arr (vs.map violationJ).toArray)]
         | _ => return err "`then` needs exactly one commit"
@@ -118,6 +165,15 @@ def serveCheck (j : Json) : IO Json := do
           | .certificate c _ => return Json.mkObj [("certificate", Json.str (Cert.bytesHex (Cert.encodeCert c)))]
           | .noAnswer => return Json.mkObj [("noAnswer", Json.bool true)]
           | .failed m => return err m
+    | "history" =>
+      let steps := ((j.getObjValD "steps").getArr?.toOption).getD #[]
+      let mut gg := g
+      let mut out := #[]
+      for st in steps do
+        match stepOf gg st with
+        | .error e => return err e
+        | .ok (g', r) => gg := g'; out := out.push r
+      return Json.mkObj [("steps", Json.arr out)]
     | k => return err s!"unknown kind {k}"
 
 end Metastrudel.Check.RefServe

@@ -86,6 +86,16 @@ def preludeIds : List Id := prelude.map (·.id)
 
 def isPreludeId (i : Id) : Bool := preludeIds.contains i
 
+/-- The ids of the shipped link types: the `q:` link types and Attributes `[32800, 32825)` and the
+`chk:` link types `[40962, 40977)` (design D1 of `add-certified-checking`). -/
+def isShippedLinkTypeId (i : Id) : Bool :=
+  (32800 ≤ i.raw && i.raw < 32825) || (40962 ≤ i.raw && i.raw < 40977)
+
+/-- An Element of the Meta layer by id: a prelude Element, or a shipped link type. A shipped link
+type is Meta like the prelude's, so that a Link of it may sit on a Schema Element (the `chk:mode`
+Link on an `external` Link, whose subject is a Type). -/
+def isMetaId (i : Id) : Bool := isPreludeId i || isShippedLinkTypeId i
+
 #guard prelude.length == 38
 #guard preludeIds.eraseDups.length == 38
 -- id 34 is M6's `external`, an Atom of declared type LinkType (the base version of the first 37 does not change)

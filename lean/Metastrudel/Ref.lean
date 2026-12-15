@@ -10,6 +10,7 @@ import Metastrudel.Frontend.EvalRef
 import Metastrudel.Cert.Edb
 import Metastrudel.Cert.Check
 import Metastrudel.Check.RefServe
+import Metastrudel.Check.ChkVectors
 
 /-!
 # `metastrudel-ref`: the executable Lean reference
@@ -129,6 +130,26 @@ def gen (args : List String) : IO UInt32 := do
       bad := bad ++ [s!"frontend-eval:{name}"]
     writeJson (outFe / (name ++ ".json")) j
   IO.println s!"wrote {Frontend.EvalRef.vectors.length} frontend-eval vectors to {outFe}"
+  -- certified checking (add-certified-checking task 5.2): `serve` requests and the reference's replies
+  let ccVectors ← Check.ChkVectors.allVectors
+  for n in ccVectors do
+    let reply ← Check.RefServe.serveCheck n.request
+    if (reply.getObjValD "error") != Json.null then bad := bad ++ [s!"certified-checking:{n.scenario}"]
+    let twin : List (String × Json) ← match n.twin with
+      | none => pure []
+      | some t =>
+        let r2 ← Check.RefServe.serveCheck t
+        let digests (r : Json) : List Json :=
+          ((r.getObjValD "judged").getArr?.toOption.getD #[]).toList.map (·.getObjValD "frameDigest")
+        -- a `judged` reply: the digests agree; any other reply (a built Certificate): the replies are equal
+        let same := if (digests reply).isEmpty then r2 == reply else digests r2 == digests reply
+        if !same || (r2.getObjValD "error") != Json.null then bad := bad ++ [s!"certified-checking:{n.scenario}: twin"]
+        pure [("twin", Json.mkObj [("request", t), ("expected", r2)])]
+    writeJson (out / "certified-checking" / Vectors.slug n.requirement / (Vectors.slug n.scenario ++ ".json"))
+      (Json.mkObj (([("format", toJson (3 : Nat)), ("capability", Json.str "certified-checking"),
+        ("requirement", Json.str n.requirement), ("scenario", Json.str n.scenario),
+        ("request", n.request), ("expected", reply)] : List (String × Json)) ++ twin))
+  IO.println s!"wrote {ccVectors.length} certified-checking vectors to {out}"
   unless bad.isEmpty do
     IO.eprintln s!"error: a fixture or GIVEN commit was rejected in: {bad}"
     return 1
@@ -144,7 +165,7 @@ partial def serveLoop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit :
       | .ok j =>
         if j.getObjValD "kind" == Json.str "frontend-eval" then
           pure (Frontend.EvalRef.serveJson j)
-        else if ["obligations", "judge", "commit-tx", "drain", "cert"].any
+        else if ["obligations", "judge", "commit-tx", "drain", "history", "cert"].any
             (fun k => j.getObjValD "kind" == Json.str k) then
           Check.RefServe.serveCheck j
         else

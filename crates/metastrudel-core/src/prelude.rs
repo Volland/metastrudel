@@ -60,6 +60,19 @@ pub fn is_prelude_id(i: Id) -> bool {
     PRELUDE_ROWS.iter().any(|r| r.0 == i.0)
 }
 
+/// The ids of the shipped link types: the `q:` link types and Attributes `[32800, 32825)` and the
+/// `chk:` link types `[40962, 40977)` (add-certified-checking design D1).
+pub fn is_shipped_link_type_id(i: Id) -> bool {
+    (32800..32825).contains(&i.0) || (40962..40977).contains(&i.0)
+}
+
+/// An Element of the Meta layer by id: a prelude Element, or a shipped link type. A shipped link
+/// type is Meta like the prelude's, so that a Link of it may sit on a Schema Element (the
+/// `chk:mode` Link on an `external` Link, whose subject is a Type).
+pub fn is_meta_id(i: Id) -> bool {
+    is_prelude_id(i) || is_shipped_link_type_id(i)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

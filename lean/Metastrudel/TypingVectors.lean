@@ -126,8 +126,8 @@ def typingVectors : List TVec := [
     [link 72902 lib 29 ageT (.val (Value.mkDec 5 1))],
   tvec "Refinement well-formedness" "Predicate without a base" [[atom 72910 lib 2]]
     [link 72911 lib 33 72910 (str "[A-Z]+")],
-  tvec "Refinement well-formedness" "Refinement of an atom type" [[atom adult lib 2]]
-    [link 72921 lib 13 adult (ref person)],
+  tvec "Refinement well-formedness" "Refinement of an atom type" [[atom adult lib 2, link 72921 lib 13 adult (ref person)]]
+    [link 72922 lib 29 adult (int 18)],
   tvec "Refinement well-formedness" "Refinement cycle" [[atom 72930 lib 2, atom 72931 lib 2, link 72932 lib 13 72931 (ref 24), link 72933 lib 13 72930 (ref 72931)]]
     [link 72934 lib 13 72931 (ref 72930)],
   tvec "Subtyping into a value type" "Subtyping into a refined type is rejected" [ageRefInt ++ [link 72940 lib 29 ageT (int 18), atom 72941 lib 2, link 72942 lib 13 72941 (ref 22), link 72943 lib 30 72941 (int 19)]]

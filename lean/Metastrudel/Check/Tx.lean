@@ -212,6 +212,12 @@ def chkTx (J : Judge Frame) (loads : Option (Id → Bool)) (c : Cand) : List Vio
   txCheck (txGuard loads .client c) (fastCheck c)
     (fun _ => elpiViolations J frame c.post (commitObligations c))
 
+/-- The composed Checker of a store opened without the lean-elpi reasoner: the tx guard (which
+reports each `external` Link as unavailable) and the FastChecker, then every commit-mode obligation
+as `external-unavailable` (design D5). -/
+def chkTxNoReasoner (c : Cand) : List Violation :=
+  txCheck (txGuard none .client c) (fastCheck c) (fun _ => unavailable (commitObligations c))
+
 theorem chkTx_ledgerWrite {J : Judge Frame} {loads : Option (Id → Bool)} {c : Cand}
     (h : chkTx J loads c = []) : ledgerWrite c = [] := by
   obtain ⟨hg, -, -⟩ := txCheck_nil_iff.1 h

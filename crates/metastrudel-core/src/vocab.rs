@@ -203,6 +203,19 @@ mod tests {
         assert!(is_shipped_element(&v[0]));
     }
 
+    // @tg: verifies:: [[openspec:certified-checking#External predicate#Well-formed commit-mode predicate]] {level: unit}
+    #[test]
+    fn shipped_link_types_are_meta_by_id() {
+        use crate::prelude::{is_meta_id, is_shipped_link_type_id};
+        for e in vocab().into_iter().chain(chk_vocab()) {
+            let lt = e.ty == p::LINK_TYPE || e.ty == p::ATTRIBUTE;
+            assert_eq!(is_shipped_link_type_id(e.id), lt, "{:?}", e.id);
+            assert_eq!(is_meta_id(e.id), lt, "{:?}", e.id);
+        }
+        assert!(is_meta_id(Id(34)) && is_meta_id(CHK_MODE));
+        assert!(!is_meta_id(CHK_LEDGER) && !is_meta_id(Id(32768)));
+    }
+
     fn is_shipped_q(i: Id) -> bool {
         VOCAB_ROWS.iter().any(|r| r.0 == i.0)
     }

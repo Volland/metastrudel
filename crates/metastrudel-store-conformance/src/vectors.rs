@@ -1259,8 +1259,10 @@ pub fn vector_paths(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
             for e in rd.flatten() {
                 let p = e.path();
                 if p.is_dir() {
-                    // `cert-base` holds golden data for `mkEdb` and `mkStatement`, not request vectors
-                    if p.file_name().and_then(|n| n.to_str()) != Some("cert-base") {
+                    // `certified-checking` holds `serve` requests (obligations, judge, commit-tx, drain,
+                    // history, cert) and the golden data of `cert-base`, not request vectors; the
+                    // ElpiChecker and `metastrudel-tx` replay them (add-certified-checking 8.x)
+                    if p.file_name().and_then(|n| n.to_str()) != Some("certified-checking") {
                         walk(&p, out);
                     }
                 } else if p.extension().is_some_and(|x| x == "json")

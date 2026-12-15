@@ -392,6 +392,11 @@ def base : List Element := prelude ++ shipped
 #guard qVocab.length == 141
 #guard qVocabIds.eraseDups.length == 141
 #guard qVocabIds.all fun i => 2 ^ 15 ≤ i.raw && i.raw < 2 ^ 16
+-- the shipped link types are exactly the ids `isShippedLinkTypeId` names
+#guard (qVocab ++ chkVocab).filter (fun e => e.type == P.LinkType || e.type == P.Attribute) |>.map (·.id) |>
+  fun l => l.all isShippedLinkTypeId && ((List.range 25).all fun k => l.contains ⟨32800 + k⟩) &&
+    ((List.range 15).all fun k => l.contains ⟨40962 + k⟩)
+#guard (qVocab ++ chkVocab).all fun e => isShippedLinkTypeId e.id == (e.type == P.LinkType || e.type == P.Attribute)
 #guard qVocabIds.all fun i => !isPreludeId i
 #guard (qVocabNames.map (·.1)) == qVocabIds
 #guard qVocab.all fun e => e.home == P.Root && e.valid == Interval.always && e.tx == preludeTx

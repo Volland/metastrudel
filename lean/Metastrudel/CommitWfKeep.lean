@@ -452,7 +452,7 @@ theorem K.layerF_keep : ∀ n (e : Element) l, e ∈ c.G → e.id ∉ c.C → la
   | 0, _, _, _, _, h => by simp [layerF] at h
   | n + 1, e, l, he, hC, h => by
     simp only [layerF] at h ⊢
-    by_cases hp : isPreludeId e.id = true
+    by_cases hp : isMetaId e.id = true
     · simpa [hp] using h
     · simp only [hp, Bool.false_eq_true, ite_false] at h ⊢
       cases hl : e.link with

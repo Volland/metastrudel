@@ -4,7 +4,7 @@
 //! differential tests compare this module with `metastrudel-ref`.
 
 use crate::identity::{self, canon_entries, enc_ke, HashFn, KeyEntry};
-use crate::prelude::{self as p, is_prelude_id};
+use crate::prelude::{self as p, is_meta_id, is_prelude_id};
 use crate::types::*;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -558,7 +558,7 @@ fn layer_f(s: &Present, fuel: usize, e: &Element) -> Option<Layer> {
     if fuel == 0 {
         return None;
     }
-    if is_prelude_id(e.id) {
+    if is_meta_id(e.id) {
         return Some(Layer::Meta);
     }
     match &e.link {
@@ -2102,6 +2102,27 @@ mod tests {
             Rule::Kernel(RuleId::NoUpdate).index()
                 < Rule::Typing(TypingRuleId::AllowedType).index()
         );
+    }
+
+    // @tg: verifies:: [[openspec:certified-checking#External predicate#Well-formed commit-mode predicate]] {level: unit}
+    // A shipped link type is Meta, so the `chk:mode` Link on an `external` Link (whose subject is a
+    // Type, so a Schema Element) passes the `layer` rule.
+    #[test]
+    fn mode_link_on_an_external_link_is_layer_ok() {
+        let h: HashFn = crate::identity::blake3;
+        let base = vec![
+            atom(70000, p::ROOT, p::TYPE),  // Email
+            atom(70001, p::ROOT, p::TYPE),  // the checking predicate's atom
+        ];
+        let (g, _) = commit_graph(h, &crate::vocab::base(), &base, 100).unwrap();
+        let ext = link(70002, p::EXTERNAL, Id(70000), Term::Ref(Id(70001)));
+        let mode = link(
+            70003,
+            crate::vocab::CHK_MODE,
+            Id(70002),
+            Term::Val(Value::str("commit 1000")),
+        );
+        assert!(commit_graph(h, &g, &[ext, mode], 200).is_ok());
     }
 
     // @tg: verifies:: [[openspec:kernel#Meta link shapes#Unparsable pattern]] {level: unit}

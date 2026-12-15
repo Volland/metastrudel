@@ -228,7 +228,7 @@ theorem homeReach_fuel {S : List Element} {n : Nat} {x : Id} (h : homeReach S n 
 /-! ## `layerF` -/
 
 def layerNxt (S : List Element) (e : Element) : Option Element :=
-  if isPreludeId e.id then none
+  if isMetaId e.id then none
   else match e.link with
     | some (s, _) => PS.find S s
     | none => if schemaTypes.contains e.type then none else if dataTypes.contains e.type then none
@@ -292,7 +292,7 @@ theorem layerF_stops (S : List Element) : ∀ n e l, layerF S n e = some l →
   | 0, e, l, h => by simp [layerF] at h
   | n + 1, e, l, h => by
     simp only [layerF] at h
-    by_cases hp : isPreludeId e.id = true
+    by_cases hp : isMetaId e.id = true
     · exact ⟨0, by omega, e, rfl, by simp [layerNxt, hp]⟩
     · simp only [hp, Bool.false_eq_true, ite_false] at h
       cases hl : e.link with

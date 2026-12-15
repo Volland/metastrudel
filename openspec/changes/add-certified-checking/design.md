@@ -318,7 +318,7 @@ No axiom is added.
 
 ### D9. Determinism and the reference bridge
 
-`metastrudel-ref serve` gains request kinds: `obligations` (from M1), `judge` (`refJudge` per obligation, with steps used), `commit-tx` (a commit through `txCheck`), `drain` (the Ledger delta) and `cert` (build and check). Vectors land in `testvectors/v1/certified-checking/<requirement>/<scenario>.json`, plus `chk-vocabulary.json` and a Certificate corpus with tampered variants.
+`metastrudel-ref serve` gains request kinds: `obligations` (from M1), `judge` (`refJudge` per obligation, with steps used), `commit-tx` (a commit through `txCheck`), `drain` (the Ledger delta), `history` (a sequence of client commits, drains and listings over one graph, for currency and replacement) and `cert` (build and check). Vectors land in `testvectors/v1/certified-checking/<requirement>/<scenario>.json`, plus `chk-vocabulary.json` and a Certificate corpus with tampered variants.
 
 Rust and Lean call the same lean-elpi engine, so the differential tests exercise everything around it: obligation sets (including `commitObligations` after Schema and clause edits), the `FrameView` (its full scans and digest against Lean's `frame` and `frameDigest`), outcome mapping, violation sets, composition, Verdict encoding, currency (with compaction in the generator) and `drain`. Generators extend M0's with signatures that carry External predicates over a small library of checking predicates (always true, always false, a loop, a depth-bounded search with a known step count, a predicate calling an undefined one, an LF predicate), on Value and on Element subjects, and with client Links aimed at Verdicts. Each case runs with slice sizes 1, 64 and N, with N not a multiple of the slice, and with 1 and 4 Lean workers.
 

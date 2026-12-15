@@ -1828,3 +1828,23 @@ A normaliser (`tools/w3c_sparql_prep.py`, `tools/tck_cypher_prep.py`) turns the 
 The loaders keep schema apart from data. For SPARQL the default graph is a Context that is the request scope, each named graph a Context homed in it, and types, link types, Attributes and names are homed in the same scope so that derived typing sees them. For Cypher the nodes, relationships and properties are homed in a data Context that is the request scope and the schema is homed in Root, so `MATCH (n)` returns nodes and no type atom. Typing still reaches across homes there.
 
 Two deviation reasons were added to the closed list by the first runs: `nested-graph`, because a `GRAPH` inside a `GRAPH` reads Contexts that are members of the outer graph (ADR 0046), and `unknown-name`, because a name that no data holds is an error and not an empty answer.
+
+## Shipped link types are in the Meta layer
+
+A shipped link type has the Meta layer, like a prelude one, so a Link of it may sit on a Schema Element: the `chk:mode` Link on an `external` Link, whose subject is a Type, passes the layer rule.
+
+Before this change only the 38 prelude ids were Meta. An `external` Link has a Type as its subject, so it is a Schema element, and a Link of type `chk:mode` on it needs a type above Schema; `chk:mode`, a shipped LinkType, was Schema too, so every commit of an External predicate with its mode was rejected with `layer`. The vectors of add-certified-checking 5.2 showed it.
+
+The rule is by id: the `q:` link types and Attributes `[32800, 32825)` and the `chk:` link types `[40962, 40977)`. Shipped Atoms and Types (`q:Library`, `chk:Ledger`, `chk:Verdict`) keep the layer they had. The Lean function `isMetaId` and the Rust `is_meta_id` agree, and `isShippedLinkTypeId` is checked against the vocabularies.
+
+- motivated_by:: [[decisions#Shipped vocabulary as the initial graph]]
+
+## Certified-checking vectors are serve requests with the reference's reply
+
+A certified-checking vector (format 3, under `testvectors/v1/certified-checking/`) holds a `serve` request of design D9 and the reference's reply, which the Rust ElpiChecker, `metastrudel-tx` and the offline checker replay and compare.
+
+The request kinds are `obligations`, `judge`, `commit-tx`, `drain`, `cert` and `history`, a sequence of client commits, drains and listings over one graph, which the currency, replacement and Ledger scenarios need. The graph is committed through the kernel only, so a fixture may hold what the Checker would refuse. A `twin` request must give the same frame digests (or the same bytes, for a built Certificate).
+
+`metastrudel-ref gen` writes the 54 vectors and reproduces them byte for byte; the Certificate corpus holds a passing Certificate and its tampered variants (proof, signature, axioms, facts, horizon). Scenarios that need a fault, a timing, a restart, the Rust API or a compaction have no vector and are listed in `ChkVectors.skipped` with the reason. The Rust walker of the v1 corpus skips this directory.
+
+- motivated_by:: [[decisions#The reference judge runs lean-elpi over the Frame and stops at its first answer]]
