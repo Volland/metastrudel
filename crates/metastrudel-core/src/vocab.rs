@@ -73,6 +73,7 @@ pub fn vocab() -> Vec<Element> {
 }
 
 // @tg: implements:: [[openspec:certified-checking#Verdict records]]
+// @tg: implements:: [[openspec:certified-checking#Checking vocabulary]]
 /// The shipped `chk:` elements, in the order of the Lean table (atoms: the Context `chk:Ledger`,
 /// the type `chk:Verdict` and the Verdict, mode and digest link types).
 pub fn chk_vocab() -> Vec<Element> {

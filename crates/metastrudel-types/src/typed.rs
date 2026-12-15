@@ -17,23 +17,9 @@ use std::sync::Arc;
 
 /* ---------- External predicates (design D1, D8) ---------- */
 
-/// The mode of an External predicate, with its budget (ADR 0064).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum ExtMode {
-    Commit(u128),
-    Offline(u128),
-}
-
-/// One need for a subject to meet an External predicate (M6 judges it).
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
-pub struct Obligation {
-    pub pred: Id,
-    pub mode: ExtMode,
-    pub ctx: Id,
-    pub carrier: Id,
-    pub subject: Term,
-    pub refined: Id,
-}
+// The mode and the Obligation are the core's (`metastrudel_core::check`): the ElpiChecker, which
+// depends on the core only, judges them (add-certified-checking 6.1).
+pub use metastrudel_core::check::{parse_mode, Mode as ExtMode, Obligation};
 
 /// How External predicates are judged (`ExtJudge` in Lean).
 pub type ExtJudge<'a> = &'a dyn Fn(&Obligation) -> bool;
@@ -147,26 +133,6 @@ pub enum Pred {
     Length(Value),
     Pattern(Value),
     External(Id, ExtMode),
-}
-
-fn parse_nat(b: &str) -> Option<u128> {
-    if b.is_empty() || !b.bytes().all(|c| c.is_ascii_digit()) {
-        None
-    } else {
-        b.parse().ok().or(Some(u128::MAX))
-    }
-}
-
-/// `parseMode`: `commit N` or `offline N`.
-pub fn parse_mode(v: &Value) -> Option<ExtMode> {
-    let Value::Str(b) = v else { return None };
-    if let Some(n) = b.strip_prefix("commit ") {
-        parse_nat(n).map(ExtMode::Commit)
-    } else if let Some(n) = b.strip_prefix("offline ") {
-        parse_nat(n).map(ExtMode::Offline)
-    } else {
-        None
-    }
 }
 
 /// `modeOf`: the first present Link on `x` whose object parses as a mode, else `commit 0`.

@@ -1848,3 +1848,15 @@ The request kinds are `obligations`, `judge`, `commit-tx`, `drain`, `cert` and `
 `metastrudel-ref gen` writes the 54 vectors and reproduces them byte for byte; the Certificate corpus holds a passing Certificate and its tampered variants (proof, signature, axioms, facts, horizon). Scenarios that need a fault, a timing, a restart, the Rust API or a compaction have no vector and are listed in `ChkVectors.skipped` with the reason. The Rust walker of the v1 corpus skips this directory.
 
 - motivated_by:: [[decisions#The reference judge runs lean-elpi over the Frame and stops at its first answer]]
+
+## The ElpiChecker judges each commit-mode obligation over its own Frame on the reserved lane
+
+`ElpiChecker` (in `metastrudel-reason-elpi`) sums the commit budgets, applies the 50,000,000-step cap, then judges each obligation on lean-elpi over a `FrameView` with exactly N steps and an answer limit of one, mapping the result by a total table.
+
+The obligation, mode, outcome, report and `FrameView` are the core's (`metastrudel-core::check`), so the reasoner crate still depends on the core, the codec and `lean-sys` only. `metastrudel-types` re-exports `Obligation` and `ExtMode`, and its `parse_mode` is now the strict grammar of design D1. The `Rule` enum gains the `tx` rule ids; infrastructure faults are the store's `CheckError`, not outcomes.
+
+Judging runs forced on lean-elpi, as the reference does, on `Lane::Reserved`, with a thread per obligation up to the available parallelism; the report is normalised, so order and parallelism cannot show. A `commit 0` obligation is `budget` without a solve. A checking predicate that Calls `of` or another engine's relation needs a `CallHandler`, given by `with_calls`; the TxChecker wires it (task 7.1).
+
+The vectors check both halves against the reference: the Rust `FrameView` digest, the outcome and the steps of every `judge` vector equal the Lean ones.
+
+- motivated_by:: [[decisions#The reference judge runs lean-elpi over the Frame and stops at its first answer]]

@@ -17,6 +17,7 @@
 //! and `metastrudel-lean-sys`, and on no store, query or other reasoner crate
 //! (`scripts/check-reasoner-deps.sh`).
 
+pub mod checker;
 pub mod host;
 
 use host::{HostCtx, Inner};
@@ -41,6 +42,7 @@ pub struct ElpiReasoner {
     pool: &'static Pool,
     slice: u64,
     forced: bool,
+    lane: Lane,
 }
 
 impl ElpiReasoner {
@@ -52,6 +54,7 @@ impl ElpiReasoner {
             pool,
             slice: DEFAULT_SLICE,
             forced: false,
+            lane: Lane::Offline,
         })
     }
 
@@ -65,6 +68,7 @@ impl ElpiReasoner {
             pool: Box::leak(Box::new(pool)),
             slice: DEFAULT_SLICE,
             forced: false,
+            lane: Lane::Offline,
         })
     }
 
@@ -74,6 +78,7 @@ impl ElpiReasoner {
             pool,
             slice: DEFAULT_SLICE,
             forced: false,
+            lane: Lane::Offline,
         }
     }
 
@@ -82,6 +87,13 @@ impl ElpiReasoner {
     // @tg: implements:: [[openspec:reasoning#Engines agree where lean-elpi terminates]]
     pub fn forced(mut self) -> ElpiReasoner {
         self.forced = true;
+        self
+    }
+
+    /// Run on another lane of the pool: the checker of a commit uses [`Lane::Reserved`], so an
+    /// offline solve never holds the worker a commit waits for (ADR 0088).
+    pub fn on_lane(mut self, lane: Lane) -> ElpiReasoner {
+        self.lane = lane;
         self
     }
 
@@ -336,7 +348,7 @@ impl ElpiReasoner {
         // request (the callback, the context) outlives the call, which blocks until it returns.
         let Some((status, body)) = self
             .pool
-            .run_until(Lane::Offline, give_up, move || unsafe {
+            .run_until(self.lane, give_up, move || unsafe {
                 sys::call_raw(f, &bytes)
             })
             .map_err(|e| ReasonError::Runtime(format!("the Lean call failed: {e:?}")))?

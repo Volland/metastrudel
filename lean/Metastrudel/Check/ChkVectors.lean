@@ -122,7 +122,12 @@ transaction time, which the Frame (it holds valid intervals) would then see. -/
 def alwaysValid (d : Delta) : Delta :=
   d.map fun | .assert n => .assert { n with valid := some ⟨5, none⟩ } | o => o
 
-def av (cs : List (Delta × Timestamp)) : List (Delta × Timestamp) := cs.map fun (d, t) => (alwaysValid d, t)
+/-- The fixture with every valid interval explicit, so that no Element starts at its transaction
+time: the clauses stay as they are (a content-addressed Element is valid always), and the commit
+times are multiplied by `k`. -/
+def digestSetup (k : Int) : List (Delta × Timestamp) :=
+  [(alwaysValid schema, 100 * k), (alwaysValid mine, 200 * k), (prog rulesText, 300 * k),
+   (alwaysValid (extOps extL "commit 1000"), 400 * k)]
 
 /-! ## The vectors a reply decides -/
 
@@ -168,9 +173,8 @@ def vectors : List CV :=
     cv "Checking predicates load" "Loading is checked alongside a FastChecker violation"
       (commitTx baseNoExt (extOps extL "commit 1000" threeE ++ [link 75010 team42 emailAttr alice (.val (.int 5))])),
     -- Frame digest
-    { request := judge (av (baseExt ++ [([team42Mail], 500)])) [emailOb 75010 "a@b.c"],
-        twin := some (judge (av (baseNoExt.map (fun (d, t) => (d, t * 3)) ++
-          [(extOps extL "commit 1000", 1200), ([team42Mail], 5000)])) [emailOb 75010 "a@b.c"]),
+    { request := judge (digestSetup 1 ++ [(alwaysValid [team42Mail], 500)]) [emailOb 75010 "a@b.c"],
+        twin := some (judge (digestSetup 3 ++ [(alwaysValid [team42Mail], 5000)]) [emailOb 75010 "a@b.c"]),
         requirement := "Frame digest", scenario := "Digest ignores transaction times" },
     -- Commit-mode judgment
     cv "Commit-mode judgment" "Checking predicate holds"

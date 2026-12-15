@@ -154,13 +154,60 @@ impl TypingRuleId {
     }
 }
 
-/// The rule a violation names: a kernel rule or a typing rule (`RuleRef` in
-/// Lean, add-typing design D8). The two name sets are disjoint, so a rule
-/// name in JSON is unambiguous.
+/// Checker rule ids of category `tx`: the tx guard and the ElpiChecker
+/// (add-certified-checking design D8, `TxRuleId` in Lean), in Lean's order.
+// @tg: implements:: [[openspec:certified-checking#Checking rule ids]]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum TxRuleId {
+    ExternalShape,
+    ExternalPredicate,
+    ExternalFails,
+    ExternalBudget,
+    ExternalError,
+    ExternalUnavailable,
+    LedgerWrite,
+    LedgerScope,
+}
+
+impl TxRuleId {
+    pub const ALL: [TxRuleId; 8] = [
+        TxRuleId::ExternalShape,
+        TxRuleId::ExternalPredicate,
+        TxRuleId::ExternalFails,
+        TxRuleId::ExternalBudget,
+        TxRuleId::ExternalError,
+        TxRuleId::ExternalUnavailable,
+        TxRuleId::LedgerWrite,
+        TxRuleId::LedgerScope,
+    ];
+    pub fn name(self) -> &'static str {
+        match self {
+            TxRuleId::ExternalShape => "external-shape",
+            TxRuleId::ExternalPredicate => "external-predicate",
+            TxRuleId::ExternalFails => "external-fails",
+            TxRuleId::ExternalBudget => "external-budget",
+            TxRuleId::ExternalError => "external-error",
+            TxRuleId::ExternalUnavailable => "external-unavailable",
+            TxRuleId::LedgerWrite => "ledger-write",
+            TxRuleId::LedgerScope => "ledger-scope",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<TxRuleId> {
+        TxRuleId::ALL.iter().copied().find(|r| r.name() == s)
+    }
+    pub fn index(self) -> u128 {
+        self as u128
+    }
+}
+
+/// The rule a violation names: a kernel rule, a typing rule or a `tx` rule
+/// (`RuleRef` in Lean, add-typing design D8). The three name sets are
+/// disjoint, so a rule name in JSON is unambiguous.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Rule {
     Kernel(RuleId),
     Typing(TypingRuleId),
+    Tx(TxRuleId),
 }
 
 impl Rule {
@@ -168,19 +215,28 @@ impl Rule {
         match self {
             Rule::Kernel(r) => r.name(),
             Rule::Typing(r) => r.name(),
+            Rule::Tx(r) => r.name(),
         }
     }
     pub fn from_name(s: &str) -> Option<Rule> {
         RuleId::from_name(s)
             .map(Rule::Kernel)
             .or_else(|| TypingRuleId::from_name(s).map(Rule::Typing))
+            .or_else(|| TxRuleId::from_name(s).map(Rule::Tx))
     }
-    /// Kernel rules first, in `RuleId::ALL` order, then typing rules.
+    /// Kernel rules first, in `RuleId::ALL` order, then typing rules, then `tx` rules.
     pub fn index(self) -> u128 {
         match self {
             Rule::Kernel(r) => r.index(),
             Rule::Typing(r) => RuleId::ALL.len() as u128 + r.index(),
+            Rule::Tx(r) => (RuleId::ALL.len() + TypingRuleId::ALL.len()) as u128 + r.index(),
         }
+    }
+}
+
+impl From<TxRuleId> for Rule {
+    fn from(r: TxRuleId) -> Rule {
+        Rule::Tx(r)
     }
 }
 

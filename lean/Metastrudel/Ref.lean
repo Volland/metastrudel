@@ -143,7 +143,10 @@ def gen (args : List String) : IO UInt32 := do
           ((r.getObjValD "judged").getArr?.toOption.getD #[]).toList.map (·.getObjValD "frameDigest")
         -- a `judged` reply: the digests agree; any other reply (a built Certificate): the replies are equal
         let same := if (digests reply).isEmpty then r2 == reply else digests r2 == digests reply
-        if !same || (r2.getObjValD "error") != Json.null then bad := bad ++ [s!"certified-checking:{n.scenario}: twin"]
+        -- a judgment that is an `error` read no rules: the twin would compare nothing
+        let errored := ((reply.getObjValD "judged").getArr?.toOption.getD #[]).any fun x =>
+          x.getObjValD "outcome" == Json.str "error"
+        if !same || errored || (r2.getObjValD "error") != Json.null then bad := bad ++ [s!"certified-checking:{n.scenario}: twin"]
         pure [("twin", Json.mkObj [("request", t), ("expected", r2)])]
     writeJson (out / "certified-checking" / Vectors.slug n.requirement / (Vectors.slug n.scenario ++ ".json"))
       (Json.mkObj (([("format", toJson (3 : Nat)), ("capability", Json.str "certified-checking"),
