@@ -11,7 +11,7 @@ use metastrudel_core::kernel::Delta;
 use metastrudel_core::kernel::{view, Present};
 use metastrudel_core::{identity, AsOf, Violation};
 use metastrudel_core::{CommitResult, Timestamp};
-use metastrudel_core::{ReadView, Store, WriteTx};
+use metastrudel_core::{Store, WriteTx};
 use metastrudel_store_conformance::suite::Harness;
 use metastrudel_store_conformance::vectors::{id_j, parse_request, term_j, violation_j};
 use metastrudel_store_mem::MemStore;

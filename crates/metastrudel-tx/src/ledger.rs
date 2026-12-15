@@ -173,7 +173,7 @@ pub fn verdict_ops(live: &Present, v: &Verdict) -> Vec<Op> {
 }
 
 /// The object of the first live Link of type `t` from `x`.
-fn obj_of<'a>(live: &'a Present, x: Id, t: Id) -> Option<&'a Term> {
+fn obj_of(live: &Present, x: Id, t: Id) -> Option<&Term> {
     live.elems
         .iter()
         .find(|e| e.ty == t && e.subject() == Some(x))
