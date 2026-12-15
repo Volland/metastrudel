@@ -894,6 +894,7 @@ dependencies = [
  "metastrudel-store-mem",
  "metastrudel-store-redb",
  "metastrudel-types",
+ "proptest",
  "serde_json",
  "tempfile",
 ]

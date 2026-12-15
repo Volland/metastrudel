@@ -73,6 +73,15 @@ def checkerOf (reasoner : Bool) : Cand → List Violation :=
   if reasoner then fun c => Check.chkTx Check.refJudge (some (loadsOf c.post.liveSet)) c
   else Check.chkTxNoReasoner
 
+/-- The composed Checker of a `ledger` step: a Ledger commit with the reasoner. -/
+def ledgerCheckerOf : Cand → List Violation :=
+  fun c => Check.chkTxLedger Check.refJudge (some (loadsOf c.post.liveSet)) c
+
+def frameJ (g : Graph) (o : Obligation) : Json :=
+  let f := Check.frame g o
+  Json.mkObj [("obligation", obJ o), ("frameDigest", Json.str (digestHex f)),
+    ("elements", Json.arr (f.map fun x => elementJ x.toElement).toArray)]
+
 def verdictJ (g : Graph) (v : Verdict) : Json :=
   Json.mkObj ([("obligation", obJ v.ob), ("outcome", Json.str v.outcome.name), ("judgedAt", toJson v.judgedAt),
     ("limit", toJson v.limit), ("engine", Json.str v.engine),
@@ -99,6 +108,22 @@ def stepOf (g : Graph) (s : Json) : Except String (Graph × Json) :=
     match commit blake3 g d t with
     | .ok (g', _) => pure (g', Json.mkObj [("ok", Json.bool true), ("delta", Json.arr (d.map opJ).toArray)])
     | .error vs => pure (g, Json.mkObj [("ok", Json.bool false), ("violations", Json.arr (vs.map violationJ).toArray)])
+  | .error _ =>
+  match s.getObjVal? "ledger" with
+  | .ok c => do
+    let r ← parseRequest c
+    match r.commits with
+    | [(d, clock)] =>
+      match Typing.commitChecked ledgerCheckerOf blake3 g d clock with
+      | .ok (g', res) => pure (g', Json.mkObj [("ok", Json.bool true), ("lastTx", toJson res.tx)])
+      | .error vs => pure (g, Json.mkObj [("ok", Json.bool false), ("violations", Json.arr (vs.map violationJ).toArray)])
+    | _ => throw "a `ledger` step needs exactly one commit"
+  | .error _ =>
+  match s.getObjVal? "compact" with
+  | .ok h =>
+    let h : Int := (h.getInt?.toOption).getD 0
+    if h > g.lastTx then pure (g, Json.mkObj [("ok", Json.bool false), ("refused", Json.str "future-horizon")])
+    else pure (compact h g, Json.mkObj [("ok", Json.bool true)])
   | .error _ =>
     if s.getObjVal? "obligations" |>.isOk then
       pure (g, Json.mkObj [("obligations", Json.arr ((Check.liveObligations g).map obJ).toArray)])
@@ -170,6 +195,14 @@ def serveCheck (j : Json) : IO Json := do
       let mut gg := g
       let mut out := #[]
       for st in steps do
+        if st.getObjVal? "judge" |>.isOk then
+          let mut js := #[]
+          for o in Check.liveObligations gg do js := js.push (← judgeJ gg o)
+          out := out.push (Json.mkObj [("judged", Json.arr js)])
+          continue
+        if st.getObjVal? "frames" |>.isOk then
+          out := out.push (Json.mkObj [("frames", Json.arr ((Check.liveObligations gg).map (frameJ gg)).toArray)])
+          continue
         match stepOf gg st with
         | .error e => return err e
         | .ok (g', r) => gg := g'; out := out.push r

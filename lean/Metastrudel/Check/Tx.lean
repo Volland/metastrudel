@@ -212,6 +212,11 @@ def chkTx (J : Judge Frame) (loads : Option (Id → Bool)) (c : Cand) : List Vio
   txCheck (txGuard loads .client c) (fastCheck c)
     (fun _ => elpiViolations J frame c.post (commitObligations c))
 
+/-- The composed Checker of a Ledger commit (the offline checker's writer), with the judge `J`. -/
+def chkTxLedger (J : Judge Frame) (loads : Option (Id → Bool)) (c : Cand) : List Violation :=
+  txCheck (txGuard loads .ledger c) (fastCheck c)
+    (fun _ => elpiViolations J frame c.post (commitObligations c))
+
 /-- The composed Checker of a store opened without the lean-elpi reasoner: the tx guard (which
 reports each `external` Link as unavailable) and the FastChecker, then every commit-mode obligation
 as `external-unavailable` (design D5). -/

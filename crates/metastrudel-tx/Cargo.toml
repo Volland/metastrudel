@@ -19,3 +19,4 @@ metastrudel-store-conformance.workspace = true
 serde_json.workspace = true
 metastrudel-store-redb = { path = "../metastrudel-store-redb" }
 tempfile.workspace = true
+proptest.workspace = true

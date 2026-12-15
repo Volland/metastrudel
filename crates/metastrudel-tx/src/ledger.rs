@@ -108,6 +108,13 @@ pub fn verdict_id(o: &Obligation, t: Timestamp) -> Id {
     for i in [o.pred, o.ctx, o.carrier, o.refined] {
         enc_id(&mut b, i);
     }
+    metastrudel_core::codec::enc_term(&mut b, &o.subject);
+    let (tag, n) = match o.mode {
+        Mode::Commit(n) => (0u8, n),
+        Mode::Offline(n) => (1u8, n),
+    };
+    b.push(tag);
+    b.extend_from_slice(&n.to_be_bytes());
     metastrudel_core::codec::enc_interval(
         &mut b,
         &Interval {

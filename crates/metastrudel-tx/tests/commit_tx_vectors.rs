@@ -4,6 +4,8 @@
 //! same violations (source, rule, elements, Context). The base graph is committed through the kernel
 //! only, as the reference does (a commit the kernel rejects leaves the graph).
 
+mod common;
+use common::{normalised, Config, Runner};
 use metastrudel_codec::LeanCodec;
 use metastrudel_core::check::Mode;
 use metastrudel_core::check::Obligation;
@@ -350,80 +352,14 @@ fn history(codec: &LeanCodec, j: &J) -> J {
 }
 
 fn history_store(codec: &LeanCodec, j: &J) -> (Harness<MemStore>, J) {
-    let serve = &j["request"];
-    let h = base(&serve["request"]);
-    let elpi = ElpiChecker::new(Box::new(*codec)).expect("the reasoner starts");
-    let ledger = TxChecker::without_reasoner(Writer::Ledger, Arc::new(*codec));
-    let mut results = Vec::new();
-    for s in serve["steps"].as_array().unwrap() {
-        if let Some(c) = s.get("commit") {
-            let tx = checker(codec, s["reasoner"] != json!(false));
-            let (d, clock) = one_commit(c);
-            results.push(reply(h.commit_with(&d, clock, &tx)));
-        } else if let Some(t) = s.get("drain") {
-            let t = t.as_i64().unwrap();
-            let (live, last) = live_now(&h);
-            let mut judge = |o: &Obligation| {
-                let (out, _steps) = elpi.judge_one(&live, AsOf::Tx(last), o)?;
-                Ok(Judgement {
-                    outcome: VOutcome::of_outcome(out),
-                    steps: 0,
-                    engine: "lean-elpi".into(),
-                    cert: None,
-                    note: None,
-                })
-            };
-            let delta = drain(&live, codec, AsOf::Tx(last), t, &mut judge).expect("a drain");
-            let ops: Vec<J> = delta.iter().map(op_j).collect();
-            match h.commit_with(&delta, t, &ledger) {
-                Ok(_) => results.push(json!({ "ok": true, "delta": ops })),
-                Err(vs) => results.push(json!({ "ok": false, "violations": vs.iter().map(violation_j).collect::<Vec<_>>() })),
-            }
-        } else if s.get("obligations").is_some() {
-            let (live, _) = live_now(&h);
-            results.push(json!({ "obligations": live_obligations(&live).iter().map(ob_j).collect::<Vec<_>>() }));
-        } else if s.get("pending").is_some() {
-            let (live, last) = live_now(&h);
-            let p = pending(&live, codec, AsOf::Tx(last)).unwrap();
-            results.push(json!({ "pending": p.iter().map(ob_j).collect::<Vec<_>>() }));
-        } else if s.get("verdicts").is_some() {
-            let (live, last) = live_now(&h);
-            let rows =
-                list_verdicts(&live, codec, AsOf::Tx(last), &VerdictFilter::default()).unwrap();
-            let vs: Vec<J> = rows
-                .iter()
-                .map(|r| {
-                    let v = &r.verdict;
-                    let mut o = json!({ "obligation": ob_j(&v.ob), "outcome": v.outcome.name(), "judgedAt": v.judged_at,
-                        "limit": v.limit, "engine": v.engine, "current": r.current });
-                    if let Some(c) = &v.cert {
-                        o["certificate"] = json!(hex(c));
-                    }
-                    if let Some(n) = &v.note {
-                        o["note"] = json!(n);
-                    }
-                    o
-                })
-                .collect();
-            results.push(json!({ "verdicts": vs }));
-        } else {
-            panic!("unknown step {s}");
-        }
-    }
-    (h, J::Array(results))
-}
-
-/// A step's result with its list-valued replies sorted: the order of a list is not part of a reply.
-fn normalised(step: &J) -> J {
-    let mut s = step.clone();
-    for k in ["obligations", "pending", "verdicts", "delta"] {
-        if let Some(a) = s.get(k).and_then(|a| a.as_array()) {
-            let mut strs: Vec<String> = a.iter().map(|j| j.to_string()).collect();
-            strs.sort();
-            s[k] = json!(strs);
-        }
-    }
-    s
+    let r = Runner::new(*codec, &j["request"]["request"], Config::default());
+    let results: Vec<J> = j["request"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| r.exec(s))
+        .collect();
+    (r.h, J::Array(results))
 }
 
 // @tg: verifies:: [[openspec:certified-checking#Verdict records]] {level: differential}

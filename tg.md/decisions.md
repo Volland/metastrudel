@@ -1907,3 +1907,25 @@ An obligation whose predicate has a `chk:lfSource` Link (homed with the predicat
 - motivated_by:: [[tg.md/adr/0063-certificates-state-derivability-from-listed-facts]]
 - motivated_by:: [[decisions#The offline checker judges outside the write transaction and keeps no state]]
 
+## The certified-checking differential generates history sequences over the corpus graphs
+
+A generated case seeds a store from a corpus graph, runs random commit, Ledger, drain, compaction and listing steps, and compares each reply of the Rust checkers with the Lean reference, in three slice and worker configurations.
+
+The reference's `history` request gains `compact`, `ledger` (a Ledger-writer commit), `judge` (each live obligation with outcome, steps and digest) and `frames` (each Frame's elements and digest). Seeds are the base graph of every vector, and for `commit-tx` vectors also the graph with their commit kernel-checked in, so looping and erroring predicates are present. Moves include member, mode, `external`-Link, clause and Schema edits, Links aimed at Verdicts and Ledger-homed asserts.
+
+Each case runs on slice 1 with one worker, slice 64 with four and slice 99,991 with one; the replies must be equal, so neither changes an outcome or a step count. Scans of the `FrameView` in the All scope and in the obligation's Context are checked against the reference's Frame elements (8.1a). A divergence prints the sequence as a vector.
+
+The default run is light, 100 cases on one configuration; `CHK_FULL=1` runs the 1,000 cases on all three and asserts that every checking rule id is hit, which takes about half an hour because each judgment of a looping predicate spends its whole step budget.
+
+- motivated_by:: [[decisions#Certified-checking vectors are serve requests with the reference's reply]]
+
+## A Verdict id hashes the whole obligation, so a drain never asserts one id twice
+
+A Verdict's id is a counter-kind hash of the obligation's predicate, Context, carrier, refined type, subject and mode, and of the time judged; the subject and the mode were left out at first.
+
+The generated replay found it: a `domain` and a `range` obligation of one Link have the same carrier, predicate and refined type and differ in the subject, so they got one id, and the drain that asserted both was rejected as a `duplicate-id` on every attempt. The Ledger then never reached quiescence, in Lean and in Rust alike, which is why the first 1,000-case differential did not see it. `verdictId` in `Check/Drain.lean` and `ledger::verdict_id` now encode the subject and the mode; the fifteen vectors whose drain delta holds a Verdict id were regenerated.
+
+The replay test runs one sequence of client commits three ways (a drain after every commit with slice 1, one drain at the end with slice 64 and four workers, a drain after every other commit with a large slice), drains each to quiescence, and requires equal live Verdicts with `judgedAt` removed; it draws only seeds that have an offline obligation, so the Ledgers it compares are not empty.
+
+- motivated_by:: [[decisions#The drain retracts every Verdict it does not keep and judges what is pending]]
+

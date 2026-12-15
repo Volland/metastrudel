@@ -46,10 +46,20 @@ def keptVerdicts (g : Graph) : List Verdict :=
     completeB g v && current.check g v && isOffline v.ob && (liveObligations g).contains v.ob
   ok.filter fun v => (ok.find? (·.ob == v.ob)).map (·.id) == some v.id
 
-/-- The id of the Verdict recorded at `t` for `o`: a counter-kind hash of both. -/
+/-- The mode of an obligation as bytes: a tag and the budget. -/
+def encMode : ExtMode → Bytes
+  | .commit n => 0 :: natBE 16 n
+  | .offline n => 1 :: natBE 16 n
+
+/-- The id of the Verdict recorded at `t` for `o`: a counter-kind hash of the whole obligation (its
+predicate, Context, carrier, refined type, subject and mode) and `t`. The subject and the mode are part
+of it: two obligations of one carrier that differ only there (a `domain` and a `range` obligation of one
+Link, or two modes of one predicate) must not get one id, or a drain that asserts both is rejected as a
+duplicate. -/
 def verdictId (o : Obligation) (t : Timestamp) : Id :=
   ⟨(hashToId (blake3 (encId o.pred ++ encId o.ctx ++ encId o.carrier ++ encId o.refined ++
-      encInterval ⟨t, none⟩))).raw % (Id.kindBit - Id.reservedEnd) + Id.reservedEnd⟩
+      encTerm o.subject ++ encMode o.mode ++ encInterval ⟨t, none⟩))).raw %
+    (Id.kindBit - Id.reservedEnd) + Id.reservedEnd⟩
 
 def toVOutcome : Outcome → VOutcome
   | .holds => .holds | .fails => .fails | .budget => .budget | .error => .error
