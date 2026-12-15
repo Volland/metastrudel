@@ -75,6 +75,7 @@ pub struct TxChecker {
     elpi: Option<ElpiChecker>,
     codec: SharedCodec,
     judged: Mutex<Vec<Judged>>,
+    hook: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl TxChecker {
@@ -117,7 +118,14 @@ impl TxChecker {
             elpi,
             codec: SharedCodec(codec),
             judged: Mutex::new(Vec::new()),
+            hook: None,
         }
+    }
+
+    /// Call `f` after every commit that changed a version (the offline checker's wake-up).
+    pub fn on_commit(mut self, f: Arc<dyn Fn() + Send + Sync>) -> TxChecker {
+        self.hook = Some(f);
+        self
     }
 
     /// The commit-mode obligations the last commit judged, each with its outcome and the steps it
@@ -214,5 +222,8 @@ impl Checker for TxChecker {
 
     fn committed(&self, notice: &CommitNotice) {
         self.fast.committed(notice);
+        if let Some(f) = &self.hook {
+            f();
+        }
     }
 }

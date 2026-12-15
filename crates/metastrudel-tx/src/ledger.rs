@@ -265,6 +265,39 @@ pub fn frame_digest(
     Ok(FrameView::build(live, codec, o, as_of)?.digest())
 }
 
+/// The frame digests of one graph, by (Context, checking predicate): a Frame depends on those two alone,
+/// so the obligations of one Context share it.
+pub struct Digests<'a> {
+    live: &'a Present,
+    codec: &'a dyn Codec,
+    as_of: AsOf,
+    memo: std::cell::RefCell<std::collections::HashMap<(Id, Id), Vec<u8>>>,
+}
+
+impl<'a> Digests<'a> {
+    pub fn new(live: &'a Present, codec: &'a dyn Codec, as_of: AsOf) -> Digests<'a> {
+        Digests {
+            live,
+            codec,
+            as_of,
+            memo: Default::default(),
+        }
+    }
+    /// The digest of the Frame of `o`.
+    pub fn of(&self, o: &Obligation) -> Result<Vec<u8>, CheckError> {
+        let key = (o.ctx, o.pred);
+        if let Some(d) = self.memo.borrow().get(&key) {
+            return Ok(d.clone());
+        }
+        let d = frame_digest(self.live, self.codec, o, self.as_of)?;
+        self.memo.borrow_mut().insert(key, d.clone());
+        Ok(d)
+    }
+    fn current(&self, v: &Verdict) -> Result<bool, CheckError> {
+        Ok(self.of(&v.ob)? == v.frame_digest)
+    }
+}
+
 /// `current.check`: the digest of the Verdict's obligation's Frame at the last commit is the one it
 /// stores (ADR 0070). Only the live set is read, so compaction cannot change the answer.
 // @tg: implements:: [[openspec:certified-checking#Verdict currency]]
@@ -317,12 +350,16 @@ pub fn pending(
     codec: &dyn Codec,
     as_of: AsOf,
 ) -> Result<Vec<Obligation>, CheckError> {
+    pending_in(live, &Digests::new(live, codec, as_of))
+}
+
+fn pending_in(live: &Present, d: &Digests) -> Result<Vec<Obligation>, CheckError> {
     let verdicts = live_verdicts(live);
     let mut out = Vec::new();
     for o in live_obligations(live).into_iter().filter(is_offline) {
         let mut has = false;
         for v in verdicts.iter().filter(|v| v.ob == o) {
-            if current(live, codec, v, as_of)? {
+            if d.current(v)? {
                 has = true;
                 break;
             }
@@ -336,15 +373,11 @@ pub fn pending(
 
 /// `keptVerdicts`: live, complete, current, for a live offline obligation, and the first such
 /// Verdict of that obligation.
-fn kept_verdicts(live: &Present, codec: &dyn Codec, as_of: AsOf) -> Result<Vec<Id>, CheckError> {
+fn kept_verdicts(live: &Present, d: &Digests) -> Result<Vec<Id>, CheckError> {
     let obs = live_obligations(live);
     let mut kept: Vec<Verdict> = Vec::new();
     for v in live_verdicts(live) {
-        if complete(live, &v)
-            && is_offline(&v.ob)
-            && obs.contains(&v.ob)
-            && current(live, codec, &v, as_of)?
-        {
+        if complete(live, &v) && is_offline(&v.ob) && obs.contains(&v.ob) && d.current(&v)? {
             kept.push(v);
         }
     }
@@ -368,9 +401,80 @@ pub struct Judgement {
     pub note: Option<String>,
 }
 
+/// The Verdicts `judge` gives the pending obligations `obs`, each judged in the view `live` read as of
+/// `as_of`, recorded as judged at `t` with the digest of that view's Frame. A judge that fails with an
+/// infrastructure fault fails the call.
+pub fn judge_all(
+    live: &Present,
+    codec: &dyn Codec,
+    as_of: AsOf,
+    t: Timestamp,
+    obs: Vec<Obligation>,
+    judge: &mut dyn FnMut(&Obligation) -> Result<Judgement, CheckError>,
+) -> Result<Vec<Verdict>, CheckError> {
+    let mut out = Vec::new();
+    for o in obs {
+        out.push(verdict_for(live, codec, as_of, t, o, judge)?);
+    }
+    Ok(out)
+}
+
+/// The Verdict `judge` gives `o`, judged in `live` as of `as_of` and recorded at `t`.
+pub fn verdict_for(
+    live: &Present,
+    codec: &dyn Codec,
+    as_of: AsOf,
+    t: Timestamp,
+    o: Obligation,
+    judge: &mut dyn FnMut(&Obligation) -> Result<Judgement, CheckError>,
+) -> Result<Verdict, CheckError> {
+    let j = judge(&o)?;
+    Ok(Verdict {
+        id: verdict_id(&o, t),
+        judged_at: t,
+        frame_digest: frame_digest(live, codec, &o, as_of)?,
+        outcome: j.outcome,
+        steps: j.steps,
+        limit: o.budget().min(u64::MAX as u128) as u64,
+        engine: j.engine,
+        cert: j.cert,
+        note: j.note,
+        ob: o,
+    })
+}
+
+/// The Ledger delta that records `results` in the graph `live` (read as of `as_of`): it retracts every
+/// live Verdict Atom that is not kept (an orphan, an incomplete or duplicate Verdict, a stale one), and
+/// asserts each result whose obligation is still pending. A result whose obligation died, or already
+/// has a current Verdict, is dropped; a result that is itself stale on arrival is recorded, and the
+/// obligation stays pending.
+// @tg: implements:: [[openspec:certified-checking#Stale results are recorded]]
+pub fn ledger_delta(
+    live: &Present,
+    codec: &dyn Codec,
+    as_of: AsOf,
+    results: &[Verdict],
+) -> Result<Delta, CheckError> {
+    let d = Digests::new(live, codec, as_of);
+    let kept = kept_verdicts(live, &d)?;
+    let mut delta: Delta = live
+        .elems
+        .iter()
+        .filter(|e| e.ty == CHK_VERDICT && e.home == CHK_LEDGER && !kept.contains(&e.id))
+        .map(|e| Op::Retract(e.id))
+        .collect();
+    let pend = pending_in(live, &d)?;
+    for v in results {
+        if pend.contains(&v.ob) && live.find(v.id).is_none() {
+            delta.extend(verdict_ops(live, v));
+        }
+    }
+    Ok(delta)
+}
+
 /// `drain`: the delta of one Ledger commit at `t`: it retracts every live Verdict Atom that is not
-/// kept (an orphan, an incomplete or duplicate Verdict, or a stale one), and asserts one Verdict for
-/// each pending obligation, judged by `judge` in the judging view of `live`.
+/// kept, and asserts one Verdict for each pending obligation, judged by `judge` in the judging view
+/// of `live`.
 // @tg: implements:: [[openspec:certified-checking#Offline checker drains to quiescence]]
 // @tg: implements:: [[openspec:certified-checking#Ledger commits keep Verdicts current]]
 pub fn drain(
@@ -380,30 +484,9 @@ pub fn drain(
     t: Timestamp,
     judge: &mut dyn FnMut(&Obligation) -> Result<Judgement, CheckError>,
 ) -> Result<Delta, CheckError> {
-    let kept = kept_verdicts(live, codec, as_of)?;
-    let mut delta: Delta = live
-        .elems
-        .iter()
-        .filter(|e| e.ty == CHK_VERDICT && e.home == CHK_LEDGER && !kept.contains(&e.id))
-        .map(|e| Op::Retract(e.id))
-        .collect();
-    for o in pending(live, codec, as_of)? {
-        let j = judge(&o)?;
-        let v = Verdict {
-            id: verdict_id(&o, t),
-            judged_at: t,
-            frame_digest: frame_digest(live, codec, &o, as_of)?,
-            outcome: j.outcome,
-            steps: j.steps,
-            limit: o.budget().min(u64::MAX as u128) as u64,
-            engine: j.engine,
-            cert: j.cert,
-            note: j.note,
-            ob: o,
-        };
-        delta.extend(verdict_ops(live, &v));
-    }
-    Ok(delta)
+    let obs = pending(live, codec, as_of)?;
+    let results = judge_all(live, codec, as_of, t, obs, judge)?;
+    ledger_delta(live, codec, as_of, &results)
 }
 
 /* ---------- queries ---------- */

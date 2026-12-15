@@ -6,5 +6,7 @@ mod checker;
 pub mod guard;
 pub mod ledger;
 pub mod obligations;
+pub mod offline;
 
 pub use checker::{SharedCodec, TxChecker, Writer, TX};
+pub use offline::{OfflineChecker, OfflineError, OfflineHandle, PassReport};

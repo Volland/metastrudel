@@ -1885,3 +1885,14 @@ Ids follow the reference byte for byte: a Link's id is `blake3(encId v ++ encId 
 - motivated_by:: [[tg.md/adr/0070-verdict-currency-by-frame-digest]]
 - motivated_by:: [[decisions#The TxChecker runs the guard, the FastChecker and the ElpiChecker in order]]
 
+## The offline checker judges outside the write transaction and keeps no state
+
+`metastrudel-tx::OfflineChecker` judges pending offline obligations in batches against the last commit and records each batch in one Ledger commit, with no state outside the graph, so a restart loses nothing and repeats nothing.
+
+A pass reads a snapshot, takes up to 16 pending obligations, judges each with its own `offline N` limit outside any write transaction, and builds the Ledger delta (`ledger_delta`: retract every Verdict not kept, assert each result whose obligation is still pending). A result stale on arrival is recorded and the obligation stays pending, so the next iteration judges it again and its stale Verdict is retracted; a result whose obligation died is dropped. An infrastructure fault records nothing for that obligation and the pass skips it for the rest of the pass.
+
+The delta is built on the snapshot and used if no commit came between, else rebuilt; after three misses it is built inside the write transaction. A Ledger commit the kernel rejects is rebuilt, up to eight times. Cancellation is checked between obligations and batches: a solve already running ends by its own step limit, since the reasoner has no cancel hook here. Frame digests are shared per (Context, predicate) inside one computation, which made a pass ten times faster.
+
+- motivated_by:: [[tg.md/adr/0061-offline-verdicts-are-data]]
+- motivated_by:: [[decisions#The Ledger module mirrors verdictOps and drain, and lists Verdicts over a live view]]
+
