@@ -419,7 +419,12 @@ impl ValueRefinement {
         if cs.is_empty() {
             format!("{} ({})", self.name, self.base_primitive_name)
         } else {
-            format!("{} ({}; {})", self.name, self.base_primitive_name, cs.join("; "))
+            format!(
+                "{} ({}; {})",
+                self.name,
+                self.base_primitive_name,
+                cs.join("; ")
+            )
         }
     }
 
@@ -428,7 +433,10 @@ impl ValueRefinement {
         use json_fmt::Json;
         let mut kvs = vec![
             ("title".into(), Json::str(&self.name)),
-            ("type".into(), Json::str(json_type_of_prim(self.base_primitive))),
+            (
+                "type".into(),
+                Json::str(json_type_of_prim(self.base_primitive)),
+            ),
         ];
         if self.base_primitive == crate::typed::IRI {
             kvs.push(("format".into(), Json::str("iri")));
@@ -838,7 +846,10 @@ impl ContextSchema {
             }
 
             let mut props = vec![
-                ("op".into(), Json::Obj(vec![("const".into(), Json::str("assert_link"))])),
+                (
+                    "op".into(),
+                    Json::Obj(vec![("const".into(), Json::str("assert_link"))]),
+                ),
                 (
                     "link_type".into(),
                     Json::Obj(vec![("const".into(), Json::str(&l.name))]),
@@ -851,7 +862,9 @@ impl ContextSchema {
                         ("type".into(), Json::str("string")),
                         (
                             "description".into(),
-                            Json::str("Optional client label for referencing this link in meta-links"),
+                            Json::str(
+                                "Optional client label for referencing this link in meta-links",
+                            ),
                         ),
                     ]),
                 ),
@@ -892,14 +905,19 @@ impl ContextSchema {
             ("title".into(), Json::str("retract")),
             (
                 "description".into(),
-                Json::str("Retract an existing live element (and cascade its dependent meta-links)"),
+                Json::str(
+                    "Retract an existing live element (and cascade its dependent meta-links)",
+                ),
             ),
             ("type".into(), Json::str("object")),
             ("additionalProperties".into(), Json::Bool(false)),
             (
                 "properties".into(),
                 Json::Obj(vec![
-                    ("op".into(), Json::Obj(vec![("const".into(), Json::str("retract"))])),
+                    (
+                        "op".into(),
+                        Json::Obj(vec![("const".into(), Json::str("retract"))]),
+                    ),
                     (
                         "id".into(),
                         Json::Obj(vec![
@@ -948,7 +966,10 @@ impl ContextSchema {
                         Json::Obj(vec![
                             ("type".into(), Json::str("array")),
                             ("minItems".into(), Json::Int(1)),
-                            ("items".into(), Json::Obj(vec![("oneOf".into(), Json::Arr(link_variants))])),
+                            (
+                                "items".into(),
+                                Json::Obj(vec![("oneOf".into(), Json::Arr(link_variants))]),
+                            ),
                         ]),
                     ),
                 ]),
@@ -1037,16 +1058,16 @@ fn slot_to_json_schema(slot: &TypeSlot, ctx_name: &str) -> json_fmt::Json {
     if let Some(vr) = &slot.refinement {
         let mut obj = vr.to_json_val();
         if let Json::Obj(ref mut kvs) = obj {
-            kvs.push((
-                "$ref_def".into(),
-                Json::str(format!("#/$defs/{}", vr.name)),
-            ));
+            kvs.push(("$ref_def".into(), Json::str(format!("#/$defs/{}", vr.name))));
         }
         return obj;
     }
     if slot.is_primitive {
         return Json::Obj(vec![
-            ("type".into(), Json::str(json_type_of_prim(slot.resolved_type))),
+            (
+                "type".into(),
+                Json::str(json_type_of_prim(slot.resolved_type)),
+            ),
             ("description".into(), Json::str(slot.describe(ctx_name))),
         ]);
     }

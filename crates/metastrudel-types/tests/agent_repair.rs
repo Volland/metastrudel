@@ -3,7 +3,9 @@
 //! the multi-agent `TeamMemory<Agent>` scenario from `docs/paper/agent-memory/`.
 
 use metastrudel_core::identity::blake3;
-use metastrudel_core::kernel::{self, commit_graph, dry_run_view, live_set, Op, Present, Rule, RuleId, TypingRuleId};
+use metastrudel_core::kernel::{
+    self, commit_graph, dry_run_view, live_set, Op, Present, Rule, RuleId, TypingRuleId,
+};
 use metastrudel_core::prelude as p;
 use metastrudel_core::store::{CommitError, IndexKey, ReadView, Scan, Stats, StoreError};
 use metastrudel_core::{AsOf, Dec, Element, Id, NewElement, ScanPattern, Term, Value};
@@ -133,29 +135,137 @@ impl TeamFixture {
             atom(task, sig, p::TYPE),
             atom(agent, sig, p::PARAMETER),
             atom(status_ty, sig, p::TYPE),
-            link(mk("Status refines Str"), sig, p::REFINES, status_ty, Term::Ref(Id(24))),
-            link(mk("Status one_of open"), sig, p::ONE_OF, status_ty, Term::Val(Value::str("open"))),
-            link(mk("Status one_of doing"), sig, p::ONE_OF, status_ty, Term::Val(Value::str("doing"))),
-            link(mk("Status one_of done"), sig, p::ONE_OF, status_ty, Term::Val(Value::str("done"))),
+            link(
+                mk("Status refines Str"),
+                sig,
+                p::REFINES,
+                status_ty,
+                Term::Ref(Id(24)),
+            ),
+            link(
+                mk("Status one_of open"),
+                sig,
+                p::ONE_OF,
+                status_ty,
+                Term::Val(Value::str("open")),
+            ),
+            link(
+                mk("Status one_of doing"),
+                sig,
+                p::ONE_OF,
+                status_ty,
+                Term::Val(Value::str("doing")),
+            ),
+            link(
+                mk("Status one_of done"),
+                sig,
+                p::ONE_OF,
+                status_ty,
+                Term::Val(Value::str("done")),
+            ),
             atom(confidence_ty, sig, p::TYPE),
-            link(mk("Confidence refines Dec"), sig, p::REFINES, confidence_ty, Term::Ref(Id(23))),
-            link(mk("Confidence >= 0"), sig, p::MIN_VALUE, confidence_ty, Term::Val(Value::Dec(Dec::new(0, 0)))),
-            link(mk("Confidence <= 1"), sig, p::MAX_VALUE, confidence_ty, Term::Val(Value::Dec(Dec::new(1, 0)))),
+            link(
+                mk("Confidence refines Dec"),
+                sig,
+                p::REFINES,
+                confidence_ty,
+                Term::Ref(Id(23)),
+            ),
+            link(
+                mk("Confidence >= 0"),
+                sig,
+                p::MIN_VALUE,
+                confidence_ty,
+                Term::Val(Value::Dec(Dec::new(0, 0))),
+            ),
+            link(
+                mk("Confidence <= 1"),
+                sig,
+                p::MAX_VALUE,
+                confidence_ty,
+                Term::Val(Value::Dec(Dec::new(1, 0))),
+            ),
             atom(assignee, sig, p::ROLE),
-            link(mk("assignee domain Task"), sig, p::DOMAIN, assignee, Term::Ref(task)),
-            link(mk("assignee range Agent"), sig, p::RANGE, assignee, Term::Ref(agent)),
-            link(mk("assignee card 0..1"), sig, p::CARD, assignee, Term::Val(Value::str("0..1"))),
+            link(
+                mk("assignee domain Task"),
+                sig,
+                p::DOMAIN,
+                assignee,
+                Term::Ref(task),
+            ),
+            link(
+                mk("assignee range Agent"),
+                sig,
+                p::RANGE,
+                assignee,
+                Term::Ref(agent),
+            ),
+            link(
+                mk("assignee card 0..1"),
+                sig,
+                p::CARD,
+                assignee,
+                Term::Val(Value::str("0..1")),
+            ),
             atom(status, sig, p::ATTRIBUTE),
-            link(mk("status domain Task"), sig, p::DOMAIN, status, Term::Ref(task)),
-            link(mk("status range Status"), sig, p::RANGE, status, Term::Ref(status_ty)),
-            link(mk("status card 0..1"), sig, p::CARD, status, Term::Val(Value::str("0..1"))),
+            link(
+                mk("status domain Task"),
+                sig,
+                p::DOMAIN,
+                status,
+                Term::Ref(task),
+            ),
+            link(
+                mk("status range Status"),
+                sig,
+                p::RANGE,
+                status,
+                Term::Ref(status_ty),
+            ),
+            link(
+                mk("status card 0..1"),
+                sig,
+                p::CARD,
+                status,
+                Term::Val(Value::str("0..1")),
+            ),
             atom(confidence, sig, p::ATTRIBUTE),
-            link(mk("confidence domain assignee"), sig, p::DOMAIN, confidence, Term::Ref(assignee)),
-            link(mk("confidence range Confidence"), sig, p::RANGE, confidence, Term::Ref(confidence_ty)),
-            link(mk("confidence card 0..1"), sig, p::CARD, confidence, Term::Val(Value::str("0..1"))),
+            link(
+                mk("confidence domain assignee"),
+                sig,
+                p::DOMAIN,
+                confidence,
+                Term::Ref(assignee),
+            ),
+            link(
+                mk("confidence range Confidence"),
+                sig,
+                p::RANGE,
+                confidence,
+                Term::Ref(confidence_ty),
+            ),
+            link(
+                mk("confidence card 0..1"),
+                sig,
+                p::CARD,
+                confidence,
+                Term::Val(Value::str("0..1")),
+            ),
             atom(claimed_by, sig, p::ROLE),
-            link(mk("claimed_by domain assignee"), sig, p::DOMAIN, claimed_by, Term::Ref(assignee)),
-            link(mk("claimed_by range Agent"), sig, p::RANGE, claimed_by, Term::Ref(agent)),
+            link(
+                mk("claimed_by domain assignee"),
+                sig,
+                p::DOMAIN,
+                claimed_by,
+                Term::Ref(assignee),
+            ),
+            link(
+                mk("claimed_by range Agent"),
+                sig,
+                p::RANGE,
+                claimed_by,
+                Term::Ref(agent),
+            ),
         ];
 
         let (g1, _) = commit_graph(blake3, &metastrudel_core::vocab::base(), &delta, 100).unwrap();
@@ -172,10 +282,22 @@ impl TeamFixture {
             atom(t3, team, task),
             atom(humans, p::ROOT, p::CONTEXT),
             link(c_humans, humans, p::CONFORMS_TO, humans, Term::Ref(sig)),
-            link(mk("humans: Agent := Person"), humans, agent, c_humans, Term::Ref(person)),
+            link(
+                mk("humans: Agent := Person"),
+                humans,
+                agent,
+                c_humans,
+                Term::Ref(person),
+            ),
             atom(planner, p::ROOT, p::CONTEXT),
             link(c_planner, planner, p::CONFORMS_TO, planner, Term::Ref(sig)),
-            link(mk("planner: Agent := Bot"), planner, agent, c_planner, Term::Ref(bot)),
+            link(
+                mk("planner: Agent := Bot"),
+                planner,
+                agent,
+                c_planner,
+                Term::Ref(bot),
+            ),
         ];
         let (g2, _) = commit_graph(blake3, &g1, &delta, 200).unwrap();
 
@@ -184,9 +306,21 @@ impl TeamFixture {
         let a1_src = mk("planner: claimed_by(a1) planner_bot");
         delta = vec![
             link(a1, planner, assignee, t1, Term::Ref(coder_bot)),
-            link(a1_conf, planner, confidence, a1, Term::Val(Value::Dec(Dec::new(9, 1)))),
+            link(
+                a1_conf,
+                planner,
+                confidence,
+                a1,
+                Term::Val(Value::Dec(Dec::new(9, 1))),
+            ),
             link(a1_src, planner, claimed_by, a1, Term::Ref(planner_bot)),
-            link(mk("planner: status t1 doing"), planner, status, t1, Term::Val(Value::str("doing"))),
+            link(
+                mk("planner: status t1 doing"),
+                planner,
+                status,
+                t1,
+                Term::Val(Value::str("doing")),
+            ),
         ];
         let (g3, _) = commit_graph(blake3, &g2, &delta, 300).unwrap();
 
@@ -240,7 +374,10 @@ fn context_schema_resolves_parameters_and_exports_json_schema() {
     let humans_schema = inspect_context_schema(&ps, f.humans, &f.names).expect("closed");
 
     // Same Signature, different resolved Parameter bindings
-    assert_eq!(planner_schema.signatures, vec![(f.sig, "TeamMemory".into())]);
+    assert_eq!(
+        planner_schema.signatures,
+        vec![(f.sig, "TeamMemory".into())]
+    );
     assert_eq!(
         planner_schema.bindings,
         vec![(f.agent, "Agent".into(), f.bot, "Bot".into())]
@@ -260,15 +397,24 @@ fn context_schema_resolves_parameters_and_exports_json_schema() {
     assert!(assignee_p.ranges[0].is_parameter);
 
     let json = planner_schema.to_json_schema();
-    assert!(json.contains("\"https://json-schema.org/draft/2020-12/schema\""), "{json}");
-    assert!(json.contains("\"enum\": [\"doing\", \"done\", \"open\"]"), "{json}");
+    assert!(
+        json.contains("\"https://json-schema.org/draft/2020-12/schema\""),
+        "{json}"
+    );
+    assert!(
+        json.contains("\"enum\": [\"doing\", \"done\", \"open\"]"),
+        "{json}"
+    );
     assert!(json.contains("\"minimum\": 0"), "{json}");
     assert!(json.contains("\"maximum\": 1"), "{json}");
     assert!(json.contains("Agent (bound to Bot in planner)"), "{json}");
 
     let prompt = planner_schema.to_prompt_summary();
     assert!(prompt.contains("Agent := Bot"), "{prompt}");
-    assert!(prompt.contains("assignee: Task -> Agent (bound to Bot in planner) (card 0..1)"), "{prompt}");
+    assert!(
+        prompt.contains("assignee: Task -> Agent (bound to Bot in planner) (card 0..1)"),
+        "{prompt}"
+    );
 }
 
 #[test]
@@ -280,7 +426,13 @@ fn repair_diagnostics_cover_all_agent_failure_classes_and_enable_one_shot_card_r
 
     // 1. Range error with Parameter binding: assignee t2 -> alice in planner (Agent := Bot)
     let bad_alice = f.fresh("bad: planner assignee t2 alice");
-    let d_alice = vec![link(bad_alice, f.planner, f.assignee, f.t2, Term::Ref(f.alice))];
+    let d_alice = vec![link(
+        bad_alice,
+        f.planner,
+        f.assignee,
+        f.t2,
+        Term::Ref(f.alice),
+    )];
     let vs = match dry_run_view(&view, blake3, &d_alice, 400, &checker) {
         Err(CommitError::Violations(vs)) => vs,
         other => panic!("expected violations, got {other:?}"),
@@ -288,49 +440,108 @@ fn repair_diagnostics_cover_all_agent_failure_classes_and_enable_one_shot_card_r
     let diags = diagnose(&pre, &d_alice, &vs, &f.names);
     assert_eq!(diags.len(), 1);
     assert_eq!(diags[0].rule, Rule::Typing(TypingRuleId::Range));
-    assert!(diags[0].summary.contains("Agent (bound to Bot in planner)"), "{}", diags[0].summary);
-    assert!(diags[0].summary.contains("alice (declared type Person)"), "{}", diags[0].summary);
+    assert!(
+        diags[0].summary.contains("Agent (bound to Bot in planner)"),
+        "{}",
+        diags[0].summary
+    );
+    assert!(
+        diags[0].summary.contains("alice (declared type Person)"),
+        "{}",
+        diags[0].summary
+    );
 
     // 2. Refined enum error: status t2 = "finished"
     let bad_status = f.fresh("bad: status t2 finished");
-    let d_status = vec![link(bad_status, f.planner, f.status, f.t2, Term::Val(Value::str("finished")))];
+    let d_status = vec![link(
+        bad_status,
+        f.planner,
+        f.status,
+        f.t2,
+        Term::Val(Value::str("finished")),
+    )];
     let vs = match dry_run_view(&view, blake3, &d_status, 400, &checker) {
         Err(CommitError::Violations(vs)) => vs,
         other => panic!("expected violations, got {other:?}"),
     };
     let diags = diagnose(&pre, &d_status, &vs, &f.names);
-    assert!(diags[0].expected.as_deref().unwrap().contains("one_of:"), "{:?}", diags[0]);
-    assert!(diags[0].expected.as_deref().unwrap().contains("\"done\""), "{:?}", diags[0]);
+    assert!(
+        diags[0].expected.as_deref().unwrap().contains("one_of:"),
+        "{:?}",
+        diags[0]
+    );
+    assert!(
+        diags[0].expected.as_deref().unwrap().contains("\"done\""),
+        "{:?}",
+        diags[0]
+    );
 
     // 3. Refined numeric range error: confidence(a1) = 1.7
     let bad_conf = f.fresh("bad: confidence(a1) 1.7");
     let d_conf = vec![
         Op::Retract(f.a1_conf),
-        link(bad_conf, f.planner, f.confidence, f.a1, Term::Val(Value::Dec(Dec::new(17, 1)))),
+        link(
+            bad_conf,
+            f.planner,
+            f.confidence,
+            f.a1,
+            Term::Val(Value::Dec(Dec::new(17, 1))),
+        ),
     ];
     let vs = match dry_run_view(&view, blake3, &d_conf, 400, &checker) {
         Err(CommitError::Violations(vs)) => vs,
         other => panic!("expected violations, got {other:?}"),
     };
     let diags = diagnose(&pre, &d_conf, &vs, &f.names);
-    assert!(diags[0].expected.as_deref().unwrap().contains("min_value: 0"), "{:?}", diags[0]);
-    assert!(diags[0].expected.as_deref().unwrap().contains("max_value: 1"), "{:?}", diags[0]);
+    assert!(
+        diags[0]
+            .expected
+            .as_deref()
+            .unwrap()
+            .contains("min_value: 0"),
+        "{:?}",
+        diags[0]
+    );
+    assert!(
+        diags[0]
+            .expected
+            .as_deref()
+            .unwrap()
+            .contains("max_value: 1"),
+        "{:?}",
+        diags[0]
+    );
 
     // 4. Domain error: confidence attached to Task t2 instead of an assignee link
     let bad_dom = f.fresh("bad: confidence(t2) 0.5");
-    let d_dom = vec![link(bad_dom, f.planner, f.confidence, f.t2, Term::Val(Value::Dec(Dec::new(5, 1))))];
+    let d_dom = vec![link(
+        bad_dom,
+        f.planner,
+        f.confidence,
+        f.t2,
+        Term::Val(Value::Dec(Dec::new(5, 1))),
+    )];
     let vs = match dry_run_view(&view, blake3, &d_dom, 400, &checker) {
         Err(CommitError::Violations(vs)) => vs,
         other => panic!("expected violations, got {other:?}"),
     };
     let diags = diagnose(&pre, &d_dom, &vs, &f.names);
     assert_eq!(diags[0].rule, Rule::Typing(TypingRuleId::Domain));
-    assert!(matches!(diags[0].suggestions.first(), Some(SuggestedAction::ChangeSubject { .. })));
+    assert!(matches!(
+        diags[0].suggestions.first(),
+        Some(SuggestedAction::ChangeSubject { .. })
+    ));
 
     // 5. Dangling reference: assignee t2 -> ghost
     let ghost = Id(999_999);
     let bad_ghost = f.fresh("bad: assignee t2 ghost");
-    let d_ghost = vec![link(bad_ghost, f.planner, f.assignee, f.t2, Term::Ref(ghost))];
+    let d_ghost = vec![link(
+        bad_ghost,
+        f.planner,
+        f.assignee,
+        f.t2,
+        Term::Ref(ghost),
+    )];
     let vs = match dry_run_view(&view, blake3, &d_ghost, 400, &checker) {
         Err(CommitError::Violations(vs)) => vs,
         other => panic!("expected violations, got {other:?}"),
@@ -344,14 +555,24 @@ fn repair_diagnostics_cover_all_agent_failure_classes_and_enable_one_shot_card_r
 
     // 6. Cardinality contradiction: second assignee for t1 in planner -> repair in 1 shot!
     let revised = f.fresh("planner: assignee t1 planner_bot");
-    let d_dup = vec![link(revised, f.planner, f.assignee, f.t1, Term::Ref(f.planner_bot))];
+    let d_dup = vec![link(
+        revised,
+        f.planner,
+        f.assignee,
+        f.t1,
+        Term::Ref(f.planner_bot),
+    )];
     let vs = match dry_run_view(&view, blake3, &d_dup, 400, &checker) {
         Err(CommitError::Violations(vs)) => vs,
         other => panic!("expected violations, got {other:?}"),
     };
     let diags = diagnose(&pre, &d_dup, &vs, &f.names);
     assert_eq!(diags[0].rule, Rule::Typing(TypingRuleId::Card));
-    assert_eq!(diags[0].conflicts.len(), 2, "must list both existing and proposed links");
+    assert_eq!(
+        diags[0].conflicts.len(),
+        2,
+        "must list both existing and proposed links"
+    );
     let retract_ids = match diags[0].suggestions.first() {
         Some(SuggestedAction::RetractAndReplace { retract_ids, .. }) => retract_ids.clone(),
         other => panic!("expected RetractAndReplace, got {other:?}"),
@@ -363,8 +584,15 @@ fn repair_diagnostics_cover_all_agent_failure_classes_and_enable_one_shot_card_r
     for id in retract_ids {
         repaired.push(Op::Retract(id));
     }
-    repaired.push(link(revised, f.planner, f.assignee, f.t1, Term::Ref(f.planner_bot)));
-    let preview = dry_run_view(&view, blake3, &repaired, 400, &checker).expect("repaired delta passes");
+    repaired.push(link(
+        revised,
+        f.planner,
+        f.assignee,
+        f.t1,
+        Term::Ref(f.planner_bot),
+    ));
+    let preview =
+        dry_run_view(&view, blake3, &repaired, 400, &checker).expect("repaired delta passes");
     assert_eq!(preview.result().asserted, vec![revised]);
     // Cascade retracted a1 + its confidence + its claimed_by (3 elements)
     assert_eq!(preview.result().retracted.len(), 3);
@@ -378,7 +606,10 @@ fn repair_diagnostics_cover_all_agent_failure_classes_and_enable_one_shot_card_r
     assert!(prompt_txt.contains("WRITE REJECTED"), "{prompt_txt}");
     assert!(prompt_txt.contains("RETRACT"), "{prompt_txt}");
     let json_txt = diagnostics_to_json(&diags);
-    assert!(json_txt.contains("\"action\": \"retract_and_replace\""), "{json_txt}");
+    assert!(
+        json_txt.contains("\"action\": \"retract_and_replace\""),
+        "{json_txt}"
+    );
 
     // 7. Zero-commit consistent what-if hypothesis via dry_run_view
     let whatif = f.fresh("whatif");
@@ -397,7 +628,10 @@ fn repair_diagnostics_cover_all_agent_failure_classes_and_enable_one_shot_card_r
     ];
     let hyp = dry_run_view(&view, blake3, &d_whatif, 400, &checker).expect("consistent whatif");
     assert!(hyp.view().get(w3).unwrap().is_some());
-    assert!(view.get(whatif).unwrap().is_none(), "dry_run_view must not persist whatif");
+    assert!(
+        view.get(whatif).unwrap().is_none(),
+        "dry_run_view must not persist whatif"
+    );
     assert_eq!(f.names.label(f.task), "Task");
     assert_eq!(f.names.label(f.status_ty), "Status");
     assert_eq!(f.names.label(f.confidence_ty), "Confidence");

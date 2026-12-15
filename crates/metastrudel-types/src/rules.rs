@@ -9,8 +9,8 @@ use crate::sig::{
     RuleBody, SigRule, Table,
 };
 use crate::typed::{
-    base_of, bases, holds_all, in_card, is_primitive, le_b, prim_type, reach_refines, typed,
-    ExtJudge, Obligation, BYTES, EXT_LINK_TYPE, IRI, PREDICATE_LINK_TYPES, STR,
+    base_of, bases, holds_all, in_card, is_primitive, le_b, prim_type, reach_refines, term_of,
+    typed, ExtJudge, Obligation, BYTES, EXT_LINK_TYPE, IRI, PREDICATE_LINK_TYPES, STR,
 };
 use crate::typed::{preds, type_reach, val_types, Pred};
 use metastrudel_core::kernel::{sort_violations, tv, Violation};
@@ -573,7 +573,7 @@ pub fn fits_b(s: &Ps, r: Id, pr: Id) -> bool {
 /// `refOkB`: `r`, the subject of a `refines` or predicate Link, is well formed.
 pub fn ref_ok_b(s: &Ps, r: Id) -> bool {
     !is_primitive(r)
-        && match base_of(s, r) {
+        && match term_of(s, r) {
             Some(pr) => fits_b(s, r, pr),
             None => false,
         }
@@ -584,7 +584,7 @@ pub fn ref_ok_b(s: &Ps, r: Id) -> bool {
 
 /// `subOfOkB`: a `sub_of` Link into a Primitive or a refined type has a subject that refines it.
 pub fn sub_of_ok_b(s: &Ps, a: Id, r: Id) -> bool {
-    !(is_primitive(r) || base_of(s, r).is_some()) || reach_refines(s, a).contains(&r)
+    !(is_primitive(r) || term_of(s, r).is_some()) || reach_refines(s, a).contains(&r)
 }
 
 // @tg: implements:: [[typing-rules#^refinement]]

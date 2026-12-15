@@ -102,24 +102,25 @@ pub fn reach_refines(s: &Ps, r: Id) -> Arc<Vec<Id>> {
     s.memo_reach_refines(r, || reach_from(&refines_edges(s), &[r]))
 }
 
-/// `baseOf`: the base primitive of `r`.
+/// `termOf`: the terminal of the `refines` chain of `r` (a type that refines nothing), when `r` refines
+/// something and every chain ends at one terminal: a Primitive, or an atom type (a refined atom type,
+/// add-certified-checking 1.5).
+pub fn term_of(s: &Ps, r: Id) -> Option<Id> {
+    if bases(s, r).is_empty() {
+        return None;
+    }
+    let tops: Vec<Id> = reach_refines(s, r)
+        .iter()
+        .copied()
+        .filter(|x| bases(s, *x).is_empty())
+        .collect();
+    let (&first, rest) = tops.split_first()?;
+    rest.iter().all(|x| *x == first).then_some(first)
+}
+
+/// `baseOf`: the base primitive of `r`: its terminal, when that is a Primitive.
 pub fn base_of(s: &Ps, r: Id) -> Option<Id> {
-    s.memo_base_of(r, || {
-        if bases(s, r).is_empty() {
-            return None;
-        }
-        let tops: Vec<Id> = reach_refines(s, r)
-            .iter()
-            .copied()
-            .filter(|x| bases(s, *x).is_empty())
-            .collect();
-        let (&first, rest) = tops.split_first()?;
-        if rest.iter().all(|x| *x == first) && is_primitive(first) {
-            Some(first)
-        } else {
-            None
-        }
-    })
+    s.memo_base_of(r, || term_of(s, r).filter(|x| is_primitive(*x)))
 }
 
 /* ---------- refinement predicates (design D3) ---------- */

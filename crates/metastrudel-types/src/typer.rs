@@ -41,7 +41,10 @@ pub fn has_external(s: &Ps, t: Id) -> bool {
 /// goal that reaches an `of` whose type has an External refinement in the
 /// view, as the predicate holding the `not` and the type. The view's
 /// Elements stand in id order where Lean reads them in view order.
-pub fn external_under_negation(rb: &RuleBase, view: &dyn ReadView) -> Result<Option<(Id, Id)>, StoreError> {
+pub fn external_under_negation(
+    rb: &RuleBase,
+    view: &dyn ReadView,
+) -> Result<Option<(Id, Id)>, StoreError> {
     let present = Present::new(visible(view)?);
     let s = Ps::new(&present);
     let ids: Vec<Id> = present.elems.iter().map(|e| e.id).collect();
@@ -87,10 +90,16 @@ impl Typer for ViewTyper {
         ty: Id,
         ext: ExtJudgment,
     ) -> Result<bool, StoreError> {
-        let key = (view as *const (dyn ReadView + Sync) as *const () as usize, view.as_of());
+        let key = (
+            view as *const (dyn ReadView + Sync) as *const () as usize,
+            view.as_of(),
+        );
         let mut g = self.lock();
         if g.as_ref().is_none_or(|s| s.view != key) {
-            *g = Some(Snapshot { view: key, present: Present::new(visible(view)?) });
+            *g = Some(Snapshot {
+                view: key,
+                present: Present::new(visible(view)?),
+            });
         }
         let snap = g.as_ref().expect("filled above");
         let s = Ps::new(&snap.present);
@@ -102,8 +111,8 @@ impl Typer for ViewTyper {
 mod tests {
     use super::*;
     use metastrudel_core::prelude as p;
-    use metastrudel_core::query::{Clause, Goal, Term as QTerm};
     use metastrudel_core::query::engine::builtin;
+    use metastrudel_core::query::{Clause, Goal, Term as QTerm};
     use metastrudel_core::reason::RClause;
     use metastrudel_core::store::{IndexKey, Scan, Stats};
     use metastrudel_core::{kernel, Interval, Value};
@@ -133,7 +142,12 @@ mod tests {
         fn scan<'a>(&'a self, pat: &ScanPattern) -> Scan<'a> {
             let v = Present::new(self.0.clone());
             let pat = pat.clone();
-            let out: Vec<Element> = self.0.iter().filter(|e| kernel::matches(&v, &pat, e)).cloned().collect();
+            let out: Vec<Element> = self
+                .0
+                .iter()
+                .filter(|e| kernel::matches(&v, &pat, e))
+                .cloned()
+                .collect();
             Box::new(out.into_iter().map(Ok))
         }
     }
@@ -145,7 +159,14 @@ mod tests {
     const LIB: Id = Id(70200);
 
     fn el(id: Id, ty: Id, link: Option<(Id, Term)>) -> Element {
-        Element { id, home: p::ROOT, ty, link, valid: Interval::ALWAYS, tx: Interval::ALWAYS }
+        Element {
+            id,
+            home: p::ROOT,
+            ty,
+            link,
+            valid: Interval::ALWAYS,
+            tx: Interval::ALWAYS,
+        }
     }
 
     /// `emailG` of `Datalog/Tests.lean`: Email refines Str with
@@ -156,8 +177,16 @@ mod tests {
             el(TEAM42, p::CONTEXT, None),
             el(EMAIL_T, p::TYPE, None),
             el(VALID_EMAIL, p::TYPE, None),
-            el(Id(70340), p::REFINES, Some((EMAIL_T, Term::Ref(crate::typed::STR)))),
-            el(Id(70341), crate::typed::EXT_LINK_TYPE, Some((EMAIL_T, Term::Ref(VALID_EMAIL)))),
+            el(
+                Id(70340),
+                p::REFINES,
+                Some((EMAIL_T, Term::Ref(crate::typed::STR))),
+            ),
+            el(
+                Id(70341),
+                crate::typed::EXT_LINK_TYPE,
+                Some((EMAIL_T, Term::Ref(VALID_EMAIL))),
+            ),
         ]);
         ListView(es)
     }
@@ -172,13 +201,31 @@ mod tests {
         let view = email_view();
         let t = ViewTyper::new();
         // as `of` calls it: no External predicate holds, so "a@b.c" is not an Email
-        assert_eq!(t.typed(&view, TEAM42, &email(), EMAIL_T, ExtJudgment::HoldsNone), Ok(false));
+        assert_eq!(
+            t.typed(&view, TEAM42, &email(), EMAIL_T, ExtJudgment::HoldsNone),
+            Ok(false)
+        );
         // as the FastChecker calls it: every External predicate holds (and is deferred)
-        assert_eq!(t.typed(&view, TEAM42, &email(), EMAIL_T, ExtJudgment::HoldsAll), Ok(true));
+        assert_eq!(
+            t.typed(&view, TEAM42, &email(), EMAIL_T, ExtJudgment::HoldsAll),
+            Ok(true)
+        );
         // the base type holds either way
-        assert_eq!(t.typed(&view, TEAM42, &email(), crate::typed::STR, ExtJudgment::HoldsNone), Ok(true));
+        assert_eq!(
+            t.typed(
+                &view,
+                TEAM42,
+                &email(),
+                crate::typed::STR,
+                ExtJudgment::HoldsNone
+            ),
+            Ok(true)
+        );
         // in Root (the scope All)
-        assert_eq!(t.typed(&view, p::ROOT, &email(), EMAIL_T, ExtJudgment::HoldsNone), Ok(false));
+        assert_eq!(
+            t.typed(&view, p::ROOT, &email(), EMAIL_T, ExtJudgment::HoldsNone),
+            Ok(false)
+        );
     }
 
     #[test]
@@ -218,7 +265,12 @@ mod tests {
     fn external_refinement_under_negation_is_refused() {
         // `suspicious X :- str X, not (email X).`
         let here = QTerm::Const(builtin::HERE);
-        let of = |ty: Id| Goal::Call(builtin::OF, vec![here.clone(), QTerm::Var(0), QTerm::Const(ty)]);
+        let of = |ty: Id| {
+            Goal::Call(
+                builtin::OF,
+                vec![here.clone(), QTerm::Var(0), QTerm::Const(ty)],
+            )
+        };
         let clause = Clause {
             pred: SUSPICIOUS,
             args: vec![QTerm::Var(0)],
@@ -231,8 +283,14 @@ mod tests {
         };
         let rb = RuleBase::from_clauses(goal.clone(), vec![RClause { home: LIB, clause }]);
         let view = email_view();
-        assert_eq!(external_under_negation(&rb, &view), Ok(Some((SUSPICIOUS, EMAIL_T))));
-        assert_eq!(external_under_negation(&RuleBase::from_clauses(goal, vec![]), &view), Ok(None));
+        assert_eq!(
+            external_under_negation(&rb, &view),
+            Ok(Some((SUSPICIOUS, EMAIL_T)))
+        );
+        assert_eq!(
+            external_under_negation(&RuleBase::from_clauses(goal, vec![]), &view),
+            Ok(None)
+        );
         let present = Present::new(visible(&view).unwrap());
         let s = Ps::new(&present);
         assert!(has_external(&s, EMAIL_T) && !has_external(&s, crate::typed::STR));

@@ -14,11 +14,11 @@
 //!   in a single retry.
 //! - For `dangling-ref`, identifies the exact missing Element id(s).
 
-use crate::schema::{
-    format_card, format_term, json_fmt::Json, NameMap, ValueRefinement,
-};
+use crate::schema::{format_card, format_term, json_fmt::Json, NameMap, ValueRefinement};
 use crate::sig::{allowed, binding_of, conformances, descends, is_param, member_fast, Ps};
-use metastrudel_core::kernel::{parse_card, Delta, Op, Present, Rule, RuleId, Source, TypingRuleId, Violation};
+use metastrudel_core::kernel::{
+    parse_card, Delta, Op, Present, Rule, RuleId, Source, TypingRuleId, Violation,
+};
 use metastrudel_core::{Element, Id, ReadView, ScanPattern, StoreError, Term};
 use std::collections::{HashMap, HashSet};
 
@@ -83,10 +83,7 @@ pub enum SuggestedAction {
         constraints: Vec<String>,
     },
     /// Change the link's subject to an element satisfying the expected domain type.
-    ChangeSubject {
-        link_id: Id,
-        expected_type: String,
-    },
+    ChangeSubject { link_id: Id, expected_type: String },
     /// Move the write to another context or use an allowed member type.
     ChangeContextOrType {
         element_id: Id,
@@ -272,9 +269,7 @@ impl<'a> DeltaView<'a> {
             .asserted
             .values()
             .filter_map(|e| match &e.link {
-                Some((s, Term::Ref(obj)))
-                    if *s == ctx && self.pre.is_membership_type(e.ty) =>
-                {
+                Some((s, Term::Ref(obj))) if *s == ctx && self.pre.is_membership_type(e.ty) => {
                     Some(*obj)
                 }
                 _ => None,
@@ -472,12 +467,10 @@ fn diagnose_one(dv: &DeltaView<'_>, v: &Violation, names: &NameMap) -> RepairDia
             let ctx_lbl = context_name.clone().unwrap_or_else(|| "context".into());
             let rule_el = rule_el_id.and_then(|rid| dv.find(rid)).map(|(e, _)| e);
             let lt_id = rule_el.and_then(|e| e.subject());
-            let card_bounds = rule_el
-                .and_then(|e| e.object())
-                .and_then(|t| match t {
-                    Term::Val(val) => parse_card(val),
-                    Term::Ref(_) => None,
-                });
+            let card_bounds = rule_el.and_then(|e| e.object()).and_then(|t| match t {
+                Term::Val(val) => parse_card(val),
+                Term::Ref(_) => None,
+            });
             let lt_lbl = lt_id
                 .map(|id| names.label(id))
                 .unwrap_or_else(|| "link".into());
@@ -587,7 +580,9 @@ fn diagnose_one(dv: &DeltaView<'_>, v: &Violation, names: &NameMap) -> RepairDia
             diag.summary = format!(
                 "Closed context '{}' violates member cardinality rule '{}'.",
                 ctx_lbl,
-                rule_el_id.map(|id| names.label(id)).unwrap_or_else(|| "card".into())
+                rule_el_id
+                    .map(|id| names.label(id))
+                    .unwrap_or_else(|| "card".into())
             );
             diag.suggestions.push(SuggestedAction::FixDelta {
                 reason: format!(
@@ -621,7 +616,10 @@ fn diagnose_one(dv: &DeltaView<'_>, v: &Violation, names: &NameMap) -> RepairDia
                 .map(|&id| format!("{} (#{:x})", names.label(id), id.0))
                 .collect();
             diag.summary = if missing_desc.is_empty() {
-                format!("Element '{}' references an element that does not exist.", el_lbl)
+                format!(
+                    "Element '{}' references an element that does not exist.",
+                    el_lbl
+                )
             } else {
                 format!(
                     "Element '{}' references missing element(s): {}.",
@@ -629,7 +627,8 @@ fn diagnose_one(dv: &DeltaView<'_>, v: &Violation, names: &NameMap) -> RepairDia
                     missing_desc.join(", ")
                 )
             };
-            diag.expected = Some("all referenced element ids must exist live in the store or delta".into());
+            diag.expected =
+                Some("all referenced element ids must exist live in the store or delta".into());
             diag.actual = Some(missing_desc.join(", "));
             diag.suggestions.push(SuggestedAction::ResolveOrCreateEntity {
                 missing_ids: missing,
@@ -686,7 +685,11 @@ fn diagnose_one(dv: &DeltaView<'_>, v: &Violation, names: &NameMap) -> RepairDia
                 elems.join(", ")
             );
             diag.suggestions.push(SuggestedAction::FixDelta {
-                reason: format!("Satisfy rule '{}' on [{}].", v.rule.name(), elems.join(", ")),
+                reason: format!(
+                    "Satisfy rule '{}' on [{}].",
+                    v.rule.name(),
+                    elems.join(", ")
+                ),
             });
         }
     }
@@ -713,7 +716,11 @@ pub fn format_diagnostics_prompt(diags: &[RepairDiagnostic]) -> String {
         if !d.conflicts.is_empty() {
             out.push_str("   Conflicting elements:\n");
             for c in &d.conflicts {
-                let tag = if c.existing_in_store { "EXISTING" } else { "PROPOSED" };
+                let tag = if c.existing_in_store {
+                    "EXISTING"
+                } else {
+                    "PROPOSED"
+                };
                 let lbl = c.name.as_deref().unwrap_or("unnamed");
                 out.push_str(&format!(
                     "     - [{tag}] id=#{:x} ({lbl}): {} -> {}\n",
@@ -725,21 +732,45 @@ pub fn format_diagnostics_prompt(diags: &[RepairDiagnostic]) -> String {
         }
         for s in &d.suggestions {
             match s {
-                SuggestedAction::RetractAndReplace { retract_ids, reason } => {
-                    let ids: Vec<String> = retract_ids.iter().map(|id| format!("#{:x}", id.0)).collect();
-                    out.push_str(&format!("   Repair: RETRACT [{}] — {reason}\n", ids.join(", ")));
+                SuggestedAction::RetractAndReplace {
+                    retract_ids,
+                    reason,
+                } => {
+                    let ids: Vec<String> = retract_ids
+                        .iter()
+                        .map(|id| format!("#{:x}", id.0))
+                        .collect();
+                    out.push_str(&format!(
+                        "   Repair: RETRACT [{}] — {reason}\n",
+                        ids.join(", ")
+                    ));
                 }
-                SuggestedAction::ResolveOrCreateEntity { missing_ids, reason } => {
-                    let ids: Vec<String> = missing_ids.iter().map(|id| format!("#{:x}", id.0)).collect();
-                    out.push_str(&format!("   Repair: RESOLVE/CREATE [{}] — {reason}\n", ids.join(", ")));
+                SuggestedAction::ResolveOrCreateEntity {
+                    missing_ids,
+                    reason,
+                } => {
+                    let ids: Vec<String> = missing_ids
+                        .iter()
+                        .map(|id| format!("#{:x}", id.0))
+                        .collect();
+                    out.push_str(&format!(
+                        "   Repair: RESOLVE/CREATE [{}] — {reason}\n",
+                        ids.join(", ")
+                    ));
                 }
-                SuggestedAction::ChangeObject { expected_type, constraints, .. } => {
+                SuggestedAction::ChangeObject {
+                    expected_type,
+                    constraints,
+                    ..
+                } => {
                     let cs = if constraints.is_empty() {
                         String::new()
                     } else {
                         format!(" ({})", constraints.join("; "))
                     };
-                    out.push_str(&format!("   Repair: CHANGE OBJECT to {expected_type}{cs}\n"));
+                    out.push_str(&format!(
+                        "   Repair: CHANGE OBJECT to {expected_type}{cs}\n"
+                    ));
                 }
                 SuggestedAction::ChangeSubject { expected_type, .. } => {
                     out.push_str(&format!("   Repair: CHANGE SUBJECT to {expected_type}\n"));
@@ -781,10 +812,7 @@ fn diag_to_json(d: &RepairDiagnostic) -> Json {
         .map(|c| {
             Json::Obj(vec![
                 ("id".into(), Json::str(NameMap::hex(c.id))),
-                (
-                    "name".into(),
-                    c.name.as_ref().map_or(Json::Null, Json::str),
-                ),
+                ("name".into(), c.name.as_ref().map_or(Json::Null, Json::str)),
                 ("type".into(), Json::str(&c.ty_name)),
                 ("home".into(), Json::str(&c.home_name)),
                 (
@@ -799,19 +827,35 @@ fn diag_to_json(d: &RepairDiagnostic) -> Json {
         .suggestions
         .iter()
         .map(|s| match s {
-            SuggestedAction::RetractAndReplace { retract_ids, reason } => Json::Obj(vec![
+            SuggestedAction::RetractAndReplace {
+                retract_ids,
+                reason,
+            } => Json::Obj(vec![
                 ("action".into(), Json::str("retract_and_replace")),
                 (
                     "retract_ids".into(),
-                    Json::Arr(retract_ids.iter().map(|id| Json::str(NameMap::hex(*id))).collect()),
+                    Json::Arr(
+                        retract_ids
+                            .iter()
+                            .map(|id| Json::str(NameMap::hex(*id)))
+                            .collect(),
+                    ),
                 ),
                 ("reason".into(), Json::str(reason)),
             ]),
-            SuggestedAction::ResolveOrCreateEntity { missing_ids, reason } => Json::Obj(vec![
+            SuggestedAction::ResolveOrCreateEntity {
+                missing_ids,
+                reason,
+            } => Json::Obj(vec![
                 ("action".into(), Json::str("resolve_or_create_entity")),
                 (
                     "missing_ids".into(),
-                    Json::Arr(missing_ids.iter().map(|id| Json::str(NameMap::hex(*id))).collect()),
+                    Json::Arr(
+                        missing_ids
+                            .iter()
+                            .map(|id| Json::str(NameMap::hex(*id)))
+                            .collect(),
+                    ),
                 ),
                 ("reason".into(), Json::str(reason)),
             ]),
