@@ -1873,3 +1873,15 @@ An infrastructure fault reaches `kernel::commit` as `CheckError` and aborts the 
 
 - motivated_by:: [[decisions#The ElpiChecker judges each commit-mode obligation over its own Frame on the reserved lane]]
 - motivated_by:: [[tg.md/adr/0083-commit-mode-guarantee-covers-changed-frames]]
+
+## The Ledger module mirrors verdictOps and drain, and lists Verdicts over a live view
+
+`metastrudel-tx::ledger` encodes a Verdict as an Atom homed in `chk:Ledger` with one Link per field, reads it back, decides currency by frame digest, computes `pending` and `drain`, and lists Verdicts and pending obligations with age.
+
+Ids follow the reference byte for byte: a Link's id is `blake3(encId v ++ encId t)` and a Verdict's id `blake3` of the predicate, Context, carrier, refined type and `[t, ∞)`, each folded into the counter-kind range. `drain` takes the judge as a closure, so the offline checker (task 7.3) chooses where and when to judge; it records the steps the judge used, where the reference records 0, so the vector comparison runs the judge with steps zeroed.
+
+`list_verdicts` filters by Context, carrier, predicate and outcome and marks each Verdict current or stale; `pending_with_age` gives the last commit minus the latest Verdict's `chk:judgedAt`, else minus the carrier's transaction start. `TxChecker::last_judged` reports each commit-mode obligation the last commit judged with its outcome and steps; the store's `CommitResult` has no such field yet, which differs from the spec's wording.
+
+- motivated_by:: [[tg.md/adr/0070-verdict-currency-by-frame-digest]]
+- motivated_by:: [[decisions#The TxChecker runs the guard, the FastChecker and the ElpiChecker in order]]
+

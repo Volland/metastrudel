@@ -95,20 +95,6 @@ fn commit_tx_vectors_agree_with_the_reference() {
                 let (d, clock) = one_commit(&serve["then"]);
                 (j["expected"].clone(), reply(h.commit_with(&d, clock, &tx)))
             }
-            Some("history")
-                if serve["steps"]
-                    .as_array()
-                    .is_some_and(|s| s.iter().all(|s| s.get("commit").is_some())) =>
-            {
-                let h = base(&serve["request"]);
-                let mut results = Vec::new();
-                for s in serve["steps"].as_array().unwrap() {
-                    let tx = checker(&codec, s["reasoner"] != json!(false));
-                    let (d, clock) = one_commit(&s["commit"]);
-                    results.push(reply(h.commit_with(&d, clock, &tx)));
-                }
-                (j["expected"]["steps"].clone(), J::Array(results))
-            }
             _ => continue,
         };
         compared += 1;
@@ -339,5 +325,281 @@ fn a_ledger_commit_may_only_write_the_ledger() {
     assert!(
         h.commit_with(&inside, 30, &ledger).is_ok(),
         "the offline checker writes the Ledger"
+    );
+}
+
+/* ---------- the Ledger: history vectors with drain, pending and verdicts ---------- */
+
+use metastrudel_reason_elpi::checker::ElpiChecker;
+use metastrudel_store_conformance::vectors::op_j;
+use metastrudel_tx::ledger::{drain, list_verdicts, pending, Judgement, VOutcome, VerdictFilter};
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn live_now(h: &Harness<MemStore>) -> (Present, i64) {
+    let g = h.store.write().unwrap().snapshot().unwrap();
+    (Present::new(view(&g, AsOf::Now)), h.store.last_commit())
+}
+
+/// One `history` vector on a store: the result of each step, as the reference writes it. The judge
+/// records no steps used, as the reference does (the steps of a Verdict are checked separately).
+fn history(codec: &LeanCodec, j: &J) -> J {
+    history_store(codec, j).1
+}
+
+fn history_store(codec: &LeanCodec, j: &J) -> (Harness<MemStore>, J) {
+    let serve = &j["request"];
+    let h = base(&serve["request"]);
+    let elpi = ElpiChecker::new(Box::new(*codec)).expect("the reasoner starts");
+    let ledger = TxChecker::without_reasoner(Writer::Ledger, Arc::new(*codec));
+    let mut results = Vec::new();
+    for s in serve["steps"].as_array().unwrap() {
+        if let Some(c) = s.get("commit") {
+            let tx = checker(codec, s["reasoner"] != json!(false));
+            let (d, clock) = one_commit(c);
+            results.push(reply(h.commit_with(&d, clock, &tx)));
+        } else if let Some(t) = s.get("drain") {
+            let t = t.as_i64().unwrap();
+            let (live, last) = live_now(&h);
+            let mut judge = |o: &Obligation| {
+                let (out, _steps) = elpi.judge_one(&live, AsOf::Tx(last), o)?;
+                Ok(Judgement {
+                    outcome: VOutcome::of_outcome(out),
+                    steps: 0,
+                    engine: "lean-elpi".into(),
+                    cert: None,
+                    note: None,
+                })
+            };
+            let delta = drain(&live, codec, AsOf::Tx(last), t, &mut judge).expect("a drain");
+            let ops: Vec<J> = delta.iter().map(op_j).collect();
+            match h.commit_with(&delta, t, &ledger) {
+                Ok(_) => results.push(json!({ "ok": true, "delta": ops })),
+                Err(vs) => results.push(json!({ "ok": false, "violations": vs.iter().map(violation_j).collect::<Vec<_>>() })),
+            }
+        } else if s.get("obligations").is_some() {
+            let (live, _) = live_now(&h);
+            results.push(json!({ "obligations": live_obligations(&live).iter().map(ob_j).collect::<Vec<_>>() }));
+        } else if s.get("pending").is_some() {
+            let (live, last) = live_now(&h);
+            let p = pending(&live, codec, AsOf::Tx(last)).unwrap();
+            results.push(json!({ "pending": p.iter().map(ob_j).collect::<Vec<_>>() }));
+        } else if s.get("verdicts").is_some() {
+            let (live, last) = live_now(&h);
+            let rows =
+                list_verdicts(&live, codec, AsOf::Tx(last), &VerdictFilter::default()).unwrap();
+            let vs: Vec<J> = rows
+                .iter()
+                .map(|r| {
+                    let v = &r.verdict;
+                    let mut o = json!({ "obligation": ob_j(&v.ob), "outcome": v.outcome.name(), "judgedAt": v.judged_at,
+                        "limit": v.limit, "engine": v.engine, "current": r.current });
+                    if let Some(c) = &v.cert {
+                        o["certificate"] = json!(hex(c));
+                    }
+                    if let Some(n) = &v.note {
+                        o["note"] = json!(n);
+                    }
+                    o
+                })
+                .collect();
+            results.push(json!({ "verdicts": vs }));
+        } else {
+            panic!("unknown step {s}");
+        }
+    }
+    (h, J::Array(results))
+}
+
+/// A step's result with its list-valued replies sorted: the order of a list is not part of a reply.
+fn normalised(step: &J) -> J {
+    let mut s = step.clone();
+    for k in ["obligations", "pending", "verdicts", "delta"] {
+        if let Some(a) = s.get(k).and_then(|a| a.as_array()) {
+            let mut strs: Vec<String> = a.iter().map(|j| j.to_string()).collect();
+            strs.sort();
+            s[k] = json!(strs);
+        }
+    }
+    s
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Verdict records]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Verdict currency]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Ledger commits keep Verdicts current]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Offline checker drains to quiescence]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Pending obligations are recomputed]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#The Ledger is written only by the offline checker]] {level: differential}
+#[test]
+fn history_vectors_agree_with_the_reference() {
+    let codec = LeanCodec::new().expect("the Lean pool starts");
+    let mut compared = 0;
+    let mut failures = Vec::new();
+    for (name, j) in corpus() {
+        if j["request"]["kind"] != "history" {
+            continue;
+        }
+        let want: Vec<J> = j["expected"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(normalised)
+            .collect();
+        let got: Vec<J> = history(&codec, &j)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(normalised)
+            .collect();
+        compared += 1;
+        if want != got {
+            failures.push(format!(
+                "{name}\n  want {}\n  got  {}",
+                J::Array(want),
+                J::Array(got)
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {compared} differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(
+        compared >= 17,
+        "the history vectors were not found ({compared})"
+    );
+}
+
+/* ---------- Verdict queries and monitoring ---------- */
+
+use metastrudel_tx::ledger::{live_verdicts, pending_with_age};
+
+fn judged_store(codec: &LeanCodec, dir: &str, file: &str) -> (Harness<MemStore>, J) {
+    let j = vector(dir, file);
+    let (h, r) = history_store(codec, &j);
+    (h, r)
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Verdict queries#List failing Verdicts]] {level: integration}
+#[test]
+fn failing_verdicts_are_listed_with_their_currency_steps_and_limit() {
+    let codec = LeanCodec::new().expect("the Lean pool starts");
+    let (h, _) = judged_store(&codec, "verdict-queries", "list-failing-verdicts.json");
+    let (live, last) = live_now(&h);
+    let list = |f: VerdictFilter| list_verdicts(&live, &codec, AsOf::Tx(last), &f).unwrap();
+    let all = list(VerdictFilter::default());
+    assert_eq!(all.len(), 2);
+    let failing = list(VerdictFilter {
+        failing: true,
+        ..Default::default()
+    });
+    assert_eq!(failing.len(), 2, "both Verdicts of the vector fail");
+    assert!(failing
+        .iter()
+        .all(|r| r.current && r.verdict.limit > 0 && r.verdict.outcome == VOutcome::Fails));
+    assert!(list(VerdictFilter {
+        outcome: Some(VOutcome::Holds),
+        ..Default::default()
+    })
+    .is_empty());
+    let one = &all[0].verdict.ob;
+    let by_carrier = list(VerdictFilter {
+        carrier: Some(one.carrier),
+        ..Default::default()
+    });
+    assert_eq!(
+        by_carrier.len(),
+        1,
+        "a filter on the carrier keeps one Verdict"
+    );
+    assert_eq!(
+        list(VerdictFilter {
+            ctx: Some(one.ctx),
+            pred: Some(one.pred),
+            ..Default::default()
+        })
+        .len(),
+        2
+    );
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Verdict queries#Verdicts by ordinary query]] {level: integration}
+#[test]
+fn verdicts_are_data_in_the_scope_chk_ledger() {
+    let codec = LeanCodec::new().expect("the Lean pool starts");
+    let (h, _) = judged_store(&codec, "verdict-queries", "list-failing-verdicts.json");
+    let (live, _) = live_now(&h);
+    let atoms = live
+        .elems
+        .iter()
+        .filter(|e| e.ty == vocab::CHK_VERDICT && e.home == vocab::CHK_LEDGER)
+        .count();
+    assert_eq!(
+        atoms,
+        live_verdicts(&live).len(),
+        "every visible Verdict atom is a Verdict"
+    );
+    assert!(atoms > 0);
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Check monitoring#Pending age]] {level: integration}
+#[test]
+fn a_pending_obligation_is_listed_with_its_age() {
+    let codec = LeanCodec::new().expect("the Lean pool starts");
+    // a Verdict judged at 700 that a later commit made stale, and a new carrier with no Verdict
+    let (h, _) = judged_store(
+        &codec,
+        "verdict-currency",
+        "member-change-makes-a-verdict-stale.json",
+    );
+    let (live, last) = live_now(&h);
+    let rows = pending_with_age(&live, &codec, AsOf::Tx(last), last).unwrap();
+    assert_eq!(rows.len(), 2);
+    for r in &rows {
+        let v = live_verdicts(&live)
+            .into_iter()
+            .filter(|v| v.ob == r.obligation)
+            .map(|v| v.judged_at)
+            .max();
+        let since = v.unwrap_or_else(|| live.find(r.obligation.carrier).unwrap().tx.start);
+        assert_eq!(
+            r.age,
+            last as i128 - since as i128,
+            "{:?}",
+            r.obligation.carrier
+        );
+    }
+    assert!(
+        rows.iter()
+            .any(|r| live_verdicts(&live).iter().any(|v| v.ob == r.obligation)),
+        "one has a stale Verdict"
+    );
+    assert!(
+        rows.iter()
+            .any(|r| !live_verdicts(&live).iter().any(|v| v.ob == r.obligation)),
+        "one has none"
+    );
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Check monitoring#Steps of a passing commit-mode obligation]] {level: integration}
+#[test]
+fn a_passing_commit_mode_obligation_reports_its_steps() {
+    let codec = LeanCodec::new().expect("the Lean pool starts");
+    let j = vector("commit-mode-judgment", "checking-predicate-holds.json");
+    let tx = TxChecker::new(Writer::Client, Arc::new(codec)).expect("the reasoner starts");
+    let serve = &j["request"];
+    let h = base(&serve["request"]);
+    let (d, clock) = one_commit(&serve["then"]);
+    h.commit_with(&d, clock, &tx).expect("the commit holds");
+    let judged = tx.last_judged();
+    assert_eq!(judged.len(), 1);
+    assert_eq!(judged[0].outcome, metastrudel_core::check::Outcome::Holds);
+    assert!(
+        judged[0].steps > 0,
+        "the steps a holding obligation used are reported"
     );
 }

@@ -4,6 +4,7 @@
 
 mod checker;
 pub mod guard;
+pub mod ledger;
 pub mod obligations;
 
 pub use checker::{SharedCodec, TxChecker, Writer, TX};

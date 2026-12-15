@@ -4,7 +4,7 @@
 
 use crate::guard::{tx_guard, tx_source};
 use crate::obligations::commit_obligations;
-use metastrudel_core::check::Obligation;
+use metastrudel_core::check::{Judged, Obligation};
 use metastrudel_core::kernel::{sort_violations, Rule, TxRuleId, Violation};
 use metastrudel_core::query::{
     Clause, Codec, CodecFailure, Hints, Local, NameEntry, Program, QueryGraph,
@@ -14,7 +14,7 @@ use metastrudel_core::{AsOf, Delta, Element, Id, NewElement};
 use metastrudel_reason_elpi::checker::ElpiChecker;
 use metastrudel_types::FastChecker;
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// The name the composed Checker records in its commits.
 pub const TX: &str = "tx";
@@ -74,6 +74,7 @@ pub struct TxChecker {
     fast: FastChecker,
     elpi: Option<ElpiChecker>,
     codec: SharedCodec,
+    judged: Mutex<Vec<Judged>>,
 }
 
 impl TxChecker {
@@ -115,14 +116,30 @@ impl TxChecker {
             fast: FastChecker::within(TX),
             elpi,
             codec: SharedCodec(codec),
+            judged: Mutex::new(Vec::new()),
         }
+    }
+
+    /// The commit-mode obligations the last commit judged, each with its outcome and the steps it
+    /// used, including those that hold (the monitoring of the last commit). Empty when that commit
+    /// stopped before the ElpiChecker.
+    // @tg: implements:: [[openspec:certified-checking#Check monitoring]]
+    pub fn last_judged(&self) -> Vec<Judged> {
+        self.judged
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// The part the ElpiChecker plays: its violations, or `unavailable` without one.
     fn elpi_part(&self, view: &PostDeltaView<'_>) -> Result<Vec<Violation>, CheckError> {
         let obs = commit_obligations(view.candidate(), &self.codec, AsOf::Tx(view.tx()))?;
         match &self.elpi {
-            Some(e) => Ok(e.judge(view, &obs)?.violations),
+            Some(e) => {
+                let report = e.judge(view, &obs)?;
+                *self.judged.lock().unwrap_or_else(|x| x.into_inner()) = report.judged;
+                Ok(report.violations)
+            }
             None => Ok(unavailable(&obs)),
         }
     }
@@ -174,6 +191,10 @@ impl Checker for TxChecker {
         view: &PostDeltaView<'_>,
         delta: &metastrudel_core::kernel::Delta,
     ) -> Result<Vec<Violation>, CheckError> {
+        self.judged
+            .lock()
+            .unwrap_or_else(|x| x.into_inner())
+            .clear();
         let guard = tx_guard(
             self.writer == Writer::Ledger,
             view.candidate(),
