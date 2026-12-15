@@ -1,0 +1,19 @@
+[package]
+name = "metastrudel-tx"
+description = "The composed Checker of add-certified-checking (design D5): the tx guard, the FastChecker and the ElpiChecker in order, the Ledger of Verdicts and the offline checker. Mirrors lean/Metastrudel/Check/{Tx,Ledger,LedgerIsolation,Drain}.lean."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+metastrudel-core.workspace = true
+metastrudel-types.workspace = true
+metastrudel-reason-elpi.workspace = true
+
+[dev-dependencies]
+metastrudel-codec.workspace = true
+metastrudel-store-mem.workspace = true
+metastrudel-ref-bridge.workspace = true
+metastrudel-store-conformance.workspace = true
+serde_json.workspace = true

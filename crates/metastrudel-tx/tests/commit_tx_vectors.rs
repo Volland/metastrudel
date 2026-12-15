@@ -1,0 +1,343 @@
+//! The commit-path vectors of `testvectors/v1/certified-checking/` (add-certified-checking 7.1): for
+//! every `commit-tx` vector, and every `history` vector whose steps are all commits, the Rust
+//! `TxChecker` on the in-memory store accepts or rejects exactly as the Lean reference does, with the
+//! same violations (source, rule, elements, Context). The base graph is committed through the kernel
+//! only, as the reference does (a commit the kernel rejects leaves the graph).
+
+use metastrudel_codec::LeanCodec;
+use metastrudel_core::check::Mode;
+use metastrudel_core::check::Obligation;
+use metastrudel_core::kernel::Delta;
+use metastrudel_core::kernel::{view, Present};
+use metastrudel_core::{identity, AsOf, Violation};
+use metastrudel_core::{CommitResult, Timestamp};
+use metastrudel_core::{ReadView, Store, WriteTx};
+use metastrudel_store_conformance::suite::Harness;
+use metastrudel_store_conformance::vectors::{id_j, parse_request, term_j, violation_j};
+use metastrudel_store_mem::MemStore;
+use metastrudel_tx::obligations::live_obligations;
+use metastrudel_tx::{TxChecker, Writer};
+use serde_json::{json, Value as J};
+use std::path::Path;
+use std::sync::Arc;
+
+fn corpus() -> Vec<(String, J)> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v1/certified-checking");
+    let mut out = Vec::new();
+    let mut stack = vec![dir];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "json") {
+                let j: J = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+                out.push((p.display().to_string(), j));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// A store holding the commits of a serve request, written through the kernel only.
+fn base(serve: &J) -> Harness<MemStore> {
+    let h = Harness::new(&|clock| MemStore::new(clock));
+    let r = parse_request(serve).expect("the base request");
+    for (d, clock) in &r.commits {
+        // a rejected commit leaves the graph
+        let _ = h.commit(d, *clock);
+    }
+    h
+}
+
+fn one_commit(j: &J) -> (Delta, Timestamp) {
+    let r = parse_request(j).expect("the commit request");
+    assert_eq!(r.commits.len(), 1, "a commit step has one commit");
+    r.commits.into_iter().next().unwrap()
+}
+
+fn reply(r: Result<CommitResult, Vec<Violation>>) -> J {
+    match r {
+        Ok(res) => json!({ "ok": true, "lastTx": res.tx }),
+        Err(vs) => {
+            json!({ "ok": false, "violations": vs.iter().map(violation_j).collect::<Vec<_>>() })
+        }
+    }
+}
+
+fn checker(codec: &LeanCodec, reasoner: bool) -> TxChecker {
+    let c = Arc::new(*codec);
+    if reasoner {
+        TxChecker::new(Writer::Client, c).expect("the reasoner starts")
+    } else {
+        TxChecker::without_reasoner(Writer::Client, c)
+    }
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Checker composition]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Missing ElpiChecker fails closed]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Checking predicates load]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#External predicate mode]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#The Ledger is written only by the offline checker]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Commit-mode guarantee is a store invariant]] {level: differential}
+#[test]
+fn commit_tx_vectors_agree_with_the_reference() {
+    let codec = LeanCodec::new().expect("the Lean pool starts");
+    let mut compared = 0;
+    let mut failures = Vec::new();
+    for (name, j) in corpus() {
+        let serve = &j["request"];
+        let (want, got) = match serve["kind"].as_str() {
+            Some("commit-tx") => {
+                let h = base(&serve["request"]);
+                let tx = checker(&codec, serve["reasoner"] != json!(false));
+                let (d, clock) = one_commit(&serve["then"]);
+                (j["expected"].clone(), reply(h.commit_with(&d, clock, &tx)))
+            }
+            Some("history")
+                if serve["steps"]
+                    .as_array()
+                    .is_some_and(|s| s.iter().all(|s| s.get("commit").is_some())) =>
+            {
+                let h = base(&serve["request"]);
+                let mut results = Vec::new();
+                for s in serve["steps"].as_array().unwrap() {
+                    let tx = checker(&codec, s["reasoner"] != json!(false));
+                    let (d, clock) = one_commit(&s["commit"]);
+                    results.push(reply(h.commit_with(&d, clock, &tx)));
+                }
+                (j["expected"]["steps"].clone(), J::Array(results))
+            }
+            _ => continue,
+        };
+        compared += 1;
+        if want != got {
+            failures.push(format!("{name}\n  want {want}\n  got  {got}"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {compared} differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(
+        compared >= 20,
+        "the commit vectors were not found ({compared})"
+    );
+    let _ = (identity::blake3, AsOf::Now);
+}
+
+fn mode_s(o: &Obligation) -> String {
+    match o.mode {
+        Mode::Commit(n) => format!("commit {n}"),
+        Mode::Offline(n) => format!("offline {n}"),
+    }
+}
+
+fn ob_j(o: &Obligation) -> J {
+    json!({ "pred": id_j(o.pred), "mode": mode_s(o), "ctx": id_j(o.ctx), "carrier": id_j(o.carrier),
+            "subject": term_j(&o.subject), "refined": id_j(o.refined) })
+}
+
+fn sorted(mut v: Vec<J>) -> Vec<String> {
+    let mut s: Vec<String> = v.drain(..).map(|j| j.to_string()).collect();
+    s.sort();
+    s
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Element obligations]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#External obligations]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Obligation identity]] {level: differential}
+/// The live obligations the Rust FastChecker side lists, with the Element case of typing, are the
+/// ones the reference lists (`liveObligations`); with no Verdict in the graph, the offline ones are
+/// pending.
+#[test]
+fn live_obligations_agree_with_the_reference() {
+    let mut compared = 0;
+    for (name, j) in corpus() {
+        let serve = &j["request"];
+        if serve["kind"] != "obligations" {
+            continue;
+        }
+        let h = base(&serve["request"]);
+        let live = Present::new(view(
+            &h.store.write().unwrap().snapshot().unwrap(),
+            AsOf::Now,
+        ));
+        let obs = live_obligations(&live);
+        let want: Vec<J> = j["expected"]["obligations"].as_array().unwrap().clone();
+        assert_eq!(
+            sorted(obs.iter().map(ob_j).collect()),
+            sorted(want),
+            "{name}: obligations"
+        );
+        let off: Vec<J> = obs.iter().filter(|o| !o.is_commit()).map(ob_j).collect();
+        assert_eq!(
+            sorted(off),
+            sorted(j["expected"]["pending"].as_array().unwrap().clone()),
+            "{name}: pending"
+        );
+        compared += 1;
+    }
+    assert!(
+        compared >= 3,
+        "the obligation vectors were not found ({compared})"
+    );
+}
+
+/* ---------- composition: the parts after the first non-empty one do not run ---------- */
+
+use metastrudel_core::query::{
+    Clause, Codec, CodecFailure, Hints, Local, NameEntry, Program, QueryGraph,
+};
+use metastrudel_core::{prelude as p, vocab, Element, Id, NewElement, Op};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// The Lean codec, counting the rule-base reads (`clauses_of`) the checkers make: the ElpiChecker's
+/// part and the Frame comparison are the only readers, so a count of zero shows neither ran.
+struct Counting(LeanCodec, Arc<AtomicUsize>);
+
+impl Codec for Counting {
+    fn parse(
+        &self,
+        t: &str,
+        n: &[NameEntry],
+        h: Id,
+    ) -> Result<(Program, Vec<Local>, Hints), CodecFailure> {
+        self.0.parse(t, n, h)
+    }
+    fn print(
+        &self,
+        a: &Program,
+        n: &[NameEntry],
+        h: Id,
+        l: &[Local],
+        hs: &[Option<String>],
+    ) -> Result<String, CodecFailure> {
+        self.0.print(a, n, h, l, hs)
+    }
+    fn encode(&self, h: Id, a: &Program, l: &[Local]) -> Result<Vec<NewElement>, CodecFailure> {
+        self.0.encode(h, a, l)
+    }
+    fn decode(&self, q: &QueryGraph) -> Result<(Program, Vec<Local>), CodecFailure> {
+        self.0.decode(q)
+    }
+    fn clauses_of(&self, h: Id, a: Id, e: &[Element]) -> Result<Vec<Clause>, CodecFailure> {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        self.0.clauses_of(h, a, e)
+    }
+    fn clause_heads(&self, h: Id, e: &[Element]) -> Result<Vec<(Id, Id)>, CodecFailure> {
+        self.0.clause_heads(h, e)
+    }
+    fn retract_program(&self, h: Id, r: Id, e: &[Element]) -> Result<Delta, CodecFailure> {
+        self.0.retract_program(h, r, e)
+    }
+}
+
+fn vector(dir: &str, file: &str) -> J {
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testvectors/v1/certified-checking")
+        .join(dir)
+        .join(file);
+    serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
+}
+
+/// Replay the `commit-tx` vector under a counting TxChecker: the reply and the rule-base reads.
+fn counted(j: &J, codec: LeanCodec) -> (J, usize) {
+    let n = Arc::new(AtomicUsize::new(0));
+    let c: Arc<dyn Codec + Send + Sync> = Arc::new(Counting(codec, n.clone()));
+    let tx = TxChecker::new(Writer::Client, c).expect("the reasoner starts");
+    let serve = &j["request"];
+    let h = base(&serve["request"]);
+    let (d, clock) = one_commit(&serve["then"]);
+    let r = reply(h.commit_with(&d, clock, &tx));
+    (r, n.load(Ordering::SeqCst))
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Checker composition#FastChecker violation short-circuits]] {level: unit}
+// @tg: verifies:: [[openspec:certified-checking#Composition stays in the Checker step#Kernel violation skips the composition]] {level: unit}
+#[test]
+fn a_fastchecker_violation_stops_before_the_elpi_checker_reads_a_rule_base() {
+    let codec = LeanCodec::new().expect("the Lean pool starts");
+    let short = vector(
+        "checker-composition",
+        "fastchecker-violation-short-circuits.json",
+    );
+    let (got, reads) = counted(&short, codec);
+    assert_eq!(got, short["expected"], "the FastChecker's violation alone");
+    assert_eq!(
+        reads, 0,
+        "no rule base was read after the FastChecker's violation"
+    );
+    // the control: a commit the FastChecker accepts does reach the ElpiChecker
+    let ok = vector("commit-mode-judgment", "checking-predicate-holds.json");
+    let (got, reads) = counted(&ok, codec);
+    assert_eq!(got["ok"], json!(true));
+    assert!(
+        reads > 0,
+        "a clean commit reads the rule base of its obligation"
+    );
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Checking predicates load#Loading is checked alongside a FastChecker violation]] {level: unit}
+#[test]
+fn a_guard_violation_stops_before_the_fastchecker_and_the_elpi_checker() {
+    let codec = LeanCodec::new().expect("the Lean pool starts");
+    let j = vector(
+        "checking-predicates-load",
+        "loading-is-checked-alongside-a-fastchecker-violation.json",
+    );
+    let (got, reads) = counted(&j, codec);
+    assert_eq!(got, j["expected"]);
+    assert_eq!(
+        got["violations"].as_array().unwrap().len(),
+        1,
+        "the guard's violation alone"
+    );
+    assert_eq!(reads, 0);
+}
+
+fn atom(id: u128, home: Id, ty: Id) -> Op {
+    Op::Assert(NewElement {
+        id: Id(id),
+        home,
+        ty,
+        link: None,
+        valid: None,
+    })
+}
+
+// @tg: verifies:: [[openspec:certified-checking#The Ledger is written only by the offline checker]] {level: unit}
+#[test]
+fn a_ledger_commit_may_only_write_the_ledger() {
+    let codec = Arc::new(LeanCodec::new().expect("the Lean pool starts"));
+    let h = Harness::new(&|clock| MemStore::new(clock));
+    let ledger = TxChecker::without_reasoner(Writer::Ledger, codec.clone());
+    let client = TxChecker::without_reasoner(Writer::Client, codec);
+    // a Ledger commit that asserts an Element outside chk:Ledger
+    let outside = vec![atom(90_001, p::ROOT, p::TYPE)];
+    let Err(vs) = h.commit_with(&outside, 10, &ledger) else {
+        panic!("rejected")
+    };
+    assert_eq!(
+        vs.iter().map(|v| v.rule.name()).collect::<Vec<_>>(),
+        vec!["ledger-scope"]
+    );
+    assert_eq!(vs[0].elements, vec![Id(90_001)]);
+    // a client commit that asserts an Element homed in chk:Ledger
+    let inside = vec![atom(90_002, vocab::CHK_LEDGER, vocab::CHK_VERDICT)];
+    let Err(vs) = h.commit_with(&inside, 20, &client) else {
+        panic!("rejected")
+    };
+    assert_eq!(
+        vs.iter().map(|v| v.rule.name()).collect::<Vec<_>>(),
+        vec!["ledger-write"]
+    );
+    // the same Element is a legal Ledger commit
+    assert!(
+        h.commit_with(&inside, 30, &ledger).is_ok(),
+        "the offline checker writes the Ledger"
+    );
+}

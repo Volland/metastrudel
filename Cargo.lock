@@ -883,6 +883,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "metastrudel-tx"
+version = "0.2.0"
+dependencies = [
+ "metastrudel-codec",
+ "metastrudel-core",
+ "metastrudel-reason-elpi",
+ "metastrudel-ref-bridge",
+ "metastrudel-store-conformance",
+ "metastrudel-store-mem",
+ "metastrudel-types",
+ "serde_json",
+]
+
+[[package]]
 name = "metastrudel-types"
 version = "0.2.0"
 dependencies = [

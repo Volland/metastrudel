@@ -138,9 +138,15 @@ pub fn ob_violation(rule: TxRuleId, o: &Obligation) -> Violation {
 /* ---------- the judging view (design D3) ---------- */
 
 /// The live view of a graph as a [`ReadView`]: the whole of a [`Present`].
-struct LiveView<'a> {
+pub struct LiveView<'a> {
     live: &'a Present,
     as_of: AsOf,
+}
+
+impl<'a> LiveView<'a> {
+    pub fn new(live: &'a Present, as_of: AsOf) -> LiveView<'a> {
+        LiveView { live, as_of }
+    }
 }
 
 impl Stats for LiveView<'_> {

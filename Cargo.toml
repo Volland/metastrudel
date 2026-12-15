@@ -18,6 +18,7 @@ members = [
   "crates/metastrudel-reason-datalog",
   "crates/metastrudel-reason-elpi",
   "crates/metastrudel-engine",
+  "crates/metastrudel-tx",
   "crates/metastrudel-frontends",
   "crates/metastrudel-cli",
   "crates/xtask",

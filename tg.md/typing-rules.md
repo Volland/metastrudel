@@ -109,7 +109,7 @@ For `domain`, `range` and `card` a row instance is one failing rule Link. `allow
 
 ## Category tx
 
-The checker rule ids of `metastrudel-tx`'s composed checker and its guards (M6, ADR 0035 amendment); the ElpiChecker's three are defined, the guards' five wait for add-certified-checking 1.3.
+The checker rule ids of `metastrudel-tx`'s composed checker and its guards (M6, ADR 0035 amendment); the ElpiChecker's three and the guards' five are all produced by `metastrudel-tx` (add-certified-checking 7.1).
 
 `TxRuleId` in `lean/Metastrudel/Graph.lean` names all eight (`external-shape`, `external-predicate`, `external-fails`, `external-budget`, `external-error`, `external-unavailable`, `ledger-write`, `ledger-scope`), and `RuleRef.tx` carries one in a Violation, after the kernel and typing rules in the key order.
 

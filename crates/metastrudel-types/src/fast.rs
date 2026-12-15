@@ -74,7 +74,13 @@ pub fn full_check(c: &Cv) -> Vec<Violation> {
 /// `fastCheckAfter`: the affected set is enough only after a commit made by
 /// the FastChecker (ADR 0080).
 pub fn fast_check_after(last: Option<&str>, c: &Cv) -> Vec<Violation> {
-    if last == Some(FAST) {
+    fast_check_after_own(&[FAST], last, c)
+}
+
+/// `fastCheckAfter` for a FastChecker composed into a checker that records itself under another name
+/// (`own` lists the names whose commits ran this FastChecker).
+pub fn fast_check_after_own(own: &[&str], last: Option<&str>, c: &Cv) -> Vec<Violation> {
+    if last.is_some_and(|l| own.contains(&l)) {
         fast_check(c)
     } else {
         full_check(c)
@@ -167,6 +173,8 @@ pub fn deferred(c: &Cv) -> Vec<Obligation> {
 /// [`FastChecker::without_cache`].
 pub struct FastChecker {
     cache: Option<Mutex<RuleCache>>,
+    /// The checker names whose commits ran this FastChecker: its own, and the composed checker's.
+    own: Vec<&'static str>,
 }
 
 impl Default for FastChecker {
@@ -180,12 +188,24 @@ impl FastChecker {
     pub fn new() -> FastChecker {
         FastChecker {
             cache: Some(Mutex::new(RuleCache::default())),
+            own: vec![FAST],
         }
+    }
+
+    /// A FastChecker composed into the checker `name` (`metastrudel-tx`'s `tx`): a commit that checker
+    /// recorded ran this FastChecker, so the affected set is enough after it (ADR 0080).
+    pub fn within(name: &'static str) -> FastChecker {
+        let mut f = FastChecker::new();
+        f.own.push(name);
+        f
     }
 
     /// A FastChecker that keeps no cache (its verdicts equal the cached one's).
     pub fn without_cache() -> FastChecker {
-        FastChecker { cache: None }
+        FastChecker {
+            cache: None,
+            own: vec![FAST],
+        }
     }
 
     /// What the cache holds now, for tests; `None` without a cache.
@@ -201,7 +221,7 @@ impl FastChecker {
         let store = view.store_id();
         let base = view.last_commit();
         cache.begin(store, base);
-        if view.last_checker() != Some(FAST) {
+        if !view.last_checker().is_some_and(|l| self.own.contains(&l)) {
             cache.clear();
             cache.pending = Some(Pending {
                 store,
@@ -256,7 +276,7 @@ impl Checker for FastChecker {
 
     fn check_delta(&self, view: &PostDeltaView<'_>, _delta: &Delta) -> Vec<Violation> {
         match &self.cache {
-            None => fast_check_after(view.last_checker(), &Cv::of(view.candidate())),
+            None => fast_check_after_own(&self.own, view.last_checker(), &Cv::of(view.candidate())),
             Some(m) => {
                 let mut cache = m.lock().unwrap_or_else(|e| e.into_inner());
                 self.check_cached(&mut cache, view)

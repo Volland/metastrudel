@@ -1855,8 +1855,21 @@ The request kinds are `obligations`, `judge`, `commit-tx`, `drain`, `cert` and `
 
 The obligation, mode, outcome, report and `FrameView` are the core's (`metastrudel-core::check`), so the reasoner crate still depends on the core, the codec and `lean-sys` only. `metastrudel-types` re-exports `Obligation` and `ExtMode`, and its `parse_mode` is now the strict grammar of design D1. The `Rule` enum gains the `tx` rule ids; infrastructure faults are the store's `CheckError`, not outcomes.
 
-Judging runs forced on lean-elpi, as the reference does, on `Lane::Reserved`, with a thread per obligation up to the available parallelism; the report is normalised, so order and parallelism cannot show. A `commit 0` obligation is `budget` without a solve. A checking predicate that Calls `of` or another engine's relation needs a `CallHandler`, given by `with_calls`; the TxChecker wires it (task 7.1).
+Judging runs forced on lean-elpi, as the reference does, on `Lane::Reserved`, with a thread per obligation up to the available parallelism; the report is normalised, so order and parallelism cannot show. A `commit 0` obligation is `budget` without a solve. A checking predicate that Calls `of` or another engine's relation needs a `CallHandler`, given by `with_calls`; `TxChecker::with_calls` hands it on (task 7.1).
 
 The vectors check both halves against the reference: the Rust `FrameView` digest, the outcome and the steps of every `judge` vector equal the Lean ones.
 
 - motivated_by:: [[decisions#The reference judge runs lean-elpi over the Frame and stops at its first answer]]
+
+## The TxChecker runs the guard, the FastChecker and the ElpiChecker in order
+
+`metastrudel-tx::TxChecker`, named `tx`, returns the first non-empty result of the tx guard, the FastChecker and the ElpiChecker, so a checking predicate never runs on data that breaks a typing rule.
+
+The guard has the writer's Ledger rule (`ledger-write` for a client, `ledger-scope` for the offline checker), the shape rule of touched `external` Links and the loading rule: an asserted `external` Link names a predicate with a `q:arity` Link of 2 whose rule base collects, else `external-predicate`; with no reasoner each is `external-unavailable`, and so is every commit-mode obligation. The LF checks of lean-elpi are not run yet, as the reference has none (a known gap).
+
+`commitObligations` is computed by comparing Frames: the obligations the FastChecker defers, plus every live commit-mode obligation of the post-delta view whose Frame encoding differs before and after, once for each (Context, predicate). This is exact, not the design's shortcut by Layer and rule-base homes, and costs two Frame builds per pair; a clause change, a Schema change or a Member change of a predicate's home all show as a changed Frame. The FastChecker is built with `FastChecker::within("tx")`, so its affected set is enough after a `tx` commit (ADR 0080). The Element case of derived typing (`elemTypes`, `elementObligations`, `memberObligations`) is ported to `metastrudel-types`, and `refinedStep` skips refined atom types, as the Lean judgment does.
+
+An infrastructure fault reaches `kernel::commit` as `CheckError` and aborts the commit; the infallible `check_delta` panics on one rather than accept. The 25 `commit-tx` and commit-only `history` vectors and the `obligations` vectors give the Lean reply; two unit tests count rule-base reads to show a guard or FastChecker violation stops the later parts.
+
+- motivated_by:: [[decisions#The ElpiChecker judges each commit-mode obligation over its own Frame on the reserved lane]]
+- motivated_by:: [[tg.md/adr/0083-commit-mode-guarantee-covers-changed-frames]]

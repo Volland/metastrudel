@@ -331,7 +331,84 @@ pub fn refined_step(
     r: Id,
 ) -> bool {
     let bs = bases(s, r);
-    !bs.is_empty() && bs.iter().all(|b| t.contains(b)) && preds_b(ext, s, m, k, r, v)
+    !bs.is_empty()
+        && !refined_atom_b(s, r)
+        && bs.iter().all(|b| t.contains(b))
+        && preds_b(ext, s, m, k, r, v)
+}
+
+/// `refinedAtomB`: `r` ends its `refines` chain at one atom type that is not a Primitive (a refined
+/// atom type, [[tg.md/adr/0081-refined-value-types]]).
+pub fn refined_atom_b(s: &Ps, r: Id) -> bool {
+    term_of(s, r).is_some_and(|p| !is_primitive(p))
+}
+
+/// `elementObligations`: the Obligations an Element `x` of the refined atom type `r` raises in `m`:
+/// one per External predicate of `r`, with `x` itself as carrier and subject (add-certified-checking
+/// design D5).
+// @tg: implements:: [[openspec:certified-checking#Element obligations]]
+pub fn element_obligations(s: &Ps, m: Id, x: Id, r: Id) -> Vec<Obligation> {
+    preds(s, r)
+        .into_iter()
+        .filter_map(|pr| match pr {
+            Pred::External(q, mode) => Some(Obligation {
+                pred: q,
+                mode,
+                ctx: m,
+                carrier: x,
+                subject: Term::Ref(x),
+                refined: r,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `elementStep`: `r`, a refined atom type on the chain of `t0`, whose bases are all in `t` and whose
+/// External predicates hold for the Element `x`.
+pub fn element_step(ext: ExtJudge, s: &Ps, m: Id, x: Id, t0: Id, t: &HashSet<Id>, r: Id) -> bool {
+    refined_atom_b(s, r)
+        && reach_refines(s, t0).contains(&r)
+        && bases(s, r).iter().all(|b| t.contains(b))
+        && element_obligations(s, m, x, r).iter().all(ext)
+}
+
+/// `elemSeed`: the terminal of the chain of `t0` when `t0` is a refined atom type, else `t0`.
+pub fn elem_seed(s: &Ps, t0: Id) -> Vec<Id> {
+    if refined_atom_b(s, t0) {
+        reach_refines(s, t0)
+            .iter()
+            .copied()
+            .filter(|b| bases(s, *b).is_empty())
+            .collect()
+    } else {
+        vec![t0]
+    }
+}
+
+/// `elemTypes`: the type set of the Element `x` of declared type `t0` (the fixpoint of `elementStep`,
+/// fuel `|refCands| + 2`).
+// @tg: implements:: [[openspec:certified-checking#Element refinements]]
+pub fn elem_types(ext: ExtJudge, s: &Ps, m: Id, x: Id, t0: Id) -> HashSet<Id> {
+    let seed = elem_seed(s, t0);
+    let cands = ref_cands(s);
+    let fuel = cands.len() + 2;
+    let mut t: HashSet<Id> = HashSet::new();
+    for _ in 0..fuel {
+        let mut l = seed.clone();
+        l.extend(
+            cands
+                .iter()
+                .copied()
+                .filter(|r| element_step(ext, s, m, x, t0, &t, *r)),
+        );
+        let next: HashSet<Id> = types_from(s, m, &l).into_iter().collect();
+        if next == t {
+            break;
+        }
+        t = next;
+    }
+    t
 }
 
 /// `valStep`: one round of the type set of a Value.
@@ -366,7 +443,7 @@ pub fn val_types(ext: ExtJudge, s: &Ps, m: Id, k: Id, v: &Value) -> HashSet<Id> 
 pub fn typed(ext: ExtJudge, s: &Ps, m: Id, k: Id, t: &Term, ty: Id) -> bool {
     match t {
         Term::Ref(x) => match find(s, *x) {
-            Some(e) => type_reach(s, m, e.ty).contains(&ty),
+            Some(e) => elem_types(ext, s, m, *x, e.ty).contains(&ty),
             None => false,
         },
         Term::Val(v) => val_types(ext, s, m, k, v).contains(&ty),

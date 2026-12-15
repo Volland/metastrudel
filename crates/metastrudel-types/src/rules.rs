@@ -4,7 +4,7 @@
 //! and the judgments of a closed Context, a Signature and the refinements.
 
 use crate::sig::{
-    allowed, binding_of, bindings, closure, conformances, decode_sig, dedup_ids, descends,
+    allowed, binding_of, bindings, closure, conformances, decode_sig, dedup_ids, descends, find,
     is_link_type, is_param, member_fast, params, sub_of_edges, table, type_is, MemberCard, Ps,
     RuleBody, SigRule, Table,
 };
@@ -12,7 +12,9 @@ use crate::typed::{
     base_of, bases, holds_all, in_card, is_primitive, le_b, prim_type, reach_refines, term_of,
     typed, ExtJudge, Obligation, BYTES, EXT_LINK_TYPE, IRI, PREDICATE_LINK_TYPES, STR,
 };
-use crate::typed::{preds, type_reach, val_types, Pred};
+use crate::typed::{
+    elem_types, element_obligations, preds, refined_atom_b, type_reach, val_types, Pred,
+};
 use metastrudel_core::kernel::{sort_violations, tv, Violation};
 use metastrudel_core::prelude::{self as p, is_prelude_id};
 use metastrudel_core::{Element, Id, Term, TypingRuleId as R};
@@ -681,31 +683,82 @@ pub fn refinements_ok_b(s: &Ps) -> bool {
 
 /* ---------- External obligations (design D8) ---------- */
 
-/// `termObligations`: the Obligations met while typing `t` against `ty` with carrier `k`.
+/// `termObligations`: the Obligations met while typing `t` against `ty` with carrier `k`: one per
+/// External predicate of each refined type that a derivation of `ty` uses. A type `src` with `ty` in
+/// its `sub_of` and Binding reach is a source, and every refined type on the `refines` chain of a
+/// source is used (it is a base, which a refined type requires typed).
 pub fn term_obligations(s: &Ps, m: Id, k: Id, t: &Term, ty: Id) -> Vec<Obligation> {
     match t {
-        Term::Val(v) => val_types(&holds_all, s, m, k, v)
-            .into_iter()
-            .filter(|r| !bases(s, *r).is_empty() && type_reach(s, m, *r).contains(&ty))
-            .flat_map(|r| {
-                preds(s, r)
-                    .into_iter()
-                    .filter_map(|pr| match pr {
-                        Pred::External(q, mode) => Some(Obligation {
-                            pred: q,
-                            mode,
-                            ctx: m,
-                            carrier: k,
-                            subject: t.clone(),
-                            refined: r,
-                        }),
-                        _ => None,
+        Term::Val(v) => {
+            let ts = val_types(&holds_all, s, m, k, v);
+            let srcs: Vec<Id> = ts
+                .iter()
+                .copied()
+                .filter(|x| type_reach(s, m, *x).contains(&ty))
+                .collect();
+            ts.iter()
+                .copied()
+                .filter(|r| {
+                    !bases(s, *r).is_empty()
+                        && srcs.iter().any(|x| reach_refines(s, *x).contains(r))
+                })
+                .flat_map(|r| {
+                    preds(s, r)
+                        .into_iter()
+                        .filter_map(|pr| match pr {
+                            Pred::External(q, mode) => Some(Obligation {
+                                pred: q,
+                                mode,
+                                ctx: m,
+                                carrier: k,
+                                subject: t.clone(),
+                                refined: r,
+                            }),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        }
+        Term::Ref(x) => match find(s, *x) {
+            Some(e) => {
+                let ts = elem_types(&holds_all, s, m, *x, e.ty);
+                let srcs: Vec<Id> = ts
+                    .iter()
+                    .copied()
+                    .filter(|y| type_reach(s, m, *y).contains(&ty))
+                    .collect();
+                ts.iter()
+                    .copied()
+                    .filter(|r| {
+                        refined_atom_b(s, *r)
+                            && srcs.iter().any(|y| reach_refines(s, *y).contains(r))
                     })
-                    .collect::<Vec<_>>()
-            })
-            .collect(),
-        Term::Ref(_) => Vec::new(),
+                    .flat_map(|r| element_obligations(s, m, *x, r))
+                    .collect()
+            }
+            None => Vec::new(),
+        },
     }
+}
+
+/// `memberObligations`: the Obligations the Members of the closed Context `m` raise by their own
+/// declared type: one per External predicate of each refined atom type on the `refines` chain of an
+/// Element's type, with the Element as carrier and subject.
+// @tg: implements:: [[openspec:certified-checking#Element obligations]]
+pub fn member_obligations(s: &Ps, m: Id) -> Vec<Obligation> {
+    members(s, m)
+        .iter()
+        .flat_map(|x| match find(s, *x) {
+            Some(e) if refined_atom_b(s, e.ty) => reach_refines(s, e.ty)
+                .iter()
+                .copied()
+                .filter(|r| refined_atom_b(s, *r))
+                .flat_map(|r| element_obligations(s, m, *x, r))
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        })
+        .collect()
 }
 
 /// `contextObligations`: the Obligations met by the `domain` and `range` rules of `m`.
@@ -724,6 +777,7 @@ pub fn context_obligations(s: &Ps, m: Id) -> Vec<Obligation> {
             out.extend(term_obligations(s, m, l.id, o, d));
         }
     }
+    out.extend(member_obligations(s, m));
     let mut seen = std::collections::HashSet::new();
     out.retain(|o| seen.insert(o.clone()));
     out
