@@ -9,8 +9,9 @@ use metastrudel_core::check::{Obligation, Outcome};
 use metastrudel_core::kernel::{self, Op, Present};
 use metastrudel_core::query::Codec;
 use metastrudel_core::store::{CheckError, CommitError, Store, StoreError, WriteTx};
-use metastrudel_core::{AsOf, ReadView, ScanPattern};
-use metastrudel_reason_elpi::checker::ElpiChecker;
+use metastrudel_core::vocab::CHK_LF_SOURCE;
+use metastrudel_core::{AsOf, Element, ReadView, ScanPattern, Term, Value};
+use metastrudel_reason_elpi::checker::{CertBuild, CertCheck, ElpiChecker};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -80,6 +81,7 @@ pub struct PassReport {
 // @tg: implements:: [[openspec:certified-checking#Offline judgment]]
 // @tg: implements:: [[openspec:certified-checking#Pending obligations are recomputed]]
 pub struct OfflineChecker<S: Store + 'static> {
+    certs: Option<CertFns>,
     store: Arc<S>,
     codec: Arc<dyn Codec + Send + Sync>,
     judge: JudgeFn,
@@ -87,6 +89,43 @@ pub struct OfflineChecker<S: Store + 'static> {
     batch: usize,
     stop: Arc<AtomicBool>,
     before_record: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+/// A Certificate may not exceed this many bytes encoded (design D8); a larger one is not stored.
+pub const MAX_CERTIFICATE_BYTES: usize = 1_048_576;
+
+/// How a Certificate is built and checked: the Lean side through `metastrudel_cert_build` and
+/// `metastrudel_cert_check` in production, a test's stand-in otherwise.
+pub struct CertFns {
+    /// `(live, obligation, judged at, LF source, steps)`.
+    pub build: Box<
+        dyn Fn(&Present, &Obligation, i64, &str, u64) -> Result<CertBuild, CheckError>
+            + Send
+            + Sync,
+    >,
+    /// `(versions, compaction horizon, Certificate bytes)`.
+    pub check: Box<dyn Fn(&[Element], i64, &[u8]) -> Result<CertCheck, CheckError> + Send + Sync>,
+}
+
+impl CertFns {
+    /// The ElpiChecker's Lean entry points.
+    pub fn of(elpi: Arc<ElpiChecker>) -> CertFns {
+        let e2 = elpi.clone();
+        CertFns {
+            build: Box::new(move |live, o, t, rules, steps| {
+                elpi.build_certificate(live, o, t, rules, steps)
+            }),
+            check: Box::new(move |vs, h, c| e2.check_certificate(vs, h, c)),
+        }
+    }
+}
+
+/// The LF source stored on the checking predicate's Atom (`chk:lfSource`).
+fn lf_source(live: &Present, pred: metastrudel_core::Id) -> Option<String> {
+    live.elems.iter().find_map(|e| match (&e.ty, &e.link) {
+        (&CHK_LF_SOURCE, Some((s, Term::Val(Value::Str(t))))) if *s == pred => Some(t.to_string()),
+        _ => None,
+    })
 }
 
 /// How an obligation is judged: over the live Elements read as of a time, its outcome and the steps
@@ -101,11 +140,21 @@ impl<S: Store + 'static> OfflineChecker<S> {
         codec: Arc<dyn Codec + Send + Sync>,
         elpi: ElpiChecker,
     ) -> OfflineChecker<S> {
-        OfflineChecker::with_judge(
+        let elpi = Arc::new(elpi);
+        let e2 = elpi.clone();
+        let mut oc = OfflineChecker::with_judge(
             store,
             codec,
-            Box::new(move |live, as_of, o| elpi.judge_one(live, as_of, o)),
-        )
+            Box::new(move |live, as_of, o| e2.judge_one(live, as_of, o)),
+        );
+        oc.certs = Some(CertFns::of(elpi));
+        oc
+    }
+
+    /// Build and check Certificates with `f` for the obligations of an LF checking predicate.
+    pub fn with_cert_fns(mut self, f: CertFns) -> OfflineChecker<S> {
+        self.certs = Some(f);
+        self
     }
 
     /// An offline checker that judges with `judge` (the ElpiChecker's `judge_one` in production; a
@@ -124,6 +173,7 @@ impl<S: Store + 'static> OfflineChecker<S> {
             batch: DEFAULT_BATCH,
             stop: Arc::new(AtomicBool::new(false)),
             before_record: None,
+            certs: None,
         }
     }
 
@@ -158,6 +208,87 @@ impl<S: Store + 'static> OfflineChecker<S> {
         Ok((Present::new(es), self.store.last_commit()))
     }
 
+    /// The Verdict of an obligation whose checking predicate is an LF signature: build its Certificate,
+    /// and record `certified` with the bytes when the Lean kernel accepts it, `cert-rejected` with the
+    /// failing step when it does not, `holds` with the note `certificate-too-large` when the
+    /// Certificate exceeds the bound; no proof is `fails`. `None` when no Certificate can be built for
+    /// the subject (a Value), which is then judged as any predicate is.
+    // @tg: implements:: [[openspec:certified-checking#Certified outcome]]
+    // @tg: implements:: [[openspec:certified-checking#Certificate size bound]]
+    fn certify(
+        &self,
+        c: &CertFns,
+        live: &Present,
+        last: i64,
+        o: &Obligation,
+        rules: &str,
+    ) -> Result<Option<Judgement>, CheckError> {
+        let j = |outcome, cert, note: Option<String>| Judgement {
+            outcome,
+            steps: 0,
+            engine: "lean-elpi".into(),
+            cert,
+            note,
+        };
+        let bytes = match (c.build)(
+            live,
+            o,
+            last,
+            rules,
+            o.budget().min(u64::MAX as u128) as u64,
+        )? {
+            CertBuild::Built(b) => b,
+            CertBuild::NoAnswer => return Ok(Some(j(VOutcome::Fails, None, None))),
+            CertBuild::Failed(m) => return Ok(Some(j(VOutcome::Error, None, Some(m)))),
+            CertBuild::Unsupported => return Ok(None),
+        };
+        if bytes.len() > MAX_CERTIFICATE_BYTES {
+            return Ok(Some(j(
+                VOutcome::Holds,
+                None,
+                Some("certificate-too-large".into()),
+            )));
+        }
+        let horizon = self.store.horizon();
+        Ok(Some(match (c.check)(&live.elems, horizon, &bytes)? {
+            CertCheck::Passed => j(VOutcome::Certified, Some(bytes), None),
+            CertCheck::Failed(m) => j(VOutcome::CertRejected, None, Some(m)),
+            CertCheck::Unverifiable(m) => j(
+                VOutcome::CertRejected,
+                None,
+                Some(format!("unverifiable: {m}")),
+            ),
+            CertCheck::Malformed(m) => j(
+                VOutcome::CertRejected,
+                None,
+                Some(format!("malformed: {m}")),
+            ),
+        }))
+    }
+
+    /// Check the Certificate of a stored Verdict again, in the Frame it was judged in: the live set and,
+    /// when its time is at or above the compaction horizon, the versions visible as of that time. A
+    /// Certificate below the horizon whose digest no longer matches is `unverifiable`.
+    // @tg: implements:: [[openspec:certified-checking#Certificate frame]]
+    pub fn recheck(&self, v: &crate::ledger::Verdict) -> Result<Option<CertCheck>, OfflineError> {
+        let (Some(cert), Some(c)) = (&v.cert, &self.certs) else {
+            return Ok(None);
+        };
+        let (live, _) = self.snapshot()?;
+        let horizon = self.store.horizon();
+        let mut versions = live.elems.clone();
+        if v.judged_at >= horizon {
+            if let Ok(old) = self.store.view(AsOf::Tx(v.judged_at)) {
+                for e in old.scan_all(&ScanPattern::default())? {
+                    if !versions.contains(&e) {
+                        versions.push(e);
+                    }
+                }
+            }
+        }
+        Ok(Some((c.check)(&versions, horizon, cert)?))
+    }
+
     /// One pass: judge pending obligations in batches, each batch judged outside the write transaction
     /// as of the last commit and recorded in one Ledger commit, until none is pending, a stop is
     /// asked, or every pending obligation left has met an infrastructure fault this pass.
@@ -187,6 +318,11 @@ impl<S: Store + 'static> OfflineChecker<S> {
                     break;
                 }
                 let mut judge = |o: &Obligation| {
+                    if let (Some(c), Some(rules)) = (&self.certs, lf_source(&live, o.pred)) {
+                        if let Some(j) = self.certify(c, &live, last, o, &rules)? {
+                            return Ok(j);
+                        }
+                    }
                     let (outcome, steps) = (self.judge)(&live, as_of, o)?;
                     Ok(Judgement {
                         outcome: VOutcome::of_outcome(outcome),

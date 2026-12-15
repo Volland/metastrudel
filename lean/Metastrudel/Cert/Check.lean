@@ -137,10 +137,14 @@ def checkKernel (c : Certificate) : IO CheckResult := do
       pure (some env)
     catch _ => pure none
   let some env := env | return .failed .declarations "the kernel rejects the Edb declaration"
-  let (env, err) ← elabDecls env (String.fromUTF8! ⟨c.decls.toArray⟩)
+  let some declsText := String.fromUTF8? ⟨c.decls.toArray⟩
+    | return .failed .declarations "the declarations are not UTF-8"
+  let (env, err) ← elabDecls env declsText
   if let some m := err then return .failed .declarations m
   -- 4. proof
-  let some pr := parseLExp (String.fromUTF8! ⟨c.proof.toArray⟩)
+  let some proofText := String.fromUTF8? ⟨c.proof.toArray⟩
+    | return .failed .proof "the proof term is not UTF-8"
+  let some pr := parseLExp proofText
     | return .failed .proof "the proof term does not parse"
   let lvls (n : Name) : List Level := ((env.find? n).map fun ci => ci.levelParams.map fun _ => levelZero).getD []
   let some e := lexpToExpr (leafProof c) lvls pr

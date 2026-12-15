@@ -138,7 +138,8 @@ impl ElpiReasoner {
             .clauses
             .iter()
             .filter(|rc| {
-                rc.home == SUPPLIED || !matches!(view.get(rc.clause.pred), Ok(Some(e)) if e.ty == Q_PRED)
+                rc.home == SUPPLIED
+                    || !matches!(view.get(rc.clause.pred), Ok(Some(e)) if e.ty == Q_PRED)
             })
             .map(|rc| rc.clause.clone())
             .collect();
@@ -332,6 +333,12 @@ impl ElpiReasoner {
             None if msg.contains("scope-unbound") => Err(ReasonError::ScopeUnbound(goal.pred)),
             None => Err(ReasonError::Engine(msg.to_string())),
         }
+    }
+
+    /// One call to an entry point on this reasoner's lane, to completion.
+    pub fn raw_call(&self, f: EntryPoint, req: Vec<Payload>) -> Result<Vec<Payload>, ReasonError> {
+        self.call(f, req, &|| false)?
+            .ok_or_else(|| ReasonError::Runtime("the Lean call was given up".into()))
     }
 
     /// One call to a solve entry point, on an offline worker. The wait for a worker is

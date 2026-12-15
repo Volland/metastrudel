@@ -29,11 +29,11 @@ use metastrudel_core::kernel::{sort_violations, Present};
 use metastrudel_core::query::engine::Slot;
 use metastrudel_core::query::Codec;
 use metastrudel_core::reason::{
-    rule_base, Budget, BudgetMeter, CallHandler, CancelToken, CollectFailure, Goal, Outcome as SolveOutcome,
-    ReasonError, RuleBase,
+    rule_base, Budget, BudgetMeter, CallHandler, CancelToken, CollectFailure, Goal,
+    Outcome as SolveOutcome, ReasonError, RuleBase,
 };
 use metastrudel_core::store::PostDeltaView;
-use metastrudel_core::{AsOf, Scope, Term, TxRuleId};
+use metastrudel_core::{AsOf, Id, Scope, Term, TxRuleId};
 use metastrudel_lean_sys::{Lane, Pool};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -52,7 +52,8 @@ impl ElpiChecker {
     /// On the process-wide Lean pool, on the lane reserved for commit-path checks. `codec` collects
     /// the rule base of each checking predicate.
     pub fn new(codec: Box<dyn Codec + Send + Sync>) -> Result<ElpiChecker, CheckError> {
-        let r = ElpiReasoner::new().map_err(|e| CheckError::Internal(format!("infrastructure fault: {e}")))?;
+        let r = ElpiReasoner::new()
+            .map_err(|e| CheckError::Internal(format!("infrastructure fault: {e}")))?;
         Ok(ElpiChecker::over(r, codec))
     }
 
@@ -68,6 +69,13 @@ impl ElpiChecker {
             calls: None,
             workers: std::thread::available_parallelism().map_or(1, |n| n.get()),
         }
+    }
+
+    /// Run on the offline lane of the pool, as the offline checker does, so its judgments never hold
+    /// the worker a commit waits for.
+    pub fn offline(mut self) -> ElpiChecker {
+        self.reasoner = self.reasoner.on_lane(Lane::Offline);
+        self
     }
 
     /// Another slice size: configuration, so it changes neither the outcome nor the steps used.
@@ -92,21 +100,39 @@ impl ElpiChecker {
     /// The report for the commit-mode obligations among `obs`, judged over the post-delta view;
     /// offline obligations pass through. An infrastructure fault is an `Err`.
     // @tg: implements:: [[openspec:certified-checking#Infrastructure faults are not outcomes]]
-    pub fn judge(&self, view: &PostDeltaView<'_>, obs: &[Obligation]) -> Result<CheckReport, CheckError> {
+    pub fn judge(
+        &self,
+        view: &PostDeltaView<'_>,
+        obs: &[Obligation],
+    ) -> Result<CheckReport, CheckError> {
         self.judge_live(view.live(), AsOf::Tx(view.tx()), obs)
     }
 
     /// The same over the live Elements `live`, read as of `as_of`.
     // @tg: implements:: [[openspec:certified-checking#Aggregate commit budget]]
     // @tg: implements:: [[openspec:certified-checking#Fuel is counted per obligation]]
-    pub fn judge_live(&self, live: &Present, as_of: AsOf, obs: &[Obligation]) -> Result<CheckReport, CheckError> {
+    pub fn judge_live(
+        &self,
+        live: &Present,
+        as_of: AsOf,
+        obs: &[Obligation],
+    ) -> Result<CheckReport, CheckError> {
         // obligations form a set
         let mut seen = HashSet::new();
-        let commit: Vec<&Obligation> = obs.iter().filter(|o| o.is_commit() && seen.insert(*o)).collect();
+        let commit: Vec<&Obligation> = obs
+            .iter()
+            .filter(|o| o.is_commit() && seen.insert(*o))
+            .collect();
         let sum: u128 = commit.iter().map(|o| o.budget()).sum();
         if sum > MAX_COMMIT_STEPS {
-            let vs = commit.iter().map(|o| ob_violation(TxRuleId::ExternalBudget, o)).collect();
-            return Ok(CheckReport { violations: sort_violations(vs), judged: vec![] });
+            let vs = commit
+                .iter()
+                .map(|o| ob_violation(TxRuleId::ExternalBudget, o))
+                .collect();
+            return Ok(CheckReport {
+                violations: sort_violations(vs),
+                judged: vec![],
+            });
         }
         let results = self.judge_all(live, as_of, &commit);
         let mut violations = Vec::new();
@@ -116,22 +142,44 @@ impl ElpiChecker {
             if let Some(rule) = rule_of(outcome) {
                 violations.push(ob_violation(rule, o));
             }
-            judged.push(Judged { obligation: (*o).clone(), outcome, steps });
+            judged.push(Judged {
+                obligation: (*o).clone(),
+                outcome,
+                steps,
+            });
         }
-        judged.sort_by_key(|j| (j.obligation.carrier, j.obligation.refined, j.obligation.pred, j.obligation.ctx));
-        Ok(CheckReport { violations: sort_violations(violations), judged })
+        judged.sort_by_key(|j| {
+            (
+                j.obligation.carrier,
+                j.obligation.refined,
+                j.obligation.pred,
+                j.obligation.ctx,
+            )
+        });
+        Ok(CheckReport {
+            violations: sort_violations(violations),
+            judged,
+        })
     }
 
     /// Judge one obligation as of `as_of` over `live`, with its own budget (`N` steps): the outcome
     /// and the steps used. Offline obligations are judged the same way, with the budget of their
     /// mode (the offline checker's call, design D7).
-    pub fn judge_one(&self, live: &Present, as_of: AsOf, o: &Obligation) -> Result<(Outcome, u64), CheckError> {
+    pub fn judge_one(
+        &self,
+        live: &Present,
+        as_of: AsOf,
+        o: &Obligation,
+    ) -> Result<(Outcome, u64), CheckError> {
         if o.budget() == 0 {
             // `commit 0`: a missing or unparsable mode fails closed without a solve
             return Ok((Outcome::Budget, 0));
         }
         let frame = FrameView::build(live, &*self.codec, o, as_of)?;
-        let goal = Goal { pred: o.pred, args: vec![Slot::Term(Term::Ref(o.ctx)), Slot::Term(o.subject.clone())] };
+        let goal = Goal {
+            pred: o.pred,
+            args: vec![Slot::Term(Term::Ref(o.ctx)), Slot::Term(o.subject.clone())],
+        };
         let rules: RuleBase = match rule_base(&frame, &*self.codec, goal.clause()) {
             Ok(rb) => rb,
             // a rule base that does not decode ends the solve `error`
@@ -200,14 +248,20 @@ fn rule_of(o: Outcome) -> Option<TxRuleId> {
 
 /// The total outcome table over a `solve` result (design D2).
 // @tg: implements:: [[openspec:certified-checking#Judgment outcomes]]
-pub fn map_result(r: Result<metastrudel_core::reason::Solutions, ReasonError>) -> Result<Outcome, CheckError> {
+pub fn map_result(
+    r: Result<metastrudel_core::reason::Solutions, ReasonError>,
+) -> Result<Outcome, CheckError> {
     match r {
         Ok(sol) if !sol.answers.is_empty() => Ok(Outcome::Holds),
         Ok(sol) => match sol.outcome {
             SolveOutcome::Complete => Ok(Outcome::Fails),
             SolveOutcome::Exhausted => Ok(Outcome::Budget),
-            SolveOutcome::Truncated => Err(CheckError::Internal("a solve with an answer limit of one was truncated without an answer".into())),
-            SolveOutcome::Cancelled => Err(CheckError::Internal("a commit-path solve was cancelled".into())),
+            SolveOutcome::Truncated => Err(CheckError::Internal(
+                "a solve with an answer limit of one was truncated without an answer".into(),
+            )),
+            SolveOutcome::Cancelled => Err(CheckError::Internal(
+                "a commit-path solve was cancelled".into(),
+            )),
             SolveOutcome::Failed(e) => Err(CheckError::Store(e)),
         },
         Err(ReasonError::UnknownPredicate(_))
@@ -216,6 +270,144 @@ pub fn map_result(r: Result<metastrudel_core::reason::Solutions, ReasonError>) -
         | Err(ReasonError::ScopeUnbound(_))
         | Err(ReasonError::ExternalUnderNegation { .. })
         | Err(ReasonError::Engine(_)) => Ok(Outcome::Error),
-        Err(e @ ReasonError::Host(_)) | Err(e @ ReasonError::Runtime(_)) => Err(CheckError::Internal(format!("infrastructure fault: {e}"))),
+        Err(e @ ReasonError::Host(_)) | Err(e @ ReasonError::Runtime(_)) => {
+            Err(CheckError::Internal(format!("infrastructure fault: {e}")))
+        }
+    }
+}
+
+/* ---------- Certificates (design D8) ---------- */
+
+/// The result of building a Certificate.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum CertBuild {
+    /// The Certificate's bytes.
+    Built(Vec<u8>),
+    /// The LF solve found no proof.
+    NoAnswer,
+    /// The solve or the export failed, with lean-elpi's message.
+    Failed(String),
+    /// The subject is a Value: the goal syntax of an LF Value subject is not wired (a known gap).
+    Unsupported,
+}
+
+/// The result of checking a Certificate in the Lean kernel.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum CertCheck {
+    Passed,
+    /// A step failed: its name and message (`proof: ...`).
+    Failed(String),
+    /// The Frame cannot be rebuilt: the time judged is below the compaction horizon.
+    Unverifiable(String),
+    Malformed(String),
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 {
+        return None;
+    }
+    (0..s.len() / 2)
+        .map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).ok())
+        .collect()
+}
+
+impl ElpiChecker {
+    fn cert_reply(
+        &self,
+        f: metastrudel_lean_sys::EntryPoint,
+        req: Vec<metastrudel_codec::wire::Payload>,
+    ) -> Result<(u128, String), CheckError> {
+        use metastrudel_codec::wire::Payload;
+        let out = self
+            .reasoner
+            .raw_call(f, req)
+            .map_err(|e| CheckError::Internal(format!("infrastructure fault: {e}")))?;
+        match out.as_slice() {
+            [Payload::Ids(s), Payload::Text(t)] if s.len() == 1 => Ok((s[0].0, t.clone())),
+            _ => Err(CheckError::Internal(
+                "infrastructure fault: the certificate reply is malformed".into(),
+            )),
+        }
+    }
+
+    /// Build the Certificate of `o` judged at `judged_at` over the live Elements `live`: lean-elpi runs
+    /// the LF predicate `rules` (the source on its Atom) for the goal, with at most `steps` steps, and
+    /// the Lean side exports the declarations and the proof. Deterministic: the same inputs give equal
+    /// bytes.
+    // @tg: implements:: [[openspec:certified-checking#Certificate content]]
+    // @tg: implements:: [[openspec:certified-checking#LF checking predicates]]
+    pub fn build_certificate(
+        &self,
+        live: &Present,
+        o: &Obligation,
+        judged_at: i64,
+        rules: &str,
+        steps: u64,
+    ) -> Result<CertBuild, CheckError> {
+        use metastrudel_codec::wire::Payload;
+        let Term::Ref(s) = &o.subject else {
+            return Ok(CertBuild::Unsupported);
+        };
+        let goal = format!(
+            "holds_{} (mkid {}) (tref (mkid {}))",
+            o.pred.0, o.ctx.0, s.0
+        );
+        let mut subj = Vec::new();
+        metastrudel_core::codec::enc_term(&mut subj, &o.subject);
+        let budget = o.budget() as u128;
+        let req = vec![
+            Payload::Elements(live.elems.clone()),
+            Payload::Text(rules.to_string()),
+            Payload::Text(goal),
+            Payload::Ids(vec![
+                o.pred,
+                o.ctx,
+                o.carrier,
+                o.refined,
+                Id(judged_at.max(0) as u128),
+                Id(steps as u128),
+                Id(budget),
+            ]),
+            Payload::Text(hex(&subj)),
+        ];
+        let (status, text) = self.cert_reply(metastrudel_lean_sys::metastrudel_cert_build, req)?;
+        Ok(match status {
+            0 => match unhex(&text) {
+                Some(b) => CertBuild::Built(b),
+                None => CertBuild::Failed("the Certificate is not hex".into()),
+            },
+            1 => CertBuild::NoAnswer,
+            _ => CertBuild::Failed(text),
+        })
+    }
+
+    /// Check `cert` in the Lean kernel against the Elements `versions` (the live set, and for a stale
+    /// Certificate the versions visible as of its transaction time) with the store's compaction
+    /// `horizon`.
+    // @tg: implements:: [[openspec:certified-checking#Certificates are checked by the Lean kernel]]
+    // @tg: implements:: [[openspec:certified-checking#Certificate frame]]
+    pub fn check_certificate(
+        &self,
+        versions: &[metastrudel_core::Element],
+        horizon: i64,
+        cert: &[u8],
+    ) -> Result<CertCheck, CheckError> {
+        use metastrudel_codec::wire::Payload;
+        let req = vec![
+            Payload::Elements(versions.to_vec()),
+            Payload::Ids(vec![Id(horizon.max(0) as u128)]),
+            Payload::Text(hex(cert)),
+        ];
+        let (status, text) = self.cert_reply(metastrudel_lean_sys::metastrudel_cert_check, req)?;
+        Ok(match status {
+            0 => CertCheck::Passed,
+            1 => CertCheck::Failed(text),
+            3 => CertCheck::Unverifiable(text),
+            _ => CertCheck::Malformed(text),
+        })
     }
 }

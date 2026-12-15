@@ -69,6 +69,13 @@ extern "C" {
     pub fn metastrudel_solve_lf(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[ids [handle]]` or `[ids [handle, 1]]` (an LF session) → `[]`: free a solve.
     pub fn metastrudel_solve_drop(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[elements g, ids [horizon], text certHex]` → `[ids [status], text message]`: check a Certificate;
+    /// status 0 passed, 1 failed, 3 unverifiable, 2 malformed (add-certified-checking D8).
+    pub fn metastrudel_cert_check(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
+    /// `[elements g, text rules, text goal, ids [pred, ctx, carrier, refined, judgedAt, steps, offlineN],
+    /// text subjectHex]` → `[ids [status], text certHex or message]`: build a Certificate; status 0
+    /// built, 1 no answer, 2 failed.
+    pub fn metastrudel_cert_build(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[ids [lang], text src]` → `[text names]` (NUL-separated); status 5 on `FrontendError`.
     pub fn metastrudel_frontend_names(req: *const u8, len: usize, out: *mut *mut u8, out_len: *mut usize) -> i32;
     /// `[ids [lang], text src]` → `[text printed]`: the source parsed and printed back; status 5 on `FrontendError`.

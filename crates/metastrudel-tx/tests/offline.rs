@@ -21,6 +21,21 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// The Lean search path for the Certificate checks, which import `Metastrudel.Cert.Base` in a fresh
+/// environment (a deployment must provide it too): `lake env` of the `lean/` project.
+fn ensure_lean_path() {
+    if std::env::var_os("LEAN_PATH").is_some() {
+        return;
+    }
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean");
+    let out = std::process::Command::new("lake")
+        .args(["env", "printenv", "LEAN_PATH"])
+        .current_dir(dir)
+        .output()
+        .expect("lake runs");
+    std::env::set_var("LEAN_PATH", String::from_utf8(out.stdout).unwrap().trim());
+}
+
 const REPORT_TYPE: u128 = 75_100;
 
 fn vector(dir: &str, file: &str) -> J {
@@ -474,5 +489,131 @@ fn ledger_batch_size_benchmark() {
             rep.commits,
             rep.recorded
         );
+    }
+}
+
+/* ---------- Certificates ---------- */
+
+use metastrudel_core::vocab::CHK_LF_SOURCE;
+use metastrudel_core::Value;
+use metastrudel_reason_elpi::checker::{CertBuild, CertCheck};
+use metastrudel_tx::ledger::VOutcome;
+use metastrudel_tx::offline::{CertFns, MAX_CERTIFICATE_BYTES};
+
+/// The `list-failing-verdicts` graph with the checking predicate declared as an LF signature that
+/// holds for every Element of the Audited type: its LF source is on the predicate's Atom.
+fn load_lf<S: Store>(store: &S, clock: &ScriptedClock) -> Id {
+    load(store, clock, 0);
+    let j = vector("verdict-queries", "list-failing-verdicts.json");
+    let pred = metastrudel_store_conformance::vectors::parse_id(
+        &j["expected"]["steps"][1]["verdicts"][0]["obligation"]["pred"],
+    )
+    .unwrap();
+    let rules = format!(
+        "holds_{p} : id -> term -> type.\nholds_ok : holds_{p} M (tref S) <- edb (f_el S (mkid 1) (mkid {t})).\n",
+        p = pred.0,
+        t = REPORT_TYPE
+    );
+    // the Link is homed with the predicate, so the Frame (which holds the Members of its home) has it
+    let home = live(store).find(pred).expect("the predicate's Atom").home;
+    let link = NewElement {
+        id: Id(75_500),
+        home,
+        ty: CHK_LF_SOURCE,
+        link: Some((pred, Term::Val(Value::str(&rules)))),
+        valid: None,
+    };
+    commit(
+        store,
+        clock,
+        &vec![Op::Assert(link)],
+        450,
+        &metastrudel_core::store::NoopChecker,
+    );
+    pred
+}
+
+fn real_fns(codec: LeanCodec) -> (Arc<ElpiChecker>, CertFns) {
+    let e = Arc::new(elpi(codec).offline());
+    (e.clone(), CertFns::of(e))
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Certified outcome#Passing check is recorded]] {level: integration}
+// @tg: verifies:: [[openspec:certified-checking#Certificate frame]] {level: integration}
+#[test]
+fn a_passing_certificate_is_recorded_as_a_certified_verdict() {
+    ensure_lean_path();
+    let (store, clock) = mem();
+    load_lf(&*store, &clock);
+    clock.set(10_000);
+    let codec = LeanCodec::new().unwrap();
+    let rep = checker(&store, 8).pass().unwrap();
+    assert_eq!(rep.recorded, 2, "{rep:?}");
+    let vs = live_verdicts(&live(&*store));
+    assert!(
+        vs.iter()
+            .all(|v| v.outcome == VOutcome::Certified && v.cert.is_some() && v.note.is_none()),
+        "{vs:?}"
+    );
+    assert_eq!(pending_count(&*store), 0);
+    // the stored bytes check again, in the Frame they were judged in
+    let oc = checker(&store, 8);
+    assert_eq!(oc.recheck(&vs[0]).unwrap(), Some(CertCheck::Passed));
+    let _ = codec;
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Certified outcome#Failing check is recorded]] {level: integration}
+#[test]
+fn a_certificate_the_kernel_rejects_is_recorded_as_cert_rejected_with_the_step() {
+    ensure_lean_path();
+    let (store, clock) = mem();
+    load_lf(&*store, &clock);
+    clock.set(10_000);
+    let codec = LeanCodec::new().unwrap();
+    let (_, real) = real_fns(codec);
+    let tamper = CertFns {
+        build: Box::new(move |live, o, t, rules, steps| {
+            match (real.build)(live, o, t, rules, steps)? {
+                CertBuild::Built(mut b) => {
+                    let n = b.len();
+                    b[n - 1] ^= 0xff;
+                    Ok(CertBuild::Built(b))
+                }
+                other => Ok(other),
+            }
+        }),
+        check: real.check,
+    };
+    let oc = checker(&store, 8).with_cert_fns(tamper);
+    oc.pass().unwrap();
+    let vs = live_verdicts(&live(&*store));
+    assert_eq!(vs.len(), 2);
+    for v in &vs {
+        assert_eq!(v.outcome, VOutcome::CertRejected);
+        assert!(v.cert.is_none());
+        let note = v.note.clone().expect("the failing step is named");
+        assert!(
+            note.starts_with("proof"),
+            "the note names the proof step: {note}"
+        );
+    }
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Certificate size bound#Oversized Certificate]] {level: unit}
+#[test]
+fn an_oversized_certificate_is_not_stored() {
+    ensure_lean_path();
+    let (store, clock) = mem();
+    load_lf(&*store, &clock);
+    clock.set(10_000);
+    let big = CertFns {
+        build: Box::new(|_, _, _, _, _| Ok(CertBuild::Built(vec![0u8; MAX_CERTIFICATE_BYTES + 1]))),
+        check: Box::new(|_, _, _| panic!("an oversized Certificate is not checked")),
+    };
+    checker(&store, 8).with_cert_fns(big).pass().unwrap();
+    for v in live_verdicts(&live(&*store)) {
+        assert_eq!(v.outcome, VOutcome::Holds);
+        assert!(v.cert.is_none(), "no chk:certificate Link");
+        assert_eq!(v.note.as_deref(), Some("certificate-too-large"));
     }
 }

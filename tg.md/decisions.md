@@ -1896,3 +1896,14 @@ The delta is built on the snapshot and used if no commit came between, else rebu
 - motivated_by:: [[tg.md/adr/0061-offline-verdicts-are-data]]
 - motivated_by:: [[decisions#The Ledger module mirrors verdictOps and drain, and lists Verdicts over a live view]]
 
+## Rust builds and checks Certificates through two ABI entries, and records the outcome by the Lean check
+
+`ElpiChecker::build_certificate` and `check_certificate` call `metastrudel_cert_build` and `metastrudel_cert_check`, and the offline checker records `certified`, `cert-rejected` or `holds` with a size note for LF predicates.
+
+An obligation whose predicate has a `chk:lfSource` Link (homed with the predicate, so the Frame holds it) is judged by building its Certificate for the goal `holds_<pred> ctx (tref s)`, not by the plain solve. No proof is `fails`; a build failure is `error` with lean-elpi's message; a Certificate over 1,048,576 bytes is `holds` with the note `certificate-too-large` and no stored bytes; otherwise the Lean kernel checks it at once, and a pass stores the bytes as `certified`, a failure stores `cert-rejected` with the failing step as the note. A Value subject has no goal syntax yet and falls back to the plain judge (a known gap).
+
+`recheck` re-checks a stored Certificate over the live set plus the versions visible as of its time, and the compaction horizon, so a Certificate below the horizon is `unverifiable`. The Rust results equal the reference's byte for byte on every `cert` vector. The Lean side imports `Metastrudel.Cert.Base` in a fresh environment, so a deployment must put the Lean libraries on `LEAN_PATH`; without it the entry answers status 4. Offline judging uses the pool's offline lane, so it never holds the worker a commit waits for. A non-UTF-8 proof now ends the check at the proof step, where it used to panic.
+
+- motivated_by:: [[tg.md/adr/0063-certificates-state-derivability-from-listed-facts]]
+- motivated_by:: [[decisions#The offline checker judges outside the write transaction and keeps no state]]
+

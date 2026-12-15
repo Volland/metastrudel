@@ -9,4 +9,4 @@ pub mod obligations;
 pub mod offline;
 
 pub use checker::{SharedCodec, TxChecker, Writer, TX};
-pub use offline::{OfflineChecker, OfflineError, OfflineHandle, PassReport};
+pub use offline::{CertFns, OfflineChecker, OfflineError, OfflineHandle, PassReport};
