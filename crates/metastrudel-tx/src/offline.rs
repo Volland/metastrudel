@@ -75,6 +75,8 @@ pub struct PassReport {
     pub rebuilt: usize,
     /// Ledger commits made.
     pub commits: usize,
+    /// What each infrastructure fault said, for the log.
+    pub fault_messages: Vec<String>,
 }
 
 /// The offline checker over a store.
@@ -337,9 +339,10 @@ impl<S: Store + 'static> OfflineChecker<S> {
                         rep.judged += 1;
                         results.push(v);
                     }
-                    Err(_) => {
+                    Err(e) => {
                         // an infrastructure fault is not an outcome: no Verdict, the obligation stays pending
                         rep.faults += 1;
+                        rep.fault_messages.push(e.to_string());
                         faulted.insert(o);
                     }
                 }

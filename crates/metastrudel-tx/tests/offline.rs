@@ -502,7 +502,10 @@ use metastrudel_tx::offline::{CertFns, MAX_CERTIFICATE_BYTES};
 
 /// The `list-failing-verdicts` graph with the checking predicate declared as an LF signature that
 /// holds for every Element of the Audited type: its LF source is on the predicate's Atom.
-fn load_lf<S: Store>(store: &S, clock: &ScriptedClock) -> Id {
+fn load_lf<S: Store>(
+    store: &S,
+    clock: &ScriptedClock,
+) -> (Id, metastrudel_store_conformance::vectors::Request) {
     load(store, clock, 0);
     let j = vector("verdict-queries", "list-failing-verdicts.json");
     let pred = metastrudel_store_conformance::vectors::parse_id(
@@ -523,6 +526,9 @@ fn load_lf<S: Store>(store: &S, clock: &ScriptedClock) -> Id {
         link: Some((pred, Term::Val(Value::str(&rules)))),
         valid: None,
     };
+    let mut req = parse_request(&j["request"]["request"]).expect("the base request");
+    req.commits.push((vec![Op::Assert(link.clone())], 450));
+    req.steps.clear(); // every commit, in order
     commit(
         store,
         clock,
@@ -530,7 +536,7 @@ fn load_lf<S: Store>(store: &S, clock: &ScriptedClock) -> Id {
         450,
         &metastrudel_core::store::NoopChecker,
     );
-    pred
+    (pred, req)
 }
 
 fn real_fns(codec: LeanCodec) -> (Arc<ElpiChecker>, CertFns) {
@@ -585,7 +591,8 @@ fn a_certificate_the_kernel_rejects_is_recorded_as_cert_rejected_with_the_step()
         check: real.check,
     };
     let oc = checker(&store, 8).with_cert_fns(tamper);
-    oc.pass().unwrap();
+    let rep = oc.pass().unwrap();
+    assert!(rep.faults == 0, "{:?}", rep.fault_messages);
     let vs = live_verdicts(&live(&*store));
     assert_eq!(vs.len(), 2);
     for v in &vs {
@@ -616,4 +623,206 @@ fn an_oversized_certificate_is_not_stored() {
         assert!(v.cert.is_none(), "no chk:certificate Link");
         assert_eq!(v.note.as_deref(), Some("certificate-too-large"));
     }
+}
+
+/* ---------- Certificates end to end through the store (task 8.3) ---------- */
+
+use metastrudel_store_conformance::vectors::{request_j, Request};
+
+/// `metastrudel-ref cert-check` on `cert` against the graph of `graph`'s commits: the exit code and
+/// the line it prints.
+fn ref_cert_check(cert: &[u8], graph: &Request, horizon: i64) -> (i32, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let (cf, gf) = (dir.path().join("cert.hex"), dir.path().join("graph.json"));
+    std::fs::write(
+        &cf,
+        cert.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+    )
+    .unwrap();
+    std::fs::write(
+        &gf,
+        serde_json::to_string(&serde_json::json!({ "request": request_j(graph) })).unwrap(),
+    )
+    .unwrap();
+    let out = std::process::Command::new(metastrudel_ref_bridge::ref_binary())
+        .arg("cert-check")
+        .arg(&cf)
+        .args(["--graph"])
+        .arg(&gf)
+        .args(["--horizon", &horizon.to_string()])
+        .output()
+        .expect("metastrudel-ref runs");
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).trim().to_string(),
+    )
+}
+
+fn certified_verdict<S: Store>(store: &S) -> metastrudel_tx::ledger::Verdict {
+    let vs = live_verdicts(&live(store));
+    let v = vs
+        .into_iter()
+        .find(|v| v.outcome == VOutcome::Certified)
+        .expect("a certified Verdict");
+    assert!(v.cert.is_some());
+    v
+}
+
+fn tampered(cert: &[u8]) -> Vec<u8> {
+    let mut b = cert.to_vec();
+    let n = b.len();
+    b[n - 1] ^= 0xff;
+    b
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Certificates are checked by the Lean kernel#Certificate round trip]] {level: integration}
+// @tg: verifies:: [[openspec:certified-checking#Certificates are checked by the Lean kernel#Tampered proof term]] {level: integration}
+#[test]
+fn a_stored_certificate_round_trips_through_a_durable_store_and_the_reference() {
+    ensure_lean_path();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cert.redb");
+    let open = |clock: Arc<ScriptedClock>| {
+        let c: Arc<dyn Clock> = clock;
+        Arc::new(
+            RedbStore::open_with_hook(&path, c, blake3, OpenOptions::default(), None)
+                .unwrap()
+                .0,
+        )
+    };
+    let clock = ScriptedClock::new(0);
+    let store = open(clock.clone());
+    let (_, graph) = load_lf(&*store, &clock);
+    clock.set(10_000);
+    checker(&store, 8).pass().unwrap();
+    drop(store);
+    // read the Certificate back from the reopened store
+    let store = open(clock.clone());
+    let v = certified_verdict(&*store);
+    let cert = v.cert.clone().unwrap();
+    // in process, in the Frame it was judged in
+    assert_eq!(
+        checker(&store, 8).recheck(&v).unwrap(),
+        Some(CertCheck::Passed)
+    );
+    if std::env::var_os("CHK_TRACE").is_some() {
+        let ask = metastrudel_ref_bridge::ask(
+            &serde_json::json!({ "kind": "judge", "request": request_j(&graph),
+            "obligations": [crate::ob_json(&v.ob)] }),
+        );
+        eprintln!(
+            "ref digest {} ; stored {}",
+            ask["judged"][0]["frameDigest"],
+            v.frame_digest
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
+    }
+    // with metastrudel-ref cert-check, against the same graph
+    assert_eq!(ref_cert_check(&cert, &graph, 0), (0, "passed".to_string()));
+    // a changed byte of the proof is rejected by both, naming the proof step
+    let bad = metastrudel_tx::ledger::Verdict {
+        cert: Some(tampered(&cert)),
+        ..v.clone()
+    };
+    match checker(&store, 8).recheck(&bad).unwrap() {
+        Some(CertCheck::Failed(m)) => assert!(m.starts_with("proof"), "{m}"),
+        other => panic!("{other:?}"),
+    }
+    let (code, line) = ref_cert_check(&tampered(&cert), &graph, 0);
+    assert_eq!(code, 1);
+    assert!(line.starts_with("failed at proof"), "{line}");
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Certificates add no axioms#Certificate using sorry]] {level: integration}
+// @tg: verifies:: [[openspec:certified-checking#Certificate frame#Certificate below the horizon]] {level: integration}
+// @tg: verifies:: [[openspec:certified-checking#Certificate statement#Fact outside the judging view]] {level: integration}
+// @tg: verifies:: [[openspec:certified-checking#Certificates are checked by the Lean kernel#Swapped signature]] {level: integration}
+// @tg: verifies:: [[openspec:certified-checking#Certificate frame]] {level: integration}
+#[test]
+fn the_certificate_corpus_checks_the_same_through_a_store() {
+    ensure_lean_path();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v1/certified-checking");
+    let mut seen = 0;
+    let mut stack = vec![dir];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+                continue;
+            }
+            if p.extension().is_none_or(|x| x != "json") {
+                continue;
+            }
+            let j: J = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+            let r = &j["request"];
+            if r["kind"] != "cert" || r["op"] != "check" {
+                continue;
+            }
+            let (store, clock) = mem();
+            let req = parse_request(&r["request"]).unwrap();
+            for (d, at) in &req.commits {
+                commit(
+                    &*store,
+                    &clock,
+                    d,
+                    *at,
+                    &metastrudel_core::store::NoopChecker,
+                );
+            }
+            let horizon = r["horizon"].as_i64().unwrap();
+            if horizon > 0 {
+                store.compact(horizon).expect("a compaction");
+            }
+            let hex = r["certificate"].as_str().unwrap();
+            let cert: Vec<u8> = (0..hex.len() / 2)
+                .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
+                .collect();
+            let v = metastrudel_tx::ledger::Verdict {
+                id: Id(1),
+                ob: Obligation {
+                    pred: Id(1),
+                    mode: Mode::Offline(1),
+                    ctx: Id(1),
+                    carrier: Id(1),
+                    subject: Term::Ref(Id(1)),
+                    refined: Id(1),
+                },
+                judged_at: 100,
+                frame_digest: vec![],
+                outcome: VOutcome::Certified,
+                steps: 0,
+                limit: 1,
+                engine: "lean-elpi".into(),
+                cert: Some(cert),
+                note: None,
+            };
+            let got = match checker(&store, 8).recheck(&v).unwrap().unwrap() {
+                CertCheck::Passed => "passed".to_string(),
+                CertCheck::Failed(m) => format!("failed at {m}"),
+                CertCheck::Unverifiable(m) => format!("unverifiable: {m}"),
+                CertCheck::Malformed(m) => format!("malformed: {m}"),
+            };
+            assert_eq!(
+                got,
+                j["expected"]["result"].as_str().unwrap(),
+                "{}",
+                p.display()
+            );
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 7, "the seven check vectors of the corpus");
+}
+
+fn ob_json(o: &Obligation) -> J {
+    use metastrudel_store_conformance::vectors::{id_j, term_j};
+    let mode = match o.mode {
+        Mode::Commit(n) => format!("commit {n}"),
+        Mode::Offline(n) => format!("offline {n}"),
+    };
+    serde_json::json!({ "pred": id_j(o.pred), "mode": mode, "ctx": id_j(o.ctx), "carrier": id_j(o.carrier),
+        "subject": term_j(&o.subject), "refined": id_j(o.refined) })
 }

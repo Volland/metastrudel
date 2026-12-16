@@ -391,7 +391,9 @@ def guardedIO (f : Bytes → IO Bytes) (req : ByteArray) : IO ByteArray := do
   try
     let out ← f req.data.toList
     return ⟨out.toArray⟩
-  catch _ =>
+  catch ex =>
+    -- the status is all that crosses the ABI; the message goes to the log
+    IO.eprintln s!"metastrudel: an entry point raised: {ex}"
     return ⟨#[Status.internal.byte]⟩
 
 @[export metastrudel_encode_impl]

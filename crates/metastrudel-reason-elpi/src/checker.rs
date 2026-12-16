@@ -315,6 +315,12 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
+/// One Certificate call at a time in a process. Lean's `importModules` of a fresh environment reads
+/// and writes process-wide state (`enableInitializersExecution`, the search path), and two such imports
+/// on different workers at once fail with `must be run before calling importModules`; a Certificate
+/// check is rare and short next to the solve it follows, so the calls queue.
+static CERT_LOCK: Mutex<()> = Mutex::new(());
+
 impl ElpiChecker {
     fn cert_reply(
         &self,
@@ -322,6 +328,7 @@ impl ElpiChecker {
         req: Vec<metastrudel_codec::wire::Payload>,
     ) -> Result<(u128, String), CheckError> {
         use metastrudel_codec::wire::Payload;
+        let _one_at_a_time = CERT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let out = self
             .reasoner
             .raw_call(f, req)
