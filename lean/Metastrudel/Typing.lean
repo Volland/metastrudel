@@ -2268,6 +2268,10 @@ def adultRefAge : List Op :=
 -- @tg: verifies:: [[openspec:typing#Refinement well-formedness#Refinement of an atom type]] {level: unit}
 #guard scen [[atom adult lib 2, link 72921 lib 13 adult (ref person)]] [link 72922 lib 29 adult (int 18)] == ok [v "refinement" [adult] none]
 
+-- @tg: verifies:: [[openspec:typing#Refinement well-formedness#External predicate on a refined atom type]] {level: unit}
+#guard scen [[atom adult lib 2, link 72921 lib 13 adult (ref person), atom 73210 lib 2]]
+  [link 73211 lib 34 adult (ref 73210), link 73212 lib 40974 73211 (str "offline 1000000")] == ok []
+
 -- @tg: verifies:: [[openspec:typing#Refinement well-formedness#Refinement cycle]] {level: unit}
 #guard scen [[atom 72930 lib 2, atom 72931 lib 2, link 72932 lib 13 72931 (ref 24), link 72933 lib 13 72930 (ref 72931)]]
   [link 72934 lib 13 72931 (ref 72930)] == ok [v "refinement" [72930] none, v "refinement" [72931] none]

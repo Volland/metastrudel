@@ -83,6 +83,11 @@ fn checker(codec: &LeanCodec, reasoner: bool) -> TxChecker {
 // @tg: verifies:: [[openspec:certified-checking#External predicate mode]] {level: differential}
 // @tg: verifies:: [[openspec:certified-checking#The Ledger is written only by the offline checker]] {level: differential}
 // @tg: verifies:: [[openspec:certified-checking#Commit-mode guarantee is a store invariant]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#External predicate mode#Missing mode]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Element refinements#Decidable form on an atom type]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Commit-mode guarantee is a store invariant#Clause change re-judges unaffected Contexts]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Checking predicates load#Wrong arity]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#The Ledger is written only by the offline checker#Forged Verdict]] {level: differential}
 #[test]
 fn commit_tx_vectors_agree_with_the_reference() {
     let codec = LeanCodec::new().expect("the Lean pool starts");
@@ -141,6 +146,8 @@ fn sorted(mut v: Vec<J>) -> Vec<String> {
 /// The live obligations the Rust FastChecker side lists, with the Element case of typing, are the
 /// ones the reference lists (`liveObligations`); with no Verdict in the graph, the offline ones are
 /// pending.
+// @tg: verifies:: [[openspec:certified-checking#External obligations#Open context raises no obligation]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Obligation identity#Refined range raises an obligation]] {level: differential}
 #[test]
 fn live_obligations_agree_with_the_reference() {
     let mut compared = 0;
@@ -368,6 +375,17 @@ fn history_store(codec: &LeanCodec, j: &J) -> (Harness<MemStore>, J) {
 // @tg: verifies:: [[openspec:certified-checking#Offline checker drains to quiescence]] {level: differential}
 // @tg: verifies:: [[openspec:certified-checking#Pending obligations are recomputed]] {level: differential}
 // @tg: verifies:: [[openspec:certified-checking#The Ledger is written only by the offline checker]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Verdict records#Verdict on a Value]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Verdict values#Outcome and time of a failure]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Verdict currency#Unrelated commit keeps a Verdict current]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Verdict currency#Member change makes a Verdict stale]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Verdict currency#Schema change makes every Verdict stale]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Verdict currency#New clause makes a Verdict stale]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Ledger commits keep Verdicts current#Recording a Verdict does not re-trigger it]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#The Ledger is written only by the offline checker#Client Link to a Verdict]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#The Ledger is written only by the offline checker#Retracting a judged element]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Offline judgment#Raising the offline limit re-judges]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Offline checker drains to quiescence#Orphan Verdict is retracted]] {level: differential}
 #[test]
 fn history_vectors_agree_with_the_reference() {
     let codec = LeanCodec::new().expect("the Lean pool starts");

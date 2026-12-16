@@ -555,6 +555,33 @@ fn check(codec: LeanCodec, ch: &[u32]) -> Result<(), TestCaseError> {
     Ok(())
 }
 
+// @tg: verifies:: [[openspec:certified-checking#Lean reference for certified checking#Divergence is captured]] {level: differential}
+#[test]
+fn the_vector_printed_for_a_divergence_replays_the_sequence() {
+    let codec = LeanCodec::new().unwrap();
+    let ch: Vec<u32> = (0..400u32)
+        .map(|i| i.wrapping_mul(2_654_435_761) >> 7)
+        .collect();
+    let (seed, steps, _) = generate(codec, &ch);
+    assert!(!steps.is_empty());
+    let printed: J =
+        serde_json::from_str(&vector(&seed, &steps)).expect("the printed vector is JSON");
+    let req = &printed["request"];
+    assert_eq!(req["kind"], "history");
+    assert_eq!(req["steps"], json!(steps));
+    // the vector replays: the reference answers it as it answers the sequence
+    let direct =
+        metastrudel_ref_bridge::ask(&json!({ "kind": "history", "request": seed, "steps": steps }));
+    let replay = metastrudel_ref_bridge::ask(
+        &json!({ "kind": "history", "request": req["request"], "steps": req["steps"] }),
+    );
+    assert_eq!(direct, replay);
+    assert_eq!(
+        direct["steps"].as_array().map(|a| a.len()),
+        Some(steps.len())
+    );
+}
+
 // @tg: verifies:: [[openspec:certified-checking#Lean reference for certified checking]] {level: differential}
 // @tg: verifies:: [[openspec:certified-checking#Judging view]] {level: differential}
 // @tg: verifies:: [[openspec:certified-checking#Verdict currency]] {level: differential}

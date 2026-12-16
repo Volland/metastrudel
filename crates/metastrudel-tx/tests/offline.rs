@@ -463,7 +463,6 @@ fn a_fault_offline_records_no_verdict_and_leaves_every_obligation_pending() {
     }
 }
 
-// @tg: verifies:: [[openspec:certified-checking#Verdict queries#Verdicts by ordinary query]] {level: integration}
 #[test]
 fn an_ordinary_scan_finds_every_verdict_in_the_ledger_scope() {
     let (store, clock) = mem();
@@ -486,6 +485,86 @@ fn an_ordinary_scan_finds_every_verdict_in_the_ledger_scope() {
         .iter()
         .all(|e| e.home == metastrudel_core::vocab::CHK_LEDGER));
     assert_eq!(live_verdicts(&live(&*store)).len(), found.len());
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Verdict valid intervals#Verdict on an element valid in the past]] {level: integration}
+#[test]
+fn a_verdict_on_an_element_valid_in_the_past_carries_its_interval() {
+    use metastrudel_core::Interval;
+    let (store, clock) = mem();
+    let ctx = load(&*store, &clock, 0);
+    let past = Interval {
+        start: 5_000,
+        end: Some(20_000),
+    };
+    let client = TxChecker::without_reasoner(Writer::Client, Arc::new(LeanCodec::new().unwrap()));
+    let atom = NewElement {
+        id: Id(75_900),
+        home: p::ROOT,
+        ty: Id(REPORT_TYPE),
+        link: None,
+        valid: Some(past),
+    };
+    let member = NewElement {
+        id: Id(75_901),
+        home: ctx,
+        ty: Id(11),
+        link: Some((ctx, Term::Ref(atom.id))),
+        valid: Some(past),
+    };
+    commit(
+        &*store,
+        &clock,
+        &vec![Op::Assert(atom), Op::Assert(member)],
+        600,
+        &client,
+    );
+    clock.set(10_000);
+    // every Ledger commit passes the kernel's rules: a rejected one would be a fault
+    let rep = checker(&store, 16).pass().unwrap();
+    assert_eq!((rep.faults, rep.dropped), (0, 0), "{rep:?}");
+    let carrier = live(&*store)
+        .elems
+        .iter()
+        .find(|e| {
+            e.ty == metastrudel_core::vocab::CHK_CARRIER
+                && e.link
+                    .as_ref()
+                    .is_some_and(|(_, o)| *o == Term::Ref(Id(75_900)))
+        })
+        .cloned()
+        .expect("a chk:carrier Link to the past element");
+    assert_eq!(carrier.valid, past);
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Verdict currency#Compaction does not make a stale Verdict current]] {level: integration}
+#[test]
+fn compaction_does_not_make_a_stale_verdict_current() {
+    let (store, clock) = mem();
+    let ctx = load(&*store, &clock, 1);
+    clock.set(10_000);
+    checker(&store, 16).pass().unwrap();
+    assert_eq!(pending_count(&*store), 0);
+    // a commit retracts a Member of the Context: the Verdicts of the Context go stale
+    let client = TxChecker::without_reasoner(Writer::Client, Arc::new(LeanCodec::new().unwrap()));
+    let member = live(&*store)
+        .elems
+        .iter()
+        .find(|e| e.home == ctx && e.id == Id(75_301))
+        .map(|e| e.id)
+        .expect("the added Member");
+    commit(&*store, &clock, &vec![Op::Retract(member)], 20_000, &client);
+    let stale = pending_count(&*store);
+    assert!(stale > 0, "the retraction makes an obligation pending");
+    let before = ledger(&*store);
+    assert!(before.iter().any(|(_, _, current)| !*current));
+    store.compact(20_000).expect("compacts");
+    assert_eq!(
+        pending_count(&*store),
+        stale,
+        "still pending after compaction"
+    );
+    assert_eq!(ledger(&*store), before, "no Verdict became current");
 }
 
 // @tg: verifies:: [[openspec:certified-checking#Offline judgment]] {level: integration}

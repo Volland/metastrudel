@@ -98,3 +98,10 @@ open Sc in
 end CheckTests
 end Cert
 end Metastrudel
+
+-- @tg: verifies:: [[openspec:certified-checking#Certificates add no axioms#Certificate using native_decide]] {level: unit}
+-- The proof syntax holds applications of constants only, so a term resting on `Lean.ofReduceBool`
+-- cannot be written as a Certificate; the check refuses it as it refuses `sorryAx`, because the
+-- axiom list of step 5 is closed and names neither.
+#guard Metastrudel.Cert.okAxioms == [`propext, `Quot.sound, `Classical.choice]
+#guard !Metastrudel.Cert.okAxioms.contains `Lean.ofReduceBool && !Metastrudel.Cert.okAxioms.contains `sorryAx

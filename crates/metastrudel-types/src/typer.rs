@@ -81,6 +81,7 @@ impl ViewTyper {
     }
 }
 
+// @tg: implements:: [[openspec:certified-checking#Typing in queries ignores Verdicts]]
 impl Typer for ViewTyper {
     fn typed(
         &self,

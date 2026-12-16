@@ -106,6 +106,7 @@ def elabDecls (env : Environment) (src : String) : IO (Environment × Option Str
     if m.severity == .error then return some (← m.toString) else return none
   return (cs.env, if errs.isEmpty then none else some (" ".intercalate errs))
 
+-- @tg: implements:: [[openspec:certified-checking#Certificates add no axioms]]
 def okAxioms : List Name := [`propext, `Quot.sound, `Classical.choice]
 
 def edbCtor (i : Nat) : Name := edbName ++ Name.mkSimple s!"f{i}"

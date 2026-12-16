@@ -169,3 +169,26 @@ fn an_external_link_without_a_reasoner_is_one_external_unavailable() {
     let (n, rule, _) = rejected_without_reasoner("no-reasoner-to-load-a-checking-predicate.json");
     assert_eq!((n, rule.as_str()), (1, "external-unavailable"));
 }
+
+// @tg: verifies:: [[openspec:certified-checking#Checking vocabulary#Fresh store has the vocabulary]] {level: unit}
+#[test]
+fn a_fresh_store_has_the_checking_vocabulary() {
+    use metastrudel_core::vocab::*;
+    let store = MemStore::new(metastrudel_store_conformance::suite::ScriptedClock::new(0));
+    let v = store.view(AsOf::Now).unwrap();
+    let el = |id: Id| {
+        v.get(id)
+            .unwrap()
+            .unwrap_or_else(|| panic!("{id:?} is missing"))
+    };
+    let ledger = el(CHK_LEDGER);
+    assert_eq!((ledger.ty, ledger.home), (p::CONTEXT, p::ROOT));
+    assert_eq!(el(CHK_VERDICT).ty, p::TYPE);
+    for id in 40962..=40966u128 {
+        assert_eq!(el(Id(id)).ty, p::LINK_TYPE, "{id}");
+    }
+    // the whole range [40960, 41024) is reserved, and what is stored is homed in Root
+    for id in 40960..=CHK_LF_SOURCE.0 {
+        assert_eq!(el(Id(id)).home, p::ROOT, "{id}");
+    }
+}

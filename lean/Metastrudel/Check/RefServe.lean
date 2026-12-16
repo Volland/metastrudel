@@ -134,6 +134,7 @@ def stepOf (g : Graph) (s : Json) : Except String (Graph × Json) :=
     else throw "unknown history step"
 
 /-- Answer one request. -/
+-- @tg: implements:: [[openspec:certified-checking#Lean reference for certified checking]]
 def serveCheck (j : Json) : IO Json := do
   let kind := (j.getObjValD "kind").getStr?.toOption.getD ""
   match graphOf j with

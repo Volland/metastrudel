@@ -427,6 +427,7 @@ pub fn judge_all(
 }
 
 /// The Verdict `judge` gives `o`, judged in `live` as of `as_of` and recorded at `t`.
+// @tg: implements:: [[openspec:certified-checking#Judgments are replayable]]
 pub fn verdict_for(
     live: &Present,
     codec: &dyn Codec,

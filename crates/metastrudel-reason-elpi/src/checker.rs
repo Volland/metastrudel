@@ -237,6 +237,7 @@ impl ElpiChecker {
 }
 
 /// The violation rule of an outcome; `holds` has none.
+// @tg: implements:: [[openspec:certified-checking#Budget exhaustion rejects the commit]]
 fn rule_of(o: Outcome) -> Option<TxRuleId> {
     match o {
         Outcome::Holds => None,
