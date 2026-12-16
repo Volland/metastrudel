@@ -1929,3 +1929,13 @@ The replay test runs one sequence of client commits three ways (a drain after ev
 
 - motivated_by:: [[decisions#The drain retracts every Verdict it does not keep and judges what is pending]]
 
+
+## Faults are injected at the Checker and judge boundaries, not into a solve
+
+The 8.4 fault tests make the checker fail with a storage fault, a host panic or a missing compiled object by wrapping the real composition or the judge, because a Frame is a materialised view and cannot fault by itself.
+
+At commit, a `Checker` runs the real `TxChecker` and then returns `CheckError::Store` or `Internal`; `kernel::commit` must answer `CommitError::Check`, leave `last_commit` and every live Element unchanged, and give no violation set. Offline, a judge function that returns the same errors must leave both obligations pending, with no Verdict and no Ledger commit. The step from a solve's own outcome (`failed`, `cancelled`, `truncated`, `host`, `runtime`) to these errors is the total table of `map_result`, tested in `elpi_checker.rs`; a panicking view is tested in the reasoner's `concurrency.rs`.
+
+A missing compiled object is only simulated as an `Internal` error: no test removes the object from a Lean pool.
+
+- motivated_by:: [[tg.md/adr/0084-check-errors-deterministic-vs-infrastructure]]

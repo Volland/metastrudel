@@ -366,6 +366,128 @@ fn an_infrastructure_fault_records_no_verdict_and_leaves_the_obligation_pending(
     assert_eq!(live_verdicts(&live(&*store)).len(), 1);
 }
 
+/// A Checker that runs the real composition, then fails with the given infrastructure fault.
+struct Faulty {
+    inner: TxChecker,
+    fault: CheckError,
+}
+
+impl Checker for Faulty {
+    fn name(&self) -> &str {
+        "faulty"
+    }
+    fn check_delta(
+        &self,
+        _view: &metastrudel_core::store::PostDeltaView<'_>,
+        _delta: &Delta,
+    ) -> Vec<metastrudel_core::Violation> {
+        unreachable!("kernel::commit calls the fallible form")
+    }
+    fn check(
+        &self,
+        view: &metastrudel_core::store::PostDeltaView<'_>,
+        delta: &Delta,
+    ) -> Result<Vec<metastrudel_core::Violation>, CheckError> {
+        self.inner.check(view, delta)?;
+        Err(self.fault.clone())
+    }
+}
+
+fn faults() -> Vec<(&'static str, CheckError)> {
+    vec![
+        (
+            "storage fault",
+            CheckError::Store(metastrudel_core::StoreError::WriteBusy),
+        ),
+        (
+            "host panic",
+            CheckError::Internal("a host predicate panicked: boom".into()),
+        ),
+        (
+            "missing compiled object",
+            CheckError::Internal("the Lean object is missing".into()),
+        ),
+    ]
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Infrastructure faults are not outcomes#Store fault during a commit-mode judgment]] {level: integration}
+#[test]
+fn a_fault_at_commit_is_a_non_violation_error_and_writes_nothing() {
+    for (what, fault) in faults() {
+        let (store, clock) = mem();
+        load(&*store, &clock, 0);
+        let (last, before) = (store.last_commit(), live(&*store).elems.clone());
+        let c = Faulty {
+            inner: TxChecker::without_reasoner(Writer::Client, Arc::new(LeanCodec::new().unwrap())),
+            fault: fault.clone(),
+        };
+        clock.set(2_000);
+        let mut tx = store.write().expect("writer free");
+        tx.put(NewElement {
+            id: Id(76_001),
+            home: p::ROOT,
+            ty: Id(REPORT_TYPE),
+            link: None,
+            valid: None,
+        });
+        match kernel::commit(tx, &c) {
+            Err(metastrudel_core::store::CommitError::Check(e)) => assert_eq!(e, fault, "{what}"),
+            other => panic!("{what}: expected a check error, got {other:?}"),
+        }
+        assert_eq!(store.last_commit(), last, "{what}: no commit");
+        assert_eq!(live(&*store).elems, before, "{what}: nothing is written");
+    }
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Infrastructure faults are not outcomes#Store fault during an offline judgment]] {level: integration}
+#[test]
+fn a_fault_offline_records_no_verdict_and_leaves_every_obligation_pending() {
+    for (what, fault) in faults() {
+        let (store, clock) = mem();
+        load(&*store, &clock, 0);
+        clock.set(10_000);
+        let f = fault.clone();
+        let oc = OfflineChecker::with_judge(
+            store.clone(),
+            Arc::new(LeanCodec::new().unwrap()),
+            Box::new(move |_, _, _: &Obligation| Err(f.clone())),
+        );
+        let rep = oc.pass().unwrap();
+        assert_eq!((rep.faults, rep.recorded), (2, 0), "{what}: {rep:?}");
+        assert_eq!(pending_count(&*store), 2, "{what}: both stay pending");
+        assert!(
+            live_verdicts(&live(&*store)).is_empty(),
+            "{what}: no Verdict"
+        );
+        assert!(ledger(&*store).is_empty(), "{what}");
+    }
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Verdict queries#Verdicts by ordinary query]] {level: integration}
+#[test]
+fn an_ordinary_scan_finds_every_verdict_in_the_ledger_scope() {
+    let (store, clock) = mem();
+    load(&*store, &clock, 1);
+    clock.set(10_000);
+    let rep = checker(&store, 16).pass().unwrap();
+    assert_eq!(rep.recorded, 3);
+    let v = store.view(AsOf::Now).unwrap();
+    let found: Vec<_> = v
+        .scan(&ScanPattern {
+            ty: Some(metastrudel_core::TyFilter::Exact(
+                metastrudel_core::vocab::CHK_VERDICT,
+            )),
+            ..ScanPattern::default()
+        })
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(found.len(), 3, "every Verdict is visible to a plain scan");
+    assert!(found
+        .iter()
+        .all(|e| e.home == metastrudel_core::vocab::CHK_LEDGER));
+    assert_eq!(live_verdicts(&live(&*store)).len(), found.len());
+}
+
 // @tg: verifies:: [[openspec:certified-checking#Offline judgment]] {level: integration}
 #[test]
 fn writers_are_not_blocked_while_a_judgment_runs() {
