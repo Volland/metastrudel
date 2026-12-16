@@ -1939,3 +1939,11 @@ At commit, a `Checker` runs the real `TxChecker` and then returns `CheckError::S
 A missing compiled object is only simulated as an `Internal` error: no test removes the object from a Lean pool.
 
 - motivated_by:: [[tg.md/adr/0084-check-errors-deterministic-vs-infrastructure]]
+
+## The reference's typed query can judge External predicates as not holding
+
+The `typed` query of a reference request takes an optional `ext: "none"`, which judges every External predicate as not holding, as `of` does, instead of as holding, as the FastChecker does (add-certified-checking 8.5).
+
+Before this the reference had `typedB` under `holdsAll` only, so no Lean answer existed for ADR 0071's fail-closed rule. The `TypedQ` structure has a `none` field defaulting to false, so every earlier vector reads the same. The differential `of_fail_closed.rs` takes the corpus graphs that raise obligations, lets the offline checker write their Ledger, sends the Ledger Elements to the reference as one kernel commit, and requires the Rust `ViewTyper` under `HoldsNone` to answer every (Context, Element, type) question as the reference does. The default run covers 3 graphs; `CHK_FULL=1` covers every one (12 graphs, 897,720 questions, 189 s).
+
+- motivated_by:: [[tg.md/adr/0071-of-is-fail-closed-after-m6]]

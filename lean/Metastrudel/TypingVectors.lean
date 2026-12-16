@@ -46,7 +46,7 @@ def tvec (req scen : String) (gv : List Delta) (w : Delta) (qs : CommitQ := { af
     (scans : List ScanSpec := []) (lookups : List LookupSpec := []) : TVec :=
   { steps req scen ((fixture :: gv ++ [w]).map (·, "fast")) qs scans lookups with givenOk := true }
 
-def tq (n : String) (m : Nat) (t : Term) (ty : Nat) : TypedQ := ⟨n, ⟨m⟩, t, ⟨ty⟩⟩
+def tq (n : String) (m : Nat) (t : Term) (ty : Nat) : TypedQ := { name := n, context := ⟨m⟩, term := t, type := ⟨ty⟩ }
 def mq (n p i : String) : MatchQ := ⟨n, p, i⟩
 /-- A WHEN commit that only asks pattern queries. -/
 def pv (req scen : String) (ms : List MatchQ) : TVec := tvec req scen [] [] { matchQs := ms }

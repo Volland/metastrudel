@@ -217,6 +217,8 @@ structure TypedQ where
   context : Id
   term : Term
   type : Id
+  /-- Judge External predicates as not holding (`of`'s judgment, ADR 0071), not as holding. -/
+  none : Bool := false
 
 /-- A format 2 `matches` query: `match`, `nomatch`, or `invalid` when the pattern does not parse. -/
 structure MatchQ where
@@ -528,7 +530,7 @@ def checkerFn : String → Option String → Cand → List Violation
 /-- The answer to a `typed` query on the live set `S`. -/
 def typedAnswer (S : List Element) (q : TypedQ) : Bool :=
   let k := match q.term with | .ref x => x | .val _ => q.context
-  Typing.typedB Typing.holdsAll S q.context k q.term q.type
+  Typing.typedB (if q.none then Typing.holdsNone else Typing.holdsAll) S q.context k q.term q.type
 
 /-- The answer to a `matches` query. -/
 def matchAnswer (q : MatchQ) : String :=
@@ -741,7 +743,8 @@ def arrOr (j : Json) (k : String) : Array Json :=
 
 def parseTypedQ (j : Json) : Except String TypedQ := do
   pure { name := ← (← j.getObjVal? "name").getStr?, context := ← parseIdJ (← j.getObjVal? "context"),
-         term := ← parseTerm (← j.getObjVal? "term"), type := ← parseIdJ (← j.getObjVal? "type") }
+         term := ← parseTerm (← j.getObjVal? "term"), type := ← parseIdJ (← j.getObjVal? "type"),
+         none := (j.getObjValAs? String "ext").toOption == some "none" }
 
 def parseMatchQ (j : Json) : Except String MatchQ := do
   pure { name := ← (← j.getObjVal? "name").getStr?, pattern := ← (← j.getObjVal? "pattern").getStr?,
