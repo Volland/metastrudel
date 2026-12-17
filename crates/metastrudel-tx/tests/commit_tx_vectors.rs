@@ -87,6 +87,7 @@ fn checker(codec: &LeanCodec, reasoner: bool) -> TxChecker {
 // @tg: verifies:: [[openspec:certified-checking#Element refinements#Decidable form on an atom type]] {level: differential}
 // @tg: verifies:: [[openspec:certified-checking#Commit-mode guarantee is a store invariant#Clause change re-judges unaffected Contexts]] {level: differential}
 // @tg: verifies:: [[openspec:certified-checking#Checking predicates load#Wrong arity]] {level: differential}
+// @tg: verifies:: [[openspec:certified-checking#Checking predicates load#LF predicate with negation]] {level: differential}
 // @tg: verifies:: [[openspec:certified-checking#The Ledger is written only by the offline checker#Forged Verdict]] {level: differential}
 #[test]
 fn commit_tx_vectors_agree_with_the_reference() {

@@ -2063,3 +2063,24 @@ The fail-closed guarantee is stated for positive occurrences only, and the reaso
 
 - motivated_by:: [[tg.md/adr/0071-of-is-fail-closed-after-m6]] {weight: primary}
 - motivated_by:: [[decisions#The reference's typed query can judge External predicates as not holding]] {weight: secondary, note: "the implementation section this decision frames"}
+
+## A checking predicate declared in LF does not load if its source uses `not`
+
+The tx guard refuses an `external` Link to a checking predicate whose `chk:lfSource` text contains the word `not`, with `external-predicate`, in both the Rust guard and the Lean reference (add-certified-checking 9.2).
+
+The LF fragment excludes `not`, cut and CHR so that a derivation stays valid in any larger fact set. The check is a token scan, `lf_uses_not` in `guard.rs` and `usesNot` in `RefServe.lean`: identifier characters are ASCII letters, digits, `_` and `'`, and any word equal to `not` fails. A predicate with no `chk:lfSource`, such as one written as ordinary rules, may still use `not`. Two vectors cover it: "LF predicate with negation" and its twin without negation, which loads.
+
+<option id="token-scan" outcome="chosen">
+
+Scan the stored source for the word `not` at commit, before any solve.
+
+</option>
+
+<option id="lf-parser" outcome="deferred">
+
+Ask lean-elpi's LF checker to reject negation. The shipped LF check does not do it, and the reference has no LF check to run, so the two sides could not be compared.
+
+</option>
+
+- motivated_by:: [[tg.md/adr/0063-certificates-state-derivability-from-listed-facts]] {weight: primary}
+- motivated_by:: [[decisions#A checking predicate's LF source is stored on its own Atom]] {weight: secondary}

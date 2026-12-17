@@ -7,7 +7,7 @@ use metastrudel_core::query::Codec;
 use metastrudel_core::reason::rulebase::{rule_base, CollectFailure};
 use metastrudel_core::reason::Goal;
 use metastrudel_core::store::CheckError;
-use metastrudel_core::vocab::{CHK_LEDGER, CHK_MODE};
+use metastrudel_core::vocab::{CHK_LEDGER, CHK_LF_SOURCE, CHK_MODE};
 use metastrudel_core::{AsOf, Element, Id, Term, Value};
 use metastrudel_types::typed::EXT_LINK_TYPE;
 
@@ -134,15 +134,30 @@ fn externals_asserted(c: &Cand) -> Vec<(Id, Id)> {
         .collect()
 }
 
-/// Whether the checking predicate `p` loads: it takes two arguments (a `q:arity` Link of 2) and its
-/// rule base collects into a program lean-elpi accepts. The Lean reference reads the arity alone,
-/// since it has no LF check to run.
+/// The word `not` occurs in the LF source: the LF fragment excludes negation, so a derivation stays
+/// valid in any larger fact set (design D8). Mirrors `usesNot` in `Check/RefServe.lean`.
+pub fn lf_uses_not(src: &str) -> bool {
+    src.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '\''))
+        .any(|w| w == "not")
+}
+
+/// Whether the checking predicate `p` loads: it takes two arguments (a `q:arity` Link of 2), its
+/// rule base collects into a program lean-elpi accepts, and, if it is declared in an LF signature
+/// (a `chk:lfSource` Link), that source does not use `not`. The Lean reference reads the arity and
+/// the `not` check alone.
 // @tg: implements:: [[openspec:certified-checking#Checking predicates load]]
 pub fn loads(live: &Present, codec: &dyn Codec, p: Id, as_of: AsOf) -> Result<bool, CheckError> {
     let two = live.elems.iter().any(|e| {
         e.ty == Q_ARITY && matches!(&e.link, Some((s, Term::Val(Value::Int(2)))) if *s == p)
     });
     if !two {
+        return Ok(false);
+    }
+    let negated = live.elems.iter().any(|e| {
+        e.ty == CHK_LF_SOURCE
+            && matches!(&e.link, Some((s, Term::Val(Value::Str(t)))) if *s == p && lf_uses_not(&t.to_string()))
+    });
+    if negated {
         return Ok(false);
     }
     let view = LiveView::new(live, as_of);

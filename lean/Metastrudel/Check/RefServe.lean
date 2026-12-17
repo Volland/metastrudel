@@ -63,10 +63,30 @@ def judgeJ (g : Graph) (o : Obligation) : IO Json := do
   pure (Json.mkObj [("obligation", obJ o), ("outcome", Json.str (outcomeStr r.outcome)),
     ("steps", toJson r.steps), ("frameDigest", Json.str (digestHex f))])
 
-/-- The checking predicates that load: those a `q:arity` Link of 2 describes in `L` (the reference
-has no LF check to run, so the loading rule is the arity). -/
+/-- The word `not` occurs in the LF source: the LF fragment excludes negation, so a derivation
+stays valid in any larger fact set (design D8, CC-10). -/
+def usesNot (src : String) : Bool :=
+  let isW (c : Char) : Bool := c.isAlphanum || c == '_' || c == '\''
+  let words := src.toList.foldr (fun c (acc : List (List Char)) =>
+    if isW c then (match acc with | w :: r => (c :: w) :: r | [] => [[c]]) else [] :: acc) [[]]
+  words.any (· == ['n', 'o', 't'])
+
+/-- The LF source `chk:lfSource` stores on the checking predicate `p`, if any. -/
+def lfSourceOf (L : List Element) (p : Id) : Option String :=
+  L.findSome? fun e =>
+    if e.type == Chk.lfSource then
+      (match e.link with
+        | some (s, .val (.str t)) =>
+          if s == p then some ((String.fromUTF8? ⟨t.toArray⟩).getD "") else none
+        | _ => none)
+    else none
+
+/-- The checking predicates that load: those a `q:arity` Link of 2 describes in `L`, and, when the
+predicate is declared in an LF signature, whose LF source does not use `not` (the reference runs no
+other LF check). -/
 def loadsOf (L : List Element) (p : Id) : Bool :=
-  L.any fun e => e.type == Q.arity && (match e.link with | some (s, .val (.int 2)) => s == p | _ => false)
+  (L.any fun e => e.type == Q.arity && (match e.link with | some (s, .val (.int 2)) => s == p | _ => false)) &&
+  (match lfSourceOf L p with | some t => !usesNot t | none => true)
 
 /-- The composed Checker of a `commit-tx` request: with or without the reasoner. -/
 def checkerOf (reasoner : Bool) : Cand → List Violation :=

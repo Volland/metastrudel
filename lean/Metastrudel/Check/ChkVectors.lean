@@ -170,6 +170,12 @@ def vectors : List CV :=
     -- Checking predicates load
     cv "Checking predicates load" "Wrong arity"
       (commitTx baseNoExt (extOps extL "commit 1000" threeE)),
+    cv "Checking predicates load" "LF predicate with negation"
+      (commitTx (baseNoExt ++ [([link 75030 74000 lfSource validE.raw (sv "holds_p : id -> term -> type.\nholds_n : holds_p M X <- not (blocked M X).\n")], 350)])
+        (extOps extL "commit 1000" validE)),
+    cv "Checking predicates load" "LF predicate without negation"
+      (commitTx (baseNoExt ++ [([link 75030 74000 lfSource validE.raw (sv "holds_p : id -> term -> type.\nholds_ok : holds_p M X <- edb (f_el X M M).\n")], 350)])
+        (extOps extL "commit 1000" validE)),
     cv "Checking predicates load" "Loading is checked alongside a FastChecker violation"
       (commitTx baseNoExt (extOps extL "commit 1000" threeE ++ [link 75010 team42 emailAttr alice (.val (.int 5))])),
     -- Frame digest
@@ -334,7 +340,6 @@ def allVectors : IO (List CV) := do
 /-- The scenarios with no vector here, and why. -/
 def skipped : List (String × String) :=
   [("External predicate mode / Offline mode carries its limit", "vector holds both cases in one history"),
-   ("Checking predicates load / LF predicate with negation", "needs lean-elpi's LF check, a Rust `Reasoner` property"),
    ("Judging view / Bindings are visible", "pinned by `Check/Frame.lean`, a hand-built Frame"),
    ("Checking predicates read only the judging view / Scope All is clipped", "the view handed across the FFI: integration"),
    ("Judgment outcomes / LF predicate in commit mode", "needs an LF predicate: the Certificate corpus covers LF"),
