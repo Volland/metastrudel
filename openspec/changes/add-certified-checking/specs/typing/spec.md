@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Refinement well-formedness
-Every type with a `refines` Link or a refinement predicate SHALL refine, without a cycle, one base: a Primitive, with predicates that fit it (design D4), or, from M6, an atom type that is not a Primitive, carrying only External predicates ([[tg.md/adr/0064-external-predicates-are-prelude-links]]). Otherwise typing rule `refinement` names the type, with no Context, whenever a `refines` or predicate Link is touched. The `sub_of` condition is unchanged ("Subtyping into a value type").
+Every type with a `refines` Link or a refinement predicate SHALL refine, without a cycle, one base: a Primitive with predicates that fit it (design D4), or, from M6, an atom type that is not a Primitive, carrying only External predicates ([[tg.md/adr/0064-external-predicates-are-prelude-links]]). Otherwise typing rule `refinement` names the type, with no Context. The `sub_of` condition is unchanged.
 Verification: proof (`refinement_check_iff`); differential.
 
 #### Scenario: Bound of the wrong primitive
@@ -58,7 +58,7 @@ Verification: proof (`refined_sound`); differential.
 - **THEN** the violation set is exactly one `range` violation naming the age Link to alice, then the `range` rule Link, with Context team42
 
 ### Requirement: External refinements without an ElpiChecker
-Typing SHALL take the judgment of External predicates as a parameter, `ExtJudge := Obligation → Bool` (design D1), with M1's `ExtMode := commit (budget : Nat) | offline (budget : Nat)`. The FastChecker SHALL count each as holding, and `deferred` SHALL list, as Obligations, the External predicates met by the typing of affected closed Contexts, including Elements of refined atom types. M6 SHALL reject a commit for a deferred commit-mode Obligation it does not hold, and not for an offline one ([[tg.md/adr/0039-external-refinements-fail-closed]]).
+Typing SHALL take the judgment of External predicates as a parameter, `ExtJudge := Obligation → Bool` (design D1). The FastChecker SHALL count each as holding and `deferred` SHALL list them as Obligations. M6 SHALL reject a commit for a commit-mode Obligation that does not hold, and not for an offline one ([[tg.md/adr/0039-external-refinements-fail-closed]]).
 Verification: unit (`#guard`); differential (from M6).
 
 #### Scenario: External predicate is deferred, not judged
