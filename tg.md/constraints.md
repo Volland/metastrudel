@@ -10,6 +10,10 @@ Rules Metastrudel did not choose and cannot change on its own: the platforms and
 
 Metastrudel's Elpi runtime is lean-elpi 0.4.6, which pins Lean 4.35.0 with no Mathlib. Metastrudel's Lean package must use the same toolchain and must not pull in Mathlib unless an ADR accepts the build cost.
 
+It binds the certified-checking requirements "Fuel is counted per obligation" and "LF checking predicates" (must): the step counts and the LF export are lean-elpi's, so a Certificate is built against 0.4.6 only. They are named here because `tg` resolves `openspec:` links only in code annotations.
+
+- constrains:: [[decisions#Rust and Lean run the same engine, and the differential tests everything around it]] {strength: must, note: "one engine, one version"}
+
 Source: lean-elpi `lean-toolchain`, `CHANGELOG.md` 0.4.6 (2026-12-14), checked 2026-12-14 at commit 707b200
 
 - constrains:: [[tg.md/adr/0014-rely-on-lean-elpi]] {strength: must, note: "toolchain pin and the Elpi.Host surface"}
@@ -67,6 +71,11 @@ It binds the front-end requirements "Literals map to Primitives", "Unsupported l
 lean-elpi's interpreter and parser are not formally verified, so Metastrudel trusts its solver for answers. Where a typing rule is written in LF, its exported proof terms are checked by the Lean kernel.
 
 A `certified` Verdict does not trust lean-elpi's solver. It trusts exactly: the Lean kernel; lean-elpi's LF export (which defines what `Holds_p` means); the Lean compiler and runtime; the compiled total functions `mkEdb` and `mkStatement` of `Cert/Base.lean` (pinned by golden vectors and `mkEdb_ctors`); the compiled `factsIn` (source proved, `factsIn_iff`); the compiled `Codec.lean` decoding (round trip proved); the unverified `Cert/Check.lean` IO shell and Lean's axiom collector; and the identity hash, for frame-digest collisions. Commit-mode judgments and plain offline Verdicts trust the solver. Claims about a Certificate stop at the export.
+
+It binds the requirements "Certificate statement", "Commit-mode judgment" and "Certificate frame" (must, add-certified-checking), named here for the same reason.
+
+- constrains:: [[decisions#A Certificate's statement is built from its listed facts alone]] {strength: must}
+- constrains:: [[decisions#A commit judges the obligations its delta can change, and offline ones pass through]] {strength: must, note: "commit-mode judgments trust the solver"}
 
 The source tree has 7 theorems, about JSON round-trip, type equality and fact atomicity.
 

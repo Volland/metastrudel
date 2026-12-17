@@ -1,6 +1,6 @@
 ---
 type: Concept
-openspec: [kernel, store, persistence, typing, query-codec, query, reasoning, frontends]
+openspec: [kernel, store, persistence, typing, query-codec, query, reasoning, frontends, certified-checking]
 ---
 # Concept model
 
@@ -91,11 +91,20 @@ Every element has one declared type, stored and global. Other classifications ar
 
 A link in M may point at an element outside M. M types that endpoint by its declared type plus subtyping and bindings only. Refinements are evaluated over M's members alone.
 
-Derived typing is one judgment, `Typed` (`M ⊢ x : T`), used by the FastChecker and by queries. A refined type classifies Values only: no Element has it as declared type ([[typing-rules#^refined-instance]]), and a type enters it by `sub_of` only if it refines it ([[typing-rules#^refinement]]). External predicates are deferred by the FastChecker until M6.
+Derived typing is one judgment, `Typed` (`M ⊢ x : T`), used by the FastChecker and by queries. A refined type classifies Values only: no Element has it as declared type ([[typing-rules#^refined-instance]]), and a type enters it by `sub_of` only if it refines it ([[typing-rules#^refinement]]). The FastChecker defers External predicates, and from M6 they are judged outside it. An External predicate is a prelude `external` Link with a mode, `commit N` or `offline N`. A commit-mode one is judged at commit and fails closed. An offline one passes at commit and is judged later, and its result is a Verdict, an ordinary Element in the Ledger Context. A Verdict can carry a Certificate, a proof term that states derivability from its listed facts and that the Lean kernel checks with no new axiom. Queries judge External predicates as not holding, whatever Verdicts exist.
 
 - decided_by:: [[tg.md/adr/0007-one-declared-type]]
 - decided_by:: [[tg.md/adr/0081-refined-value-types]] {aspect: "refined types classify Values only"}
 - decided_by:: [[tg.md/adr/0039-external-refinements-fail-closed]] {aspect: "External predicates deferred before M6"}
+- decided_by:: [[tg.md/adr/0060-commit-mode-fails-closed]] {aspect: "commit mode fails closed"}
+- decided_by:: [[tg.md/adr/0061-offline-verdicts-are-data]] {aspect: "Verdicts are data in the Ledger"}
+- decided_by:: [[tg.md/adr/0062-external-rules-read-a-judging-view]] {aspect: "checking predicates read the judging view"}
+- decided_by:: [[tg.md/adr/0063-certificates-state-derivability-from-listed-facts]] {aspect: "Certificates"}
+- decided_by:: [[tg.md/adr/0064-external-predicates-are-prelude-links]] {aspect: "the external Link"}
+- decided_by:: [[tg.md/adr/0070-verdict-currency-by-frame-digest]] {aspect: "currency"}
+- decided_by:: [[tg.md/adr/0071-of-is-fail-closed-after-m6]] {aspect: "of stays fail-closed"}
+- decided_by:: [[tg.md/adr/0083-commit-mode-guarantee-covers-changed-frames]] {aspect: "changed frames"}
+- decided_by:: [[tg.md/adr/0084-check-errors-deterministic-vs-infrastructure]] {aspect: "faults abort"}
 
 ## Assert and retract
 

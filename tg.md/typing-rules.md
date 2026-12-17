@@ -115,6 +115,11 @@ The checker rule ids of `metastrudel-tx`'s composed checker and its guards (M6, 
 
 | Rule id | Primary element | Related elements | Context |
 |---|---|---|---|
+| `external-shape` | the `external` Link, when it has not exactly one valid `mode` Link | — | — |
+| `external-predicate` | the `external` Link whose checking predicate does not load | the predicate | — |
+| `external-unavailable` | the `external` Link (guard, no reasoner), or the obligation's carrier (commit-mode, no reasoner) | the predicate; for a carrier, its refined type and the predicate, sorted | none; the obligation's Context |
 | `external-fails`, `external-budget`, `external-error` | the obligation's carrier | its refined type and its checking predicate, sorted | the obligation's Context |
+| `ledger-write` | the Element a client commit asserts or retracts against the Ledger | — | — |
+| `ledger-scope` | the Element a Ledger commit asserts or retracts outside `chk:Ledger` | — | — |
 
 Source `checker "elpi"`. One violation per commit-mode obligation, and over the aggregate cap of 50,000,000 steps every commit-mode obligation is `external-budget` and none is judged, so the set does not depend on the order of the obligations.

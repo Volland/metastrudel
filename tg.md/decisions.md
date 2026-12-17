@@ -2,7 +2,7 @@
 type: Decision
 status: accepted
 date: 2026-12-01
-openspec: [kernel, store, typing, query-codec, persistence]
+openspec: [kernel, store, typing, query-codec, persistence, certified-checking]
 ---
 # Decisions
 
@@ -1947,3 +1947,119 @@ The `typed` query of a reference request takes an optional `ext: "none"`, which 
 Before this the reference had `typedB` under `holdsAll` only, so no Lean answer existed for ADR 0071's fail-closed rule. The `TypedQ` structure has a `none` field defaulting to false, so every earlier vector reads the same. The differential `of_fail_closed.rs` takes the corpus graphs that raise obligations, lets the offline checker write their Ledger, sends the Ledger Elements to the reference as one kernel commit, and requires the Rust `ViewTyper` under `HoldsNone` to answer every (Context, Element, type) question as the reference does. The default run covers 3 graphs; `CHK_FULL=1` covers every one (12 graphs, 897,720 questions, 189 s).
 
 - motivated_by:: [[tg.md/adr/0071-of-is-fail-closed-after-m6]]
+
+## A commit judges the obligations its delta can change, and offline ones pass through
+
+The commit adds every live commit-mode Obligation whose judging view the delta changes to those the FastChecker defers, and the ElpiChecker judges them; offline Obligations pass through at commit and are judged later (add-certified-checking D2).
+
+`Obligation` and `ExtJudge` are M1's. `elpiViolations` takes the judge as a parameter, so the law does not depend on lean-elpi; the outcomes `holds`, `fails`, `budget` and `error` map to `external-fails`, `external-budget` and `external-error`, with one violation per obligation and the carrier as primary element.
+
+<option id="changed-frames" outcome="chosen">
+
+Re-judge every live commit-mode obligation whose Frame the delta changes, whether or not the delta touches its carrier.
+
+</option>
+
+<option id="carrier-only" outcome="rejected">
+
+Judge only obligations on carriers the delta touches. A predicate that reads other Elements of the Context could then stop holding with no check.
+
+</option>
+
+- motivated_by:: [[tg.md/adr/0083-commit-mode-guarantee-covers-changed-frames]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0060-commit-mode-fails-closed]] {weight: secondary}
+- motivated_by:: [[tg.md/adr/0039-external-refinements-fail-closed]]
+- motivated_by:: [[decisions#The ElpiChecker judges each commit-mode obligation over its own Frame on the reserved lane]] {weight: secondary, note: "the implementation section this decision frames"}
+
+## The checker runs the guard, the FastChecker and the ElpiChecker, and the first non-empty result wins
+
+`txCheck guard fast elpi` returns the first non-empty violation set and does not run later parts, so a commit that fails cheaply never pays for a solve (add-certified-checking D5).
+
+The guard holds the writer rule (a client may not touch the Ledger; a Ledger commit may not leave it), the `external` shape rule and the predicate-loads rule. The Element case of a refined atom type is added to M1's `Typed` judgment: an Element of such a type has it when every Obligation of its `external` Links holds, and the Obligation's carrier is the Element itself, which keeps `typed_carrier_irrel`. `txCheck_nil_iff` says the composition is empty exactly when all three parts are.
+
+<option id="first-nonempty" outcome="chosen">
+
+Ordered, first non-empty wins; the rule ids of each part are documented in the typing rules, category tx.
+
+</option>
+
+<option id="union-all" outcome="rejected">
+
+Run all three and union the violations. The set would then depend on the solver for a commit the guard already refuses, and a Ledger write would cost a solve.
+
+</option>
+
+- motivated_by:: [[tg.md/adr/0084-check-errors-deterministic-vs-infrastructure]] {weight: secondary}
+- motivated_by:: [[tg.md/adr/0064-external-predicates-are-prelude-links]] {weight: secondary}
+- motivated_by:: [[decisions#The TxChecker runs the guard, the FastChecker and the ElpiChecker in order]] {weight: secondary, note: "the implementation section this decision frames"}
+
+## The offline checker judges outside the write transaction and records Verdicts in batches of 16
+
+The offline checker recomputes `pending` from the last commit, judges outside the write transaction, then asserts Verdicts in one Ledger commit per batch; the default batch is 16 (add-certified-checking D7).
+
+A pass over 42 pending obligations took 4.3 s at batch 1, 3.1 s at 4, 2.8 s at 16 and 2.7 s at 64, almost all of it judging, so 16 is within 5% of the best and loses at most one batch to a crash. The step limit is the `N` of the obligation's mode and is recorded as `chk:stepLimit`; there is no `offline_limit` setting. A result whose obligation went stale while it was judged is still recorded, with the digest of its judging view, so it is stale on arrival and the obligation stays pending. There is no durable queue: `pending` is a function of the graph.
+
+<option id="batch-16" outcome="chosen">
+
+A batch of 16 Verdicts per Ledger commit, judged against one snapshot.
+
+</option>
+
+<option id="durable-queue" outcome="rejected">
+
+A queue written in the client's commit. The Checker cannot write, and a second write path inside `kernel::commit` would change the kernel-owned commit order.
+
+</option>
+
+<option id="batch-1" outcome="rejected">
+
+One Verdict per Ledger commit. It was 60% slower on the vector corpus for no gain in crash loss.
+
+</option>
+
+- motivated_by:: [[tg.md/adr/0061-offline-verdicts-are-data]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0070-verdict-currency-by-frame-digest]] {weight: secondary}
+- motivated_by:: [[decisions#The offline checker judges outside the write transaction and keeps no state]] {weight: secondary, note: "the implementation section this decision frames"}
+
+## Rust and Lean run the same engine, and the differential tests everything around it
+
+The reference gains the request kinds `obligations`, `judge`, `commit-tx`, `drain`, `history` and `cert`, and Rust is tested against it on generated histories over the corpus graphs (add-certified-checking D9).
+
+Both call the same lean-elpi engine, so the differentials exercise obligation sets, the `FrameView` and its digest, outcome mapping, violation sets, composition, Verdict encoding, currency and `drain`. Each case runs with slice sizes 1, 64 and N and with 1 and 4 Lean workers. Replay holds only for stores never compacted: it drains both stores to quiescence and compares live Verdicts with ids and `judgedAt` removed.
+
+<option id="differential" outcome="chosen">
+
+Generated differential against the Lean reference, with vectors under `testvectors/v1/certified-checking/`.
+
+</option>
+
+<option id="hand-written" outcome="rejected">
+
+Hand-written expectations only. The outcome mapping and Frame clipping are exactly where Rust and Lean could drift.
+
+</option>
+
+- motivated_by:: [[constraints#lean-elpi trust boundary]] {weight: secondary, note: "the engine is shared, so the differential cannot check the solver"}
+- motivated_by:: [[tg.md/adr/0027-proof-first-and-source-precedence]] {weight: primary}
+- motivated_by:: [[decisions#Certified-checking vectors are serve requests with the reference's reply]] {weight: secondary, note: "the implementation section this decision frames"}
+
+## `of` keeps judging External predicates as not holding after External predicates are stored
+
+From M6 an Element may carry an External predicate, and `of` still judges every one as not holding whatever Verdicts exist; a query that needs judgments reads the Ledger (add-certified-checking D11).
+
+The fail-closed guarantee is stated for positive occurrences only, and the reasoning router refuses an SCC in which `not` reaches an `of` whose type has an External refinement (`external-under-negation`). Rust `Typer::typed` takes the judgment explicitly: `of` passes `holdsNone`, the FastChecker passes `holdsAll` and defers.
+
+<option id="holds-none" outcome="chosen">
+
+`of` uses `holdsNone`; queries read Verdicts from the Ledger.
+
+</option>
+
+<option id="read-verdicts" outcome="rejected">
+
+`of` accepts a current `holds` or `certified` Verdict. A query would depend on the offline checker's progress, and currency needs two times in one solve.
+
+</option>
+
+- motivated_by:: [[tg.md/adr/0071-of-is-fail-closed-after-m6]] {weight: primary}
+- motivated_by:: [[decisions#The reference's typed query can judge External predicates as not holding]] {weight: secondary, note: "the implementation section this decision frames"}

@@ -254,7 +254,7 @@ Assert and retract are the only writes (ADR 0008). The invariants in `tg.md/kern
 
 ### 6.1 Two checkers, one trait
 
-History: the change `add-typing` and ADRs 0035–0039 and 0080–0082 govern §6.1 and §6.2. Membership acyclicity is dropped in M1 (see the departures table in `add-typing`), and `External(rule_id, mode)` became the `external` Link (ADR 0064).
+History: the change `add-typing` and ADRs 0035–0039 and 0080–0082 govern §6.1 and §6.2. Membership acyclicity is dropped in M1 (see the departures table in `add-typing`), and `External(rule_id, mode)` became the `external` Link (ADR 0064). From M6 (`add-certified-checking`) the composed checker is `TxChecker` in `metastrudel-tx`: the tx guard, the FastChecker, then the ElpiChecker, with External predicates judged per obligation (ADRs 0060, 0083, 0084); the `Checker` trait below is the M1 shape.
 
 ```rust
 // metastrudel-core/src/check.rs
@@ -499,7 +499,7 @@ pub trait Reasoner: Send + Sync {
 
 ### 8.4 Transactions (`metastrudel-tx`)
 
-History: `metastrudel-tx` arrives in M6 (`add-certified-checking`), not M1; compaction follows ADRs 0055 and 0087 (`add-persistent-stores`).
+History: `metastrudel-tx` arrives in M6 (`add-certified-checking`), not M1; compaction follows ADRs 0055 and 0087 (`add-persistent-stores`). The composition order, the per-obligation fuel and the Ledger are governed by `add-certified-checking` (ADRs 0060, 0061, 0083, 0084), and the commit budget is the mode's `commit N`, not a `[check]` setting (design D4); the paragraph below is the M1 shape.
 
 Commit order is owned by `metastrudel-core::kernel::commit`: cascade → kernel checks → the supplied `Checker` → apply, or abort with the set of `Violation`s, each naming the rule, the element ids and the context. `metastrudel-tx` (from M1) only composes the `FastChecker` and the optional `ElpiChecker(commit, budget)` into that one `Checker`. Retraction only closes intervals; physical removal is compaction, specified in the `persistence` spec (manual `compact` and the retention policy), not here.
 
