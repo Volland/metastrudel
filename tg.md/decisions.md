@@ -2084,3 +2084,26 @@ Ask lean-elpi's LF checker to reject negation. The shipped LF check does not do 
 
 - motivated_by:: [[tg.md/adr/0063-certificates-state-derivability-from-listed-facts]] {weight: primary}
 - motivated_by:: [[decisions#A checking predicate's LF source is stored on its own Atom]] {weight: secondary}
+
+## The offline drain loop is model-checked in TLA+, with a rejected Ledger commit rebuilt
+
+`specs/tla/OfflineDrain.tla` models a client writer, the offline checker, the cascade and compaction, and TLC finds no violation for 3 Contexts and 4 obligations (add-certified-checking 8.6).
+
+The checker judges a batch of at most two obligations against a snapshot, then proposes a Ledger commit; a client commit in between makes the kernel reject it, and the checker rebuilds it from the newest snapshot. The checked properties are that no obligation ever has two live Verdicts, that once client commits stop (at most 3) the Ledger reaches quiescence and stays there, and that a proposed commit is eventually accepted. 196,508 distinct states are explored in 11 s. Two planted bugs are caught: a commit that does not retract the previous Verdict breaks the first property, and a checker that never rebuilds a rejected commit breaks the other two. `scripts/check-drain-model.sh` runs it and needs Java.
+
+The model abstracts the judge to a frame version and omits Certificates, so it shows the loop and not the solver.
+
+<option id="tla" outcome="chosen">
+
+TLA+ with TLC: a jar and Java are enough, and both fairness and liveness are checked.
+
+</option>
+
+<option id="quint" outcome="rejected">
+
+Quint. It was not installed, and TLC needed only a download.
+
+</option>
+
+- motivated_by:: [[decisions#The offline checker judges outside the write transaction and keeps no state]] {weight: primary}
+- motivated_by:: [[decisions#A Verdict id hashes the whole obligation, so a drain never asserts one id twice]] {weight: secondary}
