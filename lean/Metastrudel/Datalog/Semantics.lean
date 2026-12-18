@@ -2075,16 +2075,32 @@ def Lit.hereOkL : List Lit → Bool
   | l :: ls => Lit.hereOk l && Lit.hereOkL ls
 end
 
+mutual
+/-- Every `M |- G` has a Match among the goals of G. A scope that is not a Context has no members,
+so such a G has no answer there in either semantics; without a Match, G can hold in the query
+semantics (`X = 1`, `not (el _ _ _)`) where a clause has none. -/
+def Lit.scopedOk : Lit → Bool
+  | .neg b => Lit.scopedOkL b
+  | .or l r => Lit.scopedOkL l && Lit.scopedOkL r
+  | .scoped _ b => (b.any fun l => match l with | .match_ _ => true | _ => false) && Lit.scopedOkL b
+  | _ => true
+def Lit.scopedOkL : List Lit → Bool
+  | [] => true
+  | l :: ls => Lit.scopedOk l && Lit.scopedOkL ls
+end
+
 /-- On goals without Calls, `answers` is M3's `eval` on the query `ofDecoded`
 gives, read as tuples of the (distinct) head variables. The clause must be ordered safe:
 the Datalog semantics reads a body left to right, the query semantics in no order, so a
 comparison written before the Match that binds its variable has answers in one and none in
-the other (`Datalog/Tests.lean`, `cmpFirst`). Two more differences are excluded, each pinned in
-`Datalog/Tests.lean`: `q.here` under `M |- G` (`hereUnderScope`), and a scope that is not a
-Context in a view that is not `ViewOk` (`nonContextScope`). -/
+the other (`Datalog/Tests.lean`, `cmpFirst`). Three more differences are excluded, each pinned in
+`Datalog/Tests.lean`: `q.here` under `M |- G` (`hereUnderScope`), a scope that is not a
+Context in a view that is not `ViewOk` (`nonContextScope`), and a scoped body without a Match
+(`scopeWithoutMatch`). -/
 theorem answers_noCall_eq_eval (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (h : Id)
     (c : Query.Clause) (d : DClause) (q : Eval.Query) (vs : List Nat) :
-    lower h c = .ok d → OrderedSafe d → Lit.hereOkL d.body = true → Eval.ViewOk (Eval.View g a) →
+    lower h c = .ok d → OrderedSafe d → Lit.hereOkL d.body = true → Lit.scopedOkL d.body = true →
+    Eval.ViewOk (Eval.View g a) →
     Eval.ofDecoded s c = .ok q → Eval.Goal.hasCallL q.body = false →
     Eval.Safe q → IsContext (view g a) s → d.args = vs.map DTerm.var → vs.Nodup →
     ∀ τ, τ ∈ Eval.eval g a s q ↔

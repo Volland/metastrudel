@@ -4,12 +4,14 @@ Plan for task 2.1, `answers_noCall_eq_eval`: on goals without Calls the Datalog 
 
 ## Decisions
 
-### Two hypotheses the statement lacks
+### Three hypotheses the statement lacked
 
-The proof cannot start until these are settled, because without them the theorem is false.
+The proof cannot start until these are settled, because without them the theorem is false. Each is pinned by a `#guard` in `Datalog/Tests.lean`.
 
 - **`here` under `M |- G`.** `Eval.ofGoal` resolves `here` with the run's scope (`ofGoals s b` inside `within`), while `evalLits` evaluates the body of `M |- G` in `M`, so `here` there is `M`. A clause `M |- el X _ here` gives different answers. The fix is a hypothesis `HereFree d` (no `DTerm.here` inside a scoped body), because changing `ofGoal` would reopen M3. First pin the difference with a `#guard` on a small graph.
 - **`ViewOk`.** M3 judges `M |- G` in `ctx m` even when `m` is not a Context, and reads its members through `inScope`. Datalog returns no answer there. They agree only if `memberB V m x = false` for a non-Context `m`, which is `memberB_nonctx` and needs `Eval.ViewOk (Eval.View g a)`. Add it as a hypothesis (a well-formed graph gives it).
+
+- **A scoped body without a Match.** For `M |- G` with `M` not a Context, the query semantics judges `G` in a scope with no members, where `X = 1` or `not (el _ _ _)` still hold. A clause has no answer there. The two agree when `G` has a Match among its goals, which a scope with no members cannot satisfy. Add `Lit.scopedOkL d.body = true` (found while planning part E, pinned by `scopeWithoutMatch`).
 
 Two differences that look like defects are not. A closure type variable is bound by the Match in Datalog, and by other goals in M3 (`SafeGoal`), but both give the same answer set. `PS.descends V ty t` is `t ∈ PS.supers V ty`.
 

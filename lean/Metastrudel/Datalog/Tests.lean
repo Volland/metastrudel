@@ -642,6 +642,16 @@ def nonContextScope : Query.Clause :=
 -- the query semantics reads the members of a non-Context scope, a clause has none: they agree only on a ViewOk view
 #guard queryCountG notViewG (.ctx team42) nonContextScope == 1 && datalogCountG notViewG (.ctx team42) nonContextScope == 0
 
+
+/-- `q X :- alice |- X = 1`, alice not a Context: the query semantics judges the body in a scope
+with no members, where `X = 1` holds; a clause has no answer under a scope that is not a Context. -/
+def scopeWithoutMatch : Query.Clause :=
+  .mk 0 [.var 0] [.within (.const alice) [.call Eval.Builtin.eq [.var 0, .val (.int 1)]]]
+
+-- @tg: verifies:: [[openspec:reasoning#Reasoning extends query semantics]] {level: unit}
+-- the two agree when the scoped body has a Match, which a scope with no members cannot satisfy
+#guard queryCountG hereG (.ctx team42) scopeWithoutMatch == 1 && datalogCountG hereG (.ctx team42) scopeWithoutMatch == 0
+
 end HostPreds
 
 end Metastrudel.Datalog.Tests
