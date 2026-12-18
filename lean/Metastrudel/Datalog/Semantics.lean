@@ -2048,14 +2048,44 @@ theorem answers_scoped (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (m'
       if PS.isContext (view g a) m' then answers P g a (.ctx m') goal else [] :=
   fun hs hh => ScopedProof.answers_scoped_aux P g a s m' goal hs hh
 
+mutual
+/-- A literal mentions `q.here`. -/
+def Lit.hasHere : Lit → Bool
+  | .match_ m => [m.id, m.home, m.ty, m.subject, m.object].any fun o => o == some .here
+  | .call _ as => as.any (· == .here)
+  | .neg b => Lit.hasHereL b
+  | .or l r => Lit.hasHereL l || Lit.hasHereL r
+  | .cmp _ a b => a == .here || b == .here
+  | .scoped m b => m == .here || Lit.hasHereL b
+def Lit.hasHereL : List Lit → Bool
+  | [] => false
+  | l :: ls => Lit.hasHere l || Lit.hasHereL ls
+end
+
+mutual
+/-- No `q.here` stands under an `M |- G`. A clause reads it as the scope of the goal around it,
+the query semantics as the scope the run started in, so only there do the two agree. -/
+def Lit.hereOk : Lit → Bool
+  | .neg b => Lit.hereOkL b
+  | .or l r => Lit.hereOkL l && Lit.hereOkL r
+  | .scoped _ b => !Lit.hasHereL b
+  | _ => true
+def Lit.hereOkL : List Lit → Bool
+  | [] => true
+  | l :: ls => Lit.hereOk l && Lit.hereOkL ls
+end
+
 /-- On goals without Calls, `answers` is M3's `eval` on the query `ofDecoded`
 gives, read as tuples of the (distinct) head variables. The clause must be ordered safe:
 the Datalog semantics reads a body left to right, the query semantics in no order, so a
 comparison written before the Match that binds its variable has answers in one and none in
-the other (`Datalog/Tests.lean`, `cmpFirst`). -/
+the other (`Datalog/Tests.lean`, `cmpFirst`). Two more differences are excluded, each pinned in
+`Datalog/Tests.lean`: `q.here` under `M |- G` (`hereUnderScope`), and a scope that is not a
+Context in a view that is not `ViewOk` (`nonContextScope`). -/
 theorem answers_noCall_eq_eval (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (h : Id)
     (c : Query.Clause) (d : DClause) (q : Eval.Query) (vs : List Nat) :
-    lower h c = .ok d → OrderedSafe d → Eval.ofDecoded s c = .ok q → Eval.Goal.hasCallL q.body = false →
+    lower h c = .ok d → OrderedSafe d → Lit.hereOkL d.body = true → Eval.ViewOk (Eval.View g a) →
+    Eval.ofDecoded s c = .ok q → Eval.Goal.hasCallL q.body = false →
     Eval.Safe q → IsContext (view g a) s → d.args = vs.map DTerm.var → vs.Nodup →
     ∀ τ, τ ∈ Eval.eval g a s q ↔
       ∃ ts ∈ answers P g a s d, τ = (vs.zip ts).mergeSort fun u v => u.1 ≤ v.1 := sorry

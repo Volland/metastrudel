@@ -605,6 +605,43 @@ def datalogCount (c : Query.Clause) : Nat × Bool :=
 #guard queryCount cmpFirst == 2 && queryCount matchFirst == 2
 #guard datalogCount cmpFirst == (0, false) && datalogCount matchFirst == (2, true)
 
+
+/-! ### Two differences `answers_noCall_eq_eval` must exclude (add-reasoning-proofs 2.0) -/
+
+def queryCountG (G : Graph) (s : Scope) (c : Query.Clause) : Nat :=
+  match Eval.ofDecoded s c with
+  | .ok q => (Eval.eval G now s q).length
+  | .error _ => 999
+
+def datalogCountG (G : Graph) (s : Scope) (c : Query.Clause) : Nat :=
+  match lower 0 c with
+  | .ok d => (answers [] G now s d).length
+  | .error _ => 998
+
+/-- alice and bob homed in team42 and team7. -/
+def hereG : Graph := contexts ++ types ++ [el alice team42 person, el bob team7 person]
+
+/-- `q X :- team7 |- el X q.here _ _`, run in team42: `here` is team42 in the query semantics
+(the run's scope) and team7 in a clause (the scope of the goal around it). -/
+def hereUnderScope : Query.Clause :=
+  .mk 0 [.var 0] [.within (.const team7)
+    [.match_ ⟨some (.var 0), some (.const Eval.Builtin.here), none, none, none, false, none⟩]]
+
+-- @tg: verifies:: [[openspec:reasoning#Reasoning extends query semantics]] {level: unit}
+-- the query semantics reads `here` as the run's scope (no answer), a clause as team7 (bob homed there is a member)
+#guard queryCountG hereG (.ctx team42) hereUnderScope == 0 && datalogCountG hereG (.ctx team42) hereUnderScope == 1
+
+/-- Alice is not a Context, yet an Element is homed in her (a graph that is no view of a well-formed store). -/
+def notViewG : Graph := contexts ++ types ++ [el alice team42 person, el 70350 alice person]
+
+/-- `q X :- alice |- el X _ _`. -/
+def nonContextScope : Query.Clause :=
+  .mk 0 [.var 0] [.within (.const alice) [.match_ ⟨some (.var 0), none, none, none, none, false, none⟩]]
+
+-- @tg: verifies:: [[openspec:reasoning#Reasoning extends query semantics]] {level: unit}
+-- the query semantics reads the members of a non-Context scope, a clause has none: they agree only on a ViewOk view
+#guard queryCountG notViewG (.ctx team42) nonContextScope == 1 && datalogCountG notViewG (.ctx team42) nonContextScope == 0
+
 end HostPreds
 
 end Metastrudel.Datalog.Tests

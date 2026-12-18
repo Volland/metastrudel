@@ -17,7 +17,7 @@ Two differences that look like defects are not. A closure type variable is bound
 
 - **A. Reduce `answers`.** With no Call, `demanded` is empty, so `naive` is empty and `answers` is `normTuples (evalClause ⟨V, adom, [], []⟩ s d)`.
 - **B. The view.** M3 reads `View g a = (view g a).map observe`. Prove that `inScope`, `PS.supers`, `PS.isContext` and `matchesEl` read the same through `observe`.
-- **C. Lowering and `ofDecoded` correspond.** Both read one `Query.Goal` list. A relation `LitGoal ℓ g` (match, cmp, `not`, `M |- G`) holds between `lowerGoals` and `ofGoals` results, by mutual induction. `or`, `pi`, `sigma`, `=>` and Calls make one of them fail, so they do not occur. Comparison builtins become `cmp` in both.
+- **C. Lowering and `ofDecoded` correspond.** Both read one `Query.Goal` list, so the simulation of E recurses on that list and unfolds `lowerGoal` and `ofGoal` together, with no relation between the two results. `or`, `pi`, `sigma`, `=>` and Calls make one of them fail, so they do not occur. Comparison builtins become `cmp` in both.
 - **D. Annotation.** `ofDecoded` gives `Annotated q` (`annotate` is idempotent) and `Goal.unscopedL q.body` (`ofGoals` builds every Match with scope `all`).
 - **E. The simulation, the main part.** For related `ℓs` and `gs`, with `σ'` extending `σ`:
   - soundness: `σ' ∈ evalLits E b s σ ℓs → SatAll … σ' gs`;
