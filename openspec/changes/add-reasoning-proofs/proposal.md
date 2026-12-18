@@ -11,7 +11,7 @@ Proofs only; no code, spec or behaviour changes except where a proof shows a sta
 - **`answers_scope_local`** (`Datalog/Semantics.lean`): answers in a scope depend only on the scopes reached from it (`scopesReached`), the active domain and `supers`.
 - **`answers_noCall_eq_eval`** (`Datalog/Semantics.lean`): on Call-free, ordered safe goals `answers` equals M3's `eval` (`eval`, with `Safe`, `Annotated` and `unscopedL` from `ofDecoded`).
 - **`plan_preserves_answers_calls`** (`Plan.lean`, `Eval.lean`): the scope on `Goal.call`, the Call step of the planner and the scope-indexed `Interp`, with M3's `plan_preserves_answers` as its Call-free instance.
-- **`sccwise_eq_perfect`** stays the tracked `sorry` of `add-reasoning` task 2.6 (checked exhaustively by `check-small --reasoning`); it is listed here as a fourth, optional proof.
+- **`sccwise_eq_perfect`** is proved in `Datalog/SccWise.lean` (task 4.1), under an arity hypothesis and no clause headed by `of`; `check-small --reasoning` still checks it exhaustively.
 
 ## Capabilities
 

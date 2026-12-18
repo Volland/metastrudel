@@ -21,6 +21,7 @@ import Metastrudel.Datalog
 import Metastrudel.Datalog.Strata
 import Metastrudel.Datalog.Semantics
 import Metastrudel.Datalog.ScopeLocal
+import Metastrudel.Datalog.SccWise
 import Metastrudel.Datalog.Route
 import Metastrudel.Datalog.Tests
 import Metastrudel.Datalog.Solve

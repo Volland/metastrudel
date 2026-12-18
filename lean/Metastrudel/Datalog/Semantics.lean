@@ -2060,9 +2060,7 @@ theorem answers_noCall_eq_eval (P : List DClause) (g : Graph) (a : AsOf) (s : Sc
     ∀ τ, τ ∈ Eval.eval g a s q ↔
       ∃ ts ∈ answers P g a s d, τ = (vs.zip ts).mergeSort fun u v => u.1 ≤ v.1 := sorry
 
-/-- SCC-by-SCC evaluation equals the whole perfect model. -/
-theorem sccwise_eq_perfect (P : List DClause) (g : Graph) (a : AsOf) :
-    Stratified P → evalSCCs P g a = perfectModel P g a := sorry
+-- `sccwise_eq_perfect` is in `Datalog/SccWise.lean`, which needs the proofs below.
 
 /-! ## Locality of evaluation (for `answers_demand`, `sccwise_eq_perfect`)
 

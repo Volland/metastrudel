@@ -14,7 +14,7 @@
 
 ## 4. sccwise_eq_perfect (optional, from add-reasoning 2.6)
 
-- [ ] 4.1 Prove `sccwise_eq_perfect`: `evalSCCs`'s per-component fixpoints are the strata's least fixpoints (`IsPerfect`, then `perfect_unique` and the canonical form of `normFacts`). Needs the components of a stratum in `S.flatten` in dependency order (not stated by `stratify_order`) and the locality of negation (`LocalProof`, proved for the facts).
+- [x] 4.1 Prove `sccwise_eq_perfect`: `evalSCCs`'s per-component fixpoints are the strata's least fixpoints (`IsPerfect`, then `perfect_unique` and the canonical form of `normFacts`). Needs the components of a stratum in `S.flatten` in dependency order (not stated by `stratify_order`) and the locality of negation (`LocalProof`, proved for the facts). _Done (2026-12-18): in `Datalog/SccWise.lean`. The statement gained two hypotheses: one arity per predicate (the fuel bound of `naive` needs it, as `naive_isPerfect` does) and no clause headed by `of` (such a clause adds no edge, so no component order covers it). `lean/.sorry-baseline` is 8._
 
 ## 5. Close
 

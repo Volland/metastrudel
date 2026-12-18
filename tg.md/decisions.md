@@ -2127,3 +2127,24 @@ A list built by `demandClose` with every scope allowed. It needs a fuel proof an
 </option>
 
 - motivated_by:: [[decisions#Scope-indexed perfect model]] {weight: primary}
+
+## SCC-wise evaluation is proved equal to the perfect model component by component
+
+`sccwise_eq_perfect` is proved in `Datalog/SccWise.lean`: the facts of each component are the least set closed under its clauses, and together they are the perfect model (add-reasoning-proofs 4.1).
+
+The proof orders the components with a `Pairwise` fact: in `S.flatten` no component has an edge to a later one, so a component reads only finished facts positively and lower strata under `not`. A locality lemma compares two environments by predicate and polarity, which the pair-based `LocalProof` could not. The theorem assumes one arity per predicate and no clause headed by `of`.
+
+<option id="invariant" outcome="chosen">
+
+One invariant per prefix of a stratum: the facts so far are closed under the clauses of the components done and below every set closed under the whole stratum.
+
+</option>
+
+<option id="pair-locality" outcome="rejected">
+
+Reuse `LocalProof` over demanded pairs. It lumps positive and negative reads, so a negation of a lower stratum would need the facts of the same stratum to agree.
+
+</option>
+
+- motivated_by:: [[decisions#The scopes a goal reads include those only a Match reads]] {weight: secondary}
+
