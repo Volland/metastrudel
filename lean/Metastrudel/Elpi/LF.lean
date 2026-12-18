@@ -138,7 +138,7 @@ open Elpi.Host in
 (a comparison needs no enumeration); a partly bound one is matched against the facts of the Frame. -/
 def frameHostFn (f : Frame) : LFHostFn := fun fam args => do
   if fam != "edb" || args.size != 1 then return .error s!"unknown host judgment {fam}"
-  let pat := args[0]!
+  let some pat := args[0]? | return .error s!"unknown host judgment {fam}"
   match factOfR pat with
   | some x => return .ok (if holdsB f x then #[#[pat]] else #[])
   | none =>
@@ -166,7 +166,7 @@ partial def parseLExpAux : List Char → Option (LExp × List Char)
   | c :: r =>
     if c.isDigit then
       let ds := (c :: r).takeWhile Char.isDigit
-      some (.nat (String.ofList ds).toNat!, (c :: r).drop ds.length)
+      some (.nat (ds.foldl (fun n d => n * 10 + (d.toNat - 48)) 0), (c :: r).drop ds.length)
     else none
   | [] => none
 where
@@ -285,11 +285,11 @@ def goal (s : Nat) : String := s!"holds_70001 (mkid 70002) (tref (mkid {s}))"
   | .certificate c st =>
     -- the fact the proof relied on, the declarations (no inductive for `edb`) and the statement
     unless c.facts == [.el ⟨70010⟩ ⟨1⟩ ⟨2⟩] do throw (.userError s!"facts: {repr c.facts}")
-    let decls := String.fromUTF8! ⟨c.decls.toArray⟩
+    let decls := (String.fromUTF8? ⟨c.decls.toArray⟩).getD ""
     if (decls.splitOn "inductive Edb").length != 1 then throw (.userError s!"decls define Edb: {decls}")
     if (decls.splitOn "inductive Holds_70001").length != 2 then throw (.userError s!"decls: {decls}")
     -- the stored proof reads back, and its statement is `mkStatement`
-    let some pr := parseLExp (String.fromUTF8! ⟨c.proof.toArray⟩) | throw (.userError "the proof does not parse")
+    let some pr := parseLExp ((String.fromUTF8? ⟨c.proof.toArray⟩).getD "") | throw (.userError "the proof does not parse")
     unless (pr.leaves #[]).size == 1 do throw (.userError "one leaf")
     -- the statement the export gives is `mkStatement`
     unless lexpToExpr (fun _ => none) (fun _ => []) st == some (mkStatement c) do throw (.userError s!"statement {st.src}")
