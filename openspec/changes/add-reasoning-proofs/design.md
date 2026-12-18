@@ -1,0 +1,36 @@
+## Context
+
+Plan for task 2.1, `answers_noCall_eq_eval`: on goals without Calls the Datalog `answers` equal M3's `eval`. The two sides are built apart. M3 states a goal as a Prop over substitutions (`SatAll`, any order) and `eval` is proved equal to it (`mem_eval_iff`). Datalog runs a lowered body left to right and collects the substitutions it reaches (`evalLits`). This plan was written from the definitions in `Eval.lean`, `Datalog.lean` and `Datalog/Semantics.lean` (2026-12-18), after 1.1 and 4.1 each turned out to need a corrected statement.
+
+## Decisions
+
+### Two hypotheses the statement lacks
+
+The proof cannot start until these are settled, because without them the theorem is false.
+
+- **`here` under `M |- G`.** `Eval.ofGoal` resolves `here` with the run's scope (`ofGoals s b` inside `within`), while `evalLits` evaluates the body of `M |- G` in `M`, so `here` there is `M`. A clause `M |- el X _ here` gives different answers. The fix is a hypothesis `HereFree d` (no `DTerm.here` inside a scoped body), because changing `ofGoal` would reopen M3. First pin the difference with a `#guard` on a small graph.
+- **`ViewOk`.** M3 judges `M |- G` in `ctx m` even when `m` is not a Context, and reads its members through `inScope`. Datalog returns no answer there. They agree only if `memberB V m x = false` for a non-Context `m`, which is `memberB_nonctx` and needs `Eval.ViewOk (Eval.View g a)`. Add it as a hypothesis (a well-formed graph gives it).
+
+Two differences that look like defects are not. A closure type variable is bound by the Match in Datalog, and by other goals in M3 (`SafeGoal`), but both give the same answer set. `PS.descends V ty t` is `t ∈ PS.supers V ty`.
+
+### Proof outline
+
+- **A. Reduce `answers`.** With no Call, `demanded` is empty, so `naive` is empty and `answers` is `normTuples (evalClause ⟨V, adom, [], []⟩ s d)`.
+- **B. The view.** M3 reads `View g a = (view g a).map observe`. Prove that `inScope`, `PS.supers`, `PS.isContext` and `matchesEl` read the same through `observe`.
+- **C. Lowering and `ofDecoded` correspond.** Both read one `Query.Goal` list. A relation `LitGoal ℓ g` (match, cmp, `not`, `M |- G`) holds between `lowerGoals` and `ofGoals` results, by mutual induction. `or`, `pi`, `sigma`, `=>` and Calls make one of them fail, so they do not occur. Comparison builtins become `cmp` in both.
+- **D. Annotation.** `ofDecoded` gives `Annotated q` (`annotate` is idempotent) and `Goal.unscopedL q.body` (`ofGoals` builds every Match with scope `all`).
+- **E. The simulation, the main part.** For related `ℓs` and `gs`, with `σ'` extending `σ`:
+  - soundness: `σ' ∈ evalLits E b s σ ℓs → SatAll … σ' gs`;
+  - completeness: from `SatAll … σ'' gs` with `σ ⊑ σ''`, and the variables the ordered walk (`Lit.walk`) has bound, some `σ' ∈ evalLits … σ ℓs` agrees with `σ''` on every variable of the clause.
+
+  By goal: a Match (`matchEl` against `matchesEl`, the closure through `supers`), a comparison (`cmpLit`, including `X = t` binding), `not` (`evalLits … true` empty against `¬∃σ'` over the locals; `SafeGoal.not` bounds the outer variables, and a local is bound by a Match, so its value is in the active domain), `M |- G` (`scopeOf` against `Slot.scope?`).
+- **F. Answers.** `restrict σ answer` against `(vs.zip ts).mergeSort`, `normTuples` against `normalizeAnswers`, then `mem_eval_iff` (`Annotated`, `unscopedL`, `Safe`).
+
+### Order and cost
+
+B and C are small (about 100 lines each). D is about 80. F is about 80. E is the work: 500 to 800 lines, with `not` the hardest part. Each part builds in its own file on top of the oleans, so a check takes seconds.
+
+## Risks
+
+- A third mismatch may appear while proving E, as `cmpFirst` and the two above did. Each is fixed by a hypothesis or a corrected definition, recorded here and in `tg.md/decisions.md`.
+- The proof reads M3's `Safe`, which is order-free, next to Datalog's `OrderedSafe`. If E needs more than `Bound` gives, state the missing fact as its own lemma first.

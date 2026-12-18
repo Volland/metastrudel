@@ -4,7 +4,12 @@
 
 ## 2. answers_noCall_eq_eval (from add-reasoning 2.5)
 
-- [ ] 2.1 Prove `answers_noCall_eq_eval` against M3's `eval`, annotated `verifies:: [[openspec:reasoning#Reasoning extends query semantics]] {level: proof}`. It now assumes `OrderedSafe d` (the first statement was false: `Datalog/Tests.lean` pins the counterexample `cmpFirst`). Plan: relate `evalLits` (left to right, `of` over the active domain) to `SatAll` goal by goal (Match, comparison, `not`, `M |- G`), with `OrderedSafe` giving the binding order, then `mem_eval_iff` (M3) for `eval`; needs `Annotated q` and `Goal.unscopedL q.body = true` from `ofDecoded`, which the statement does not yet assume.
+- [ ] 2.0 Settle the two missing hypotheses of design `Two hypotheses the statement lacks`: pin the `here`-under-`M |- G` difference and the non-Context scope difference with `#guard`s in `Datalog/Tests.lean`, then add `HereFree d` and `Eval.ViewOk (Eval.View g a)` to the statement.
+- [ ] 2.2 Parts A and B of the design: `answers` of a Call-free clause is `normTuples (evalClause ⟨V, adom, [], []⟩ s d)`, and `inScope`, `PS.supers`, `PS.isContext` and `matchesEl` read the same through `observe`.
+- [ ] 2.3 Parts C and D: the `lowerGoals`/`ofGoals` correspondence, `Annotated (ofDecoded …)` and `unscopedL`.
+- [ ] 2.4 Part E, Matches and comparisons: soundness and completeness of `evalLits` for a conjunction of Matches and comparisons.
+- [ ] 2.5 Part E, `M |- G` and `not`.
+- [ ] 2.1 Prove `answers_noCall_eq_eval` against M3's `eval`, annotated `verifies:: [[openspec:reasoning#Reasoning extends query semantics]] {level: proof}`. It now assumes `OrderedSafe d` (the first statement was false: `Datalog/Tests.lean` pins the counterexample `cmpFirst`). Plan: relate `evalLits` (left to right, `of` over the active domain) to `SatAll` goal by goal (Match, comparison, `not`, `M |- G`), with `OrderedSafe` giving the binding order, then `mem_eval_iff` (M3) for `eval`; needs `Annotated q` and `Goal.unscopedL q.body = true` from `ofDecoded`, which the statement does not yet assume. _Last of 2.0–2.5: parts E and F of the design assemble the pieces._
 
 ## 3. plan_preserves_answers_calls (from add-reasoning 2.9)
 
