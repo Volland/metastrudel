@@ -53,7 +53,8 @@ theorem oslot_rel {sD s : Scope} (q : Option Query.Slot) {y : Eval.Slot} (hy : E
     exact OSlotMatch.some (slot_rel x hy (hh x rfl))
 
 theorem match_rel {sD s : Scope} {mp : Query.MatchPat} {mm : Eval.Match} (hm : Eval.ofMatch s mp = .ok mm)
-    (hh : ∀ x, x = Query.Slot.const Eval.Builtin.here → sD = s) :
+    (hh : ∀ o ∈ [mp.id, mp.home, mp.ty, mp.subject, mp.object], ∀ x, o = some x →
+      x = Query.Slot.const Eval.Builtin.here → sD = s) :
     MatchRel sD (lowerMatch mp) mm := by
   unfold Eval.ofMatch at hm
   by_cases hc : (mp.withSubtypes && mp.ty.isNone) = true
@@ -72,8 +73,10 @@ theorem match_rel {sD s : Scope} {mp : Query.MatchPat} {mm : Eval.Match} (hm : E
     · cases hm
     cases hm
     rename_i y1 y2 y3 y4 y5
-    refine ⟨oslot_rel _ h1 (fun x _ => hh x), oslot_rel _ h2 (fun x _ => hh x), oslot_rel _ h3 (fun x _ => hh x),
-      oslot_rel _ h4 (fun x _ => hh x), oslot_rel _ h5 (fun x _ => hh x), rfl, rfl, rfl, ?_⟩
+    refine ⟨oslot_rel _ h1 (fun x hx => hh mp.id (by simp) x hx), oslot_rel _ h2 (fun x hx => hh mp.home (by simp) x hx),
+      oslot_rel _ h3 (fun x hx => hh mp.ty (by simp) x hx),
+      oslot_rel _ h4 (fun x hx => hh mp.subject (by simp) x hx),
+      oslot_rel _ h5 (fun x hx => hh mp.object (by simp) x hx), rfl, rfl, rfl, ?_⟩
     intro hw hn
     apply hc
     have hw' : mp.withSubtypes = true := hw
