@@ -289,8 +289,8 @@ Verification: proof (`universe_strict`, `layer_check_iff`).
 - **THEN** both are accepted
 
 ### Requirement: Prelude
-The store SHALL contain, from creation, every Element of the Meta prelude in [[kernel-invariants#^prelude-table]], with the fixed id, shape, declared type, home and intervals given there. From M1 the table includes the refinement predicate Link types ([[tg.md/adr/0037-value-refinement-link-types]]).
-Verification: proof (`prelude_wf`, by decision); unit (the Rust table is generated from the prelude vector file that metastrudel-ref writes from the Lean table).
+The store SHALL contain, from creation, every Element of the Meta prelude in [[kernel-invariants#^prelude-table]], with the fixed fields given there (from M1 the refinement predicate Link types, from M6 `external` at id 34, [[tg.md/adr/0064-external-predicates-are-prelude-links]]), then every Element of the shipped vocabularies (`q:` from M2, `chk:` from M6); their Layer follows [[kernel-invariants#^layer-fn]] from its second case.
+Verification: proof (`prelude_wf`, `base_wf`); unit.
 
 #### Scenario: Fresh store has the prelude
 - **WHEN** a new store is opened
@@ -302,7 +302,16 @@ Verification: proof (`prelude_wf`, by decision); unit (the Rust table is generat
 
 #### Scenario: Refinement predicate link types are in the prelude
 - **WHEN** a new store is opened
-- **THEN** ids 29 to 33 are the Atoms `min_value`, `max_value`, `one_of`, `length` and `pattern`, of declared type LinkType and home Root, and id 34 is reserved until M6 (no Element has it before then)
+- **THEN** ids 29 to 33 are the Atoms `min_value`, `max_value`, `one_of`, `length` and `pattern`, of declared type LinkType and home Root
+
+#### Scenario: External predicate link type is in the prelude
+- **WHEN** a new store is opened
+- **THEN** id 34 is the Atom `external`, of declared type LinkType and home Root
+
+#### Scenario: Fresh store has the shipped vocabularies
+- **WHEN** a new store is opened
+- **THEN** `q:Program` is readable by id 32769 with declared type Type and home Root, and its Layer is Schema
+- **AND** `chk:Ledger` is readable by id 40960, an Atom of declared type Context with home Root
 
 ### Requirement: Closed Meta
 Clients SHALL NOT retract a prelude Element, assert an Element with an id in the reserved range `[0, 65,536)`, or assert a Link whose subject is in the reserved range (the prelude or a shipped vocabulary). Each SHALL be rejected with rule `prelude`. See [[kernel-invariants#^prelude]].

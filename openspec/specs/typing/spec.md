@@ -321,7 +321,7 @@ Verification: proof (`typed_check_iff`, `refined_sub`); differential.
 - **THEN** Int 20 has type Adult and Int -1 does not
 
 ### Requirement: Refinement well-formedness
-Every type with a `refines` Link or a refinement predicate SHALL be other than a Primitive and SHALL refine, without a cycle, one base Primitive, with predicates that fit it ([[tg.md/adr/0081-refined-value-types]]). Otherwise typing rule [[typing-rules#^refinement]] names the type, with no Context, whenever a `refines` or predicate Link is touched.
+Every type with a `refines` Link or a refinement predicate SHALL refine, without a cycle, one base: a Primitive with predicates that fit it (design D4), or, from M6, an atom type that is not a Primitive, carrying only External predicates ([[tg.md/adr/0064-external-predicates-are-prelude-links]]). Otherwise typing rule `refinement` names the type, with no Context. The `sub_of` condition is unchanged.
 Verification: proof (`refinement_check_iff`); differential.
 
 #### Scenario: Bound of the wrong primitive
@@ -334,8 +334,13 @@ Verification: proof (`refinement_check_iff`); differential.
 - **THEN** the violation set is exactly one `refinement` violation naming Code
 
 #### Scenario: Refinement of an atom type
-- **WHEN** Adult `refines` Person is asserted, where Person refines nothing and is not a Primitive
+- **GIVEN** Adult `refines` Person, where Person refines nothing and is not a Primitive
+- **WHEN** a `min_value` Link from Adult to Int 18 is asserted
 - **THEN** the violation set is exactly one `refinement` violation naming Adult
+
+#### Scenario: External predicate on a refined atom type
+- **WHEN** Audited `refines` Report, an `external` Link from Audited to fullAudit and its `chk:mode` Link with object Str "offline 1000000" are asserted, where Report is an atom type that is not a Primitive
+- **THEN** no `refinement` violation is reported
 
 #### Scenario: Refinement cycle
 - **GIVEN** B `refines` Str, and A `refines` B
@@ -361,7 +366,7 @@ Verification: proof (`refinement_check_iff`); differential.
 - **THEN** the commit succeeds
 
 ### Requirement: Refined types classify values
-A refined type SHALL classify Values only: a live Element whose declared type is a Primitive or a refined type is typing rule [[typing-rules#^refined-instance]], naming the Element, then that type, with no Context ([[tg.md/adr/0081-refined-value-types]]).
+A refined type whose base is a Primitive SHALL classify Values only: a live Element whose declared type is such a type is typing rule `refined-instance`, naming the Element, then that type, with no Context ([[tg.md/adr/0081-refined-value-types]]). From M6 a refined atom type classifies Elements: an Element of it has the type only when its External predicates hold ([[openspec:certified-checking#Element obligations]]).
 Verification: proof (`refinedInstance_check_iff`); differential.
 
 #### Scenario: Atom of a refined type is rejected
@@ -374,8 +379,13 @@ Verification: proof (`refinedInstance_check_iff`); differential.
 - **WHEN** Code `refines` Str is asserted
 - **THEN** the violation set is exactly one `refined-instance` violation naming c1, then Code
 
+#### Scenario: Element of a refined atom type is allowed
+- **GIVEN** Audited `refines` Report with an `external` Link to fullAudit in mode `offline 1000000`
+- **WHEN** report9, of declared type Audited, is asserted
+- **THEN** no `refined-instance` violation is reported
+
 ### Requirement: Refined values meet their predicates
-With no [[typing-rules#^refinement]] or [[typing-rules#^refined-instance]] violation, every Term with a refined type R SHALL be a Value that meets the predicates of R and of every type R refines ([[tg.md/adr/0081-refined-value-types]]).
+With no `refinement` or `refined-instance` violation, every Value with a refined type R SHALL meet the predicates of R and of every type R refines; from M6 an Element may also have a refined atom type ([[tg.md/adr/0081-refined-value-types]]).
 Verification: proof (`refined_sound`); differential.
 
 #### Scenario: Refined range admits values only
@@ -432,17 +442,27 @@ Verification: proof (`match_iff`, `pderiv_bound`); differential; integration (st
 - **THEN** the match returns false, the matcher never holds more than positions + 1 partial derivatives, and it takes at most 100,001 · (positions + 1) steps
 
 ### Requirement: External refinements without an ElpiChecker
-Typing SHALL take the judgment of External predicates as a parameter, `ExtJudge := Obligation → Bool` (design D1). The FastChecker SHALL count each as holding, and `deferred` SHALL list, as Obligations, the External predicates met by the typing of affected closed Contexts. M6 SHALL reject a commit for a deferred commit-mode Obligation it does not hold, and not for an offline one ([[tg.md/adr/0039-external-refinements-fail-closed]]).
-Verification: unit (`#guard`).
+Typing SHALL take the judgment of External predicates as a parameter, `ExtJudge := Obligation → Bool` (design D1). The FastChecker SHALL count each as holding and `deferred` SHALL list them as Obligations. M6 SHALL reject a commit for a commit-mode Obligation that does not hold, and not for an offline one ([[tg.md/adr/0039-external-refinements-fail-closed]]).
+Verification: unit (`#guard`); differential (from M6).
 
 #### Scenario: External predicate is deferred, not judged
-- **GIVEN** a hand-built signature view in which Email refines Str with `External(validEmail, commit)` and `email range Email`
-- **WHEN** the FastChecker judges an email Link to Str "x"
-- **THEN** it reports no violation, and `deferred` is exactly one Obligation: predicate validEmail, mode commit, Context team42, carrier the email Link, subject Str "x", refined type Email
+- **GIVEN** a Signature in which Email refines Str with an `external` Link to validEmail in mode `commit 1000`, `email range Email`, and team42 conforming to it
+- **WHEN** the FastChecker judges an `email` Link to Str "x" homed in team42
+- **THEN** it reports no violation, and `deferred` is exactly one Obligation: predicate validEmail, mode commit 1000, Context team42, carrier the `email` Link, subject Str "x", refined type Email
+
+#### Scenario: External predicates are stored
+- **WHEN** the prelude is read
+- **THEN** id 34 is the link type `external`, the stored form of External predicates
 
 #### Scenario: No stored form in M1
-- **WHEN** the prelude is read
-- **THEN** it has no Link type for External predicates, and id 34 is reserved until M6 (no Element has it before then)
+- **GIVEN** a database created at a base version before M6, not yet upgraded with `upgrade_base`
+- **WHEN** its prelude is read
+- **THEN** it has no Link type for External predicates, and no Element has id 34
+
+#### Scenario: Element of a refined atom type is deferred
+- **GIVEN** Audited refines Report with an `external` Link to fullAudit in mode `offline 1000000`, and team42 is a closed Context
+- **WHEN** the FastChecker judges a delta that asserts report9, of declared type Audited, as a Member of team42
+- **THEN** it defers the Obligation (fullAudit, offline 1000000, team42, report9, report9, Audited), and report9 has type Report in team42 under every `ext`
 
 ### Requirement: Conformance
 `Conforms S M` SHALL hold when the closed Context M has no [[typing-rules#^binding]], [[typing-rules#^rule-conflict]], [[typing-rules#^allowed-type]], [[typing-rules#^domain]], [[typing-rules#^range]], [[typing-rules#^card]] or [[typing-rules#^member-card]] violation. It SHALL be decided by a Bool function proved equal to it.
