@@ -25,6 +25,7 @@ import Metastrudel.Datalog.SccWise
 import Metastrudel.Datalog.NoCall
 import Metastrudel.Datalog.NoCallSim
 import Metastrudel.Datalog.NoCallConj
+import Metastrudel.Datalog.NoCallGoal
 import Metastrudel.Datalog.Route
 import Metastrudel.Datalog.Tests
 import Metastrudel.Datalog.Solve

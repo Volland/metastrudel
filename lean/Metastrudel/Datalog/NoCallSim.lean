@@ -18,6 +18,21 @@ def Sle (σ τ : Subst) : Prop := ∀ v t, σ v = some t → τ v = some t
 theorem Sle.refl (σ : Subst) : Sle σ σ := fun _ _ h => h
 theorem Sle.trans {σ τ ρ : Subst} (h1 : Sle σ τ) (h2 : Sle τ ρ) : Sle σ ρ := fun v t h => h2 v t (h1 v t h)
 
+/-- `σ'` binds, beyond `σ`, only variables of `A`. -/
+def Dom (σ σ' : Subst) (A : List Nat) : Prop := ∀ v, (σ' v).isSome = true → (σ v).isSome = true ∨ v ∈ A
+
+theorem Dom.refl (σ : Subst) (A : List Nat) : Dom σ σ A := fun _ hv => Or.inl hv
+theorem Dom.trans {σ σ1 σ2 : Subst} {A B : List Nat} (h1 : Dom σ σ1 A) (h2 : Dom σ1 σ2 B) :
+    Dom σ σ2 (A ++ B) := by
+  intro v hv
+  rcases h2 v hv with h | h
+  · rcases h1 v h with h' | h'
+    · exact Or.inl h'
+    · exact Or.inr (List.mem_append.2 (Or.inl h'))
+  · exact Or.inr (List.mem_append.2 (Or.inr h))
+theorem Dom.mono {σ σ' : Subst} {A B : List Nat} (h : Dom σ σ' A) (hs : ∀ v ∈ A, v ∈ B) : Dom σ σ' B :=
+  fun v hv => (h v hv).imp_right (hs v)
+
 /-- A lowered slot and the slot `ofSlot` gives for it: `here` is the run's scope. -/
 inductive SlotMatch (sD : Scope) : DTerm → Eval.Slot → Prop
   | var (i : Nat) : SlotMatch sD (.var i) (.var i)
@@ -35,7 +50,8 @@ theorem SlotMatch.get {sD : Scope} {x : DTerm} {y : Eval.Slot} (h : SlotMatch sD
 
 /-- Binding a slot gives an extension of `σ` that agrees. -/
 theorem bind_sound {sD : Scope} {x : DTerm} {y : Eval.Slot} (h : SlotMatch sD x y) {σ σ1 : Subst} {t : Term}
-    (hb : x.bindTo sD σ t = some σ1) : Sle σ σ1 ∧ y.agrees σ1 t = true := by
+    (hb : x.bindTo sD σ t = some σ1) :
+    Sle σ σ1 ∧ y.agrees σ1 t = true ∧ Dom σ σ1 x.vars := by
   cases h with
   | var i =>
     simp only [DTerm.bindTo] at hb
@@ -43,17 +59,20 @@ theorem bind_sound {sD : Scope} {x : DTerm} {y : Eval.Slot} (h : SlotMatch sD x 
     | none =>
       simp only [hσ, Option.some.injEq] at hb
       subst hb
-      refine ⟨fun v u hv => ?_, ?_⟩
+      refine ⟨fun v u hv => ?_, ?_, fun v hv => ?_⟩
       · have : v ≠ i := fun e => by subst e; simp [hσ] at hv
         simp [Subst.set, this, hv]
       · simp [Eval.Slot.agrees, Subst.set]
+      · by_cases hvi : v = i
+        · right; simp [DTerm.vars, hvi]
+        · left; simpa [Subst.set, hvi] using hv
     | some u =>
       simp only [hσ] at hb
       split at hb
       · rename_i heq
         simp only [Option.some.injEq] at hb
         subst hb
-        exact ⟨Sle.refl _, by simp [Eval.Slot.agrees, hσ, heq]⟩
+        exact ⟨Sle.refl _, by simp [Eval.Slot.agrees, hσ, heq], fun v hv => Or.inl hv⟩
       · cases hb
   | ref c =>
     simp only [DTerm.bindTo, DTerm.get] at hb
@@ -61,7 +80,7 @@ theorem bind_sound {sD : Scope} {x : DTerm} {y : Eval.Slot} (h : SlotMatch sD x 
     · simp only [heq, ite_true, Option.some.injEq] at hb
       subst hb
       simp only [Option.some.injEq] at heq
-      exact ⟨Sle.refl _, by simp [Eval.Slot.agrees, heq]⟩
+      exact ⟨Sle.refl _, by simp [Eval.Slot.agrees, heq], fun v hv => Or.inl hv⟩
     · simp [heq] at hb
   | val v =>
     simp only [DTerm.bindTo, DTerm.get] at hb
@@ -69,7 +88,7 @@ theorem bind_sound {sD : Scope} {x : DTerm} {y : Eval.Slot} (h : SlotMatch sD x 
     · simp only [heq, ite_true, Option.some.injEq] at hb
       subst hb
       simp only [Option.some.injEq] at heq
-      exact ⟨Sle.refl _, by simp [Eval.Slot.agrees, heq]⟩
+      exact ⟨Sle.refl _, by simp [Eval.Slot.agrees, heq], fun v hv => Or.inl hv⟩
     · simp [heq] at hb
   | here m hs =>
     subst hs
@@ -78,7 +97,7 @@ theorem bind_sound {sD : Scope} {x : DTerm} {y : Eval.Slot} (h : SlotMatch sD x 
     · simp only [heq, ite_true, Option.some.injEq] at hb
       subst hb
       simp only [Option.some.injEq] at heq
-      exact ⟨Sle.refl _, by simp [Eval.Slot.agrees, heq]⟩
+      exact ⟨Sle.refl _, by simp [Eval.Slot.agrees, heq], fun v hv => Or.inl hv⟩
     · simp [heq] at hb
 
 /-- Any extension that agrees is reached by binding the slot. -/
@@ -128,12 +147,13 @@ inductive OSlotMatch (sD : Scope) : Option DTerm → Eval.Slot → Prop
   | some {x : DTerm} {y : Eval.Slot} : SlotMatch sD x y → OSlotMatch sD (some x) y
 
 theorem optBind_sound {sD : Scope} {ox : Option DTerm} {y : Eval.Slot} (h : OSlotMatch sD ox y) {σ σ1 : Subst}
-    {t : Term} (hb : optBind sD σ ox t = some σ1) : Sle σ σ1 ∧ y.agrees σ1 t = true := by
+    {t : Term} (hb : optBind sD σ ox t = some σ1) :
+    Sle σ σ1 ∧ y.agrees σ1 t = true ∧ Dom σ σ1 (optVars ox) := by
   cases h with
   | none =>
     simp only [optBind, Option.some.injEq] at hb
     subst hb
-    exact ⟨Sle.refl _, rfl⟩
+    exact ⟨Sle.refl _, rfl, Dom.refl _ _⟩
   | some hm => exact bind_sound hm hb
 
 theorem optBind_complete {sD : Scope} {ox : Option DTerm} {y : Eval.Slot} (h : OSlotMatch sD ox y) {σ τ : Subst}
@@ -184,7 +204,7 @@ theorem type_sound {sD : Scope} {dm : DMatch} {mm : Eval.Match} (hr : MatchRel s
         | none => [σd]
         | some x => List.filterMap (fun t => DTerm.bindTo sD σd x (Term.ref t)) (PS.supers V e.type))
       else (optBind sD σd dm.ty (Term.ref e.type)).toList)) :
-    Sle σd σ1 ∧ Eval.typeAgrees (V.map Eval.observe) σ1 mm e.type = true := by
+    Sle σd σ1 ∧ Eval.typeAgrees (V.map Eval.observe) σ1 mm e.type = true ∧ Dom σd σ1 (optVars dm.ty) := by
   by_cases hw : dm.withSubtypes = true
   · simp only [hw, ite_true] at hm
     have hw' : mm.withSubtypes = true := hr.sub ▸ hw
@@ -197,15 +217,15 @@ theorem type_sound {sD : Scope} {dm : DMatch} {mm : Eval.Match} (hr : MatchRel s
       rw [hty] at hom
       cases hom with
       | some hsm =>
-        obtain ⟨hle, hag⟩ := bind_sound hsm hb
-        refine ⟨hle, ?_⟩
+        obtain ⟨hle, hag, hdom⟩ := bind_sound hsm hb
+        refine ⟨hle, ?_, by simpa [optVars, hty] using hdom⟩
         simp only [Eval.typeAgrees, hw', ite_true, hsm.get_of_agrees hag]
         simp only [PS.descends, List.contains_iff_mem, NoCallProof.supers_observe]
         exact ht
   · have hw0 : dm.withSubtypes = false := by simpa using hw
     simp only [hw0, Bool.false_eq_true, ite_false, Option.mem_toList, Option.mem_def] at hm
-    obtain ⟨hle, hag⟩ := optBind_sound hr.ty hm
-    refine ⟨hle, ?_⟩
+    obtain ⟨hle, hag, hdom⟩ := optBind_sound hr.ty hm
+    refine ⟨hle, ?_, hdom⟩
     have hw' : mm.withSubtypes = false := hr.sub ▸ hw0
     simp only [Eval.typeAgrees, hw', Bool.false_eq_true, ite_false]
     exact hag
@@ -242,7 +262,8 @@ theorem matchesEl_of {sD : Scope} {dm : DMatch} {mm : Eval.Match} (hr : MatchRel
 /-- Soundness of one Element: if Datalog's `matchEl` gives `σ1`, the query semantics accepts it. -/
 theorem matchEl_sound {sD : Scope} {dm : DMatch} {mm : Eval.Match} (hr : MatchRel sD dm mm) {V : List Element}
     {σ σ1 : Subst} {e : Element} (hin : e ∈ factsV V sD dm) (hm : σ1 ∈ matchEl V sD σ dm e) :
-    Sle σ σ1 ∧ Eval.matchesEl (V.map Eval.observe) (some sD) σ1 mm (Eval.observe e) = true := by
+    Sle σ σ1 ∧ Eval.matchesEl (V.map Eval.observe) (some sD) σ1 mm (Eval.observe e) = true ∧
+      Dom σ σ1 dm.vars := by
   have hin' := hin
   simp only [factsV, List.mem_filter, Bool.and_eq_true] at hin'
   obtain ⟨_, hscope, hshape⟩ := hin'
@@ -260,11 +281,11 @@ theorem matchEl_sound {sD : Scope} {dm : DMatch} {mm : Eval.Match} (hr : MatchRe
         simp only [hb, Option.bind] at hm
         by_cases hnn : (dm.subject.isNone && dm.object.isNone) = true
         · simp only [hnn, Bool.and_self, ite_true] at hm
-          · obtain ⟨hle3, hty⟩ := type_sound hr hm
-            obtain ⟨h1, hid⟩ := optBind_sound hr.id ha
-            obtain ⟨h2, hhome⟩ := optBind_sound hr.home hb
+          · obtain ⟨hle3, hty, hd3⟩ := type_sound hr hm
+            obtain ⟨h1, hid, hd1⟩ := optBind_sound hr.id ha
+            obtain ⟨h2, hhome, hd2⟩ := optBind_sound hr.home hb
             have hle : Sle σ σ1 := (h1.trans h2).trans hle3
-            refine ⟨hle, matchesEl_of hr hscope hshape ?_ ?_ hty ?_⟩
+            refine ⟨hle, matchesEl_of hr hscope hshape ?_ ?_ hty ?_, ?_⟩
             · exact agrees_mono (h2.trans hle3) hid
             · exact agrees_mono hle3 hhome
             · simp only [hl]
@@ -275,6 +296,13 @@ theorem matchEl_sound {sD : Scope} {dm : DMatch} {mm : Eval.Match} (hr : MatchRe
               rw [hnn.2] at ho
               simp only [Bool.and_eq_true]
               exact ⟨hs.symm, ho.symm⟩
+            · exact ((hd1.trans hd2).trans hd3).mono (fun v hv => by
+                simp only [DMatch.vars, List.mem_append]
+                simp only [List.mem_append] at hv
+                rcases hv with (h | h) | h
+                · exact Or.inl (Or.inl (Or.inl (Or.inl h)))
+                · exact Or.inl (Or.inl (Or.inl (Or.inr h)))
+                · exact Or.inl (Or.inl (Or.inr h)))
         · simp [hnn] at hm
   | some so =>
     obtain ⟨sub, ob⟩ := so
@@ -295,17 +323,26 @@ theorem matchEl_sound {sD : Scope} {dm : DMatch} {mm : Eval.Match} (hr : MatchRe
           | none => simp [hd] at hm
           | some σd =>
             simp only [hd, Option.bind] at hm
-            obtain ⟨hle5, hty⟩ := type_sound hr hm
-            obtain ⟨h1, hid⟩ := optBind_sound hr.id ha
-            obtain ⟨h2, hhome⟩ := optBind_sound hr.home hb
-            obtain ⟨h3, hsub⟩ := optBind_sound hr.subject hc
-            obtain ⟨h4, hob⟩ := optBind_sound hr.object hd
+            obtain ⟨hle5, hty, hd5⟩ := type_sound hr hm
+            obtain ⟨h1, hid, hd1⟩ := optBind_sound hr.id ha
+            obtain ⟨h2, hhome, hd2⟩ := optBind_sound hr.home hb
+            obtain ⟨h3, hsub, hd3⟩ := optBind_sound hr.subject hc
+            obtain ⟨h4, hob, hd4⟩ := optBind_sound hr.object hd
             have hle : Sle σ σ1 := ((((h1.trans h2).trans h3).trans h4)).trans hle5
-            refine ⟨hle, matchesEl_of hr hscope hshape ?_ ?_ hty ?_⟩
+            refine ⟨hle, matchesEl_of hr hscope hshape ?_ ?_ hty ?_, ?_⟩
             · exact agrees_mono ((h2.trans h3).trans (h4.trans hle5)) hid
             · exact agrees_mono ((h3.trans h4).trans hle5) hhome
             · simp only [hl, Bool.and_eq_true]
               exact ⟨agrees_mono (h4.trans hle5) hsub, agrees_mono hle5 hob⟩
+            · exact ((((hd1.trans hd2).trans hd3).trans hd4).trans hd5).mono (fun v hv => by
+                simp only [DMatch.vars, List.mem_append]
+                simp only [List.mem_append] at hv
+                rcases hv with ((((h | h) | h) | h) | h)
+                · exact Or.inl (Or.inl (Or.inl (Or.inl h)))
+                · exact Or.inl (Or.inl (Or.inl (Or.inr h)))
+                · exact Or.inl (Or.inr h)
+                · exact Or.inr h
+                · exact Or.inl (Or.inl (Or.inr h)))
 
 theorem SlotMatch.agrees_of_get {sD : Scope} {x : DTerm} {y : Eval.Slot} (h : SlotMatch sD x y) {σ : Subst}
     {t : Term} (hg : y.get σ = some t) : y.agrees σ t = true := by
