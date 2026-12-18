@@ -2,7 +2,7 @@
 type: Decision
 status: accepted
 date: 2026-12-01
-openspec: [kernel, store, typing, query-codec, persistence, certified-checking]
+openspec: [kernel, store, typing, query-codec, persistence, certified-checking, reasoning]
 ---
 # Decisions
 
@@ -2107,3 +2107,23 @@ Quint. It was not installed, and TLC needed only a download.
 
 - motivated_by:: [[decisions#The offline checker judges outside the write transaction and keeps no state]] {weight: primary}
 - motivated_by:: [[decisions#A Verdict id hashes the whole obligation, so a drain never asserts one id twice]] {weight: secondary}
+
+## The scopes a goal reads include those only a Match reads
+
+`scopesReached` is a predicate: `ctx m`, the scope of each clause reached through Calls, and every scope a reached body reads through `M |- G` or `of S X T`; `answers_scope_local` is proved over it (add-reasoning-proofs 1.1).
+
+The first statement built the set from the Calls alone, so `ctx2 |- el X _ _` in a clause body read `ctx2` without it being reached, and the theorem was false. The proof lives in `Datalog/ScopeLocal.lean` because it needs the demand and permutation lemmas that come after `answers` in `Semantics.lean`. It shows the demanded pairs are the least set closed under demands, equal in both views, and that `naive` over them is the same list.
+
+<option id="predicate" outcome="chosen">
+
+A predicate `scopesReached`, with the clauses reached as an inductive, so there is no fuel to show adequate.
+
+</option>
+
+<option id="list-closure" outcome="rejected">
+
+A list built by `demandClose` with every scope allowed. It needs a fuel proof and a monotonicity proof across views, and it still misses the scopes no Call names.
+
+</option>
+
+- motivated_by:: [[decisions#Scope-indexed perfect model]] {weight: primary}

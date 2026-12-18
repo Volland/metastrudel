@@ -422,14 +422,6 @@ def demanded (P : List DClause) (g : Graph) (a : AsOf) (s : Scope) (goal : DClau
   demandClose P (isContextB V) U.tail ((U.length + 1) * ((nodes P).length + 1) + 1)
     (Lit.demandsL (isContextB V) U.tail s goal.body).eraseDups
 
-/-- The scopes evaluation in `ctx m` can reach: `ctx m` and the scopes of
-every `M |- G` reachable from it; a scope variable reaches every Context of
-`ctxs`. -/
-def scopesReached (P : List DClause) (ctxs : List Id) (m : Id) : List Scope :=
-  let vars := ctxs.map Scope.ctx
-  (Scope.ctx m :: (demandClose P (fun _ => true) vars ((vars.length + 2) * ((nodes P).length + 1) + 1)
-    ((nodes P).map (Scope.ctx m, ·))).map (·.1)).eraseDups
-
 /-! ## Answers -/
 
 /-- The answer set of a goal clause in scope `s`: its head tuples over the
@@ -1998,21 +1990,7 @@ theorem answers_view_congr (P : List DClause) (g g' : Graph) (a : AsOf) :
   funext s goal
   simp only [answers, naive, naiveWith, naiveFuel, demanded, tpOn, h]
 
-/-- Answers in scope `ctx m` depend only on, for each scope reached from it,
-whether it is a Context, its members (as Elements) and `of` in it; plus the
-`sub_of` closure (read by closure Matches over the whole view, as in M3) and
-the active domain (which `of` enumerates for an unbound argument). -/
-theorem answers_scope_local (P : List DClause) (g g' : Graph) (a a' : AsOf) (m : Id) (goal : DClause)
-    (ctxs : List Id) :
-    (∀ c, PS.isContext (view g a) c = true ∨ PS.isContext (view g' a') c = true → c ∈ ctxs) →
-    adom P (view g a) = adom P (view g' a') →
-    (∀ x y, y ∈ PS.supers (view g a) x ↔ y ∈ PS.supers (view g' a') x) →
-    (∀ s ∈ scopesReached (goal :: P) ctxs m,
-      isContextB (view g a) s = isContextB (view g' a') s ∧
-      (∀ e, (e ∈ view g a ∧ inScope (view g a) s e.id = true) ↔
-        (e ∈ view g' a' ∧ inScope (view g' a') s e.id = true)) ∧
-      ∀ x t, ofB g a s x t = ofB g' a' s x t) →
-    answers P g a (.ctx m) goal = answers P g' a' (.ctx m) goal := sorry
+-- `answers_scope_local` is in `Datalog/ScopeLocal.lean`, which needs the proofs below.
 
 namespace ScopedProof
 
