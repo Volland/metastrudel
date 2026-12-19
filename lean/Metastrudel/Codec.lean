@@ -2015,7 +2015,8 @@ def FormOk (t : Id) (Ts Ps : List Id) : Prop :=
     (markCard base t T).1 ≤ 1 ∧ (markCard base t T).2.all (1 ≤ ·)) ∧
   (∀ P ∈ Ps, P ∈ PS.marks base t ∧ PS.marks base P = [Q.pos] ∧ qMarks P = [Q.pos] ∧
     markCard base t P = (0, none) ∧ markCard base P Q.pos = (1, some 1)) ∧
-  (∀ L ∈ PS.marks base t, L ∉ Ts → L ∉ Ps → (markCard base t L).1 = 0)
+  (∀ L ∈ PS.marks base t, L ∉ Ts → L ∉ Ps → (markCard base t L).1 = 0) ∧
+  t ∈ qVocabIds
 
 instance (t : Id) (Ts Ps : List Id) : Decidable (FormOk t Ts Ps) := by unfold FormOk; infer_instance
 
@@ -2087,7 +2088,7 @@ theorem NodeForm.props {t : Id} {es : List KeyEntry} (hf : NodeForm (t, es)) :
           markCard base k.type Q.pos = (1, some 1)))) ∧
     (∀ L ∈ PS.marks base t, let n := (es.filter (·.type == L)).length;
       (markCard base t L).1 ≤ n ∧ (markCard base t L).2.all (n ≤ ·)) := by
-  obtain ⟨sing, pos, rfl, hnd, hk, hc, hq, hL, hT, hP, hO⟩ := hf
+  obtain ⟨sing, pos, rfl, hnd, hk, hc, hq, hL, hT, hP, hO, -⟩ := hf
   simp only at *
   have hnd1 := (List.nodup_append.1 hnd).1
   have hnd2 := (List.nodup_append.1 hnd).2.1
@@ -2163,6 +2164,11 @@ theorem NodeForm.props {t : Id} {es : List KeyEntry} (hf : NodeForm (t, es)) :
           simp [this]
 
 
+/-- Every node type of the encoding is shipped. -/
+theorem NodeForm.shipped {n : Node} (hn : NodeForm n) : n.1 ∈ qVocabIds := by
+  obtain ⟨_, _, _, hf⟩ := hn
+  exact hf.2.2.2.2.2.2.2.2
+
 /-! The forms of the query node types -/
 
 set_option maxRecDepth 100000 in
@@ -2209,10 +2215,10 @@ set_option maxRecDepth 100000 in
 theorem match_lo : ∀ L ∈ PS.marks base Q.Match, (markCard base Q.Match L).1 = 0 := by decide +kernel
 
 theorem fo_Match {Ts : List Id} (hs : Ts.Sublist matchTs) : FormOk Q.Match Ts [] := by
-  obtain ⟨hnd, a, b, c, d, hT, hP, -⟩ := fo_Match_all
+  obtain ⟨hnd, a, b, c, d, hT, hP, -, hv⟩ := fo_Match_all
   simp only [List.append_nil] at hnd
   exact ⟨by rw [List.append_nil]; exact hnd.sublist hs, a, b, c, d, fun T hT' => hT T (hs.subset hT'), by simp,
-    fun L hL _ _ => match_lo L hL⟩
+    fun L hL _ _ => match_lo L hL, hv⟩
 
 
 def AllForm (l : List Node) : Prop := ∀ n ∈ l, NodeForm n
