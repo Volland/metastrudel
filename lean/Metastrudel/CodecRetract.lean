@@ -1,0 +1,627 @@
+import Metastrudel.CodecCommit
+import Metastrudel.Cascade
+
+/-!
+# Retracting a stored program commits (task 3.7)
+
+The plan is in `openspec/changes/add-query-codec/design.md`. `unpinned` leaves a fixpoint: no live
+Element outside the retracted set names a retracted node, or is homed in or typed by one. This file
+proves that fixpoint, then what the commit rules and `decode` read from it.
+-/
+
+namespace Metastrudel.Query
+open Metastrudel
+
+/-- The nodes `unpinned` drops in one round. -/
+def pinnedOf (g : List Element) (root : Id) (R : List Id) : List Id :=
+  R.filter fun x => x != root && g.any fun l =>
+    l.live && (((l.home == x || l.type == x) && !R.contains l.id) || (l.object? == some (.ref x) && match l.subject? with
+      | some s => !R.contains s
+      | none => false))
+
+theorem unpinned_succ (g : List Element) (root : Id) (f : Nat) (R : List Id) :
+    unpinned g root (f + 1) R = if (pinnedOf g root R).isEmpty then R else
+      unpinned g root f (R.filter (!(pinnedOf g root R).contains ·)) := rfl
+
+/-- `unpinned` only drops ids. -/
+theorem unpinned_sub (g : List Element) (root : Id) : ∀ (f : Nat) (R : List Id), ∀ x ∈ unpinned g root f R, x ∈ R
+  | 0, R, x, hx => hx
+  | f + 1, R, x, hx => by
+    rw [unpinned_succ] at hx
+    split at hx
+    · exact hx
+    · exact (List.mem_filter.1 (unpinned_sub g root f _ x hx)).1
+
+/-- `unpinned` keeps the root. -/
+theorem unpinned_root (g : List Element) (root : Id) : ∀ (f : Nat) (R : List Id), root ∈ R → root ∈ unpinned g root f R
+  | 0, R, h => h
+  | f + 1, R, h => by
+    rw [unpinned_succ]
+    split
+    · exact h
+    · refine unpinned_root g root f _ (List.mem_filter.2 ⟨h, ?_⟩)
+      have hn : root ∉ pinnedOf g root R := fun hm => by
+        have := (List.mem_filter.1 hm).2
+        simp at this
+      simpa using hn
+
+/-- With more fuel than ids, `unpinned` reaches a fixpoint: nothing is pinned. -/
+theorem unpinned_fix (g : List Element) (root : Id) : ∀ (f : Nat) (R : List Id), R.length < f →
+    pinnedOf g root (unpinned g root f R) = []
+  | 0, R, h => absurd h (Nat.not_lt_zero _)
+  | f + 1, R, h => by
+    rw [unpinned_succ]
+    split
+    · rename_i he; exact List.isEmpty_iff.1 he
+    · rename_i he
+      apply unpinned_fix g root f
+      obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil _ (by simpa [List.isEmpty_iff] using he)
+      have hxR := (List.mem_filter.1 hx).1
+      have : (R.filter (!(pinnedOf g root R).contains ·)).length < R.length := by
+        rw [List.length_filter_lt_length_iff_exists]
+        exact ⟨x, hxR, by simpa using hx⟩
+      omega
+
+/-! ### `keyReach` -/
+
+theorem keyReach_seen (h : Id) (g : List Element) : ∀ (f : Nat) (seen : List Id), ∀ x ∈ seen, x ∈ keyReach h g f seen
+  | 0, seen, x, hx => hx
+  | f + 1, seen, x, hx => by
+    simp only [keyReach]
+    split
+    · exact hx
+    · exact keyReach_seen h g f _ x (List.mem_append_left _ hx)
+
+theorem keyReach_nodup (h : Id) (g : List Element) : ∀ (f : Nat) (seen : List Id), seen.Nodup → (keyReach h g f seen).Nodup
+  | 0, seen, hn => hn
+  | f + 1, seen, hn => by
+    simp only [keyReach]
+    split
+    · exact hn
+    · refine keyReach_nodup h g f _ (List.nodup_append.2 ⟨hn, ?_, ?_⟩)
+      · exact (nodup_eraseDups _).filter _
+      · intro a ha b hb hab
+        subst hab
+        have := (List.mem_filter.1 hb).2
+        have h2 : seen.contains a = false := by simpa using this
+        have h3 := List.contains_iff_mem.2 ha
+        rw [h2] at h3; exact Bool.false_ne_true h3
+
+theorem keyChildren_sub (h : Id) (g : List Element) (x y : Id) (hy : y ∈ keyChildren h g x) :
+    ∃ c, findEl g y = some c ∧ c.link.isNone = true := by
+  unfold keyChildren at hy
+  cases hx : findEl g x with
+  | none => rw [hx] at hy; simp at hy
+  | some e =>
+    rw [hx] at hy
+    obtain ⟨l, -, hl⟩ := List.mem_filterMap.1 hy
+    cases hlk : l.link with
+    | none => rw [hlk] at hl; simp at hl
+    | some p =>
+      obtain ⟨s, o⟩ := p
+      rw [hlk] at hl
+      cases o with
+      | val v => simp at hl
+      | ref z =>
+        simp only at hl
+        cases hz : findEl g z with
+        | none => rw [hz] at hl; simp at hl
+        | some c =>
+          rw [hz] at hl
+          by_cases hc : (c.live && c.home == h && c.link.isNone) = true
+          · simp only [hc, ite_true, Option.some.injEq] at hl
+            subst hl
+            exact ⟨c, hz, by simp only [Bool.and_eq_true] at hc; exact hc.2⟩
+          · simp [hc] at hl
+
+/-- Every node `keyReach` finds is an Element of `g`, an atom if the start was. -/
+theorem keyReach_atoms (h : Id) (g : List Element) : ∀ (f : Nat) (seen : List Id),
+    (∀ x ∈ seen, ∃ c, findEl g x = some c ∧ c.link.isNone = true) →
+    ∀ x ∈ keyReach h g f seen, ∃ c, findEl g x = some c ∧ c.link.isNone = true
+  | 0, seen, hs => hs
+  | f + 1, seen, hs => by
+    simp only [keyReach]
+    split
+    · exact hs
+    · refine keyReach_atoms h g f _ (fun x hx => ?_)
+      rcases List.mem_append.1 hx with hx | hx
+      · exact hs x hx
+      · obtain ⟨hx1, -⟩ := List.mem_filter.1 hx
+        obtain ⟨y, -, hy⟩ := List.mem_flatMap.1 (List.mem_eraseDups.1 hx1)
+        exact keyChildren_sub h g y x hy
+
+/-! ### The retracted set -/
+
+def othersOf (h root : Id) (G : List Element) : List Id :=
+  (G.filter fun p => p.live && p.type == Q.Program && p.home == h && p.link.isNone && p.id != root).map (·.id)
+
+def sharedOf (h root : Id) (G : List Element) : List Id := keyReach h G (G.length + 1) (othersOf h root G)
+
+def mineOf (h root : Id) (G : List Element) : List Id :=
+  (keyReach h G (G.length + 1) [root]).filter fun x => x == root || !(sharedOf h root G).contains x
+
+/-- The ids `retractProgram` retracts, the root included. -/
+def retractSet (h root : Id) (G : List Element) : List Id := unpinned G root (G.length + 1) (mineOf h root G)
+
+theorem retractProgram_ok {H : Bytes → Bytes} {h root : Id} {G : List Element} {d : Delta}
+    (hr : retractProgram H h root G = .ok d) :
+    (∃ e, findEl G root = some e ∧ e.live = true ∧ e.type = Q.Program ∧ e.home = h ∧ e.link = none) ∧
+    d = .retract root :: (((retractSet h root G).filter (· != root)).mergeSort (fun a b => a.raw ≤ b.raw)).map .retract := by
+  unfold retractProgram at hr
+  cases hf : findEl G root with
+  | none => rw [hf] at hr; simp at hr
+  | some e =>
+    rw [hf] at hr
+    by_cases hc : (e.live && e.type == Q.Program && e.home == h && e.link.isNone) = true
+    · simp only [hc, ite_true, Except.ok.injEq] at hr
+      subst hr
+      refine ⟨⟨e, rfl, ?_⟩, rfl⟩
+      simp only [Bool.and_eq_true, beq_iff_eq] at hc
+      exact ⟨hc.1.1.1, hc.1.1.2, hc.1.2, by simpa using hc.2⟩
+    · simp [hc] at hr
+
+section RetractSet
+variable {H : Bytes → Bytes} {h root : Id} {G : List Element}
+
+theorem root_mem_retractSet : root ∈ retractSet h root G := by
+  unfold retractSet
+  refine unpinned_root _ _ _ _ ?_
+  unfold mineOf
+  exact List.mem_filter.2 ⟨keyReach_seen h G _ _ root List.mem_cons_self, by simp⟩
+
+theorem retractSet_atoms (hroot : ∃ e, findEl G root = some e ∧ e.link = none) :
+    ∀ x ∈ retractSet h root G, ∃ c, findEl G x = some c ∧ c.link.isNone = true := by
+  intro x hx
+  unfold retractSet at hx
+  have h1 := unpinned_sub G root _ _ x hx
+  unfold mineOf at h1
+  have h2 := (List.mem_filter.1 h1).1
+  refine keyReach_atoms h G _ [root] (fun y hy => ?_) x h2
+  simp only [List.mem_singleton] at hy; subst hy
+  obtain ⟨e, he, hl⟩ := hroot
+  exact ⟨e, he, by simp [hl]⟩
+
+theorem other_not_retracted {r' : Id} (hne : r' ≠ root) (hr : r' ∈ othersOf h root G) :
+    r' ∉ retractSet h root G := by
+  intro hx
+  unfold retractSet at hx
+  have h1 := unpinned_sub G root _ _ r' hx
+  unfold mineOf at h1
+  have h2 := (List.mem_filter.1 h1).2
+  have h3 : r' ∈ sharedOf h root G := keyReach_seen h G _ _ r' hr
+  have hn : (r' == root) = false := by simpa using hne
+  simp only [hn, Bool.false_or, Bool.not_eq_true'] at h2
+  exact absurd h3 (by simpa using h2)
+
+theorem mineOf_len (hroot : ∃ e, findEl G root = some e ∧ e.link = none) :
+    (mineOf h root G).length < G.length + 1 := by
+  obtain ⟨e0, he0, hl0⟩ := hroot
+  have hnd : (keyReach h G (G.length + 1) [root]).Nodup := keyReach_nodup h G _ _ (by simp)
+  have hsub : ∀ x ∈ keyReach h G (G.length + 1) [root], x ∈ G.map (·.id) := by
+    intro x hx
+    obtain ⟨c, hc, -⟩ := keyReach_atoms h G _ [root] (fun y hy => by
+      simp only [List.mem_singleton] at hy; subst hy; exact ⟨e0, he0, by simp [hl0]⟩) x hx
+    have hm := List.mem_of_find?_eq_some (by unfold findEl at hc; exact hc)
+    have hid : c.id = x := by
+      have := List.find?_some (by unfold findEl at hc; exact hc)
+      simpa only [beq_iff_eq] using this
+    exact List.mem_map.2 ⟨c, hm, hid⟩
+  have := hnd.length_le_of_subset hsub
+  simp only [List.length_map] at this
+  have h2 : (mineOf h root G).length ≤ (keyReach h G (G.length + 1) [root]).length := List.length_filter_le _ _
+  omega
+
+end RetractSet
+section RetractFix
+variable {h root : Id} {G : List Element}
+
+/-- Nothing outside the retracted set names a retracted node, or is homed in or typed by one. -/
+theorem retractSet_unpinned (hroot : ∃ e, findEl G root = some e ∧ e.link = none) :
+    ∀ x ∈ retractSet h root G, x ≠ root → ∀ l ∈ G, l.live = true →
+      ¬ ((l.home = x ∨ l.type = x) ∧ l.id ∉ retractSet h root G) ∧
+      ¬ (l.object? = some (.ref x) ∧ ∃ s, l.subject? = some s ∧ s ∉ retractSet h root G) := by
+  intro x hx hxr l hl hlive
+  have hfix := unpinned_fix G root (G.length + 1) (mineOf h root G) (mineOf_len hroot)
+  unfold pinnedOf at hfix
+  have hnot := (List.filter_eq_nil_iff.1 hfix) x hx
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, hxr, not_false_eq_true, true_and, List.any_eq_true, not_exists,
+    not_and] at hnot
+  have := hnot l hl
+  simp only [hlive, Bool.true_and, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at this
+  have this := this trivial
+  unfold retractSet
+  constructor
+  · rintro ⟨h1, h2⟩
+    apply this
+    left
+    refine ⟨h1, ?_⟩
+    simpa using h2
+  · rintro ⟨h1, s, hs, h2⟩
+    apply this
+    right
+    refine ⟨h1, ?_⟩
+    rw [hs]
+    simpa using h2
+
+theorem cascadeF_mono (L : List Element) : ∀ (n : Nat) (R : List Id), ∀ x ∈ R, x ∈ cascadeF L n R
+  | 0, R, x, hx => hx
+  | n + 1, R, x, hx => by
+    simp only [cascadeF]
+    split
+    · exact hx
+    · exact cascadeF_mono L n _ x (List.mem_append_left _ hx)
+
+/-- A retracted id is a requested one, or a Link that hangs on a retracted id. -/
+theorem cascadeF_cases (L : List Element) : ∀ (n : Nat) (R : List Id), ∀ y ∈ cascadeF L n R,
+    y ∈ R ∨ ∃ l ∈ L, l.id = y ∧ ∃ s o, l.link = some (s, o) ∧
+      (s ∈ cascadeF L n R ∨ ∃ x, o = .ref x ∧ x ∈ cascadeF L n R ∧ l.type ≠ P.domain ∧ l.type ≠ P.range)
+  | 0, R, y, hy => Or.inl hy
+  | n + 1, R, y, hy => by
+    have hrec : cascadeF L (n + 1) R = if (dedupIds (cascadeStep L R)).isEmpty then R else
+        cascadeF L n (R ++ dedupIds (cascadeStep L R)) := rfl
+    by_cases hE : (dedupIds (cascadeStep L R)).isEmpty = true
+    · rw [hrec, if_pos hE] at hy; exact Or.inl hy
+    · rw [hrec, if_neg hE] at hy
+      rcases cascadeF_cases L n _ y hy with hy' | ⟨l, hl, hid, s, o, hlk, hs⟩
+      · rcases List.mem_append.1 hy' with hy'' | hy''
+        · exact Or.inl hy''
+        · right
+          have h1 := (mem_dedupIds _ _).1 hy''
+          unfold cascadeStep at h1
+          obtain ⟨l, hl, rfl⟩ := List.mem_map.1 h1
+          obtain ⟨hl1, hl2⟩ := List.mem_filter.1 hl
+          cases hlk : l.link with
+          | none => rw [hlk] at hl2; simp at hl2
+          | some p =>
+            obtain ⟨s, o⟩ := p
+            rw [hlk] at hl2
+            simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true] at hl2
+            refine ⟨l, hl1, rfl, s, o, hlk, ?_⟩
+            have hRsub : ∀ z, z ∈ R → z ∈ cascadeF L (n + 1) R := cascadeF_mono L (n + 1) R
+            rcases hl2.2 with hs | hs
+            · exact Or.inl (hRsub s (List.contains_iff_mem.1 hs))
+            · cases o with
+              | val v => simp at hs
+              | ref x =>
+                simp only [Bool.and_eq_true, Bool.not_eq_true'] at hs
+                refine Or.inr ⟨x, rfl, hRsub x (List.contains_iff_mem.1 hs.1), ?_, ?_⟩ <;>
+                  simp_all
+      · right
+        refine ⟨l, hl, hid, s, o, hlk, ?_⟩
+        rw [hrec, if_neg hE]
+        exact hs
+
+end RetractFix
+/-! ### The candidate of a retract delta -/
+
+section RetractCand
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h root : Id}
+
+/-- The delta of retracting the set `RS` (with the root first). -/
+abbrev retractDelta (root : Id) (Rs : List Id) : Delta := .retract root :: Rs.map .retract
+
+theorem retract_N (root : Id) (Rs : List Id) : (mkCand H g (retractDelta root Rs) t).N = [] := by
+  rw [List.eq_nil_iff_forall_not_mem]
+  intro e he
+  have he' := he
+  simp only [mkCand] at he'
+  rw [List.mem_eraseDups, List.mem_filter] at he'
+  obtain ⟨hr, -⟩ := he'
+  obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hr
+  obtain ⟨op, hop, hn'⟩ := List.mem_filterMap.1 hn
+  cases op with
+  | retract i => simp at hn'
+  | assert m =>
+    have := mem_normalize.1 hop
+    simp [retractDelta] at this
+
+theorem retract_R (root : Id) (Rs : List Id) (x : Id) :
+    x ∈ (mkCand H g (retractDelta root Rs) t).R ↔ x = root ∨ x ∈ Rs := by
+  simp only [mkCand]
+  rw [List.mem_filterMap]
+  constructor
+  · rintro ⟨op, hop, hx⟩
+    have := mem_normalize.1 hop
+    simp only [retractDelta, List.mem_cons, List.mem_map] at this
+    rcases this with rfl | ⟨y, hy, rfl⟩
+    · simp only [Option.some.injEq] at hx; exact Or.inl hx.symm
+    · simp only [Option.some.injEq] at hx; subst hx; exact Or.inr hy
+  · rintro (rfl | hx)
+    · exact ⟨.retract x, mem_normalize.2 (by simp [retractDelta]), rfl⟩
+    · exact ⟨.retract x, mem_normalize.2 (by simp [retractDelta, hx]), rfl⟩
+
+theorem retract_C (root : Id) (Rs : List Id) :
+    (mkCand H g (retractDelta root Rs) t).C = cascade g (mkCand H g (retractDelta root Rs) t).R := rfl
+
+theorem retract_post (root : Id) (Rs : List Id) :
+    (mkCand H g (retractDelta root Rs) t).post =
+      g.map (closeAt (mkCand H g (retractDelta root Rs) t).C t) := by
+  have := retract_N (H := H) (g := g) (t := t) root Rs
+  have h2 : (mkCand H g (retractDelta root Rs) t).post =
+      g.map (closeAt (mkCand H g (retractDelta root Rs) t).C t) ++ (mkCand H g (retractDelta root Rs) t).N := rfl
+  rw [h2, this, List.append_nil]
+
+end RetractCand
+/-! ### What survives the cascade -/
+
+section Survive
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h root : Id}
+
+/-- The set the delta retracts: the root and the nodes `retractProgram` found. -/
+abbrev RS (g : Graph) (h root : Id) : List Id := retractSet h root (homed g h)
+
+/-- The cascade of the retract set, as the commit computes it. -/
+abbrev CS (g : Graph) (h root : Id) : List Id := cascade g (RS g h root)
+
+theorem mem_homed {x : Element} (hx : x ∈ homed g h) : x ∈ g ∧ x.live = true ∧ x.home = h := by
+  unfold homed at hx
+  obtain ⟨h1, h2⟩ := List.mem_filter.1 hx
+  simp only [Bool.and_eq_true, beq_iff_eq] at h2
+  exact ⟨h1, h2.1, h2.2⟩
+
+theorem mem_homed_of {x : Element} (h1 : x ∈ g) (h2 : x.live = true) (h3 : x.home = h) : x ∈ homed g h := by
+  unfold homed
+  exact List.mem_filter.2 ⟨h1, by simp [h2, h3]⟩
+
+theorem RS_live (hroot : ∃ e, findEl (homed g h) root = some e ∧ e.link = none) :
+    ∀ x ∈ RS g h root, ∃ e ∈ g.liveSet, e.id = x ∧ e.link = none ∧ e.home = h := by
+  intro x hx
+  obtain ⟨c, hc, hl⟩ := retractSet_atoms hroot x hx
+  have hm := List.mem_of_find?_eq_some (by unfold findEl at hc; exact hc)
+  have hid : c.id = x := by
+    have := List.find?_some (by unfold findEl at hc; exact hc)
+    simpa only [beq_iff_eq] using this
+  obtain ⟨h1, h2, h3⟩ := mem_homed hm
+  exact ⟨c, List.mem_filter.2 ⟨h1, h2⟩, hid, by simpa using hl, h3⟩
+
+theorem RS_sub_CS (hroot : ∃ e, findEl (homed g h) root = some e ∧ e.link = none) :
+    ∀ x ∈ RS g h root, x ∈ CS g h root := by
+  intro x hx
+  obtain ⟨e, he, hid, -⟩ := RS_live hroot x hx
+  unfold CS cascade
+  rw [CascadeL.mem_sortIds]
+  refine cascadeF_mono _ _ _ x ((mem_dedupIds _ _).2 (List.mem_filter.2 ⟨hx, ?_⟩))
+  exact List.any_eq_true.2 ⟨e, (List.mem_filter.1 he).1, by simp [(List.mem_filter.1 he).2, hid]⟩
+
+theorem CS_cases (hroot : ∃ e, findEl (homed g h) root = some e ∧ e.link = none) :
+    ∀ y ∈ CS g h root, y ∈ RS g h root ∨ ∃ l ∈ g.liveSet, l.id = y ∧ ∃ s o, l.link = some (s, o) ∧
+      (s ∈ CS g h root ∨ ∃ x, o = .ref x ∧ x ∈ CS g h root ∧ l.type ≠ P.domain ∧ l.type ≠ P.range) := by
+  intro y hy
+  unfold CS cascade at hy ⊢
+  rw [CascadeL.mem_sortIds] at hy
+  rcases cascadeF_cases _ _ _ y hy with h1 | ⟨l, hl, hid, s, o, hlk, hs⟩
+  · left
+    exact (List.mem_filter.1 ((mem_dedupIds _ _).1 h1)).1
+  · right
+    refine ⟨l, hl, hid, s, o, hlk, ?_⟩
+    simp only [CascadeL.mem_sortIds]
+    exact hs
+
+/-- A live Link may not name a retracted node (`HomeClosed` for Elements of other homes,
+`RootUnreferenced` for the root, `unpinned` for the other nodes). -/
+theorem no_link_names_RS (hw : WF H g) (hHC : HomeClosed g h) (hRU : RootUnreferenced g h root)
+    (hroot : ∃ e, findEl (homed g h) root = some e ∧ e.link = none)
+    {l : Element} (hl : l ∈ g.liveSet) {y : Id} (hy : y ∈ RS g h root) (hobj : l.object? = some (.ref y))
+    {s : Id} (hs : l.subject? = some s) (hsR : s ∉ RS g h root) : False := by
+  obtain ⟨hlg, hll⟩ := List.mem_filter.1 hl
+  obtain ⟨ey, hey, hyid, hylink, hyhome⟩ := RS_live hroot y hy
+  have hyH : ey ∈ homed g h := mem_homed_of (List.mem_filter.1 hey).1 (List.mem_filter.1 hey).2 hyhome
+  by_cases hlh : l.home = h
+  · by_cases hyr : y = root
+    · subst hyr
+      have := hRU l hlg hll hlh (by rw [hobj])
+      rw [hs] at this
+      cases this
+      exact hsR hy
+    · have hlH : l ∈ homed g h := mem_homed_of hlg hll hlh
+      exact (retractSet_unpinned hroot y hy hyr l hlH hll).2 ⟨hobj, s, hs, hsR⟩
+  · have := (hHC l hlg hll hlh ey hyH).2.2.2
+    rw [hyid] at this
+    exact this hobj
+
+/-- No Link of a survivor is cascaded. -/
+theorem survive (hw : WF H g) (hHC : HomeClosed g h) (hRU : RootUnreferenced g h root)
+    (hroot : ∃ e, findEl (homed g h) root = some e ∧ e.link = none)
+    (hshallow : ∀ l ∈ g.liveSet, ∀ y, l.object? = some (.ref y) → y ∈ CS g h root → y ∈ RS g h root) :
+    ∀ l ∈ g.liveSet, ∀ s, l.subject? = some s → s ∉ CS g h root → l.id ∉ CS g h root := by
+  intro l hl s hs hsC hlC
+  rcases CS_cases hroot l.id hlC with hS | ⟨l', hl', hid, s', o', hlk', hcase⟩
+  · obtain ⟨e, he, hid, hlk, -⟩ := RS_live hroot l.id hS
+    have := live_unique hw he hl hid
+    rw [← this] at hs
+    simp [Element.subject?, hlk] at hs
+  · have hll := live_unique hw hl' hl hid
+    subst hll
+    have hs' : s' = s := by simpa [Element.subject?, hlk'] using hs
+    subst hs'
+    rcases hcase with h1 | ⟨y, ho, hyC, -, -⟩
+    · exact hsC h1
+    · have hobj : l'.object? = some (.ref y) := by simp [Element.object?, hlk', ho]
+      have hyR := hshallow l' hl y hobj hyC
+      exact no_link_names_RS hw hHC hRU hroot hl hyR hobj hs (fun hsR => hsC (RS_sub_CS hroot _ hsR))
+
+end Survive
+
+/-! ### The decoder reads the same data -/
+
+section DecodeAgree
+variable (N : Id → Prop)
+
+/-- Two contexts that read alike at every id `N` holds of. -/
+def ReadAgree (c1 c2 : Ctx) : Prop :=
+  c1.H = c2.H ∧ c1.h = c2.h ∧ c1.root = c2.root ∧
+    ∀ p x ts, N x → c1.read p x ts = c2.read p x ts
+
+/-- Every Ref object of the entries satisfies `N`. -/
+def EntN (es : List KeyEntry) : Prop := ∀ e ∈ es, ∀ z, e.object = .ref z → N z
+
+variable {N}
+
+theorem mapM_congr_ok {α β : Type} {f f' : α → Except CodecError β} :
+    ∀ (l : List α), (∀ a ∈ l, f a = f' a) → l.mapM f = l.mapM f'
+  | [], _ => rfl
+  | a :: l, h => by
+    simp only [List.mapM_cons]
+    rw [h a List.mem_cons_self, mapM_congr_ok l (fun b hb => h b (List.mem_cons_of_mem _ hb))]
+
+theorem one_mem {x t : Id} {es : List KeyEntry} {o : Metastrudel.Term} (h : one x t es = .ok o) :
+    ∃ e ∈ es, e.object = o := by
+  unfold one at h
+  cases hl : ofType t es with
+  | nil => rw [hl] at h; cases h
+  | cons e rest =>
+    cases rest with
+    | nil =>
+      rw [hl] at h
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      exact ⟨e, (List.mem_filter.1 (by unfold ofType at hl; rw [hl]; exact List.mem_cons_self)).1, h⟩
+    | cons _ _ => rw [hl] at h; cases h
+
+theorem opt_mem {x t : Id} {es : List KeyEntry} {o : Metastrudel.Term} (h : opt x t es = .ok (some o)) :
+    ∃ e ∈ es, e.object = o := by
+  unfold opt at h
+  cases hl : ofType t es with
+  | nil => rw [hl] at h; cases h
+  | cons e rest =>
+    cases rest with
+    | nil =>
+      rw [hl] at h
+      simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
+      exact ⟨e, (List.mem_filter.1 (by unfold ofType at hl; rw [hl]; exact List.mem_cons_self)).1, h⟩
+    | cons _ _ => rw [hl] at h; cases h
+
+theorem seq_mem {x t : Id} {es : List KeyEntry} {os : List Metastrudel.Term} (h : seq x t es = .ok os) :
+    ∀ o ∈ os, ∃ e ∈ es, e.object = o := by
+  unfold seq at h
+  obtain ⟨ps, hps, h⟩ := bind_eq_ok h
+  intro o ho
+  have hmem : ∃ n, (n, o) ∈ ps := by
+    simp only at h
+    split at h
+    · rename_i hc
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      obtain ⟨⟨n, o'⟩, hp, rfl⟩ := List.mem_map.1 ho
+      exact ⟨n, (List.mem_mergeSort.1 hp)⟩
+    · exact absurd h (by simp [throw, throwThe, MonadExceptOf.throw, Except.bind, bind])
+  obtain ⟨n, hn⟩ := hmem
+  obtain ⟨e, he, hfe⟩ := mapM_ok_mem hps _ hn
+  have he' := (List.mem_filter.1 he).1
+  cases hp : posOf e with
+  | none => rw [hp] at hfe; simp at hfe
+  | some m =>
+    rw [hp] at hfe
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hfe
+    exact ⟨e, he', hfe.2⟩
+
+theorem readNode_objs {H : Bytes → Bytes} {h : Id} {G : List Element} {p x : Id} {ts : List Id} {t : Id}
+    {es : List KeyEntry} (hr : readNode H h G p x ts = .ok (t, es)) :
+    ∀ e ∈ es, ∃ l ∈ G, l.subject? = some x ∧ l.object? = some e.object := by
+  unfold readNode at hr
+  split at hr
+  · rename_i e he
+    by_cases c1 : ts.contains e.type = true
+    · simp only [c1, ite_true] at hr
+      by_cases c2 : (e.home == h && e.link.isNone) = true
+      · simp only [c2, ite_true] at hr
+        obtain ⟨es', hes', hr'⟩ := bind_eq_ok hr
+        by_cases c3 : (x == contentId H h e.type es') = true
+        · simp only [c3, ite_true] at hr'
+          simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hr'
+          obtain ⟨-, rfl⟩ := hr'
+          intro en hen
+          obtain ⟨l, hl, hf⟩ := mapM_ok_mem hes' en hen
+          have hl' := List.mem_filter.1 (mem_firstById hl)
+          refine ⟨l, hl'.1, ?_, ?_⟩
+          · have := hl'.2
+            simp only [Bool.and_eq_true, beq_iff_eq] at this
+            exact this.1
+          · cases hlk : l.link with
+            | none => rw [hlk] at hf; simp at hf
+            | some pr =>
+              obtain ⟨s', o⟩ := pr
+              rw [hlk] at hf
+              simp only at hf
+              obtain ⟨sub, -, hf2⟩ := bind_eq_ok hf
+              by_cases c4 : (l.home == h && l.id == keyLinkId H x ⟨l.type, o, sub⟩) = true
+              · simp only [c4, ite_true] at hf2
+                simp only [pure, Except.pure, Except.ok.injEq] at hf2
+                subst hf2
+                simp [Element.object?, hlk]
+              · simp [c4, throw, throwThe, MonadExceptOf.throw, Except.bind, bind] at hf2
+        · simp [c3, throw, throwThe, MonadExceptOf.throw, Except.bind, bind] at hr'
+      · simp [c2, throw, throwThe, MonadExceptOf.throw, Except.bind, bind] at hr
+    · have c1' : e.type ∉ ts := by simpa using c1
+      simp [c1', throw, throwThe, MonadExceptOf.throw, Except.bind, bind] at hr
+  · simp [throw, throwThe, MonadExceptOf.throw, Except.bind, bind] at hr
+
+theorem findEl_filter {keep : Element → Bool} {x : Id} : ∀ (l : List Element),
+    (∀ e ∈ l, e.id = x → keep e = true) → findEl (l.filter keep) x = findEl l x
+  | [], _ => rfl
+  | a :: l, h => by
+    unfold findEl at *
+    by_cases hk : keep a = true
+    · simp only [List.filter_cons, hk, ite_true, List.find?_cons]
+      by_cases ha : (a.id == x) = true
+      · simp [ha]
+      · simp only [ha, Bool.false_eq_true]
+        exact findEl_filter l (fun e he => h e (List.mem_cons_of_mem _ he))
+    · have hax : (a.id == x) = false := by
+        cases hh : (a.id == x) with
+        | false => rfl
+        | true => exact absurd (h a List.mem_cons_self (by simpa using hh)) hk
+      simp only [List.filter_cons, hk, Bool.false_eq_true, ite_false, List.find?_cons, hax]
+      exact findEl_filter l (fun e he => h e (List.mem_cons_of_mem _ he))
+
+theorem filter_keep_eq {keep pred : Element → Bool} (l : List Element) (h : ∀ e ∈ l, pred e = true → keep e = true) :
+    (l.filter keep).filter pred = l.filter pred := by
+  rw [List.filter_filter]
+  apply List.filter_congr
+  intro e he
+  cases hp : pred e
+  · simp
+  · simp [h e he hp]
+
+theorem readSubs_filter {H : Bytes → Bytes} {h x : Id} {G : List Element} {keep : Element → Bool} {l : Element}
+    (hk : ∀ e ∈ G, e.subject? = some l.id → keep e = true) :
+    readSubs H h x (G.filter keep) l = readSubs H h x G l := by
+  unfold readSubs
+  rw [filter_keep_eq (pred := fun s => s.subject? == some l.id && (qMarks l.type).contains s.type) G
+    (fun e he hp => hk e he (by simp only [Bool.and_eq_true, beq_iff_eq] at hp; exact hp.1))]
+
+theorem readNode_filter {H : Bytes → Bytes} {h : Id} {G : List Element} {keep : Element → Bool} {p x : Id}
+    {ts : List Id} (hid : ∀ e ∈ G, e.id = x → keep e = true)
+    (hsub : ∀ y, (y = x ∨ ∃ l ∈ G, l.subject? = some x ∧ l.id = y) → ∀ e ∈ G, e.subject? = some y → keep e = true) :
+    readNode H h (G.filter keep) p x ts = readNode H h G p x ts := by
+  unfold readNode
+  rw [findEl_filter G hid]
+  split
+  · rename_i e he
+    simp only []
+    rw [filter_keep_eq (pred := fun l => l.subject? == some x && (qMarks e.type).contains l.type) G
+      (fun e' he' hp => hsub x (Or.inl rfl) e' he' (by simp only [Bool.and_eq_true, beq_iff_eq] at hp; exact hp.1))]
+    rw [mapM_congr_ok (f' := fun l => (match l.link with
+        | some (_, o) => do
+          let sub ← readSubs H h x G l
+          unless (l.home == h && l.id == keyLinkId H x ⟨l.type, o, sub⟩) do throw (malformed x "bad key link")
+          pure (⟨l.type, o, sub⟩ : KeyEntry)
+        | none => throw (malformed x "bad key link") : Except CodecError KeyEntry))
+      (firstById (List.filter (fun l => l.subject? == some x && (qMarks e.type).contains l.type) G)) ?key]
+    · rfl
+    · intro l hl
+      have hlG := List.mem_filter.1 (mem_firstById hl)
+      have hlx : l.subject? = some x := by
+        have := hlG.2
+        simp only [Bool.and_eq_true, beq_iff_eq] at this
+        exact this.1
+      have hrs := readSubs_filter (H := H) (h := h) (x := x) (G := G) (keep := keep) (l := l)
+        (fun e he hse => hsub l.id (Or.inr ⟨l, hlG.1, hlx, rfl⟩) e he hse)
+      cases hlk : l.link with
+      | none => simp
+      | some pr =>
+        obtain ⟨s', o⟩ := pr
+        simp only [hrs]
+  · rfl
+
+end DecodeAgree
+end Metastrudel.Query

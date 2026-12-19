@@ -11,6 +11,7 @@ import Metastrudel.Codec
 import Metastrudel.CodecDecode
 import Metastrudel.CodecClosure
 import Metastrudel.CodecCommit
+import Metastrudel.CodecRetract
 import Metastrudel.Normalize
 import Metastrudel.Present
 import Metastrudel.PresentProof
