@@ -1205,11 +1205,11 @@ theorem rule_contextType (HY : RetractHyp g h root) : Rules.ContextType (mkCand 
   rw [rule_changedSubOf hr HY] at hs
   simp at hs
 
-theorem filterMap_filter_none {α β : Type} (keep : α → Bool) (f : α → Option β) :
+theorem filterMap_filter_keep {α β : Type} (keep : α → Bool) (f : α → Option β) :
     ∀ (l : List α), (∀ e ∈ l, keep e = false → f e = none) → (l.filter keep).filterMap f = l.filterMap f
   | [], _ => rfl
   | e :: l, h => by
-    have ih := filterMap_filter_none keep f l (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    have ih := filterMap_filter_keep keep f l (fun x hx => h x (List.mem_cons_of_mem _ hx))
     by_cases hk : keep e = true
     · simp only [List.filter_cons, hk, ite_true, List.filterMap_cons, ih]
     · have hk' : keep e = false := by simpa using hk
@@ -1228,7 +1228,7 @@ theorem rule_subCycle (hw : WF H g) (HY : RetractHyp g h root) : Rules.SubCycle 
   have hE : PS.subOfEdges (mkCand H g d t).P = PS.subOfEdges g.liveSet := by
     rw [hP]
     unfold PS.subOfEdges
-    apply filterMap_filter_none
+    apply filterMap_filter_keep
     intro e he hk
     have hc : (mkCand H g d t).C.contains e.id = true := by simpa using hk
     have := (HY.links e he ((cand_C hr e.id).1 (List.contains_iff_mem.1 hc))).1
