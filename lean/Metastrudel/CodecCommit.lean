@@ -1581,3 +1581,124 @@ theorem containment_holds (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) (hrefs : 
         apply if_pos; exact hobj
 
 end ContainHolds3
+
+/-! ## Stage 3: fresh encodings -/
+
+/-- No id the encoding emits has a live version in `g`: the program is new. -/
+def Fresh (H : Bytes → Bytes) (g : Graph) (h : Id) (q : Program) (ls : List Local) : Prop :=
+  ∀ a ∈ encodeItems H h q ls, ∀ v ∈ g, v.live = true → v.id ≠ a.1.id
+
+section FreshHolds
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem N_nodup : (encCand H g h q ls t).N.Nodup := by
+  simp only [encCand, mkCand]
+  exact nodup_eraseDups _
+
+theorem mem_N_fresh (hcf : CollisionFree H h q ls) (hfr : Fresh H g h q ls) {e : Element} :
+    e ∈ (encCand H g h q ls t).N ↔ ∃ a ∈ encodeItems H h q ls, e.id = a.1.id ∧ e.home = a.1.home ∧
+      e.type = a.1.type ∧ e.link = a.1.link ∧ e.tx = ⟨t, none⟩ ∧ e.valid = Interval.always := by
+  constructor
+  · intro he
+    obtain ⟨a, ha, h1, h2, h3, h4⟩ := N_item he
+    exact ⟨a, ha, h1, h2, h3, h4, N_tx he, N_valid he⟩
+  · rintro ⟨a, ha, h1, h2, h3, h4, h5, h6⟩
+    have hm : a.1 ∈ encode H h q ls := mem_encode.2 ⟨a, ha, rfl⟩
+    rcases mkCand_N_or_live (H := H) (g := g) (t := t) (encode H h q ls) hm with ⟨e', he', hid⟩ | ⟨e', he', hid⟩
+    · obtain ⟨b, hb, k1, k2, k3, k4⟩ := N_item he'
+      have hab : a.1 = b.1 := (hcf a ha b hb (by rw [← k1, hid])).1
+      have e1 : e = e' := by
+        obtain ⟨eid, ehome, etype, elink, evalid, etx⟩ := e
+        obtain ⟨eid', ehome', etype', elink', evalid', etx'⟩ := e'
+        have tx' := N_tx he'
+        have va' := N_valid he'
+        simp only at h1 h2 h3 h4 h5 h6 k1 k2 k3 k4 tx' va'
+        rw [hab] at h1 h2 h3 h4
+        simp only [Element.mk.injEq]
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp_all
+      rw [e1]; exact he'
+    · exact absurd hid (hfr a ha e' (List.mem_filter.1 he').1 (List.mem_filter.1 he').2)
+
+end FreshHolds
+
+section FreshHolds2
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem N_ext (hcf : CollisionFree H h q ls) (hfr : Fresh H g h q ls) {e1 e2 : Element}
+    (h1 : e1 ∈ (encCand H g h q ls t).N) (h2 : e2 ∈ (encCand H g h q ls t).N) (hid : e1.id = e2.id) : e1 = e2 := by
+  obtain ⟨a1, ha1, i1, hm1, t1, l1, -⟩ := (mem_N_fresh (t := t) hcf hfr).1 h1
+  obtain ⟨a2, ha2, i2, hm2, t2, l2, -⟩ := (mem_N_fresh (t := t) hcf hfr).1 h2
+  have hab : a1.1 = a2.1 := (hcf a1 ha1 a2 ha2 (by rw [← i1, ← i2, hid])).1
+  have v1 := N_valid h1
+  have v2 := N_valid h2
+  have x1 := N_tx h1
+  have x2 := N_tx h2
+  obtain ⟨eid, ehome, etype, elink, evalid, etx⟩ := e1
+  obtain ⟨eid', ehome', etype', elink', evalid', etx'⟩ := e2
+  simp only at i1 hm1 t1 l1 i2 hm2 t2 l2 v1 v2 x1 x2
+  rw [hab] at i1 hm1 t1 l1
+  simp only [Element.mk.injEq]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp_all
+
+/-- `DuplicateId` of a fresh encoding's candidate. -/
+theorem duplicateId_holds (hcf : CollisionFree H h q ls) (hfr : Fresh H g h q ls) :
+    Rules.DuplicateId (encCand H g h q ls t) := by
+  have hC := (mkCand_asserts H g (encode H h q ls) t).2.1
+  intro x hx
+  obtain ⟨e, he, rfl⟩ := List.mem_map.1 ((mem_dedupIds _ _).1 hx)
+  have heN := (List.mem_filter.1 he).1
+  refine ⟨fun hl => ?_, ?_⟩
+  · exfalso
+    obtain ⟨a, ha, h1, -⟩ := N_item heN
+    obtain ⟨v, hv, hvl⟩ := List.any_eq_true.1 hl
+    simp only [Bool.and_eq_true, beq_iff_eq] at hvl
+    exact hfr a ha v hv hvl.1 (by rw [hvl.2, h1])
+  · -- at most one element of `N` has this id
+    have hnd : ((Rules.N' (encCand H g h q ls t)).filter (·.id == e.id)).Nodup :=
+      (N_nodup.filter _).filter _
+    have hall : ∀ y ∈ (Rules.N' (encCand H g h q ls t)).filter (·.id == e.id), y = e := by
+      intro y hy
+      obtain ⟨hy1, hy2⟩ := List.mem_filter.1 hy
+      exact N_ext hcf hfr (List.mem_filter.1 hy1).1 heN (by simpa using hy2)
+    generalize (Rules.N' (encCand H g h q ls t)).filter (·.id == e.id) = l at hnd hall
+    cases l with
+    | nil => simp
+    | cons a rest =>
+      cases rest with
+      | nil => simp
+      | cons b rest' =>
+        exfalso
+        have h1 := hall a List.mem_cons_self
+        have h2 := hall b (List.mem_cons_of_mem _ List.mem_cons_self)
+        rw [List.nodup_cons] at hnd
+        exact hnd.1 (by rw [h1, ← h2]; exact List.mem_cons_self)
+
+end FreshHolds2
+
+section FreshHolds3
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+/-- Every emitted id has its Element in `N`, when the program is fresh. -/
+theorem item_in_N (hcf : CollisionFree H h q ls) (hfr : Fresh H g h q ls) {a : NewElement × List KeyEntry}
+    (ha : a ∈ encodeItems H h q ls) : ∃ e ∈ (encCand H g h q ls t).N, e.id = a.1.id := by
+  refine ⟨⟨a.1.id, a.1.home, a.1.type, a.1.link, Interval.always, ⟨t, none⟩⟩, ?_, rfl⟩
+  exact (mem_N_fresh (t := t) hcf hfr).2 ⟨a, ha, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `KeyStable` of a fresh encoding's candidate. -/
+theorem keyStable_holds (hcf : CollisionFree H h q ls) (hfr : Fresh H g h q ls) :
+    Rules.KeyStable (encCand H g h q ls t) := by
+  have hC := (mkCand_asserts H g (encode H h q ls) t).2.1
+  refine ⟨fun e he _ s hs => ?_, fun e he hc => ?_⟩
+  · have heN := (List.mem_filter.1 he).1
+    obtain ⟨a, ha, hid, hhome, hty, hlink⟩ := N_item heN
+    rcases items_struct a ha with ⟨n, hn, rfl⟩ | ⟨p, hp, k, hk, rfl⟩
+    · simp [Element.subject?, hlink, atomOf] at hs
+    · have hsub : e.subject? = some p.1.id := by simp [Element.subject?, hlink, linkOf]
+      rw [hs] at hsub
+      cases hsub
+      obtain ⟨e', he', hid'⟩ := item_in_N (t := t) hcf hfr hp
+      exact List.mem_map.2 ⟨e', he', hid'⟩
+  · exfalso
+    simp [hC] at hc
+
+end FreshHolds3
