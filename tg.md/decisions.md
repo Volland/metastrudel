@@ -2148,3 +2148,23 @@ Reuse `LocalProof` over demanded pairs. It lumps positive and negative reads, so
 
 - motivated_by:: [[decisions#The scopes a goal reads include those only a Match reads]] {weight: secondary}
 
+## The Call-free Datalog answers equal M3's eval, first without negation
+
+`answers_noCall_eq_eval_nf` proves the equality for Matches, comparisons and `M |- G` in `Datalog/NoCallFinal.lean`; `not` follows in add-reasoning-proofs 2.5 (add-reasoning-proofs 2.0 and 2.4).
+
+The statement needs three hypotheses, each pinned by a `#guard` in `Datalog/Tests.lean`: `q.here` not under `M |- G`, a view that is `ViewOk`, and a Match in every scoped body. The proof recurses on the one `Query.Goal` list that `lowerGoals` and `ofGoals` both read, carries which variables the ordered walk has bound, and shows soundness and completeness of the left-to-right evaluator against the any-order semantics.
+
+<option id="simulation" outcome="chosen">
+
+One simulation over the goal list, with a bound-variable invariant, instead of a relation between the lowered and the query goals.
+
+</option>
+
+<option id="relation" outcome="rejected">
+
+A relation between each lowered literal and its goal. The two sides differ in how `here` and scoped goals read, so the relation would carry the same cases and a second induction.
+
+</option>
+
+- motivated_by:: [[decisions#The scopes a goal reads include those only a Match reads]] {weight: secondary}
+
