@@ -1011,5 +1011,271 @@ theorem delta_R {d : Delta} (hr : retractProgram H h root (homed g h) = .ok d) :
     · exact Or.inl hxr
     · exact Or.inr ⟨hx, hxr⟩
 
+/-- What a retraction may not touch beyond the nodes of a program: the facts about the Elements the
+cascade removes that `WF g` does not give and that every graph reached by commits has. -/
+structure RetractHyp (g : Graph) (h root : Id) : Prop where
+  /-- No live Link has a cascaded Link as its object. -/
+  shallow : ∀ l ∈ g.liveSet, ∀ y, l.object? = some (.ref y) → y ∈ CS g h root → y ∈ RS g h root
+  /-- The retraction removes no reserved id. -/
+  unreserved : ∀ x ∈ CS g h root, x.isReserved = false
+  /-- The root, and every Link the cascade removes, is neither a Context nor a type. -/
+  plain : ∀ x ∈ CS g h root, (x = root ∨ x ∉ RS g h root) →
+    PS.isContext g.liveSet x = false ∧ PS.isType g.liveSet x = false
+  /-- No Link the cascade removes is a `sub_of`, `key` or `card` Link. -/
+  links : ∀ l ∈ g.liveSet, l.id ∈ CS g h root → l.type ≠ P.sub_of ∧ l.type ≠ P.key ∧ l.type ≠ P.card
+
+section RetractRules2
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h root : Id} {d : Delta}
+
+theorem cand_C (hr : retractProgram H h root (homed g h) = .ok d) (x : Id) :
+    x ∈ (mkCand H g d t).C ↔ x ∈ CS g h root := by
+  have : (mkCand H g d t).C = cascade g (mkCand H g d t).R := rfl
+  rw [this]
+  exact cascade_congr g (delta_R hr) x
+
+theorem cand_N (hr : retractProgram H h root (homed g h) = .ok d) : (mkCand H g d t).N = [] := by
+  obtain ⟨-, hd⟩ := retractProgram_ok hr
+  subst hd
+  exact retract_N _ _
+
+theorem cand_N' (hr : retractProgram H h root (homed g h) = .ok d) : Rules.N' (mkCand H g d t) = [] := by
+  unfold Rules.N'
+  rw [cand_N hr]; rfl
+
+theorem cand_G : (mkCand H g d t).G = g.liveSet := rfl
+
+variable (hr : retractProgram H h root (homed g h) = .ok d)
+  (hroot : ∃ e, findEl (homed g h) root = some e ∧ e.link = none)
+
+include hr hroot in
+theorem rule_unknownId : Rules.UnknownId (mkCand H g d t) := by
+  intro r hrR
+  obtain ⟨e, he, hid, -⟩ := RS_live hroot r ((delta_R hr r).1 hrR)
+  exact ⟨e, (List.mem_filter.1 he).1, (List.mem_filter.1 he).2, hid⟩
+
+include hr in
+theorem rule_prelude (HY : RetractHyp g h root) : Rules.Prelude_ (mkCand H g d t) := by
+  refine ⟨fun x hx => HY.unreserved x ((cand_C hr x).1 hx), fun e he => ?_⟩
+  rw [cand_N' hr] at he
+  simp at he
+
+theorem closeAt_closed {C : List Id} {t : Timestamp} {e : Element} (hl : e.live = true) (hc : C.contains e.id = true) :
+    (closeAt C t e).live = false := by
+  unfold closeAt
+  have hb : (e.live && C.contains e.id) = true := by rw [hl, hc]; rfl
+  rw [if_pos hb]
+  simp [Element.live, Interval.isOpen]
+
+theorem closeAt_keep {C : List Id} {t : Timestamp} {e : Element} (hc : ¬ (e.live = true ∧ C.contains e.id = true)) :
+    closeAt C t e = e := by
+  unfold closeAt
+  rw [if_neg (by simpa using hc)]
+
+theorem live_closeAt (C : List Id) (t : Timestamp) : ∀ (g : Graph),
+    Graph.liveSet (g.map (closeAt C t)) = (Graph.liveSet g).filter (fun e => !C.contains e.id)
+  | [] => rfl
+  | e :: g => by
+    have ih := live_closeAt C t g
+    unfold Graph.liveSet at ih ⊢
+    by_cases hc : e.live = true ∧ C.contains e.id = true
+    · have hcl := closeAt_closed (t := t) hc.1 hc.2
+      rw [List.map_cons, List.filter_cons, List.filter_cons, hcl, hc.1]
+      simp only [Bool.false_eq_true, ite_false, ite_true, List.filter_cons, hc.2, Bool.not_true]
+      exact ih
+    · have hk := closeAt_keep (t := t) hc
+      rw [List.map_cons, hk, List.filter_cons, List.filter_cons]
+      by_cases hl : e.live = true
+      · have hn : C.contains e.id = false := by
+          cases h1 : C.contains e.id with
+          | false => rfl
+          | true => exact absurd ⟨hl, h1⟩ hc
+        simp only [hl, ite_true, List.filter_cons, hn, Bool.not_false]
+        rw [ih]
+      · have hl' : e.live = false := by simpa using hl
+        simp only [hl', Bool.false_eq_true, ite_false]
+        exact ih
+
+include hr hroot in
+theorem rule_homeInUse (hHC : HomeClosed g h) (HY : RetractHyp g h root) : Rules.HomeInUse (mkCand H g d t) := by
+  intro x hxC hctx y hy hyh hyne
+  have hx := (cand_C hr x).1 hxC
+  by_cases hxr : x ∈ RS g h root ∧ x ≠ root
+  · obtain ⟨hxR, hne⟩ := hxr
+    have hyl : y ∈ g.liveSet := hy
+    obtain ⟨hyg, hylive⟩ := List.mem_filter.1 hyl
+    obtain ⟨ex, hex, hexid, -, hexhome⟩ := RS_live hroot x hxR
+    have hexH : ex ∈ homed g h := mem_homed_of (List.mem_filter.1 hex).1 (List.mem_filter.1 hex).2 hexhome
+    by_cases hyh' : y.home = h
+    · have hyH : y ∈ homed g h := mem_homed_of hyg hylive hyh'
+      have := (retractSet_unpinned hroot x hxR hne y hyH hylive).1
+      have hyR : y.id ∈ RS g h root := by
+        apply Classical.byContradiction
+        intro hn
+        exact this ⟨Or.inl hyh, hn⟩
+      exact (cand_C hr y.id).2 (RS_sub_CS hroot y.id hyR)
+    · exact absurd (by rw [hyh, ← hexid]) ((hHC y hyg hylive hyh' ex hexH).1)
+  · have hp := HY.plain x hx (by
+      by_cases hxe : x = root
+      · exact Or.inl hxe
+      · exact Or.inr (fun hR => hxr ⟨hR, hxe⟩))
+    rw [cand_G] at hctx
+    rw [hp.1] at hctx
+    cases hctx
+
+include hr hroot in
+theorem rule_typeInUse (hw : WF H g) (hHC : HomeClosed g h) (hRU : RootUnreferenced g h root)
+    (HY : RetractHyp g h root) : Rules.TypeInUse (mkCand H g d t) := by
+  intro x hxC htype y hy hcond
+  have hx := (cand_C hr x).1 hxC
+  by_cases hxr : x ∈ RS g h root ∧ x ≠ root
+  · obtain ⟨hxR, hne⟩ := hxr
+    have hyl : y ∈ g.liveSet := hy
+    obtain ⟨hyg, hylive⟩ := List.mem_filter.1 hyl
+    obtain ⟨ex, hex, hexid, -, hexhome⟩ := RS_live hroot x hxR
+    have hexH : ex ∈ homed g h := mem_homed_of (List.mem_filter.1 hex).1 (List.mem_filter.1 hex).2 hexhome
+    apply (cand_C hr y.id).2
+    rcases hcond with hty | ⟨-, hobj⟩
+    · by_cases hyh' : y.home = h
+      · have hyH : y ∈ homed g h := mem_homed_of hyg hylive hyh'
+        have := (retractSet_unpinned hroot x hxR hne y hyH hylive).1
+        exact RS_sub_CS hroot y.id (Classical.byContradiction fun hn => this ⟨Or.inr hty, hn⟩)
+      · exact absurd (by rw [hty, ← hexid]) ((hHC y hyg hylive hyh' ex hexH).2.1)
+    · apply Classical.byContradiction
+      intro hn
+      cases hlk : y.link with
+      | none => simp [Element.object?, hlk] at hobj
+      | some pr =>
+        obtain ⟨s', o⟩ := pr
+        have hcl := cascade_closed g (RS g h root) y hyl hn s' o hlk
+        exact no_link_names_RS hw hHC hRU hroot hyl hxR hobj (s := s') (by simp [Element.subject?, hlk])
+          (fun hsR => hcl.1 (RS_sub_CS hroot s' hsR))
+  · have hp := HY.plain x hx (by
+      by_cases hxe : x = root
+      · exact Or.inl hxe
+      · exact Or.inr (fun hR => hxr ⟨hR, hxe⟩))
+    rw [cand_G] at htype
+    rw [hp.2] at htype
+    cases htype
+
+include hr in
+theorem rule_keyMark (HY : RetractHyp g h root) : Rules.KeyMark (mkCand H g d t) := by
+  refine ⟨fun e he => ?_, fun e he hc tt ht => ?_⟩
+  · rw [cand_N' hr] at he; simp at he
+  · have hl := HY.links e he ((cand_C hr e.id).1 hc)
+    unfold Rules.markedType at ht
+    have h1 : (e.type == P.key) = false := by simpa using hl.2.1
+    have h2 : (e.type == P.card) = false := by simpa using hl.2.2
+    simp [h1, h2] at ht
+
+include hr hroot in
+theorem rule_keyStable (hw : WF H g) (hHC : HomeClosed g h) (hRU : RootUnreferenced g h root)
+    (HY : RetractHyp g h root) : Rules.KeyStable (mkCand H g d t) := by
+  refine ⟨fun e he => ?_, fun e he hc _ s hs => ?_⟩
+  · rw [cand_N' hr] at he; simp at he
+  · apply (cand_C hr s).2
+    apply Classical.byContradiction
+    intro hn
+    exact survive hw hHC hRU hroot HY.shallow e he s hs hn ((cand_C hr e.id).1 hc)
+
+include hr in
+theorem rule_changedSubOf (HY : RetractHyp g h root) : Rules.changedSubOf (mkCand H g d t) = [] := by
+  unfold Rules.changedSubOf
+  rw [List.append_eq_nil_iff]
+  constructor
+  · rw [cand_N' hr]; rfl
+  · rw [List.filter_eq_nil_iff]
+    intro e he
+    have hl := HY.links e he
+    by_cases hc : (mkCand H g d t).C.contains e.id = true
+    · have := (hl ((cand_C hr e.id).1 (List.contains_iff_mem.1 hc))).1
+      simp [this]
+    · simp only [Bool.and_eq_true, beq_iff_eq, not_and]
+      intro _ hm
+      exact hc hm
+
+include hr in
+theorem rule_memberType (HY : RetractHyp g h root) : Rules.MemberType (mkCand H g d t) := by
+  intro s hs
+  rw [rule_changedSubOf hr HY] at hs
+  simp at hs
+
+include hr in
+theorem rule_contextType (HY : RetractHyp g h root) : Rules.ContextType (mkCand H g d t) := by
+  intro s hs
+  rw [rule_changedSubOf hr HY] at hs
+  simp at hs
+
+theorem filterMap_filter_none {α β : Type} (keep : α → Bool) (f : α → Option β) :
+    ∀ (l : List α), (∀ e ∈ l, keep e = false → f e = none) → (l.filter keep).filterMap f = l.filterMap f
+  | [], _ => rfl
+  | e :: l, h => by
+    have ih := filterMap_filter_none keep f l (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    by_cases hk : keep e = true
+    · simp only [List.filter_cons, hk, ite_true, List.filterMap_cons, ih]
+    · have hk' : keep e = false := by simpa using hk
+      simp only [List.filter_cons, hk', Bool.false_eq_true, ite_false, List.filterMap_cons, h e List.mem_cons_self hk', ih]
+
+theorem cand_P (hr : retractProgram H h root (homed g h) = .ok d) :
+    (mkCand H g d t).P = g.liveSet.filter (fun e => !(mkCand H g d t).C.contains e.id) := by
+  have h1 : (mkCand H g d t).post = g.map (closeAt (mkCand H g d t).C t) ++ (mkCand H g d t).N := rfl
+  unfold Cand.P
+  rw [h1, cand_N hr, List.append_nil]
+  exact live_closeAt _ _ g
+
+include hr in
+theorem rule_subCycle (hw : WF H g) (HY : RetractHyp g h root) : Rules.SubCycle (mkCand H g d t) := by
+  have hP := cand_P (t := t) hr
+  have hE : PS.subOfEdges (mkCand H g d t).P = PS.subOfEdges g.liveSet := by
+    rw [hP]
+    unfold PS.subOfEdges
+    apply filterMap_filter_none
+    intro e he hk
+    have hc : (mkCand H g d t).C.contains e.id = true := by simpa using hk
+    have := (HY.links e he ((cand_C hr e.id).1 (List.contains_iff_mem.1 hc))).1
+    simp [this]
+  intro l hl
+  have hl' : l ∈ Rules.subOfLinks g.liveSet := by
+    unfold Rules.subOfLinks at hl ⊢
+    rw [hP] at hl
+    obtain ⟨h1, h2⟩ := List.mem_filter.1 hl
+    exact List.mem_filter.2 ⟨(List.mem_filter.1 h1).1, h2⟩
+  unfold PS.descends
+  rw [supers_eq hE]
+  exact hw.2.2.2.1 l hl'
+
+include hr hroot in
+theorem rule_all (hw : WF H g) (hHC : HomeClosed g h) (hRU : RootUnreferenced g h root)
+    (HY : RetractHyp g h root) : Rules.AllHold (mkCand H g d t) := by
+  have hN := cand_N (t := t) hr
+  have hN' := cand_N' (t := t) hr
+  have v1 : ∀ {P : Element → Prop}, ∀ e ∈ (mkCand H g d t).N, P e := fun e he => by rw [hN] at he; simp at he
+  have v2 : ∀ {P : Element → Prop}, ∀ e ∈ Rules.N' (mkCand H g d t), P e := fun e he => by rw [hN'] at he; simp at he
+  refine ⟨rule_unknownId hr hroot, v1, v1, v2, v2, rule_prelude hr HY, v2, rule_subCycle hr hw HY, v2,
+    rule_homeInUse hr hroot hHC HY, rule_memberType hr HY, rule_contextType hr HY, v2,
+    rule_typeInUse hr hroot hw hHC hRU HY, rule_keyMark hr HY, v2, rule_keyStable hr hroot hw hHC hRU HY, v2, ?_, v2⟩
+  intro x hx
+  rw [hN'] at hx
+  simp [dedupIds] at hx
+
+include hr hroot in
+/-- Committing the retraction of a program succeeds, and yields the closed graph. -/
+theorem retract_commit_ok {clock : Timestamp} (hw : WF H g) (hHC : HomeClosed g h)
+    (hRU : RootUnreferenced g h root) (HY : RetractHyp g h root) :
+    ∃ r, commit H g d clock = .ok ((mkCand H g d (txTime g clock)).post, r) := by
+  have hall : Rules.all (mkCand H g d (txTime g clock)) = [] :=
+    (Rules.all_eq_nil_iff _).2 (rule_all hr hroot hw hHC hRU HY)
+  unfold commit
+  simp only [hall]
+  have hCne : (mkCand H g d (txTime g clock)).C.isEmpty = false := by
+    obtain ⟨-, rfl⟩ := retractProgram_ok hr
+    have : root ∈ (mkCand H g (retractDelta root _) (txTime g clock)).C :=
+      (cand_C hr root).2 (RS_sub_CS hroot root root_mem_retractSet)
+    cases hc : (mkCand H g (retractDelta root _) (txTime g clock)).C with
+    | nil => rw [hc] at this; simp at this
+    | cons _ _ => rfl
+  simp only [hCne, Bool.and_false, Bool.false_eq_true, ite_false]
+  exact ⟨_, rfl⟩
+
+end RetractRules2
 end RetractRules
 end Metastrudel.Query
