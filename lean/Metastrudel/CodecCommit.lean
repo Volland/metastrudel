@@ -1702,3 +1702,264 @@ theorem keyStable_holds (hcf : CollisionFree H h q ls) (hfr : Fresh H g h q ls) 
     simp [hC] at hc
 
 end FreshHolds3
+
+
+/-! ## Stage 3: entries read from the post-delta graphs -/
+
+def projE (l : Element) : Id × Id × Option (Id × Metastrudel.Term) := (l.id, l.type, l.link)
+
+section EntriesGen
+variable {H : Bytes → Bytes} {h : Id} {q : Program} {ls : List Local}
+
+theorem pos_shipped : Q.pos ∈ qVocabIds := by decide +kernel
+
+theorem entriesF_nil_gen {S : List Element} {sel : Element → Bool} {M : Id → List Id} {T : Id}
+    (hT : M T = []) : ∀ n y, entriesF S M sel n y T = []
+  | 0, _ => rfl
+  | n + 1, y => by simp [entriesF, hT]
+
+/-- The entries of an item, read from any list that holds the encoding's Links (up to their
+identity fields) and nothing else on the encoding's ids. -/
+theorem entriesF_item_gen (hcf : CollisionFree H h q ls) {S : List Element} {sel : Element → Bool}
+    {M : Id → List Id} (hM : ∀ t' ∈ qVocabIds, M t' = PS.marks base t')
+    (hS : ∀ p ∈ encodeItems H h q ls, ∀ c' : Id → Bool,
+      ((S.filter fun l => sel l && l.subject? == some p.1.id && c' l.type).map projE).Perm
+      (((((encode H h q ls).map toElement).filter fun l => l.subject? == some p.1.id && c' l.type)).map projE))
+    {p : NewElement × List KeyEntry} (hp : p ∈ encodeItems H h q ls) (n : Nat) :
+    (entriesF S M sel (n + 2) p.1.id p.1.type).Perm p.2 := by
+  have lvl : ∀ (p : NewElement × List KeyEntry), p ∈ encodeItems H h q ls → ∀ m,
+      (entriesF S M sel (m + 1) p.1.id p.1.type).Perm
+      ((p.2.map fun k => toElement (linkOf H h p.1.id k)).map fun l =>
+        (⟨l.type, l.object?.getD (.ref 0), entriesF S M sel m l.id l.type⟩ : KeyEntry)) := by
+    intro p hp m
+    have hmk := hM p.1.type (items_shipped p hp)
+    let f : Element → KeyEntry := fun l => ⟨l.type, l.object?.getD (.ref 0), entriesF S M sel m l.id l.type⟩
+    let gf : Id × Id × Option (Id × Metastrudel.Term) → KeyEntry := fun x =>
+      ⟨x.2.1, (x.2.2.map Prod.snd).getD (.ref 0), entriesF S M sel m x.1 x.2.1⟩
+    have e1 : ∀ L : List Element, L.map f = (L.map projE).map gf := by
+      intro L; rw [List.map_map]; exact List.map_congr_left fun l _ => rfl
+    have hlhs : entriesF S M sel (m + 1) p.1.id p.1.type =
+        (S.filter fun l => sel l && l.subject? == some p.1.id && (PS.marks base p.1.type).contains l.type).map f := by
+      simp only [entriesF, hmk]
+      rfl
+    have h1 := hS p hp (fun x => (PS.marks base p.1.type).contains x)
+    have h2 := (filter_links hcf hp).map f
+    rw [hlhs, e1]
+    refine (h1.map gf).trans ?_
+    rw [← e1]
+    exact h2
+  have hposM : M Q.pos = [] := by rw [hM _ pos_shipped]; exact pos_facts.1
+  refine (lvl p hp (n + 1)).trans ?_
+  rw [List.map_map]
+  conv => rhs; rw [← List.map_id p.2]
+  refine (List.Perm.refl _).trans (by
+    rw [List.map_congr_left]
+    intro k hk
+    have ok := ((items_ok p hp).2.2.2.2.1 k hk).2
+    have hksh : k.type ∈ qVocabIds := marks_shipped (items_shipped p hp) ((items_ok p hp).2.2.2.2.1 k hk).1
+    simp only [Function.comp, toElement, linkOf, Element.object?, Option.map_some, Option.getD_some, id]
+    obtain ⟨t, o, subs⟩ := k
+    obtain ⟨-, -, ⟨h1, h2, -⟩ | ⟨m, h1, h2, -, -⟩⟩ := ok
+    · simp only at h1 h2 hksh ⊢
+      subst h1
+      rw [entriesF_nil_gen (by rw [hM _ hksh]; exact h2)]
+    · simp only at h1 h2 ⊢
+      subst h1
+      have hc := items_kids p hp ⟨t, o, [posE m]⟩ hk
+      have := lvl _ hc n
+      simp only [linkOf, List.map_cons, List.map_nil, List.perm_singleton] at this
+      rw [this]
+      simp [toElement, Element.object?, posE, entriesF_nil_gen hposM])
+
+end EntriesGen
+
+section EntriesInst
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem N_proj_perm (hcf : CollisionFree H h q ls) (hfr : Fresh H g h q ls) :
+    ((encCand H g h q ls t).N.map projE).Perm (((encode H h q ls).map toElement).map projE) := by
+  refine (List.perm_ext_iff_of_nodup ?_ ?_).2 fun x => ?_
+  · refine nodup_map_on (fun a ha b hb he => ?_) N_nodup
+    exact N_ext hcf hfr ha hb (by simpa [projE] using congrArg Prod.fst he)
+  · refine nodup_map_on (fun a ha b hb he => ?_) (nodup_g hcf)
+    obtain ⟨a', ha', rfl⟩ := mem_g ha
+    obtain ⟨b', hb', rfl⟩ := mem_g hb
+    have := (cf_eq hcf ha' hb' (by simpa [projE, toElement] using congrArg Prod.fst he)).1
+    rw [this]
+  · simp only [List.mem_map]
+    constructor
+    · rintro ⟨e, he, rfl⟩
+      obtain ⟨a, ha, h1, h2, h3, h4, -⟩ := (mem_N_fresh (t := t) hcf hfr).1 he
+      exact ⟨toElement a.1, ⟨a.1, mem_encode.2 ⟨a, ha, rfl⟩, rfl⟩, by simp [projE, toElement, h1, h3, h4]⟩
+    · rintro ⟨y, ⟨n, hn, rfl⟩, rfl⟩
+      obtain ⟨a, ha, rfl⟩ := mem_encode.1 hn
+      obtain ⟨e, he, hid⟩ := item_in_N (t := t) hcf hfr ha
+      refine ⟨e, he, ?_⟩
+      obtain ⟨a', ha', h1, h2, h3, h4, -⟩ := (mem_N_fresh (t := t) hcf hfr).1 he
+      have hab : a'.1 = a.1 := (cf_eq hcf ha' ha (by rw [← h1, hid])).1
+      simp [projE, toElement, h1, h3, h4, hab]
+
+theorem filter_perm_proj {L1 L2 : List Element} (hp : (L1.map projE).Perm (L2.map projE))
+    (pr : Id × Id × Option (Id × Metastrudel.Term) → Bool) :
+    ((L1.filter (fun l => pr (projE l))).map projE).Perm ((L2.filter (fun l => pr (projE l))).map projE) := by
+  have e1 : ∀ L : List Element, (L.filter fun l => pr (projE l)).map projE = (L.map projE).filter pr := by
+    intro L; rw [List.filter_map]; rfl
+  rw [e1, e1]
+  exact hp.filter _
+
+end EntriesInst
+
+section EntriesInst2
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+/-- A live Link of a well-formed graph has its subject live: nothing hangs on a fresh id. -/
+theorem no_link_on_fresh (hw : WF H g) (hfr : Fresh H g h q ls) {p : NewElement × List KeyEntry}
+    (hp : p ∈ encodeItems H h q ls) : ∀ l ∈ g.liveSet, l.subject? ≠ some p.1.id := by
+  intro l hl hsub
+  have h0 := hw.2.2.1 l hl
+  simp only [wfEl, Bool.and_eq_true] at h0
+  have hd := h0.1.1.1.1.2
+  unfold Rules.danglingOf at hd
+  simp only [List.isEmpty_iff, List.append_eq_nil_iff, List.filter_eq_nil_iff, Bool.not_eq_true'] at hd
+  obtain ⟨hmiss, -⟩ := hd
+  cases hlk : l.link with
+  | none => simp [Element.subject?, hlk] at hsub
+  | some pr =>
+    obtain ⟨s, o⟩ := pr
+    have hs : s = p.1.id := by simpa [Element.subject?, hlk] using hsub
+    have hmem : s ∈ [l.type, l.home] ++ (match l.link with | some (s, .ref o) => [s, o] | some (s, .val _) => [s] | none => []) := by
+      rw [hlk]; cases o <;> simp
+    have hhas : PS.has g.liveSet s = true := by simpa using hmiss s hmem
+    obtain ⟨v, hv, hvid⟩ := List.any_eq_true.1 hhas
+    simp only [beq_iff_eq] at hvid
+    exact hfr p hp v (List.mem_filter.1 hv).1 (List.mem_filter.1 hv).2 (by rw [hvid, hs])
+
+theorem hS_P (hw : WF H g) (hcf : CollisionFree H h q ls) (hfr : Fresh H g h q ls) :
+    ∀ p ∈ encodeItems H h q ls, ∀ c' : Id → Bool,
+      (((encCand H g h q ls t).P.filter fun l => (fun _ => true) l && l.subject? == some p.1.id && c' l.type).map projE).Perm
+      ((((encode H h q ls).map toElement).filter fun l => l.subject? == some p.1.id && c' l.type).map projE) := by
+  intro p hp c'
+  rw [encCand_P, List.filter_append]
+  have hG : (g.liveSet.filter fun l => (fun _ => true) l && l.subject? == some p.1.id && c' l.type) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro l hl
+    have := no_link_on_fresh hw hfr hp l hl
+    simp [this]
+  rw [hG, List.nil_append]
+  have := filter_perm_proj (N_proj_perm (t := t) hcf hfr) (fun x => x.2.2.map (·.1) == some p.1.id && c' x.2.1)
+  simpa [projE, Element.subject?] using this
+
+end EntriesInst2
+
+section EntriesInst3
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem hS_post (hlast : g.lastTx < t) (hcf : CollisionFree H h q ls) (hfr : Fresh H g h q ls) :
+    ∀ p ∈ encodeItems H h q ls, ∀ c' : Id → Bool,
+      (((encCand H g h q ls t).post.filter fun l => (fun l : Element => l.tx.start == t) l && l.subject? == some p.1.id && c' l.type).map projE).Perm
+      ((((encode H h q ls).map toElement).filter fun l => l.subject? == some p.1.id && c' l.type).map projE) := by
+  intro p hp c'
+  rw [encCand_post, List.filter_append]
+  have hG : (g.filter fun l => (fun l : Element => l.tx.start == t) l && l.subject? == some p.1.id && c' l.type) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro l hl
+    have := (lastTx_ge hl).1
+    have hne : (l.tx.start == t) = false := by
+      simp only [beq_eq_false_iff_ne, ne_eq]; omega
+    simp [hne]
+  rw [hG, List.nil_append]
+  have hN : ((encCand H g h q ls t).N.filter fun l => (fun l : Element => l.tx.start == t) l && l.subject? == some p.1.id && c' l.type) =
+      ((encCand H g h q ls t).N.filter fun l => l.subject? == some p.1.id && c' l.type) := by
+    apply List.filter_congr
+    intro l hl
+    have : l.tx.start = t := by rw [N_tx hl]
+    simp [this]
+  rw [hN]
+  have := filter_perm_proj (N_proj_perm (t := t) hcf hfr) (fun x => x.2.2.map (·.1) == some p.1.id && c' x.2.1)
+  simpa [projE, Element.subject?] using this
+
+end EntriesInst3
+
+/-! ## Stage 3: `IdCollision` -/
+
+theorem encKEs_canon_perm {es es' : List KeyEntry} (hp : es.Perm es') :
+    encKEs (canonEntries es) = encKEs (canonEntries es') := by
+  have hm : ∀ l : List KeyEntry, (canonEntries l).map encKE = ((canonL l).map encKE).mergeSort bytesLe := by
+    intro l
+    simp only [canonEntries, sortKE]
+    exact List.map_mergeSort (fun _ _ _ _ => rfl)
+  have h2 : (canonEntries es).map encKE = (canonEntries es').map encKE := by
+    rw [hm, hm]
+    apply List.Perm.eq_of_pairwise (le := fun a b => bytesLe a b = true)
+    · intro a b _ _ h1 h2
+      simp only [bytesLe, decide_eq_true_eq] at h1 h2
+      exact List.le_antisymm h1 h2
+    · exact List.pairwise_mergeSort (fun a b c => bytesLe_trans a b c) (fun a b => bytesLe_total a b) _
+    · exact List.pairwise_mergeSort (fun a b c => bytesLe_trans a b c) (fun a b => bytesLe_total a b) _
+    · refine (List.mergeSort_perm _ _).trans (List.Perm.trans ?_ (List.mergeSort_perm _ _).symm)
+      rw [canonL_eq_map, canonL_eq_map]
+      exact (hp.map _).map _
+  rw [encKEs_eq_flatten, encKEs_eq_flatten, h2]
+
+section IdColl
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem N_type_ne_key {e : Element} (he : e ∈ (encCand H g h q ls t).N) : e.type ≠ P.key :=
+  shipped_ne (encCand_N_type he) P.key (by decide)
+
+theorem marks_post_eq (t' : Id) : PS.marks (encCand H g h q ls t).P t' = PS.marks g.liveSet t' := by
+  unfold PS.marks
+  rw [encCand_P, List.filterMap_append]
+  have hnil : ∀ f : Element → Option Id, (∀ e ∈ (encCand H g h q ls t).N, f e = none) →
+      (encCand H g h q ls t).N.filterMap f = [] := fun f hf => List.filterMap_eq_nil_iff.2 hf
+  rw [hnil _ ?_, List.append_nil]
+  intro e he
+  have : (e.type == P.key) = false := by simpa using N_type_ne_key he
+  simp [this]
+
+end IdColl
+
+section IdColl2
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem cand_marks_eq : (encCand H g h q ls t).marks = PS.marks g.liveSet := by
+  funext t'; exact marks_post_eq t'
+
+/-- `IdCollision` of a fresh encoding's candidate. -/
+theorem idCollision_holds (hlast : g.lastTx < t) (hcf : CollisionFree H h q ls) (hfr : Fresh H g h q ls)
+    (hcfi : CollisionFreeIn H g h q ls) (hMarks : ∀ x ∈ qVocabIds, PS.marks g.liveSet x = PS.marks base x) :
+    Rules.IdCollision (encCand H g h q ls t) := by
+  intro e he _ v hv hvid
+  have heN := (List.mem_filter.1 he).1
+  obtain ⟨a, ha, hid, hhome, hty, hlink⟩ := N_item heN
+  obtain ⟨h1, h2, h3, hcan⟩ := hcfi a ha v hv (by rw [hvid, hid])
+  have hM : ∀ t' ∈ qVocabIds, (encCand H g h q ls t).marks t' = PS.marks base t' := by
+    intro t' ht'
+    rw [cand_marks_eq]; exact hMarks t' ht'
+  have hpost := entriesF_item_gen hcf hM (hS_post hlast hcf hfr) ha ((encCand H g h q ls t).post.length - 1)
+  have hlen : (encCand H g h q ls t).post.length - 1 + 2 = (encCand H g h q ls t).post.length + 1 := by
+    have : 1 ≤ (encCand H g h q ls t).post.length := by
+      rw [encCand_post, List.length_append]
+      have := List.length_pos_of_mem heN
+      omega
+    omega
+  rw [hlen] at hpost
+  unfold keyContent
+  have hv' : v.id = a.1.id := by rw [hvid, hid]
+  simp only [Prod.mk.injEq]
+  refine ⟨by rw [h1, hhome], by rw [h2, hty], by rw [h3, hlink], ?_⟩
+  have hc : encKEs (canonEntries (entriesF g (PS.marks g.liveSet) (fun l => l.tx.start == v.tx.start)
+      (g.length + 1) v.id v.type)) = encKEs (canonEntries a.2) := by rw [hcan]
+  rw [cand_marks_eq]
+  show encKEs (canonEntries (entriesF g (PS.marks g.liveSet) (fun l => l.tx.start == v.tx.start)
+      (g.length + 1) v.id v.type)) = encKEs (canonEntries (entriesF (encCand H g h q ls t).post (PS.marks g.liveSet)
+      (fun l => l.tx.start == t) ((encCand H g h q ls t).post.length + 1) e.id e.type))
+  rw [hc, hid, hty]
+  have hpost' : (entriesF (encCand H g h q ls t).post (PS.marks g.liveSet) (fun l => l.tx.start == t)
+      ((encCand H g h q ls t).post.length + 1) a.1.id a.1.type).Perm a.2 := by
+    have := hpost
+    rw [cand_marks_eq] at this
+    exact this
+  exact (encKEs_canon_perm hpost').symm
+
+end IdColl2
