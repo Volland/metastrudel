@@ -32,6 +32,18 @@ Two differences that look like defects are not. A closure type variable is bound
 
 B and C are small (about 100 lines each). D is about 80. F is about 80. E is the work: 500 to 800 lines, with `not` the hardest part. Each part builds in its own file on top of the oleans, so a check takes seconds.
 
+### Plan for `not` (task 2.5), written after 2.4
+
+The simulation of 2.4 does not change; `not` adds five pieces, in this order.
+
+1. **Flag independence.** On Call-free literals `evalLits E b` does not depend on `b`, so the `not` body (run with `inNeg = true`) can reuse the simulation (about 30 lines, a mutual induction on `Lit`).
+2. **Free variables.** `SimG` and `SimL` say every variable of the goals is bound, which is false for a `not`'s locals. Replace the `Goal.varsL` conjunct with `fvL` (the variables outside the locals of a `not`), and prove `SatAll_fvcongr`, the version of M3's `SatAll_congr` that needs agreement only on `fvL` (about 50 lines, built on `SatGoal_not_congr`).
+3. **The `not` case.** Given the simulation of the body at the same scope, `(∀ v ∈ varsL body, v ∉ L → v ∈ bnd)` and `(∀ v ∈ L, v ∉ bnd)`: soundness is the completeness of the body (a witness agreeing off `L` extends `σ`, so `evalLits` would not be empty); completeness is the soundness of the body (about 80 lines).
+4. **The locals.** `annotate` computes `L` from the outside list `o ++ before ++ varsL later` (with `s.vars` added under `M |- G`), the walk checks `outer ++ pre ++ varsL later` and has bound `bnd`. Thread two invariants through `sim_goal`/`sim_list`: `o ⊆ outer ∪ bnd` and `bnd ⊆ o ∪ before`, with `Lit.vars` and `Goal.vars` related slot by slot. These give the two side conditions of the `not` case (about 150 lines).
+5. **The statement.** `QNF` admits `not`, `annotate` is no longer the identity (the simulation runs on `Goal.annotateL answer [] hs`), and `answers_noCall_eq_eval` follows from the new `_nf` (about 80 lines).
+
+Estimated 400 lines. The negation-free theorem stays valid throughout.
+
 ## Risks
 
 - A third mismatch may appear while proving E, as `cmpFirst` and the two above did. Each is fixed by a hypothesis or a corrected definition, recorded here and in `tg.md/decisions.md`.
