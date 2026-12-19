@@ -350,3 +350,12 @@ Additive for stores: a store created before M2 lacks the vocabulary, and v1 has 
 A hypothesis may be missing, as for `answers_noCall_eq_eval`; each one found is pinned by a `#guard` and recorded here. Likely candidates: `h` being a Context (not only a Library), the `q:` vocabulary being live in `g` with its key marks, and `WF` giving `lastTx < t` for the intervals. Do stage 1 and the two cheapest rules of stage 2 first to see whether the statement holds as written.
 
 `retractProgram_commits` (3.7) is the same shape over a retract delta (the cascade is not empty), plus the unchanged decode of the other programs, and waits on 3.6.
+
+### Stage 3 findings (2026-12-19)
+
+`CodecCommit.lean` now has `find_base` (a base element is what a lookup in `g.liveSet ++ N` finds, from `live_unique` of `WF`), and `commit_ok_of_hold`, `allHold_of_stage3` reduce `encode_commits` to twelve Props. What the twelve still need:
+
+- **A missing hypothesis.** `WF g` does not stop a live `sub_of` link from a shipped `q:` subject (the `prelude` rule only judges asserts, and `wfEl` judges ids, not subjects). With `q:index sub_of Membership` in `g`, an encoded Value Link is `malformed` (a Membership Link may not have a Value object), so `encode_commits` as stated is false. Add `SubClosed g`: every live `sub_of` link of `g` with a reserved subject is in `base`; then `descends` from a shipped type is `descends` in `base`. Pin the gap with a `#guard` on a small graph, as for the earlier statement defects.
+- **Item closure.** `DanglingRef`, `Containment` and `Layer_` need: every `.ref x` object of an emitted Link is an id of another emitted item, or is in `q.refs` (live by `refsLive`), or is a local id. This is one induction over the node lists, shaped like `nf_encode` (about 150 lines), and a lemma that each encoded id is present in `P` (in `N`, or live in `g` when the assert is a no-op).
+- **Fuel.** `layer` and `homeReach` use fuel `S.length + 1`, so each needs a fuel-stability lemma (a chain that holds in `g.liveSet` holds in `g.liveSet ++ N`), as `reachFrom_fuel` did for `sub_of`.
+- **No-ops.** `DuplicateId`, `NoUpdate`, `KeyStable` and `IdCollision` need the no-op argument: an encoded element that is live in `g` has the same home, type, link and key content (`CollisionFreeIn`), and is dropped from `N`.

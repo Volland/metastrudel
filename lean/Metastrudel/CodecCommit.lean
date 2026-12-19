@@ -454,3 +454,63 @@ theorem allHold_of_stage3 (hw : WF H g) (c : Timestamp)
   · exact (Rules.keyMark.check_iff _).1 (by simp [Rules.keyMark.check, keyMark_nil])
 
 end Reduce
+
+/-! ## Stage 3: lookups in the post-delta graph -/
+
+theorem pairwiseB_live {l : List Element} (hp : pairwiseB disjointTx l = true) :
+    ∀ a ∈ l, ∀ b ∈ l, a.live = true → b.live = true → a.id = b.id → a = b := by
+  induction l with
+  | nil => intro a ha; simp at ha
+  | cons x xs ih =>
+    simp only [pairwiseB, Bool.and_eq_true, List.all_eq_true] at hp
+    intro a ha b hb hla hlb hid
+    have key : ∀ y ∈ xs, y.live = true → y.id = x.id → x.live = true → False := by
+      intro y hy hly hyid hlx
+      have := hp.1 y hy
+      simp only [disjointTx, Element.live, Interval.isOpen, Option.isNone_iff_eq_none] at this hly hlx
+      simp [hyid, hly, hlx] at this
+    rcases List.mem_cons.1 ha with h1 | h1
+    · rcases List.mem_cons.1 hb with h2 | h2
+      · rw [h1, h2]
+      · subst h1
+        exact (key b h2 hlb hid.symm hla).elim
+    · rcases List.mem_cons.1 hb with h2 | h2
+      · subst h2
+        exact (key a h1 hla hid hlb).elim
+      · exact ih hp.2 a h1 b h2 hla hlb hid
+
+theorem live_unique {H : Bytes → Bytes} {g : Graph} (hw : WF H g) {a b : Element}
+    (ha : a ∈ g.liveSet) (hb : b ∈ g.liveSet) (hid : a.id = b.id) : a = b := by
+  unfold Graph.liveSet at ha hb
+  obtain ⟨ha1, ha2⟩ := List.mem_filter.1 ha
+  obtain ⟨hb1, hb2⟩ := List.mem_filter.1 hb
+  exact pairwiseB_live hw.2.1 a ha1 b hb1 ha2 hb2 hid
+
+set_option maxRecDepth 100000 in
+theorem base_live_check : base.all (fun e => e.live) = true := by decide +kernel
+
+theorem base_live {e : Element} (he : e ∈ base) : e.live = true := List.all_eq_true.1 base_live_check e he
+
+/-- A present element of `g` is what a lookup in the post-delta graph finds. -/
+theorem find_post {H : Bytes → Bytes} {g : Graph} {h : Id} {q : Program} {ls : List Local} {t : Timestamp}
+    {x : Id} {e : Element} (he : PS.find g.liveSet x = some e) :
+    PS.find (encCand H g h q ls t).P x = some e := by
+  rw [encCand_P]
+  unfold PS.find at he ⊢
+  rw [List.find?_append, he]
+  rfl
+
+/-- A base element is found in the post-delta graph, whatever else `g` holds. -/
+theorem find_base {H : Bytes → Bytes} {g : Graph} (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) {h : Id}
+    {q : Program} {ls : List Local} {t : Timestamp} {b : Element} (hbm : b ∈ base) :
+    PS.find (encCand H g h q ls t).P b.id = some b := by
+  have hbl : b ∈ g.liveSet := List.mem_filter.2 ⟨hb b hbm, base_live hbm⟩
+  apply find_post
+  unfold PS.find
+  obtain ⟨y, hy⟩ : ∃ y, g.liveSet.find? (·.id == b.id) = some y := by
+    cases hf : g.liveSet.find? (·.id == b.id) with
+    | none => exact absurd (List.find?_eq_none.1 hf b hbl) (by simp)
+    | some y => exact ⟨y, rfl⟩
+  have hy1 := List.mem_of_find?_eq_some hy
+  have hy2 : y.id = b.id := by simpa using List.find?_some hy
+  rw [hy, live_unique hw hy1 hbl hy2]
