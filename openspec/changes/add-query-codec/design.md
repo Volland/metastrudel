@@ -382,3 +382,22 @@ The remaining proof is then: (1) `isNoop` holds for an encoded element whose id 
 ### Result (2026-12-19)
 
 `encode_commits` is proved for a new program (`Fresh`) with the seven hypotheses above; `lake build` passes, the `sorry` count is 6 (baseline lowered from 7), and its axioms are `propext`, `Classical.choice` and `Quot.sound`. The four last rules were proved under `Fresh`, which removes the no-op argument: with no live version of an emitted id, `isNoop` is false, `N` is a permutation of the encoding's identity fields (`N_proj_perm`), and the entries read from `g.liveSet ++ N` and from `g ++ N` at the commit's transaction are the item's own (`entriesF_item_gen`). The stored-program case (`KeyTimed g`) stays with the differential tests.
+
+## Plan for `retractProgram_commits` (task 3.7), written 2026-12-19
+
+The statement has two halves: the commit of `d = retract root :: retracts R'` succeeds, and `decode` of every other live program reads the same after it. `retractProgram` computes `R'` as the nodes `keyReach` finds from the root, minus those another live program reaches (`shared`), minus a fixpoint of pinned nodes (`unpinned`: a live Link from outside the set names it, or it is the home or type of a live Element outside it).
+
+**A. The commit.** `N = []`, so every rule over asserted elements is vacuous, and the kernel cascade `C = cascade g R` is the only moving part. Stage A1 characterises `C`: `R ⊆ C`, and `C ∖ R` is the live Links that have a subject in `R`, or an object in `R` other than as a `domain`/`range`; `cascadeF` reaches this in at most `|g| + 1` rounds. Stage A2 shows each rule that reads `C`:
+
+- `unknown-id`: every id of `R` is live (`keyReach` walks live atoms of `h`; the root is live by hypothesis).
+- `prelude`: every id of `C` is hashed (nodes, key Links) or a Link on them, none reserved.
+- `home-in-use`, `type-in-use`: no retracted node is a Context or a type, and `unpinned` leaves no survivor homed in or typed by one (`HomeClosed` for Elements of other homes).
+- `key-stable`: a key Link of a survivor never has its object in `R`: that object is a `keyChildren` of a survivor, so it is in `shared` or pinned by the Link, and `unpinned` removes it from `R`.
+- `member-type`, `context-type`, `sub-cycle`, `key-mark`: no retracted Element is a `sub_of`, `key` or `card` Link, because every Link on `R` is a `q:` key Link or a Link of home `h` joining nodes.
+- `dangling-ref` and the post-delta rules over `P ∖ C`: a survivor's refs are not in `C`, by the same pinning.
+
+**B. Decode is unchanged.** `decode H h r' (homed g' h)` reads only the nodes reachable from `r'` by key Links, `keyReach h g _ [r']`, and the key Links on them. All of these are in `shared`, hence not retracted, and their key Links have subjects and objects outside `R`, so they survive the cascade. This needs a locality lemma for the decoder (`decode` of two lists agrees when they hold the same Elements with a subject or id in the cone of `r'`), the largest piece, by induction over the walk.
+
+**Likely missing hypotheses**, to be pinned by `#guard` on a small graph if the proof finds them (as `HomeClosed` and `RootUnreferenced` were): a Link of home `h` that names a child of the root without being a key Link (such as `q:hints`) is a pin and keeps the child, which is intended, but then a *parent* chain that depends on the child must keep its own key Link; a node reached through two programs counted once; and fuel (`g.length + 1` rounds in `keyReach` and `unpinned` is enough only when each round adds a node).
+
+Estimate: A is about 600 lines, B about 800. Do A first (it lowers nothing alone) only if B's locality lemma is known to hold, so start with B's lemma on a small case and the `#guard`s.
