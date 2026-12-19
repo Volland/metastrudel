@@ -31,6 +31,7 @@ import Metastrudel.Datalog.NoCallSimList
 import Metastrudel.Datalog.NoCallFinal
 import Metastrudel.Datalog.NoCallNeg
 import Metastrudel.Datalog.NoCallSimNeg
+import Metastrudel.Datalog.NoCallAll
 import Metastrudel.Datalog.Route
 import Metastrudel.Datalog.Tests
 import Metastrudel.Datalog.Solve

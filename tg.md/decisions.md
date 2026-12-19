@@ -2148,11 +2148,11 @@ Reuse `LocalProof` over demanded pairs. It lumps positive and negative reads, so
 
 - motivated_by:: [[decisions#The scopes a goal reads include those only a Match reads]] {weight: secondary}
 
-## The Call-free Datalog answers equal M3's eval, first without negation
+## The Call-free Datalog answers equal M3's eval
 
-`answers_noCall_eq_eval_nf` proves the equality for Matches, comparisons and `M |- G` in `Datalog/NoCallFinal.lean`; `not` follows in add-reasoning-proofs 2.5 (add-reasoning-proofs 2.0 and 2.4).
+`answers_noCall_eq_eval` proves the equality for Matches, comparisons, `not` and `M |- G` in `Datalog/NoCallAll.lean`; `answers_noCall_eq_eval_nf` is the negation-free step (add-reasoning-proofs 2.0, 2.4 and 2.5).
 
-The statement needs three hypotheses, each pinned by a `#guard` in `Datalog/Tests.lean`: `q.here` not under `M |- G`, a view that is `ViewOk`, and a Match in every scoped body. The proof recurses on the one `Query.Goal` list that `lowerGoals` and `ofGoals` both read, carries which variables the ordered walk has bound, and shows soundness and completeness of the left-to-right evaluator against the any-order semantics.
+The statement needs four hypotheses, three pinned by a `#guard` in `Datalog/Tests.lean`: `q.here` not under `M |- G`, a view that is `ViewOk`, a Match in every scoped body, and no `here |- G` (which `ofGoal` flattens into the goals around it). `not` is proved by the simulation of its body in both directions, with invariants that tie the locals `annotate` computes to the variables the ordered walk has bound. The proof recurses on the one `Query.Goal` list that `lowerGoals` and `ofGoals` both read, carries which variables the ordered walk has bound, and shows soundness and completeness of the left-to-right evaluator against the any-order semantics.
 
 <option id="simulation" outcome="chosen">
 
