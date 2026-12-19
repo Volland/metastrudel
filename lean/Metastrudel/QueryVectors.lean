@@ -129,7 +129,7 @@ def queryVectors : List Named := [
   qv "Safe queries have plans" "Safe query with a scoped Match has a plan" depD []
     [pe "canonical" scopedQ (canonicalPlan scopedQ.annotate)],
   qv "Calls need a reasoner" "Derived typing is refused" subD
-    [qe "of" ⟨[0], [personX, .call Builtin.of [.any, x, t person]]⟩],
+    [qe "of" ⟨[0], [personX, .call Builtin.of [.any, x, t person] .all]⟩],
   onSteps "query" "Query time" "Query as of a past transaction time"
     [(schema, 1), ([atom alice 1 person], 2), ([retract alice], 5)]
     { queries := [qe "at-3" ⟨[0], [personX]⟩ (tx := some 3), qe "at-5" ⟨[0], [personX]⟩ (tx := some 5)] },

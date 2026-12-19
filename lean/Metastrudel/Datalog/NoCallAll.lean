@@ -17,7 +17,7 @@ mutual
 theorem hasCall_annotate (o : List Eval.Var) : ∀ g : Eval.Goal, Eval.Goal.hasCall (Eval.Goal.annotate o g) = Eval.Goal.hasCall g
   | .match_ _ => rfl
   | .cmp _ _ _ => rfl
-  | .call _ _ => rfl
+  | .call _ _ _ => rfl
   | .not l b => by simp only [Eval.Goal.annotate, Eval.Goal.hasCall, hasCallL_annotateL o [] b]
   | .scoped sl b => by simp only [Eval.Goal.annotate, Eval.Goal.hasCall, hasCallL_annotateL (o ++ sl.vars) [] b]
 theorem hasCallL_annotateL (o b : List Eval.Var) : ∀ gs : List Eval.Goal,

@@ -169,7 +169,7 @@ mutual
 theorem vars_annotate (o : List Var) : ∀ g : Goal, Goal.vars (Goal.annotate o g) = Goal.vars g
   | .match_ _ => rfl
   | .cmp _ _ _ => rfl
-  | .call _ _ => rfl
+  | .call _ _ _ => rfl
   | .not l b => by simp only [Goal.annotate, Goal.vars, varsL_annotateL o [] b]
   | .scoped sl b => by simp only [Goal.annotate, Goal.vars, varsL_annotateL (o ++ sl.vars) [] b]
 theorem varsL_annotateL (o b : List Var) : ∀ gs : List Goal, Goal.varsL (Goal.annotateL o b gs) = Goal.varsL gs
@@ -183,7 +183,7 @@ mutual
 theorem annotate_idem (o : List Var) : ∀ g : Goal, Goal.annotate o (Goal.annotate o g) = Goal.annotate o g
   | .match_ _ => rfl
   | .cmp _ _ _ => rfl
-  | .call _ _ => rfl
+  | .call _ _ _ => rfl
   | .not l b => by
     simp only [Goal.annotate, varsL_annotateL o [] b, annotateL_idem o [] b]
   | .scoped sl b => by
@@ -205,7 +205,7 @@ mutual
 theorem unscoped_annotate (o : List Var) : ∀ g : Goal, Goal.unscoped (Goal.annotate o g) = Goal.unscoped g
   | .match_ _ => rfl
   | .cmp _ _ _ => rfl
-  | .call _ _ => rfl
+  | .call _ _ _ => rfl
   | .not l b => by simp only [Goal.annotate, Goal.unscoped, unscopedL_annotateL o [] b]
   | .scoped sl b => by simp only [Goal.annotate, Goal.unscoped, unscopedL_annotateL (o ++ sl.vars) [] b]
 theorem unscopedL_annotateL (o b : List Var) :

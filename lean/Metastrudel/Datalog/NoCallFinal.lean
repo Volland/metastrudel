@@ -48,7 +48,7 @@ mutual
 theorem annotate_id (o : List Eval.Var) : ∀ g : Eval.Goal, NoNot g = true → Eval.Goal.annotate o g = g
   | .match_ _, _ => rfl
   | .cmp _ _ _, _ => rfl
-  | .call _ _, _ => rfl
+  | .call _ _ _, _ => rfl
   | .not _ _, h => by simp [NoNot] at h
   | .scoped sl b, h => by
     simp only [NoNot] at h

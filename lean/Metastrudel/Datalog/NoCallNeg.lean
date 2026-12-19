@@ -45,7 +45,7 @@ mutual
 def fvG : Eval.Goal → List Eval.Var
   | .match_ m => m.vars
   | .cmp _ a b => a.vars ++ b.vars
-  | .call _ as => as.flatMap Eval.Slot.vars
+  | .call _ as sc => as.flatMap Eval.Slot.vars ++ sc.vars
   | .not ls b => (Eval.Goal.varsL b).filter (fun v => !ls.contains v)
   | .scoped s b => s.vars ++ fvL b
 def fvL : List Eval.Goal → List Eval.Var
@@ -78,10 +78,10 @@ theorem SatGoal_fvcongr {I : Eval.Interp} {V : List Element} : ∀ (g : Eval.Goa
     simp only [Eval.SatGoal]
     rw [Eval.Slot.scope?_congr (fun v hv => h v (.inl hv))]
     exact SatAll_fvcongr b (fun v hv => h v (.inr hv))
-  | .call p as, s, σ₁, σ₂, h => by
-    simp only [fvG] at h
+  | .call p as sc, s, σ₁, σ₂, h => by
+    simp only [fvG, List.mem_append] at h
     simp only [Eval.SatGoal]
-    rw [Eval.mapM_get_congr as h]
+    rw [Eval.ScopeRef.resolve_congr' (fun v hv => h v (.inr hv)), Eval.mapM_get_congr as (fun v hv => h v (.inl hv))]
 theorem SatAll_fvcongr {I : Eval.Interp} {V : List Element} : ∀ (gs : List Eval.Goal) {s : Option Scope}
     {σ₁ σ₂ : Subst}, (∀ v ∈ fvL gs, σ₁ v = σ₂ v) → (Eval.SatAll I V s σ₁ gs ↔ Eval.SatAll I V s σ₂ gs)
   | [], _, _, _, _ => by simp only [Eval.SatAll]

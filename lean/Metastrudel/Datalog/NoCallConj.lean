@@ -139,7 +139,7 @@ theorem ofCall_cases {s : Scope} {p : Id} {args : List Query.Term} {g : Goal} (h
     ∃ as, args.mapM (ofTerm s) = .ok as ∧
       ((∃ a b, as = [a, b] ∧ ((p = Builtin.eq ∧ g = .cmp .eq a b) ∨ (p = Builtin.ne ∧ g = .cmp .ne a b) ∨
         (p = Builtin.lt ∧ g = .cmp .lt a b) ∨ (p = Builtin.le ∧ g = .cmp .le a b) ∨
-        (p = Builtin.gt ∧ g = .cmp .lt b a) ∨ (p = Builtin.ge ∧ g = .cmp .le b a))) ∨ g = .call p as) := by
+        (p = Builtin.gt ∧ g = .cmp .lt b a) ∨ (p = Builtin.ge ∧ g = .cmp .le b a))) ∨ g = .call p as .all) := by
   unfold ofCall at h
   simp only [bind, Except.bind, pure, Except.pure] at h
   cases ha : args.mapM (ofTerm s) with

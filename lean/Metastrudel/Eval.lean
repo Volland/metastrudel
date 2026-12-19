@@ -62,7 +62,7 @@ inductive Goal
   | not (locals : List Var) (body : List Goal)
   | scoped (s : Slot) (body : List Goal)
   /-- Refused in M3 (`call-needs-reasoner`), run by M4. -/
-  | call (pred : Id) (args : List Slot)
+  | call (pred : Id) (args : List Slot) (scope : ScopeRef)
   deriving Repr, Inhabited
 
 /-! `DecidableEq` and `Hashable` are written out: the deriving handlers do not
@@ -86,14 +86,14 @@ def Goal.decEq : (a b : Goal) → Decidable (a = b)
       | isTrue h' => isTrue (h ▸ h' ▸ rfl)
       | isFalse h' => isFalse (by intro e; cases e; exact h' rfl)
     else isFalse (by intro e; cases e; exact h rfl)
-  | .call p as, .call p' as' =>
-    if h : p = p' ∧ as = as' then isTrue (by obtain ⟨rfl, rfl⟩ := h; rfl)
-    else isFalse (by intro e; cases e; exact h ⟨rfl, rfl⟩)
-  | .match_ _, .cmp _ _ _ | .match_ _, .not _ _ | .match_ _, .scoped _ _ | .match_ _, .call _ _
-  | .cmp _ _ _, .match_ _ | .cmp _ _ _, .not _ _ | .cmp _ _ _, .scoped _ _ | .cmp _ _ _, .call _ _
-  | .not _ _, .match_ _ | .not _ _, .cmp _ _ _ | .not _ _, .scoped _ _ | .not _ _, .call _ _
-  | .scoped _ _, .match_ _ | .scoped _ _, .cmp _ _ _ | .scoped _ _, .not _ _ | .scoped _ _, .call _ _
-  | .call _ _, .match_ _ | .call _ _, .cmp _ _ _ | .call _ _, .not _ _ | .call _ _, .scoped _ _ =>
+  | .call p as sc, .call p' as' sc' =>
+    if h : p = p' ∧ as = as' ∧ sc = sc' then isTrue (by obtain ⟨rfl, rfl, rfl⟩ := h; rfl)
+    else isFalse (by intro e; cases e; exact h ⟨rfl, rfl, rfl⟩)
+  | .match_ _, .cmp _ _ _ | .match_ _, .not _ _ | .match_ _, .scoped _ _ | .match_ _, .call _ _ _
+  | .cmp _ _ _, .match_ _ | .cmp _ _ _, .not _ _ | .cmp _ _ _, .scoped _ _ | .cmp _ _ _, .call _ _ _
+  | .not _ _, .match_ _ | .not _ _, .cmp _ _ _ | .not _ _, .scoped _ _ | .not _ _, .call _ _ _
+  | .scoped _ _, .match_ _ | .scoped _ _, .cmp _ _ _ | .scoped _ _, .not _ _ | .scoped _ _, .call _ _ _
+  | .call _ _ _, .match_ _ | .call _ _ _, .cmp _ _ _ | .call _ _ _, .not _ _ | .call _ _ _, .scoped _ _ =>
     isFalse (by intro e; cases e)
 def Goal.decEqL : (a b : List Goal) → Decidable (a = b)
   | [], [] => isTrue rfl
@@ -113,7 +113,7 @@ def Goal.hash : Goal → UInt64
   | .cmp o a b => mixHash 2 (mixHash (Hashable.hash o) (mixHash (Hashable.hash a) (Hashable.hash b)))
   | .not l b => mixHash 3 (mixHash (Hashable.hash l) (Goal.hashL b))
   | .scoped s b => mixHash 4 (mixHash (Hashable.hash s) (Goal.hashL b))
-  | .call p as => mixHash 5 (mixHash (Hashable.hash p) (Hashable.hash as))
+  | .call p as sc => mixHash 5 (mixHash (Hashable.hash p) (mixHash (Hashable.hash as) (Hashable.hash sc)))
 def Goal.hashL : List Goal → UInt64
   | [] => 7
   | g :: gs => mixHash (Goal.hash g) (Goal.hashL gs)
@@ -133,7 +133,7 @@ instance : Hashable Query := ⟨fun q => mixHash (hash q.answer) (Goal.hashL q.b
 abbrev Answer := List (Var × Term)
 
 /-- What a Call means (M4 makes it scope-indexed). -/
-abbrev Interp := Id → List Term → Prop
+abbrev Interp := Scope → Id → List Term → Prop
 
 /-! ## Variables -/
 
@@ -155,7 +155,7 @@ def Goal.vars : Goal → List Var
   | .cmp _ a b => a.vars ++ b.vars
   | .not _ b => Goal.varsL b
   | .scoped s b => s.vars ++ Goal.varsL b
-  | .call _ as => as.flatMap Slot.vars
+  | .call _ as sc => as.flatMap Slot.vars ++ sc.vars
 def Goal.varsL : List Goal → List Var
   | [] => []
   | g :: gs => Goal.vars g ++ Goal.varsL gs
@@ -275,7 +275,7 @@ def SatGoal (I : Interp) (V : List Element) (s : Option Scope) (σ : Subst) : Go
   | .cmp op a b => ∃ x y, a.get σ = some x ∧ b.get σ = some y ∧ cmp op x y = true
   | .not locals body => ¬ ∃ σ' : Subst, (∀ v, v ∉ locals → σ' v = σ v) ∧ SatAll I V s σ' body
   | .scoped sl body => SatAll I V (sl.scope? σ) σ body
-  | .call p args => ∃ ts, args.mapM (·.get σ) = some ts ∧ I p ts
+  | .call p args sc => ∃ r ts, sc.resolve σ s = some r ∧ args.mapM (·.get σ) = some ts ∧ I r p ts
 def SatAll (I : Interp) (V : List Element) (s : Option Scope) (σ : Subst) : List Goal → Prop
   | [] => True
   | g :: gs => SatGoal I V s σ g ∧ SatAll I V s σ gs
@@ -287,7 +287,7 @@ def restrict (σ : Subst) (answer : List Var) : Option Answer :=
   (sortVars answer).mapM fun v => (σ v).map (v, ·)
 
 /-- No Call holds. -/
-def noCalls : Interp := fun _ _ => False
+def noCalls : Interp := fun _ _ _ => False
 
 /-- What a query reads of a version: its id, home, type and link. Its
 intervals decide only whether it is in the view. -/
@@ -306,7 +306,7 @@ def IsAnswer (g : Graph) (a : AsOf) (s : Scope) (q : Query) (τ : Answer) : Prop
 
 mutual
 def Goal.hasCall : Goal → Bool
-  | .call _ _ => true
+  | .call _ _ _ => true
   | .not _ b => Goal.hasCallL b
   | .scoped _ b => Goal.hasCallL b
   | _ => false
@@ -391,7 +391,7 @@ def Goal.safeB (B others : List Var) : Goal → Bool
   | .not ls body => (Goal.varsL body).all (fun v => ls.contains v || B.contains v) && Goal.safeConj B body
   | .scoped sl body => sl.vars.all others.contains && sl != .any && Goal.safeConj others body
   -- M3 runs no Call: a run refuses one (`call-needs-reasoner`) before safety
-  | .call _ _ => false
+  | .call _ _ _ => false
 /-- Every goal of a conjunction is safe, given the variables `outer` bound around it. -/
 def Goal.safeConj (outer : List Var) (gs : List Goal) : Bool :=
   Goal.safeEach outer (boundSet outer gs) [] gs
@@ -409,6 +409,7 @@ def Goal.flatten (r : ScopeRef) : Goal → List Goal
   | .match_ m => [.match_ { m with scope := r }]
   | .not ls b => [.not ls (Goal.flattenL r b)]
   | .scoped s b => Goal.flattenL (.slot s) b
+  | .call p as _ => [.call p as r]
   | g => [g]
 def Goal.flattenL (r : ScopeRef) : List Goal → List Goal
   | [] => []
@@ -501,7 +502,7 @@ def SafeGoal (outer : List Var) (gs : List Goal) (rest : List Goal) : Goal → P
   | .cmp _ a b => (∀ v ∈ a.vars ++ b.vars, Bound outer gs v) ∧ a ≠ .any ∧ b ≠ .any
   | .not ls body => (∀ v ∈ Goal.varsL body, v ∉ ls → Bound outer gs v) ∧ SafeConj (boundSet outer gs) body
   | .scoped sl body => (∀ v ∈ sl.vars, Bound outer rest v) ∧ sl ≠ .any ∧ SafeConj (boundSet outer rest) body
-  | .call _ _ => False
+  | .call _ _ _ => False
 def SafeConj (outer : List Var) (gs : List Goal) : Prop :=
   SafeEach outer gs [] gs
 def SafeEach (outer : List Var) (gs before : List Goal) : List Goal → Prop
@@ -535,7 +536,7 @@ def Goal.inst (ρ : Answer) : Goal → Goal
   | .cmp op a b => .cmp op (a.inst ρ) (b.inst ρ)
   | .not ls b => .not ls (Goal.instL ρ b)
   | .scoped s b => .scoped (s.inst ρ) (Goal.instL ρ b)
-  | .call p as => .call p (as.map (·.inst ρ))
+  | .call p as sc => .call p (as.map (·.inst ρ)) (sc.inst ρ)
 def Goal.instL (ρ : Answer) : List Goal → List Goal
   | [] => []
   | g :: gs => Goal.inst ρ g :: Goal.instL ρ gs
@@ -632,7 +633,7 @@ def ofCall (s : Scope) (p : Id) (args : List Query.Term) : EM Goal := do
   else if p = Builtin.cut then throw (.unsupportedGoal "cut")
   else if p = Builtin.fail then throw (.unsupportedGoal "fail")
   else if Builtin.arithmetic.contains p then throw (.unsupportedGoal "an arithmetic builtin")
-  else pure (.call p as)
+  else pure (.call p as .all)
 
 mutual
 def ofGoal (s : Scope) : Query.Goal → EM (List Goal)
@@ -673,6 +674,7 @@ def Goal.unscoped : Goal → Bool
   | .match_ m => m.scope == .all
   | .not _ b => Goal.unscopedL b
   | .scoped _ b => Goal.unscopedL b
+  | .call _ _ sc => sc == .all
   | _ => true
 def Goal.unscopedL : List Goal → Bool
   | [] => true
@@ -714,7 +716,7 @@ theorem SatGoal_indep {J : Interp} : ∀ (g : Goal) {s : Option Scope} {σ : Sub
     simp only [Goal.hasCall] at h
     simp only [SatGoal]
     exact SatAll_indep b h
-  | .call _ _, _, _, h => by simp [Goal.hasCall] at h
+  | .call _ _ _, _, _, h => by simp [Goal.hasCall] at h
 theorem SatAll_indep {J : Interp} : ∀ (gs : List Goal) {s : Option Scope} {σ : Subst}, Goal.hasCallL gs = false →
     (SatAll I V s σ gs ↔ SatAll J V s σ gs)
   | [], _, _, _ => by simp only [SatAll]
@@ -730,7 +732,7 @@ theorem vars_annotate : ∀ (o : List Var) (g : Goal), Goal.vars (Goal.annotate 
   | _, .cmp _ _ _ => by simp [Goal.annotate]
   | o, .not _ b => by simp only [Goal.annotate, Goal.vars]; exact varsL_annotateL o [] b
   | o, .scoped _ b => by simp only [Goal.annotate, Goal.vars]; rw [varsL_annotateL]
-  | _, .call _ _ => by simp [Goal.annotate]
+  | _, .call _ _ _ => by simp [Goal.annotate]
 theorem varsL_annotateL : ∀ (o before : List Var) (gs : List Goal),
     Goal.varsL (Goal.annotateL o before gs) = Goal.varsL gs
   | _, _, [] => by simp [Goal.annotateL]
@@ -745,7 +747,7 @@ theorem annotate_idem : ∀ (o : List Var) (g : Goal), Goal.annotate o (Goal.ann
   | _, .cmp _ _ _ => by simp [Goal.annotate]
   | o, .not _ b => by simp only [Goal.annotate]; rw [varsL_annotateL, annotateL_idem]
   | o, .scoped _ b => by simp only [Goal.annotate]; rw [annotateL_idem]
-  | _, .call _ _ => by simp [Goal.annotate]
+  | _, .call _ _ _ => by simp [Goal.annotate]
 theorem annotateL_idem : ∀ (o before : List Var) (gs : List Goal),
     Goal.annotateL o before (Goal.annotateL o before gs) = Goal.annotateL o before gs
   | _, _, [] => by simp [Goal.annotateL]
@@ -1010,7 +1012,7 @@ theorem safeB_iff : ∀ (g : Goal) (outer : List Var) (gs rest : List Goal),
     simp only [Goal.safeB, SafeGoal, Goal.safeConj, SafeConj, Bool.and_eq_true, List.all_eq_true,
       List.contains_iff_mem, bound_check_iff, bne_iff_ne, ne_eq,
       safeEach_iff body (boundSet outer rest) body [], and_assoc]
-  | .call _ _, outer, gs, rest => by simp [Goal.safeB, SafeGoal]
+  | .call _ _ _, outer, gs, rest => by simp [Goal.safeB, SafeGoal]
 theorem safeEach_iff : ∀ (l : List Goal) (outer : List Var) (gs before : List Goal),
     Goal.safeEach outer (boundSet outer gs) before l = true ↔ SafeEach outer gs before l
   | [], _, _, _ => by simp [Goal.safeEach, SafeEach]
@@ -1066,7 +1068,10 @@ theorem flatten_sat : ∀ (g : Goal) {r : ScopeRef} {s : Option Scope} {σ : Sub
     rw [and_true]
     exact exists_congr fun e => and_congr_right fun _ => by rw [matchesEl_scope hu]
   | .cmp _ _ _, _, _, _, _, _ => by simp only [Goal.flatten, SatAll, SatGoal, and_true]
-  | .call _ _, _, _, _, _, _ => by simp only [Goal.flatten, SatAll, SatGoal, and_true]
+  | .call p as sc, r, s, σ, hu, _ => by
+    simp only [Goal.unscoped, beq_iff_eq] at hu
+    subst hu
+    simp only [Goal.flatten, SatAll, SatGoal, and_true, ScopeRef.resolve]
   | .scoped sl b, r, s, σ, hu, hl => by
     simp only [Goal.unscoped] at hu
     simp only [Goal.localsFree] at hl
@@ -1123,7 +1128,7 @@ theorem localsFree_annotate : ∀ (o vs : List Var) (g : Goal), (∀ v ∈ vs, v
     Goal.localsFree vs (Goal.annotate o g) = true
   | _, _, .match_ _, _ => by simp [Goal.annotate, Goal.localsFree]
   | _, _, .cmp _ _ _, _ => by simp [Goal.annotate, Goal.localsFree]
-  | _, _, .call _ _, _ => by simp [Goal.annotate, Goal.localsFree]
+  | _, _, .call _ _ _, _ => by simp [Goal.annotate, Goal.localsFree]
   | o, vs, .scoped sl b, _ => by
     simp only [Goal.annotate, Goal.localsFree]
     exact localsFreeL_annotateL (o ++ sl.vars) [] sl.vars b (fun v hv => List.mem_append_right _ hv)
@@ -1193,11 +1198,11 @@ private def p : Id := 70003
   .error (.unsupportedGoal "a closure Match with _ in its type slot")
 
 -- q.here: dropped as the scope of a run in All, the run's Context otherwise.
-#guard ofDecoded .all (.mk p [v 0] [.within (.const Builtin.here) [.call p [v 0]]]) == .ok ⟨[0], [.call p [.var 0]]⟩
+#guard ofDecoded .all (.mk p [v 0] [.within (.const Builtin.here) [.call p [v 0]]]) == .ok ⟨[0], [.call p [.var 0] .all]⟩
 #guard ofDecoded (.ctx alice) (.mk p [v 0] [.within (.const Builtin.here) [.call p [v 0]]]) ==
-  .ok ⟨[0], [.scoped (.term (.ref alice)) [.call p [.var 0]]]⟩
+  .ok ⟨[0], [.scoped (.term (.ref alice)) [.call p [.var 0] .all]]⟩
 #guard ofDecoded (.ctx alice) (.mk p [v 0] [.call Builtin.of [.const Builtin.here, v 0, .const nameT]]) ==
-  .ok ⟨[0], [.call Builtin.of [.term (.ref alice), .var 0, .term (.ref nameT)]]⟩
+  .ok ⟨[0], [.call Builtin.of [.term (.ref alice), .var 0, .term (.ref nameT)] .all]⟩
 #guard ofDecoded .all (.mk p [v 0] [.call Builtin.of [.const Builtin.here, v 0, .const nameT]]) ==
   .error (.unsupportedGoal "q.here outside a scope in a run in All")
 

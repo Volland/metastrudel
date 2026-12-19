@@ -376,8 +376,9 @@ def goalJ : Goal → Json
   | .cmp op a b => Json.mkObj [("cmp", Json.mkObj [("op", cmpOpJ op), ("a", slotJ a), ("b", slotJ b)])]
   | .not ls b => Json.mkObj [("not", Json.mkObj [("locals", varsJ ls), ("body", Json.arr (goalsJ b).toArray)])]
   | .scoped sl b => Json.mkObj [("scoped", Json.mkObj [("scope", slotJ sl), ("body", Json.arr (goalsJ b).toArray)])]
-  | .call p as => Json.mkObj [("call", Json.mkObj [("pred", Json.str (idHex p)),
-      ("args", Json.arr (as.map slotJ).toArray)])]
+  | .call p as sc => Json.mkObj [("call", Json.mkObj ([("pred", Json.str (idHex p)),
+      ("args", Json.arr (as.map slotJ).toArray)] ++
+      (match sc with | .all => [] | .slot s => [("scope", slotJ s)])))]
 def goalsJ : List Goal → List Json
   | [] => []
   | g :: gs => goalJ g :: goalsJ gs
@@ -809,6 +810,7 @@ def parseGoal : Nat → Json → Except String Goal
       return .scoped (← parseSlot (← c.getObjVal? "scope")) (← (arrOr c "body").toList.mapM (parseGoal n))
     if let some c := getOpt j "call" then
       return .call (← parseIdJ (← c.getObjVal? "pred")) (← (arrOr c "args").toList.mapM parseSlot)
+        (← match getOpt c "scope" with | none => pure .all | some v => ScopeRef.slot <$> parseSlot v)
     throw s!"bad goal: {j.compress}"
 
 def parseQuery (j : Json) : Except String Query := do

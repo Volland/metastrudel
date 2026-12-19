@@ -199,7 +199,7 @@ def mgrG := graphOf [atom alice team42 person, atom bob team42 person, link 7005
 
 -- the Lean front door refuses a Call before it judges safety
 -- @tg: verifies:: [[openspec:query#Calls need a reasoner#Derived typing is refused]] {level: unit}
-#guard Query.prepare [] ⟨[0], [el x .any (t person) .any .any, .call Builtin.of [.any, x, t person]]⟩ ==
+#guard Query.prepare [] ⟨[0], [el x .any (t person) .any .any, .call Builtin.of [.any, x, t person] .all]⟩ ==
   .error (.callNeedsReasoner Builtin.of)
 
 -- @tg: verifies:: [[openspec:query#Safe queries have plans#Negation before its binder is safe]] {level: unit}

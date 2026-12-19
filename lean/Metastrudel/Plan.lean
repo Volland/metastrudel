@@ -357,7 +357,7 @@ def Goal.unsafeV (B others : List Var) : Goal → List Var
   | .cmp _ a b => (a.vars ++ b.vars).filter (!B.contains ·)
   | .not ls body => (Goal.varsL body).filter (fun v => !ls.contains v && !B.contains v) ++ Goal.unsafeConj B body
   | .scoped sl body => sl.vars.filter (!others.contains ·) ++ Goal.unsafeConj others body
-  | .call _ _ => []
+  | .call _ _ _ => []
 def Goal.unsafeConj (outer : List Var) (gs : List Goal) : List Var :=
   Goal.unsafeEach outer (boundSet outer gs) [] gs
 def Goal.unsafeEach (outer B : List Var) (before : List Goal) : List Goal → List Var
@@ -374,7 +374,7 @@ def Query.firstUnsafe (q : Query) : Option Var :=
 mutual
 /-- The predicates of the Calls of a goal, in order. -/
 def Goal.calls : Goal → List Id
-  | .call p _ => [p]
+  | .call p _ _ => [p]
   | .not _ b => Goal.callsL b
   | .scoped _ b => Goal.callsL b
   | _ => []
@@ -485,10 +485,10 @@ theorem SatGoal_congr {I : Interp} {V : List Element} : ∀ (g : Goal) {s : Opti
     simp only [SatGoal]
     rw [Slot.scope?_congr (fun v hv => h v (.inl hv))]
     exact SatAll_congr b (fun v hv => h v (.inr hv))
-  | .call p as, s, σ₁, σ₂, h => by
-    simp only [Goal.vars] at h
+  | .call p as sc, s, σ₁, σ₂, h => by
+    simp only [Goal.vars, List.mem_append] at h
     simp only [SatGoal]
-    rw [mapM_get_congr as h]
+    rw [ScopeRef.resolve_congr' (fun v hv => h v (.inr hv)), mapM_get_congr as (fun v hv => h v (.inl hv))]
 theorem SatAll_congr {I : Interp} {V : List Element} : ∀ (gs : List Goal) {s : Option Scope} {σ₁ σ₂ : Subst},
     (∀ v ∈ Goal.varsL gs, σ₁ v = σ₂ v) → (SatAll I V s σ₁ gs ↔ SatAll I V s σ₂ gs)
   | [], _, _, _, _ => by simp only [SatAll]
@@ -521,7 +521,7 @@ theorem LcG_mono : ∀ (g : Goal) {O O' : Var → Prop}, (∀ v, O' v → O v) �
     exact LcL_mono b (fun v => Or.imp_left (h v)) hg
   | .match_ _, _, _, _, _ => by simp [LcG]
   | .cmp _ _ _, _, _, _, _ => by simp [LcG]
-  | .call _ _, _, _, _, _ => by simp [LcG]
+  | .call _ _ _, _, _, _, _ => by simp [LcG]
 theorem LcL_mono : ∀ (gs : List Goal) {O O' : Var → Prop}, (∀ v, O' v → O v) → LcL O gs → LcL O' gs
   | [], _, _, _, _ => by simp [LcL]
   | g :: gs, O, O', h, hg => by
@@ -541,7 +541,7 @@ theorem LcG_annotate : ∀ (o : List Var) (g : Goal), LcG (· ∈ o) (Goal.annot
     exact LcL_mono _ (fun v h => by simpa using h) (LcL_annotateL (o ++ s.vars) [] b)
   | _, .match_ _ => by simp [Goal.annotate, LcG]
   | _, .cmp _ _ _ => by simp [Goal.annotate, LcG]
-  | _, .call _ _ => by simp [Goal.annotate, LcG]
+  | _, .call _ _ _ => by simp [Goal.annotate, LcG]
 theorem LcL_annotateL : ∀ (o before : List Var) (gs : List Goal),
     LcL (fun v => v ∈ o ∨ v ∈ before) (Goal.annotateL o before gs)
   | _, _, [] => by simp [Goal.annotateL, LcL]
@@ -585,7 +585,11 @@ theorem vars_flatten : ∀ (r : ScopeRef) (g : Goal) (v : Var), v ∈ Goal.varsL
     simp only [ScopeRef.vars] at this
     grind
   | r, .cmp _ _ _, v, hv => by simp only [Goal.flatten, Goal.varsL, List.append_nil] at hv; exact .inl hv
-  | r, .call _ _, v, hv => by simp only [Goal.flatten, Goal.varsL, List.append_nil] at hv; exact .inl hv
+  | r, .call _ _ _, v, hv => by
+    simp only [Goal.flatten, Goal.varsL, Goal.vars, List.append_nil, List.mem_append] at hv ⊢
+    rcases hv with h | h
+    · exact Or.inl (Or.inl h)
+    · exact Or.inr h
 theorem varsL_flattenL : ∀ (r : ScopeRef) (gs : List Goal) (v : Var),
     v ∈ Goal.varsL (Goal.flattenL r gs) → v ∈ Goal.varsL gs ∨ v ∈ r.vars
   | _, [], v, hv => by simp [Goal.flattenL, Goal.varsL] at hv
@@ -618,7 +622,7 @@ theorem LcG_flatten : ∀ (g : Goal) {O : Var → Prop} (r : ScopeRef), (∀ v �
     LcL O (Goal.flatten r g)
   | .match_ m, O, r, _, _ => by simp [Goal.flatten, LcL, LcG]
   | .cmp _ _ _, O, r, _, _ => by simp [Goal.flatten, LcL, LcG]
-  | .call _ _, O, r, _, _ => by simp [Goal.flatten, LcL, LcG]
+  | .call _ _ _, O, r, _, _ => by simp [Goal.flatten, LcL, LcG]
   | .not ls b, O, r, hr, h => by
     simp only [LcG] at h
     simp only [Goal.flatten, LcL, LcG, Goal.varsL, List.not_mem_nil, or_false, and_true]
@@ -1638,6 +1642,12 @@ theorem Slot.inst_scope? {ρ : Answer} {σ : Subst} (hρ : ∀ v t, ρ.lookup v 
     (x.inst ρ).scope? σ = x.scope? σ := by
   simp only [Slot.scope?, Slot.inst_get hρ]
 
+theorem ScopeRef.resolve_inst {σ : Subst} {ρ : Answer} (hρ : ∀ v t, ρ.lookup v = some t → σ v = some t)
+    (sc : ScopeRef) (s : Option Scope) : (sc.inst ρ).resolve σ s = sc.resolve σ s := by
+  cases sc with
+  | all => rfl
+  | slot x => simp only [ScopeRef.inst, ScopeRef.resolve, Slot.inst_scope? hρ]
+
 theorem matchesEl_inst {V : List Element} {s : Option Scope} {ρ : Answer} {σ : Subst}
     (hρ : ∀ v t, ρ.lookup v = some t → σ v = some t) (m : Match) (e : Element) :
     matchesEl V s σ (m.inst ρ) e = matchesEl V s σ m e := by
@@ -1663,8 +1673,8 @@ theorem SatGoal_inst {I : Interp} {V : List Element} {ρ : Answer} : ∀ (g : Go
     simp only [Goal.inst, SatGoal, SatMatch, matchesEl_inst hρ]
   | .cmp op a b, s, σ, O, hρ, _, _ => by
     simp only [Goal.inst, SatGoal, Slot.inst_get hρ]
-  | .call p as, s, σ, O, hρ, _, _ => by
-    simp only [Goal.inst, SatGoal, mapM_inst hρ]
+  | .call p as sc, s, σ, O, hρ, _, _ => by
+    simp only [Goal.inst, SatGoal, mapM_inst hρ, ScopeRef.resolve_inst hρ]
   | .scoped sl b, s, σ, O, hρ, hO, hl => by
     simp only [LcG] at hl
     simp only [Goal.inst, SatGoal, Slot.inst_scope? hρ]
@@ -1701,6 +1711,12 @@ theorem Slot.vars_inst {ρ : Answer} {v : Var} (x : Slot) (h : v ∈ (x.inst ρ)
   | term _ => simp [Slot.inst, Slot.vars] at h
   | any => simp [Slot.inst, Slot.vars] at h
 
+theorem ScopeRef.vars_inst {ρ : Answer} {v : Var} (sc : ScopeRef) (h : v ∈ (sc.inst ρ).vars) :
+    ρ.lookup v = none := by
+  cases sc with
+  | all => simp [ScopeRef.inst, ScopeRef.vars] at h
+  | slot x => exact Slot.vars_inst x (by simpa [ScopeRef.inst, ScopeRef.vars] using h)
+
 mutual
 theorem vars_inst {ρ : Answer} {v : Var} : ∀ (g : Goal), v ∈ (g.inst ρ).vars → ρ.lookup v = none
   | .match_ m, h => by
@@ -1719,10 +1735,12 @@ theorem vars_inst {ρ : Answer} {v : Var} : ∀ (g : Goal), v ∈ (g.inst ρ).va
     rcases h with h | h
     · exact Slot.vars_inst _ h
     · exact Slot.vars_inst _ h
-  | .call _ as, h => by
-    simp only [Goal.inst, Goal.vars, List.mem_flatMap, List.mem_map] at h
-    obtain ⟨_, ⟨x, _, rfl⟩, h⟩ := h
-    exact Slot.vars_inst x h
+  | .call _ as sc, h => by
+    simp only [Goal.inst, Goal.vars, List.mem_append, List.mem_flatMap, List.mem_map] at h
+    rcases h with h | h
+    · obtain ⟨_, ⟨x, _, rfl⟩, h⟩ := h
+      exact Slot.vars_inst x h
+    · exact ScopeRef.vars_inst sc h
   | .not _ b, h => by
     simp only [Goal.inst, Goal.vars] at h
     exact varsL_instL b h
@@ -1969,7 +1987,7 @@ def AnyOk : Goal → Prop
   | .cmp _ a b => a ≠ .any ∧ b ≠ .any
   | .not _ b => AnyOkL b
   | .scoped _ b => AnyOkL b
-  | .call _ _ => True
+  | .call _ _ _ => True
 def AnyOkL : List Goal → Prop
   | [] => True
   | g :: gs => AnyOk g ∧ AnyOkL gs
@@ -2014,7 +2032,7 @@ theorem sched_flatten : ∀ (g : Goal) (r : ScopeRef), AnyOk g → Goal.hasCall 
     simp only [AnyOk] at h
     simp only [Goal.hasCall] at hc
     exact schedL_flattenL b (.slot s) h hc
-  | .call _ _, _, _, hc => by simp [Goal.hasCall] at hc
+  | .call _ _ _, _, _, hc => by simp [Goal.hasCall] at hc
 theorem schedL_flattenL : ∀ (gs : List Goal) (r : ScopeRef), AnyOkL gs → Goal.hasCallL gs = false →
     SchedL (Goal.flattenL r gs)
   | [], _, _, _ => by simp [Goal.flattenL, SchedL]
@@ -2042,7 +2060,7 @@ theorem SafeGoal_anyOk : ∀ (g : Goal) {o : List Var} {gs rest : List Goal}, Sa
     simp only [SafeGoal, SafeConj] at h
     simp only [AnyOk]
     exact SafeEach_anyOk b h.2.2
-  | .call _ _, _, _, _, _ => by simp [AnyOk]
+  | .call _ _ _, _, _, _, _ => by simp [AnyOk]
 theorem SafeEach_anyOk : ∀ (l : List Goal) {o : List Var} {gs before : List Goal}, SafeEach o gs before l → AnyOkL l
   | [], _, _, _, _ => by simp [AnyOkL]
   | g :: l, _, _, _, h => by
@@ -2292,7 +2310,7 @@ theorem binds_flatten : ∀ (g : Goal) (r : ScopeRef) {v : Var}, v ∈ Goal.bind
     exact bindsL_flattenL b (.slot s) h
   | .cmp _ _ _, _, _, h => by simp [Goal.binds] at h
   | .not _ _, _, _, h => by simp [Goal.binds] at h
-  | .call _ _, _, _, h => by simp [Goal.binds] at h
+  | .call _ _ _, _, _, h => by simp [Goal.binds] at h
 theorem bindsL_flattenL : ∀ (gs : List Goal) (r : ScopeRef) {v : Var}, v ∈ Goal.bindsL gs →
     ∃ g' ∈ Goal.flattenL r gs, v ∈ g'.runBinds
   | [], _, _, h => by simp [Goal.bindsL] at h
@@ -2316,7 +2334,7 @@ theorem eqs_flatten : ∀ (g : Goal) (r : ScopeRef) {a b : Slot}, (a, b) ∈ Goa
     exact eqsL_flattenL c (.slot s) h
   | .match_ _, _, _, _, h => by simp [Goal.eqs] at h
   | .not _ _, _, _, _, h => by simp [Goal.eqs] at h
-  | .call _ _, _, _, _, h => by simp [Goal.eqs] at h
+  | .call _ _ _, _, _, _, h => by simp [Goal.eqs] at h
 theorem eqsL_flattenL : ∀ (gs : List Goal) (r : ScopeRef) {a b : Slot}, (a, b) ∈ Goal.eqsL gs →
     Goal.cmp .eq a b ∈ Goal.flattenL r gs
   | [], _, _, _, h => by simp [Goal.eqsL] at h
@@ -2346,7 +2364,7 @@ theorem noCall_of_safeGoal : ∀ {outer : List Var} {gs rest : List Goal} {g : G
     rw [SafeGoal, SafeConj] at h; simp only [Goal.hasCall]; exact noCall_of_safeEach h.2
   | _, _, _, .scoped _ body, h => by
     rw [SafeGoal, SafeConj] at h; simp only [Goal.hasCall]; exact noCall_of_safeEach h.2.2
-  | _, _, _, .call _ _, h => by rw [SafeGoal] at h; exact h.elim
+  | _, _, _, .call _ _ _, h => by rw [SafeGoal] at h; exact h.elim
 theorem noCall_of_safeEach : ∀ {outer : List Var} {gs before rest : List Goal},
     SafeEach outer gs before rest → Goal.hasCallL rest = false
   | _, _, _, [], _ => by simp [Goal.hasCallL]

@@ -2168,3 +2168,23 @@ A relation between each lowered literal and its goal. The two sides differ in ho
 
 - motivated_by:: [[decisions#The scopes a goal reads include those only a Match reads]] {weight: secondary}
 
+## A Call in a query carries its scope, and Interp is scope-indexed
+
+`Goal.call` has a `ScopeRef` like `Match`, `Goal.flatten` sets it from the enclosing `M |- G`, and `Interp` is `Scope → Id → List Term → Prop` (add-reasoning-proofs 3.1).
+
+Before, `Goal.flatten` dropped the enclosing scope of a Call, which made `flatten_sat` false for one. A Call now reads its facts in the scope it is judged in, as the Datalog `ScopedInterp` does, so one `toInterp` fits both. A Call with scope `all` serialises as before, so no vector changed.
+
+<option id="scoperef" outcome="chosen">
+
+A `ScopeRef` field on the Call, set by `flatten` as for a Match.
+
+</option>
+
+<option id="scope-in-args" outcome="rejected">
+
+The scope as an extra argument slot. It would make every Call's arity depend on lowering and hide the scope from `flatten`.
+
+</option>
+
+- motivated_by:: [[decisions#A Call in a query runs as one solve per Call and scope]] {weight: primary}
+

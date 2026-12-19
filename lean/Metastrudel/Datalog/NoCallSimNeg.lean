@@ -232,7 +232,7 @@ mutual
 theorem fvG_sub : ∀ g : Eval.Goal, ∀ v ∈ fvG g, v ∈ Eval.Goal.vars g
   | .match_ _, v, hv => by simpa [fvG, Eval.Goal.vars] using hv
   | .cmp _ _ _, v, hv => by simpa [fvG, Eval.Goal.vars] using hv
-  | .call _ _, v, hv => by simpa [fvG, Eval.Goal.vars] using hv
+  | .call _ _ _, v, hv => by simpa [fvG, Eval.Goal.vars] using hv
   | .not ls b, v, hv => by
     simp only [fvG, List.mem_filter] at hv
     simpa [Eval.Goal.vars] using hv.1
