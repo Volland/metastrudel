@@ -328,6 +328,7 @@ through negations. -/
 def Goal.binds : Goal → List Var
   | .match_ m => m.id.vars ++ m.home.vars ++ m.type.vars ++ m.subject.vars ++ m.object.vars
   | .scoped _ b => Goal.bindsL b
+  | .call _ as _ => as.flatMap Slot.vars
   | _ => []
 def Goal.bindsL : List Goal → List Var
   | [] => []
@@ -390,8 +391,8 @@ def Goal.safeB (B others : List Var) : Goal → Bool
   | .cmp _ a b => a.vars.all B.contains && b.vars.all B.contains && a != .any && b != .any
   | .not ls body => (Goal.varsL body).all (fun v => ls.contains v || B.contains v) && Goal.safeConj B body
   | .scoped sl body => sl.vars.all others.contains && sl != .any && Goal.safeConj others body
-  -- M3 runs no Call: a run refuses one (`call-needs-reasoner`) before safety
-  | .call _ _ _ => false
+  -- A Call binds its arguments and needs its scope, as a Match does
+  | .call _ _ sc => sc.vars.all others.contains
 /-- Every goal of a conjunction is safe, given the variables `outer` bound around it. -/
 def Goal.safeConj (outer : List Var) (gs : List Goal) : Bool :=
   Goal.safeEach outer (boundSet outer gs) [] gs
@@ -431,12 +432,14 @@ def eligible (B : List Var) : Goal → Bool
   | .cmp .eq a b => a.known B || b.known B
   | .cmp _ a b => a.known B && b.known B
   | .not ls body => (Goal.varsL body).all fun v => ls.contains v || B.contains v
+  | .call _ _ sc => sc.vars.all B.contains
   | _ => false
 
 /-- What a goal binds when it runs. -/
 def Goal.runBinds : Goal → List Var
   | .match_ m => m.id.vars ++ m.home.vars ++ m.type.vars ++ m.subject.vars ++ m.object.vars
   | .cmp _ a b => a.vars ++ b.vars
+  | .call _ as _ => as.flatMap Slot.vars
   | _ => []
 
 
@@ -463,6 +466,7 @@ def Goal.waitsFor (B : List Var) : Goal → List Var
   | .match_ m => (m.scope.vars ++ (if m.withSubtypes then m.type.vars else [])).filter (!B.contains ·)
   | .cmp _ a b => (a.vars ++ b.vars).filter (!B.contains ·)
   | .not ls body => (Goal.varsL body).filter (fun v => !ls.contains v && !B.contains v)
+  | .call _ _ sc => sc.vars.filter (!B.contains ·)
   | _ => []
 
 mutual
@@ -502,7 +506,7 @@ def SafeGoal (outer : List Var) (gs : List Goal) (rest : List Goal) : Goal → P
   | .cmp _ a b => (∀ v ∈ a.vars ++ b.vars, Bound outer gs v) ∧ a ≠ .any ∧ b ≠ .any
   | .not ls body => (∀ v ∈ Goal.varsL body, v ∉ ls → Bound outer gs v) ∧ SafeConj (boundSet outer gs) body
   | .scoped sl body => (∀ v ∈ sl.vars, Bound outer rest v) ∧ sl ≠ .any ∧ SafeConj (boundSet outer rest) body
-  | .call _ _ _ => False
+  | .call _ _ sc => ∀ v ∈ sc.vars, Bound outer rest v
 def SafeConj (outer : List Var) (gs : List Goal) : Prop :=
   SafeEach outer gs [] gs
 def SafeEach (outer : List Var) (gs before : List Goal) : List Goal → Prop
@@ -1012,7 +1016,8 @@ theorem safeB_iff : ∀ (g : Goal) (outer : List Var) (gs rest : List Goal),
     simp only [Goal.safeB, SafeGoal, Goal.safeConj, SafeConj, Bool.and_eq_true, List.all_eq_true,
       List.contains_iff_mem, bound_check_iff, bne_iff_ne, ne_eq,
       safeEach_iff body (boundSet outer rest) body [], and_assoc]
-  | .call _ _ _, outer, gs, rest => by simp [Goal.safeB, SafeGoal]
+  | .call _ _ sc, outer, gs, rest => by
+    simp only [Goal.safeB, SafeGoal, List.all_eq_true, List.contains_iff_mem, bound_check_iff]
 theorem safeEach_iff : ∀ (l : List Goal) (outer : List Var) (gs before : List Goal),
     Goal.safeEach outer (boundSet outer gs) before l = true ↔ SafeEach outer gs before l
   | [], _, _, _ => by simp [Goal.safeEach, SafeEach]

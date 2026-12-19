@@ -791,7 +791,7 @@ In M3 a Call goal is not safe (`SafeGoal`, `Goal.safeB`, Rust `safe`), and a che
 
 The proofs found two definitions that disagreed with the planner. `Query.stuck` let a Call through because it waits for no variable, yet the canonical plan never schedules one, so `⟨[], [call p []]⟩` was safe with no valid plan and `eval` gave it an answer. A run already refuses a Call with `call-needs-reasoner` before the safety check, so making it unsafe changes no reply; `add-reasoning` decides when a Call can run. `accessOk` did not ask a scan's scope variables to be bound, while `eligible` did; it now does, which every plan the planner makes already meets.
 
-In Rust, M4 (add-reasoning 7.7) keeps `safe::check` and `prepare` unchanged and adds `check_with` and `prepare_with`: given a reasoner, a Call is safe and binds its argument variables. The Lean `SafeGoal` still refuses Calls until task 2.9 states the scope-indexed `run`.
+In Rust, M4 (add-reasoning 7.7) keeps `safe::check` and `prepare` unchanged and adds `check_with` and `prepare_with`: given a reasoner, a Call is safe and binds its argument variables. The Lean `SafeGoal` accepts a Call since add-reasoning-proofs 3.2 ([[decisions#A planned Call reads finite facts]]); `prepare` still refuses one before it asks for safety.
 
 ## Views are well-formed for reachable graphs
 
@@ -2188,3 +2188,11 @@ The scope as an extra argument slot. It would make every Call's arity depend on 
 
 - motivated_by:: [[decisions#A Call in a query runs as one solve per Call and scope]] {weight: primary}
 
+## A planned Call reads finite facts
+
+`Step.call` binds a Call's arguments to each tuple of a finite `Facts` list, so `runWith F` is M3's `run` with Calls, and `plan_preserves_answers_calls` holds for every `F` (add-reasoning-proofs 3.2, 3.3).
+
+A Call cannot enumerate a Prop, so a plan runs it over the tuples a reasoner already solved, one finite list per scope and predicate, as the executor's one solve per Call and scope gives. `I := factsI F` is the Interp it reads. A Call needs its scope variables bound and binds its argument variables, as a Match does; `SafeGoal`, `Goal.safeB`, `eligible`, `runBinds` and `greedy` treat it so. After binding, a step checks that every argument reads back as the tuple, so a `_` argument has no answer, as `SatGoal` says. `run` is `runWith noFacts`, so `plan_preserves_answers` and the vectors are unchanged, and `Query.prepare` still refuses a Call (`call-needs-reasoner`) before safety.
+
+- motivated_by:: [[decisions#A Call in a query carries its scope, and Interp is scope-indexed]] {weight: primary}
+- motivated_by:: [[decisions#A Call in a query runs as one solve per Call and scope]] {weight: secondary}

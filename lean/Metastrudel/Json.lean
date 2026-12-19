@@ -403,6 +403,9 @@ def stepJ : Step → Json
   | .cmp i op a b => Json.mkObj [("cmp", Json.mkObj [("goal", toJson i), ("op", cmpOpJ op), ("a", slotJ a), ("b", slotJ b)])]
   | .not i ls sub => Json.mkObj [("not", Json.mkObj [("goal", toJson i), ("locals", varsJ ls),
       ("steps", Json.arr (stepsJ sub).toArray)])]
+  | .call i p as sc => Json.mkObj [("call", Json.mkObj ([("goal", toJson i), ("pred", Json.str (idHex p)),
+      ("args", Json.arr (as.map slotJ).toArray)] ++
+      (match sc with | .all => [] | .slot s => [("scope", slotJ s)])))]
 def stepsJ : List Step → List Json
   | [] => []
   | st :: rest => stepJ st :: stepsJ rest

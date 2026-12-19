@@ -32,6 +32,9 @@ inductive Step
   | match_ (goalIx : Nat) (m : Match) (acc : Access)
   | cmp (goalIx : Nat) (op : CmpOp) (a b : Slot)
   | not (goalIx : Nat) (locals : List Var) (sub : List Step)
+  /-- A Call reads the finite facts of its predicate in its scope and binds
+  its arguments to each tuple. -/
+  | call (goalIx : Nat) (pred : Id) (args : List Slot) (scope : ScopeRef)
   deriving Repr, Inhabited
 
 structure Plan where
@@ -43,6 +46,17 @@ def Step.goalIx : Step → Nat
   | .match_ i _ _ => i
   | .cmp i _ _ _ => i
   | .not i _ _ => i
+  | .call i _ _ _ => i
+
+/-- The tuples a Call may read: the answers of the reasoner, one finite list per
+scope and predicate. -/
+abbrev Facts := Scope → Id → List (List Term)
+
+/-- No Call has a tuple. -/
+def noFacts : Facts := fun _ _ => []
+
+/-- The Interp a finite `Facts` is. -/
+def factsI (F : Facts) : Interp := fun sc p ts => ts ∈ F sc p
 
 /-! ## Binding -/
 
@@ -66,6 +80,14 @@ def bindMatch (σ : Subst) (m : Match) (e : Element) : Option Subst := do
   | some (sub, ob) => do
     let σ ← bindSlot σ m.subject (.ref sub)
     bindSlot σ m.object ob
+
+/-- Bind the argument slots of a Call to a tuple, as many slots as terms. -/
+def bindArgs (σ : Subst) : List Slot → List Term → Option Subst
+  | [], [] => some σ
+  | x :: xs, t :: ts => do
+    let σ ← bindSlot σ x t
+    bindArgs σ xs ts
+  | _, _ => none
 
 /-- The id a slot holds under `σ`, if it holds one. -/
 def Slot.id? (σ : Subst) (s : Slot) : Option Id :=
@@ -116,21 +138,32 @@ def cmpStep (σ : Subst) (op : CmpOp) (a b : Slot) : List Subst :=
 
 /-- The substitutions a list of steps produces from `σ` over the view `V`:
 nested loops. -/
-def runSteps (V : List Element) (s : Option Scope) : List Step → Subst → List Subst
+def runSteps (F : Facts) (V : List Element) (s : Option Scope) : List Step → Subst → List Subst
   | [], σ => [σ]
   | .match_ _ m acc :: rest, σ =>
     (candidates V σ s m acc).flatMap fun e =>
       match bindMatch σ m e with
-      | some σ' => if matchesEl V s σ' m e then runSteps V s rest σ' else []
+      | some σ' => if matchesEl V s σ' m e then runSteps F V s rest σ' else []
       | none => []
-  | .cmp _ op x y :: rest, σ => (cmpStep σ op x y).flatMap (runSteps V s rest)
+  | .cmp _ op x y :: rest, σ => (cmpStep σ op x y).flatMap (runSteps F V s rest)
   | .not _ ls sub :: rest, σ =>
-    if (runSteps V s sub (σ.clear ls)).isEmpty then runSteps V s rest σ else []
+    if (runSteps F V s sub (σ.clear ls)).isEmpty then runSteps F V s rest σ else []
+  | .call _ p as r :: rest, σ =>
+    match r.resolve σ s with
+    | none => []
+    | some sc => (F sc p).flatMap fun ts =>
+      match bindArgs σ as ts with
+      | some σ' => if as.mapM (·.get σ') = some ts then runSteps F V s rest σ' else []
+      | none => []
 
 -- @tg: implements:: [[openspec:query#Plans preserve answers]]
-/-- The Answers of a plan over the view `a` of `g` in scope `s`, with repeats. -/
-def run (g : Graph) (a : AsOf) (s : Scope) (p : Plan) : List Answer :=
-  (runSteps (View g a) (some s) p.steps (fun _ => none)).filterMap (restrict · p.answer)
+/-- The Answers of a plan over the view `a` of `g` in scope `s`, with repeats,
+its Calls reading the finite `F`. -/
+def runWith (F : Facts) (g : Graph) (a : AsOf) (s : Scope) (p : Plan) : List Answer :=
+  (runSteps F (View g a) (some s) p.steps (fun _ => none)).filterMap (restrict · p.answer)
+
+/-- The Answers of a plan with no Call facts: M3's `run`. -/
+def run (g : Graph) (a : AsOf) (s : Scope) (p : Plan) : List Answer := runWith noFacts g a s p
 
 /-! ## Checked plans -/
 
@@ -163,6 +196,8 @@ def checkSteps (gs : List Goal) (B : List Var) : List Step → Option (List Var)
         if op = op' && x = x' && y = y' then checkSteps gs (B ++ g.runBinds) rest else none
       | .not _ ls sub, .not ls' body =>
         if ls = ls' && checkLevel body B sub then checkSteps gs B rest else none
+      | .call _ p as r, .call p' as' r' =>
+        if p = p' && as = as' && r = r' then checkSteps gs (B ++ g.runBinds) rest else none
       | _, _ => none
 /-- The steps of a level are a permutation of its goals and each runs once
 eligible. -/
@@ -210,6 +245,7 @@ def greedy : Nat → List Var → List (Nat × Goal) → List Step
       | .match_ m => .match_ i m (canonicalAccess B m) :: greedy f (B ++ g.runBinds) rest
       | .cmp op x y => .cmp i op x y :: greedy f (B ++ g.runBinds) rest
       | .not ls body => .not i ls (greedyLevel f B body) :: greedy f B rest
+      | .call p as r => .call i p as r :: greedy f (B ++ g.runBinds) rest
       | _ => []
 def greedyLevel : Nat → List Var → List Goal → List Step
   | 0, _, _ => []
@@ -335,6 +371,10 @@ sorted and deduplicated. -/
 def eval (g : Graph) (a : AsOf) (s : Scope) (q : Query) : List Answer :=
   normalizeAnswers (run g a s (canonicalPlan q))
 
+/-- `eval` with the Calls reading the finite facts `F`. -/
+def evalWith (F : Facts) (g : Graph) (a : AsOf) (s : Scope) (q : Query) : List Answer :=
+  normalizeAnswers (runWith F g a s (canonicalPlan q))
+
 /-- Run with arguments ρ: instantiate (refusing `unknown-argument`), evaluate,
 and extend every Answer by ρ, so it assigns every answer variable. -/
 def evalArgs (g : Graph) (a : AsOf) (s : Scope) (ρ : Answer) (q : Query) : Except EvalError (List Answer) := do
@@ -357,7 +397,7 @@ def Goal.unsafeV (B others : List Var) : Goal → List Var
   | .cmp _ a b => (a.vars ++ b.vars).filter (!B.contains ·)
   | .not ls body => (Goal.varsL body).filter (fun v => !ls.contains v && !B.contains v) ++ Goal.unsafeConj B body
   | .scoped sl body => sl.vars.filter (!others.contains ·) ++ Goal.unsafeConj others body
-  | .call _ _ _ => []
+  | .call _ _ sc => sc.vars.filter (!others.contains ·)
 def Goal.unsafeConj (outer : List Var) (gs : List Goal) : List Var :=
   Goal.unsafeEach outer (boundSet outer gs) [] gs
 def Goal.unsafeEach (outer B : List Var) (before : List Goal) : List Goal → List Var
@@ -820,6 +860,66 @@ theorem bindSlot_complete {σ τ : Subst} {x : Slot} {t : Term} (h : x.agrees τ
 theorem Slot.bound_of_get {σ : Subst} {x : Slot} {t : Term} (h : x.get σ = some t) : ∀ v ∈ x.vars, σ v ≠ none := by
   cases x <;> simp_all [Slot.get, Slot.vars]
 
+theorem Slot.agrees_of_get {τ : Subst} {x : Slot} {t : Term} (h : x.get τ = some t) : x.agrees τ t = true := by
+  cases x <;> simp_all [Slot.get, Slot.agrees]
+
+theorem bindArgs_ext : ∀ {xs : List Slot} {ts : List Term} {σ σ' : Subst}, bindArgs σ xs ts = some σ' →
+    Ext σ σ' ∧ ∀ v ∈ xs.flatMap Slot.vars, σ' v ≠ none
+  | [], [], σ, σ', h => by
+    simp only [bindArgs, Option.some.injEq] at h; subst h; exact ⟨Ext.refl _, by simp⟩
+  | [], _ :: _, _, _, h => by simp [bindArgs] at h
+  | _ :: _, [], _, _, h => by simp [bindArgs] at h
+  | x :: xs, t :: ts, σ, σ', h => by
+    simp only [bindArgs, bind, Option.bind] at h
+    cases hb : bindSlot σ x t with
+    | none => rw [hb] at h; simp at h
+    | some σ1 =>
+      rw [hb] at h
+      obtain ⟨E1, hx⟩ := bindSlot_ext hb
+      obtain ⟨E2, hr⟩ := bindArgs_ext h
+      refine ⟨E1.trans E2, fun v hv => ?_⟩
+      simp only [List.flatMap_cons, List.mem_append] at hv
+      rcases hv with hv | hv
+      · rw [E2 v t (hx v hv)]; simp
+      · exact hr v (by simpa using hv)
+
+theorem bindArgs_complete : ∀ (xs : List Slot) (ts : List Term) {σ τ : Subst}, Ext σ τ →
+    xs.mapM (·.get τ) = some ts → ∃ σ', bindArgs σ xs ts = some σ' ∧ Ext σ' τ
+  | [], ts, σ, τ, he, h => by
+    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h
+    exact ⟨σ, rfl, he⟩
+  | x :: xs, ts, σ, τ, he, h => by
+    simp only [List.mapM_cons, bind, Option.bind, pure] at h
+    cases hx : x.get τ with
+    | none => rw [hx] at h; simp at h
+    | some t =>
+      rw [hx] at h
+      cases hr : xs.mapM (·.get τ) with
+      | none => rw [hr] at h; simp at h
+      | some ts' =>
+        rw [hr] at h
+        simp only [Option.some.injEq] at h; subst h
+        obtain ⟨σ1, hb, E1⟩ := bindSlot_complete (Slot.agrees_of_get hx) he
+        obtain ⟨σ2, hb2, E2⟩ := bindArgs_complete xs ts' E1 hr
+        exact ⟨σ2, by simp only [bindArgs, bind, Option.bind, hb]; exact hb2, E2⟩
+
+theorem mapM_get_bound {σ : Subst} : ∀ {xs : List Slot} {ts : List Term}, xs.mapM (·.get σ) = some ts →
+    ∀ v ∈ xs.flatMap Slot.vars, σ v ≠ none
+  | [], _, _, v, hv => by simp at hv
+  | x :: xs, ts, h, v, hv => by
+    simp only [List.mapM_cons, bind, Option.bind, pure] at h
+    cases hx : x.get σ with
+    | none => rw [hx] at h; simp at h
+    | some t =>
+      rw [hx] at h
+      cases hr : xs.mapM (·.get σ) with
+      | none => rw [hr] at h; simp at h
+      | some ts' =>
+        simp only [List.flatMap_cons, List.mem_append] at hv
+        rcases hv with hv | hv
+        · exact Slot.bound_of_get hx v hv
+        · exact mapM_get_bound hr v (by simpa using hv)
+
 theorem Slot.get_of_known {σ : Subst} {B : List Var} {x : Slot} (hk : x.known B = true)
     (hB : ∀ v ∈ B, σ v ≠ none) : ∃ t, x.get σ = some t := by
   cases x with
@@ -1199,6 +1299,22 @@ theorem checkSteps_cmp {gs : List Goal} {B B' : List Var} {i : Nat} {op : CmpOp}
       obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, h⟩ := h
       exact ⟨hg, by simpa using hel, h⟩
 
+theorem checkSteps_call {gs : List Goal} {B B' : List Var} {i : Nat} {p : Id} {as : List Slot} {r : ScopeRef}
+    {rest : List Step} (h : checkSteps gs B (.call i p as r :: rest) = some B') :
+    gs[i]? = some (.call p as r) ∧ eligible B (.call p as r) = true ∧
+      checkSteps gs (B ++ (Goal.call p as r).runBinds) rest = some B' := by
+  rw [checkSteps.eq_def] at h
+  simp only [Step.goalIx] at h
+  split at h
+  · cases h
+  · rename_i g hg
+    split at h
+    · cases h
+    · rename_i hel
+      cases g <;> simp at h
+      obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, h⟩ := h
+      exact ⟨hg, by simpa using hel, h⟩
+
 theorem checkSteps_not {gs : List Goal} {B B' : List Var} {i : Nat} {ls : List Var} {sub rest : List Step}
     (h : checkSteps gs B (.not i ls sub :: rest) = some B') :
     ∃ body, gs[i]? = some (.not ls body) ∧ eligible B (.not ls body) = true ∧ checkLevel body B sub = true ∧
@@ -1239,6 +1355,12 @@ theorem checkSteps_valid : ∀ (sts : List Step) {gs : List Goal} {B B' : List V
     · exact checkSteps_valid rest h st hst
   | .not i ls sub :: rest, gs, B, B', h => by
     obtain ⟨_, hg, -, -, h⟩ := checkSteps_not h
+    intro st hst
+    rcases List.mem_cons.1 hst with rfl | hst
+    · exact (List.getElem?_eq_some_iff.1 hg).1
+    · exact checkSteps_valid rest h st hst
+  | .call i p as r :: rest, gs, B, B', h => by
+    obtain ⟨hg, -, h⟩ := checkSteps_call h
     intro st hst
     rcases List.mem_cons.1 hst with rfl | hst
     · exact (List.getElem?_eq_some_iff.1 hg).1
@@ -1307,6 +1429,7 @@ theorem runBinds_sub_vars {g : Goal} {v : Var} (h : v ∈ g.runBinds) : v ∈ g.
     simp only [Goal.runBinds, Goal.vars, Match.vars, List.mem_append] at h ⊢
     exact .inl h
   | cmp _ _ _ => simpa [Goal.runBinds, Goal.vars] using h
+  | call _ as sc => simp only [Goal.runBinds] at h; simp only [Goal.vars, List.mem_append]; exact .inl h
   | _ => simp [Goal.runBinds] at h
 
 theorem matchesEl_runBinds {V : List Element} {s : Option Scope} {σ : Subst} {m : Match} {e : Element}
@@ -1336,14 +1459,14 @@ theorem LevelInv.tail {O : Var → Prop} {gs : List Goal} {B : List Var} {i : Na
   · exact .inr ⟨j, h', fun e => hj (List.mem_cons_of_mem _ e), hj', hv'⟩
 
 /-- Soundness and completeness of `runSteps` over one checked level. -/
-theorem level_ok {I : Interp} {V : List Element} {s : Option Scope} :
+theorem level_ok {F : Facts} {V : List Element} {s : Option Scope} :
     ∀ (sts : List Step) (gs : List Goal) (O : Var → Prop) (B B' : List Var),
     checkSteps gs B sts = some B' → (sts.map Step.goalIx).Nodup → LcIx O gs →
     LevelInv O gs B (sts.map Step.goalIx) →
-    (∀ σ σ'', (∀ v ∈ B, σ v ≠ none) → σ'' ∈ runSteps V s sts σ →
-        Ext σ σ'' ∧ (∀ v ∈ B', σ'' v ≠ none) ∧ ∀ st ∈ sts, ∀ g, gs[st.goalIx]? = some g → SatGoal I V s σ'' g) ∧
-    (∀ σ τ, (∀ v ∈ B, σ v ≠ none) → Ext σ τ → (∀ st ∈ sts, ∀ g, gs[st.goalIx]? = some g → SatGoal I V s τ g) →
-        ∃ σ'' ∈ runSteps V s sts σ, Ext σ'' τ ∧ (∀ v ∈ B', σ'' v ≠ none))
+    (∀ σ σ'', (∀ v ∈ B, σ v ≠ none) → σ'' ∈ runSteps F V s sts σ →
+        Ext σ σ'' ∧ (∀ v ∈ B', σ'' v ≠ none) ∧ ∀ st ∈ sts, ∀ g, gs[st.goalIx]? = some g → SatGoal (factsI F) V s σ'' g) ∧
+    (∀ σ τ, (∀ v ∈ B, σ v ≠ none) → Ext σ τ → (∀ st ∈ sts, ∀ g, gs[st.goalIx]? = some g → SatGoal (factsI F) V s τ g) →
+        ∃ σ'' ∈ runSteps F V s sts σ, Ext σ'' τ ∧ (∀ v ∈ B', σ'' v ≠ none))
   | [], gs, O, B, B', hc, _, _, _ => by
     have := checkSteps_nil hc; subst this
     refine ⟨fun σ σ'' hB h => ?_, fun σ τ hB he _ => ⟨σ, by simp [runSteps], he, hB⟩⟩
@@ -1352,7 +1475,7 @@ theorem level_ok {I : Interp} {V : List Element} {s : Option Scope} :
   | .match_ i m acc :: rest, gs, O, B, B', hc, hnd, hlc, hinv => by
     obtain ⟨hg, hel, hacc, hc'⟩ := checkSteps_match hc
     simp only [List.map_cons, List.nodup_cons] at hnd
-    obtain ⟨Srest, Crest⟩ := level_ok (I := I) (V := V) (s := s) rest gs O _ B' hc' hnd.2 hlc
+    obtain ⟨Srest, Crest⟩ := level_ok (F := F) (V := V) (s := s) rest gs O _ B' hc' hnd.2 hlc
       (LevelInv.step hinv hnd.1 hg)
     refine ⟨fun σ σ'' hB h => ?_, fun σ τ hB he hsat => ?_⟩
     · rw [runSteps.eq_2, List.mem_flatMap] at h
@@ -1411,7 +1534,7 @@ theorem level_ok {I : Interp} {V : List Element} {s : Option Scope} :
   | .cmp i op x y :: rest, gs, O, B, B', hc, hnd, hlc, hinv => by
     obtain ⟨hg, hel, hc'⟩ := checkSteps_cmp hc
     simp only [List.map_cons, List.nodup_cons] at hnd
-    obtain ⟨Srest, Crest⟩ := level_ok (I := I) (V := V) (s := s) rest gs O _ B' hc' hnd.2 hlc
+    obtain ⟨Srest, Crest⟩ := level_ok (F := F) (V := V) (s := s) rest gs O _ B' hc' hnd.2 hlc
       (LevelInv.step hinv hnd.1 hg)
     have bound' : ∀ σ σ', (∀ v ∈ B, σ v ≠ none) → σ' ∈ cmpStep σ op x y →
         Ext σ σ' ∧ ∀ v ∈ B ++ (Goal.cmp op x y).runBinds, σ' v ≠ none := by
@@ -1443,7 +1566,7 @@ theorem level_ok {I : Interp} {V : List Element} {s : Option Scope} :
   | .not i ls sub :: rest, gs, O, B, B', hc, hnd, hlc, hinv => by
     obtain ⟨body, hg, hel, hcl, hc'⟩ := checkSteps_not hc
     simp only [List.map_cons, List.nodup_cons] at hnd
-    obtain ⟨Srest, Crest⟩ := level_ok (I := I) (V := V) (s := s) rest gs O B B' hc' hnd.2 hlc hinv.tail
+    obtain ⟨Srest, Crest⟩ := level_ok (F := F) (V := V) (s := s) rest gs O B B' hc' hnd.2 hlc hinv.tail
     -- the inner level
     obtain ⟨_, hnd', Bs, hcs⟩ := checkLevel_iff.1 hcl
     have hlg := hlc i _ hg
@@ -1454,14 +1577,14 @@ theorem level_ok {I : Interp} {V : List Element} {s : Option Scope} :
       rcases hinv v hv with h | ⟨j, h', hj, hj', hv'⟩
       · exact .inl h
       · exact .inr ⟨j, h', fun e => hj (by rw [e]; exact List.mem_cons_self), hj', hv'⟩
-    obtain ⟨Ssub, Csub⟩ := level_ok (I := I) (V := V) (s := s) sub body _ B Bs hcs hnd' (LcL_ix body hlg.2)
+    obtain ⟨Ssub, Csub⟩ := level_ok (F := F) (V := V) (s := s) sub body _ B Bs hcs hnd' (LcL_ix body hlg.2)
       (fun v hv => .inl (by
         rcases hinv v hv with h | ⟨j, h', hj, hj', hv'⟩
         · exact .inl h
         · exact .inr ⟨j, h', fun e => hj (by rw [e]; exact List.mem_cons_self), hj', hv'⟩))
     simp only [eligible, List.all_eq_true, Bool.or_eq_true, List.contains_iff_mem] at hel
     have key : ∀ σ, (∀ v ∈ B, σ v ≠ none) →
-        ((runSteps V s sub (σ.clear ls)).isEmpty = true ↔ SatGoal I V s σ (.not ls body)) := by
+        ((runSteps F V s sub (σ.clear ls)).isEmpty = true ↔ SatGoal (factsI F) V s σ (.not ls body)) := by
       intro σ hB
       have hBc : ∀ v ∈ B, σ.clear ls v ≠ none := by
         intro v hv; simp only [Subst.clear, List.contains_iff_mem, hdis v hv, ite_false]; exact hB v hv
@@ -1481,8 +1604,8 @@ theorem level_ok {I : Interp} {V : List Element} {s : Option Scope} :
       · intro hS
         apply Classical.byContradiction
         intro hE
-        obtain ⟨σ''', hmem⟩ : ∃ x, x ∈ runSteps V s sub (σ.clear ls) := by
-          cases hr : runSteps V s sub (σ.clear ls) with
+        obtain ⟨σ''', hmem⟩ : ∃ x, x ∈ runSteps F V s sub (σ.clear ls) := by
+          cases hr : runSteps F V s sub (σ.clear ls) with
           | nil => rw [hr] at hE; simp at hE
           | cons x _ => exact ⟨x, by simp⟩
         obtain ⟨Ec, _, hsat⟩ := Ssub (σ.clear ls) σ''' hBc hmem
@@ -1502,7 +1625,7 @@ theorem level_ok {I : Interp} {V : List Element} {s : Option Scope} :
           rw [← hc]
           exact Ext.eq_of_bound Ec (hBc v hvB)
     have transfer : ∀ σ σ', (∀ v ∈ B, σ v ≠ none) → Ext σ σ' →
-        (SatGoal I V s σ (.not ls body) ↔ SatGoal I V s σ' (.not ls body)) := by
+        (SatGoal (factsI F) V s σ (.not ls body) ↔ SatGoal (factsI F) V s σ' (.not ls body)) := by
       intro σ σ' hB E
       apply SatGoal_not_congr
       intro v hv hl
@@ -1527,6 +1650,68 @@ theorem level_ok {I : Interp} {V : List Element} {s : Option Scope} :
       have hE := (key σ hB).2 ((transfer σ τ hB he).2 hS)
       obtain ⟨σ'', hmem, E3, hb'⟩ := Crest σ τ hB he (fun st hst g hg' => hsat st (List.mem_cons_of_mem _ hst) g hg')
       exact ⟨σ'', by rw [runSteps.eq_4]; simp only [hE, ite_true]; exact hmem, E3, hb'⟩
+  | .call i p as r :: rest, gs, O, B, B', hc, hnd, hlc, hinv => by
+    obtain ⟨hg, hel, hc'⟩ := checkSteps_call hc
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    obtain ⟨Srest, Crest⟩ := level_ok (F := F) (V := V) (s := s) rest gs O _ B' hc' hnd.2 hlc
+      (LevelInv.step hinv hnd.1 hg)
+    have hsc : ∀ v ∈ r.vars, v ∈ B := by
+      intro v hv
+      have hel' := hel
+      simp only [eligible, List.all_eq_true, List.contains_iff_mem] at hel'
+      exact hel' v hv
+    refine ⟨fun σ σ'' hB h => ?_, fun σ τ hB he hsat => ?_⟩
+    · rw [runSteps.eq_5] at h
+      split at h
+      · simp at h
+      · rename_i sc hres
+        rw [List.mem_flatMap] at h
+        obtain ⟨ts, hts, h⟩ := h
+        split at h
+        · rename_i σ' hba
+          split at h
+          · rename_i hm
+            obtain ⟨E, -⟩ := bindArgs_ext hba
+            have hB2 : ∀ v ∈ B ++ (Goal.call p as r).runBinds, σ' v ≠ none := by
+              intro v hv
+              rcases List.mem_append.1 hv with hv | hv
+              · rw [Ext.eq_of_bound E (hB v hv)]; exact hB v hv
+              · exact mapM_get_bound hm v (by simpa [Goal.runBinds] using hv)
+            obtain ⟨E', hb, hs⟩ := Srest σ' σ'' hB2 h
+            refine ⟨E.trans E', hb, fun st hst g hg' => ?_⟩
+            rcases List.mem_cons.1 hst with rfl | hst
+            · simp only [Step.goalIx] at hg'
+              rw [hg] at hg'; cases hg'
+              refine ⟨sc, ts, ?_, ?_, hts⟩
+              · rw [← hres]
+                exact ScopeRef.resolve_congr' (fun v hv => by
+                  rw [Ext.eq_of_bound E' (by rw [Ext.eq_of_bound E (hB v (hsc v hv))]; exact hB v (hsc v hv)),
+                    Ext.eq_of_bound E (hB v (hsc v hv))])
+              · rw [← hm]
+                exact mapM_get_congr as (fun v hv => Ext.eq_of_bound E' (mapM_get_bound hm v hv))
+            · exact hs st hst g hg'
+          · simp at h
+        · simp at h
+    · obtain ⟨sc, ts, hres, hmap, hts⟩ := hsat _ (List.mem_cons_self) _ hg
+      have hres' : r.resolve σ s = some sc := by
+        rw [← hres]
+        exact ScopeRef.resolve_congr' (fun v hv => (Ext.eq_of_bound he (hB v (hsc v hv))).symm)
+      obtain ⟨σ', hba, E2⟩ := bindArgs_complete as ts he hmap
+      obtain ⟨E1, hbd⟩ := bindArgs_ext hba
+      have hm : as.mapM (·.get σ') = some ts := by
+        rw [← hmap]
+        exact mapM_get_congr as (fun v hv => (Ext.eq_of_bound E2 (hbd v hv)).symm)
+      have hB2 : ∀ v ∈ B ++ (Goal.call p as r).runBinds, σ' v ≠ none := by
+        intro v hv
+        rcases List.mem_append.1 hv with hv | hv
+        · rw [Ext.eq_of_bound E1 (hB v hv)]; exact hB v hv
+        · exact mapM_get_bound hm v (by simpa [Goal.runBinds] using hv)
+      obtain ⟨σ'', hmem, E3, hb⟩ := Crest σ' τ hB2 E2 (fun st hst g hg' => hsat st (List.mem_cons_of_mem _ hst) g hg')
+      refine ⟨σ'', ?_, E3, hb⟩
+      rw [runSteps.eq_5, hres']
+      simp only
+      rw [List.mem_flatMap]
+      exact ⟨ts, hts, by simp only [hba, hm, ite_true]; exact hmem⟩
 termination_by sts => sizeOf sts
 
 theorem mapM_option_congr {α β : Type} {f g : α → Option β} : ∀ (l : List α), (∀ x ∈ l, f x = g x) →
@@ -1541,9 +1726,9 @@ theorem restrict_congr {σ τ : Subst} {ans : List Var} (hb : ∀ v ∈ ans, σ 
   unfold restrict
   exact mapM_option_congr _ (fun v hv => by rw [Ext.eq_of_bound he (hb v (mem_sortVars.1 hv))])
 
-theorem run_iff_isAnswer' {g : Graph} {a : AsOf} {sc : Scope} {q : Query} {p : Plan} {τ : Answer} :
+theorem runWith_iff_isAnswerI {F : Facts} {g : Graph} {a : AsOf} {sc : Scope} {q : Query} {p : Plan} {τ : Answer} :
     Annotated q → Goal.unscopedL q.body = true → planOk q p = true →
-    (τ ∈ run g a sc p ↔ IsAnswer g a sc q τ) := by
+    (τ ∈ runWith F g a sc p ↔ IsAnswerI (factsI F) g a sc q τ) := by
   intro ha hu hp
   simp only [planOk, Bool.and_eq_true, beq_iff_eq] at hp
   obtain ⟨⟨hans, hcl⟩, hfin⟩ := hp
@@ -1552,14 +1737,14 @@ theorem run_iff_isAnswer' {g : Graph} {a : AsOf} {sc : Scope} {q : Query} {p : P
   simp only [List.all_eq_true, List.contains_iff_mem] at hfin
   have hlc : LcIx (· ∈ q.answer) (Query.flatten q).body :=
     LcL_ix _ (LcL_flattenL q.body .all (by simp [ScopeRef.vars]) ha.lc)
-  obtain ⟨S, C⟩ := level_ok (I := noCalls) (V := View g a) (s := some sc) p.steps _ (· ∈ q.answer) [] B'
+  obtain ⟨S, C⟩ := level_ok (F := F) (V := View g a) (s := some sc) p.steps _ (· ∈ q.answer) [] B'
     hc hnd hlc (by simp [LevelInv])
-  have hflat : ∀ σ, SatAll noCalls (View g a) (some sc) σ q.body ↔
+  have hflat : ∀ σ, SatAll (factsI F) (View g a) (some sc) σ q.body ↔
       ∀ st ∈ p.steps, ∀ g', (Query.flatten q).body[st.goalIx]? = some g' →
-        SatGoal noCalls (View g a) (some sc) σ g' := fun σ => by
+        SatGoal (factsI F) (View g a) (some sc) σ g' := fun σ => by
     rw [← satAll_steps hcl]
     exact (flattenL_sat q.body (r := .all) hu (Annotated.localsFree ha)).symm
-  unfold run IsAnswer IsAnswerI
+  unfold runWith IsAnswerI
   rw [List.mem_filterMap]
   constructor
   · rintro ⟨σ'', hmem, hr⟩
@@ -1570,6 +1755,18 @@ theorem run_iff_isAnswer' {g : Graph} {a : AsOf} {sc : Scope} {q : Query} {p : P
     refine ⟨σ'', hmem, ?_⟩
     rw [hans, restrict_congr (fun v hv => hb v (hfin v hv)) E]
     exact hr
+
+theorem factsI_noFacts : factsI noFacts = noCalls := by
+  funext sc p ts
+  simp [factsI, noFacts, noCalls]
+
+theorem run_iff_isAnswer' {g : Graph} {a : AsOf} {sc : Scope} {q : Query} {p : Plan} {τ : Answer} :
+    Annotated q → Goal.unscopedL q.body = true → planOk q p = true →
+    (τ ∈ run g a sc p ↔ IsAnswer g a sc q τ) := by
+  intro ha hu hp
+  have := runWith_iff_isAnswerI (F := noFacts) (g := g) (a := a) (sc := sc) (τ := τ) ha hu hp
+  rw [factsI_noFacts] at this
+  exact this
 
 /-! ## Helpers: instantiation -/
 
@@ -2000,6 +2197,7 @@ def Sched : Goal → Prop
   | .match_ m => m.withSubtypes = true → m.type ≠ .any
   | .cmp _ a b => a ≠ .any ∧ b ≠ .any
   | .not _ b => SchedL b
+  | .call _ _ _ => True
   | _ => False
 def SchedL : List Goal → Prop
   | [] => True
@@ -2020,26 +2218,22 @@ theorem SchedL_mem : ∀ {gs : List Goal} {g : Goal}, SchedL gs → g ∈ gs →
     · exact SchedL_mem h.2 hg
 
 mutual
-theorem sched_flatten : ∀ (g : Goal) (r : ScopeRef), AnyOk g → Goal.hasCall g = false → SchedL (Goal.flatten r g)
-  | .match_ m, r, h, _ => by simp only [AnyOk] at h; simp only [Goal.flatten, SchedL, Sched, and_true]; exact h
-  | .cmp _ a b, r, h, _ => by simp only [AnyOk] at h; simp [Goal.flatten, SchedL, Sched, h]
-  | .not ls b, r, h, hc => by
+theorem sched_flatten : ∀ (g : Goal) (r : ScopeRef), AnyOk g → SchedL (Goal.flatten r g)
+  | .match_ m, r, h => by simp only [AnyOk] at h; simp only [Goal.flatten, SchedL, Sched, and_true]; exact h
+  | .cmp _ a b, r, h => by simp only [AnyOk] at h; simp [Goal.flatten, SchedL, Sched, h]
+  | .not ls b, r, h => by
     simp only [AnyOk] at h
-    simp only [Goal.hasCall] at hc
     simp only [Goal.flatten, SchedL, Sched, and_true]
-    exact schedL_flattenL b r h hc
-  | .scoped s b, r, h, hc => by
+    exact schedL_flattenL b r h
+  | .scoped s b, r, h => by
     simp only [AnyOk] at h
-    simp only [Goal.hasCall] at hc
-    exact schedL_flattenL b (.slot s) h hc
-  | .call _ _ _, _, _, hc => by simp [Goal.hasCall] at hc
-theorem schedL_flattenL : ∀ (gs : List Goal) (r : ScopeRef), AnyOkL gs → Goal.hasCallL gs = false →
-    SchedL (Goal.flattenL r gs)
-  | [], _, _, _ => by simp [Goal.flattenL, SchedL]
-  | g :: gs, r, h, hc => by
+    exact schedL_flattenL b (.slot s) h
+  | .call _ _ _, _, _ => by simp [Goal.flatten, SchedL, Sched]
+theorem schedL_flattenL : ∀ (gs : List Goal) (r : ScopeRef), AnyOkL gs → SchedL (Goal.flattenL r gs)
+  | [], _, _ => by simp [Goal.flattenL, SchedL]
+  | g :: gs, r, h => by
     simp only [AnyOkL] at h
-    simp only [Goal.hasCallL, Bool.or_eq_false_iff] at hc
-    exact SchedL_append _ _ (sched_flatten g r h.1 hc.1) (schedL_flattenL gs r h.2 hc.2)
+    exact SchedL_append _ _ (sched_flatten g r h.1) (schedL_flattenL gs r h.2)
 end
 
 mutual
@@ -2154,7 +2348,12 @@ theorem waitsFor_ne_nil {B : List Var} {g : Goal} (hs : Sched g) (he : eligible 
     simp only [Bool.or_eq_true, List.contains_iff_mem] at h
     exact hw v hv ⟨by simpa using (not_or.1 h).1, by simpa using (not_or.1 h).2⟩
   | «scoped» _ _ => simp [Sched] at hs
-  | call _ _ => simp [Sched] at hs
+  | call p as r =>
+    simp only [Goal.waitsFor, List.filter_eq_nil_iff, Bool.not_eq_true', Bool.not_eq_false] at hw
+    simp only [eligible, List.all_eq_false, List.contains_iff_mem] at he
+    obtain ⟨v, hv, hn⟩ := he
+    have := hw v hv
+    simp_all
 
 theorem indexed_fst (gs : List Goal) : (indexed gs).map Prod.fst = List.range gs.length :=
   List.map_fst_zip (by simp)
@@ -2286,7 +2485,20 @@ theorem greedy_ok : ∀ (f : Nat),
             · simp only [List.map_cons, Step.goalIx]
               exact (h4.cons i).trans hperm.symm
         | «scoped» _ _ => simp [Sched] at hsg
-        | call _ _ => simp [Sched] at hsg
+        | call p as r =>
+          obtain ⟨B'', h1, h2, h3, h4⟩ := G gs (B ++ (Goal.call p as r).runBinds) _ hst
+            (by simp only [Goal.count] at hcnt; omega) hs' hn' hg'
+          refine ⟨B'', ?_, fun v hv => h2 v (List.mem_append_left _ hv), ?_, ?_⟩
+          · rw [checkSteps.eq_def]
+            simp only [Step.goalIx, hgi, hel, Bool.not_true, Bool.false_eq_true, ite_false, decide_true,
+              Bool.and_self, ite_true]
+            exact h1
+          · intro p hp v hv
+            rcases hsplit p hp with rfl | hp'
+            · exact h2 v (List.mem_append_right _ hv)
+            · exact h3 p hp' v hv
+          · simp only [List.map_cons, Step.goalIx]
+            exact (h4.cons i).trans hperm.symm
     · rw [stuckLevel.eq_def] at hst
       simp only at hst
       rw [greedyLevel.eq_def]
@@ -2310,7 +2522,7 @@ theorem binds_flatten : ∀ (g : Goal) (r : ScopeRef) {v : Var}, v ∈ Goal.bind
     exact bindsL_flattenL b (.slot s) h
   | .cmp _ _ _, _, _, h => by simp [Goal.binds] at h
   | .not _ _, _, _, h => by simp [Goal.binds] at h
-  | .call _ _ _, _, _, h => by simp [Goal.binds] at h
+  | .call p as sc, r, v, h => ⟨_, List.mem_singleton_self _, by simpa [Goal.binds, Goal.runBinds] using h⟩
 theorem bindsL_flattenL : ∀ (gs : List Goal) (r : ScopeRef) {v : Var}, v ∈ Goal.bindsL gs →
     ∃ g' ∈ Goal.flattenL r gs, v ∈ g'.runBinds
   | [], _, _, h => by simp [Goal.bindsL] at h
@@ -2354,40 +2566,13 @@ theorem bound_runBinds {gs : List Goal} {v : Var} (h : Bound [] gs v) :
   | eqL h _ _ => exact ⟨_, eqsL_flattenL gs .all h, by simp [Goal.runBinds, Slot.vars]⟩
   | eqR h _ _ => exact ⟨_, eqsL_flattenL gs .all h, by simp [Goal.runBinds, Slot.vars]⟩
 
-mutual
-/-- A safe goal has no Call: M3 runs none, so `SafeGoal` refuses one. -/
-theorem noCall_of_safeGoal : ∀ {outer : List Var} {gs rest : List Goal} {g : Goal},
-    SafeGoal outer gs rest g → Goal.hasCall g = false
-  | _, _, _, .match_ _, _ => by simp [Goal.hasCall]
-  | _, _, _, .cmp _ _ _, _ => by simp [Goal.hasCall]
-  | _, _, _, .not _ body, h => by
-    rw [SafeGoal, SafeConj] at h; simp only [Goal.hasCall]; exact noCall_of_safeEach h.2
-  | _, _, _, .scoped _ body, h => by
-    rw [SafeGoal, SafeConj] at h; simp only [Goal.hasCall]; exact noCall_of_safeEach h.2.2
-  | _, _, _, .call _ _ _, h => by rw [SafeGoal] at h; exact h.elim
-theorem noCall_of_safeEach : ∀ {outer : List Var} {gs before rest : List Goal},
-    SafeEach outer gs before rest → Goal.hasCallL rest = false
-  | _, _, _, [], _ => by simp [Goal.hasCallL]
-  | _, _, _, _ :: _, h => by
-    rw [SafeEach] at h
-    simp only [Goal.hasCallL, Bool.or_eq_false_iff]
-    exact ⟨noCall_of_safeGoal h.1, noCall_of_safeEach h.2⟩
-end
-
-theorem noCall_of_safe {q : Query} (hs : Safe q) : Goal.hasCallL q.body = false := by
-  have h := hs.2.1
-  rw [SafeConj] at h
-  exact noCall_of_safeEach h
-
-/-- `safe_has_plan` for a query without Calls: the canonical plan of a safe,
-call-free query is valid. -/
-theorem safe_has_plan_of_noCalls {q : Query} :
-    Annotated q → Safe q → Goal.hasCallL q.body = false → planOk q (canonicalPlan q) = true := by
-  intro _ hs hc
+/-- The canonical plan of a safe query is valid, a Call or not. -/
+theorem safe_has_plan {q : Query} : Annotated q → Safe q → planOk q (canonicalPlan q) = true := by
+  intro _ hs
   obtain ⟨hans, hsafe, hst⟩ := hs
   have hsch : SchedL (Query.flatten q).body := by
     simp only [SafeConj] at hsafe
-    exact schedL_flattenL q.body .all (SafeEach_anyOk q.body hsafe) hc
+    exact schedL_flattenL q.body .all (SafeEach_anyOk q.body hsafe)
   obtain ⟨hl, B', h1, h2⟩ := (greedy_ok _).2 [] _ hst (by unfold fuel; omega) hsch
   simp only [planOk, canonicalPlan, beq_self_eq_true, Bool.true_and, Bool.and_eq_true]
   refine ⟨hl, ?_⟩
@@ -2440,8 +2625,6 @@ theorem scan_pushed_iff {m : Match} {pushed : List SlotName} {B : List Var} {e :
   exact scan_pushed_iff_of_scope hacc hB hs
 
 -- @tg: verifies:: [[openspec:query#Safe queries have plans]] {level: proof}
-theorem safe_has_plan : Annotated q → Safe q → planOk q (canonicalPlan q) = true :=
-  fun ha hs => safe_has_plan_of_noCalls ha hs (noCall_of_safe hs)
 
 -- @tg: verifies:: [[openspec:query#Lean query semantics]] {level: proof}
 theorem run_iff_isAnswer : Annotated q → Goal.unscopedL q.body = true → planOk q p = true →
@@ -2474,6 +2657,22 @@ theorem plan_preserves_answers : Annotated q → Goal.unscopedL q.body = true �
   intro ha hu hs hp
   rw [run_iff_isAnswer ha hu hp, mem_eval_iff ha hu hs]
 
+theorem evalWith_noFacts : evalWith noFacts g a sc q = eval g a sc q := rfl
+
+theorem mem_evalWith_iff {F : Facts} : Annotated q → Goal.unscopedL q.body = true → Safe q →
+    (τ ∈ evalWith F g a sc q ↔ IsAnswerI (factsI F) g a sc q τ) := by
+  intro ha hu hs
+  rw [evalWith, mem_normalizeAnswers]
+  exact runWith_iff_isAnswerI ha hu (safe_has_plan ha hs)
+
+-- @tg: verifies:: [[openspec:query#Plans preserve answers]] {level: proof}
+/-- A valid plan has the answers of the canonical plan when the Calls read finite
+facts: `plan_preserves_answers` is the case of no facts. -/
+theorem plan_preserves_answers_calls {F : Facts} : Annotated q → Goal.unscopedL q.body = true → Safe q →
+    planOk q p = true → (τ ∈ runWith F g a sc p ↔ τ ∈ evalWith F g a sc q) := by
+  intro ha hu hs hp
+  rw [runWith_iff_isAnswerI ha hu hp, mem_evalWith_iff ha hu hs]
+
 -- @tg: verifies:: [[openspec:query#Answers as of the past are stable]] {level: proof}
 theorem eval_commit_past {H : Bytes → Bytes} {d : Delta} {clock : Timestamp} {g' : Graph} {r : CommitResult} :
     commit H g d clock = .ok (g', r) → a.txTime < txTime g clock → eval g' a sc q = eval g a sc q := by
@@ -2484,7 +2683,7 @@ theorem eval_commit_past {H : Bytes → Bytes} {d : Delta} {clock : Timestamp} {
       (commit_monotone_time hc a ht)
     simp only [List.map_map, Function.comp_def, Element.stable] at h
     exact h
-  simp only [eval, run, hv]
+  simp only [eval, run, runWith, hv]
 
 -- @tg: verifies:: [[openspec:query#Query arguments]] {level: proof}
 theorem eval_instantiate {ρ : Answer} {q' : Query} : Annotated q → Query.instantiate ρ q = .ok q' →
