@@ -1335,3 +1335,249 @@ theorem noUpdate_holds (hcfi : CollisionFreeIn H g h q ls) : Rules.NoUpdate (enc
   exact ⟨by rw [h1, hhome], by rw [h2, hty], by rw [h3, hlink]⟩
 
 end NoUpdateHolds
+
+/-! ## Stage 3: `Containment` -/
+
+/-- A live content-addressed element of a well-formed graph is timeless. -/
+theorem wf_valid_always {H : Bytes → Bytes} {g : Graph} (hw : WF H g) {v : Element} (hv : v ∈ g.liveSet)
+    (hh : v.id.isHashed = true) : v.valid = Interval.always := by
+  have h0 := hw.2.2.1 v hv
+  simp only [wfEl, Bool.and_eq_true] at h0
+  have hnp : isPreludeId v.id = false := by
+    have := hashed_not_meta hh
+    unfold isMetaId at this
+    simpa using (Bool.or_eq_false_iff.1 this).1
+  obtain ⟨-, h1⟩ := h0
+  simp only [hnp, Bool.false_or, Bool.and_eq_true] at h1
+  obtain ⟨⟨⟨-, -⟩, hca⟩, hk⟩ := h1
+  have hca' : PS.isContentAddressed g.liveSet v = true := by
+    cases hc : PS.isContentAddressed g.liveSet v <;> simp_all
+  unfold Rules.keyHashOk at hk
+  simp only [Bool.and_eq_true] at hk
+  obtain ⟨-, hid⟩ := hk
+  unfold PS.isContentAddressed at hca'
+  simp only [Bool.or_eq_true, Bool.and_eq_true] at hca'
+  split at hid
+  · simp only [Bool.and_eq_true, beq_iff_eq] at hid; exact hid.1
+  · rename_i hc1
+    have hkl : PS.isKeyLink g.liveSet v = true := by
+      rcases hca' with h | h
+      · exact absurd h hc1
+      · exact h
+    rw [if_pos hkl] at hid
+    simp only [Bool.and_eq_true, beq_iff_eq] at hid
+    exact hid.1
+
+theorem lastTx_ge {g : Graph} {e : Element} (he : e ∈ g) :
+    e.tx.start ≤ g.lastTx ∧ ∀ y, e.tx.stop = some y → y ≤ g.lastTx := by
+  unfold Graph.lastTx
+  have key : ∀ (l : List Element) (m : Timestamp),
+      m ≤ l.foldl (fun m e => max m (max e.tx.start (e.tx.stop.getD e.tx.start))) m ∧
+      ∀ x ∈ l, max x.tx.start (x.tx.stop.getD x.tx.start) ≤
+        l.foldl (fun m e => max m (max e.tx.start (e.tx.stop.getD e.tx.start))) m := by
+    intro l
+    induction l with
+    | nil => intro m; simp
+    | cons y l ih =>
+      intro m
+      simp only [List.foldl_cons, List.mem_cons]
+      obtain ⟨h1, h2⟩ := ih (max m (max y.tx.start (y.tx.stop.getD y.tx.start)))
+      refine ⟨by omega, ?_⟩
+      intro x hx
+      rcases hx with rfl | hx
+      · omega
+      · exact h2 x hx
+  have := (key g 0).2 e he
+  constructor
+  · omega
+  · intro y hy
+    rw [hy] at this
+    simp only [Option.getD_some] at this
+    omega
+
+section ContainHolds
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+/-- `x` has a live version after the commit. -/
+def LiveId (H : Bytes → Bytes) (g : Graph) (t : Timestamp) (h : Id) (q : Program) (ls : List Local) (x : Id) : Prop :=
+  ∃ e ∈ (encCand H g h q ls t).P, e.id = x ∧ e.live = true
+
+theorem encCand_post : (encCand H g h q ls t).post = g ++ (encCand H g h q ls t).N :=
+  (mkCand_asserts H g (encode H h q ls) t).2.2
+
+theorem liveId_encoded {n : NewElement} (hn : n ∈ encode H h q ls) : LiveId H g t h q ls n.id := by
+  rcases mkCand_N_or_live (H := H) (g := g) (t := t) (encode H h q ls) hn with ⟨e, he, hid⟩ | ⟨e, he, hid⟩
+  · exact ⟨e, by rw [encCand_P]; exact List.mem_append_right _ he, hid, N_live he⟩
+  · exact ⟨e, by rw [encCand_P]; exact List.mem_append_left _ he, hid, (List.mem_filter.1 he).2⟩
+
+theorem liveId_item {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) :
+    LiveId H g t h q ls a.1.id := liveId_encoded (mem_encode.2 ⟨a, ha, rfl⟩)
+
+theorem liveId_of_live {x : Id} (hx : ∃ e ∈ g, e.live = true ∧ e.id = x) : LiveId H g t h q ls x := by
+  obtain ⟨e, he, hl, hid⟩ := hx
+  exact ⟨e, by rw [encCand_P]; exact List.mem_append_left _ (List.mem_filter.2 ⟨he, hl⟩), hid, hl⟩
+
+theorem liveId_object (hb : ∀ e ∈ base, e ∈ g) (hrefs : refsLive g H h ls q)
+    {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) {s x : Id}
+    (hl : a.1.link = some (s, .ref x)) : LiveId H g t h q ls x := by
+  rcases items_closed ha hl with hx | hx | hx
+  · obtain ⟨n, hn, rfl⟩ := hx
+    exact liveId_item (a := (atomOf H h n, n.2)) (List.mem_flatMap.2 ⟨n, hn, by simp [nodeKs, atomOf]⟩)
+  · by_cases hloc : x ∈ ls.map (localId H h)
+    · obtain ⟨l, hl', rfl⟩ := List.mem_map.1 hloc
+      obtain ⟨n, hn, hne⟩ := InI_of_local (H := H) (h := h) (q := q) hl'
+      rw [← hne]
+      exact liveId_item (a := (atomOf H h n, n.2)) (List.mem_flatMap.2 ⟨n, hn, by simp [nodeKs, atomOf]⟩)
+    · exact liveId_of_live (by obtain ⟨e, he, hl2, hid⟩ := hrefs x hx hloc; exact ⟨e, he, hl2, hid⟩)
+  · obtain ⟨b, hbm, hbid⟩ := List.any_eq_true.1 (List.all_eq_true.1 shapeIds_in_base x hx)
+    simp only [beq_iff_eq] at hbid
+    exact liveId_of_live ⟨b, hb b hbm, base_live hbm, hbid⟩
+
+/-- A live id has a version at `t` after the commit, a live one. -/
+theorem versionAt_live (hlast : g.lastTx < t) {x : Id} (hx : LiveId H g t h q ls x) :
+    ∃ v, Rules.versionAt (encCand H g h q ls t).post x t = some v ∧ v.live = true ∧ v.id = x ∧
+      (v ∈ g.liveSet ∨ v ∈ (encCand H g h q ls t).N) := by
+  have hcont : ∀ v ∈ (encCand H g h q ls t).post, v.id = x → v.tx.contains t = true →
+      v.live = true ∧ (v ∈ g.liveSet ∨ v ∈ (encCand H g h q ls t).N) := by
+    intro v hv hid hc
+    rw [encCand_post] at hv
+    rcases List.mem_append.1 hv with hv | hv
+    · obtain ⟨h1, h2⟩ := lastTx_ge hv
+      have hl : v.live = true := by
+        cases hs : v.tx.stop with
+        | none => simp [Element.live, Interval.isOpen, hs]
+        | some y =>
+          exfalso
+          have := h2 y hs
+          simp only [Interval.contains, hs, Bool.and_eq_true, decide_eq_true_eq] at hc
+          omega
+      exact ⟨hl, .inl (List.mem_filter.2 ⟨hv, hl⟩)⟩
+    · exact ⟨N_live hv, .inr hv⟩
+  obtain ⟨u, hu, huid, hul⟩ := hx
+  have hucont : u.tx.contains t = true := by
+    rw [encCand_P] at hu
+    rcases List.mem_append.1 hu with hu | hu
+    · obtain ⟨hug, -⟩ := List.mem_filter.1 hu
+      obtain ⟨h1, -⟩ := lastTx_ge hug
+      simp only [Element.live, Interval.isOpen, Option.isNone_iff_eq_none] at hul
+      simp only [Interval.contains, hul, Bool.and_eq_true, decide_eq_true_eq, Bool.and_true]
+      omega
+    · obtain ⟨n, -, -, -, -, -, htx, -⟩ := mem_N hu
+      simp [Interval.contains, htx]
+  have hupost : u ∈ (encCand H g h q ls t).post := by
+    rw [encCand_post]; rw [encCand_P] at hu
+    rcases List.mem_append.1 hu with hu | hu
+    · exact List.mem_append_left _ (List.mem_filter.1 hu).1
+    · exact List.mem_append_right _ hu
+  unfold Rules.versionAt
+  obtain ⟨v, hv⟩ : ∃ v, (encCand H g h q ls t).post.find? (fun v => v.id == x && v.tx.contains t) = some v := by
+    cases hf : (encCand H g h q ls t).post.find? (fun v => v.id == x && v.tx.contains t) with
+    | none => exact absurd (List.find?_eq_none.1 hf u hupost) (by simp [huid, hucont])
+    | some v => exact ⟨v, rfl⟩
+  have hvm := List.mem_of_find?_eq_some hv
+  have hvp := List.find?_some hv
+  simp only [Bool.and_eq_true, beq_iff_eq] at hvp
+  obtain ⟨hl, hm⟩ := hcont v hvm hvp.1 hvp.2
+  exact ⟨v, hv, hl, hvp.1, hm⟩
+
+end ContainHolds
+
+section ContainHolds2
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+/-- A Link an encoding emits is a key Link of its subject. -/
+theorem item_isKeyLink (hb : ∀ e ∈ base, e ∈ g) (hcf : CollisionFree H h q ls)
+    (hcfi : CollisionFreeIn H g h q ls) {e : Element} {a : NewElement × List KeyEntry}
+    (ha : a ∈ encodeItems H h q ls) (hlink : e.link = a.1.link) (hty : e.type = a.1.type)
+    (hl : a.1.link ≠ none) : PS.isKeyLink (encCand H g h q ls t).P e = true := by
+  rcases items_struct a ha with ⟨n, hn, rfl⟩ | ⟨p, hp, k, hk, rfl⟩
+  · exact absurd rfl hl
+  · have hsub : e.link = some (p.1.id, k.object) := by rw [hlink]; rfl
+    obtain ⟨se, hf, -, hse, -⟩ := find_item (t := t) hcf hcfi hp
+    have hk1 := ((items_ok p hp).2.2.2.2.1 k hk).1
+    have hmem := marks_mono_post (t := t) (H := H) (g := g) (h := h) (q := q) (ls := ls) hb hk1
+    simp only [PS.isKeyLink, hsub, PS.typeOf, hf, Option.map_some, hse]
+    have : e.type = k.type := by rw [hty]; rfl
+    rw [this]
+    simp [hmem]
+
+theorem N_valid {e : Element} (he : e ∈ (encCand H g h q ls t).N) : e.valid = Interval.always := by
+  obtain ⟨n, hn, -, -, -, -, -, hval⟩ := mem_N he
+  obtain ⟨a', ha', rfl⟩ := mem_encode.1 hn
+  exact hval _ (items_home a' ha').2.1
+
+theorem N_tx {e : Element} (he : e ∈ (encCand H g h q ls t).N) : e.tx = ⟨t, none⟩ := by
+  obtain ⟨n, -, -, -, -, -, htx, -⟩ := mem_N he
+  exact htx
+
+/-- The version found for a live id contains the transaction time of a Link that starts at `t`. -/
+theorem within_of_live (hw : WF H g) (hlast : g.lastTx < t) {x : Id} (hx : LiveId H g t h q ls x)
+    (vt : Bool) (hvt : vt = true → x.isHashed = true) {ev : Interval} (hev : ev = Interval.always) :
+    (match Rules.versionAt (encCand H g h q ls t).post x t with
+      | some v => (!vt || ev.sub v.valid) && (⟨t, none⟩ : Interval).sub v.tx
+      | none => false) = true := by
+  obtain ⟨v, hv, hlive, hvid, hm⟩ := versionAt_live (H := H) (g := g) (h := h) (q := q) (ls := ls) hlast hx
+  rw [hv]
+  show ((!vt || ev.sub v.valid) && (⟨t, none⟩ : Interval).sub v.tx) = true
+  have hcont := List.find?_some (by unfold Rules.versionAt at hv; exact hv)
+  simp only [Bool.and_eq_true, beq_iff_eq] at hcont
+  have hstart : v.tx.start ≤ t := by
+    have := hcont.2
+    simp only [Interval.contains, Bool.and_eq_true, decide_eq_true_eq] at this
+    exact this.1
+  have hopen : v.tx.stop = none := by
+    simpa [Element.live, Interval.isOpen] using hlive
+  have htx : (⟨t, none⟩ : Interval).sub v.tx = true := by
+    simp [Interval.sub, hopen, hstart]
+  rw [htx, Bool.and_true]
+  cases vt with
+  | false => simp
+  | true =>
+    have hh := hvt rfl
+    have hva : v.valid = Interval.always := by
+      rcases hm with hm | hm
+      · exact wf_valid_always hw hm (by rw [hvid]; exact hh)
+      · exact N_valid hm
+    simp [hev, hva, Interval.sub, Interval.always]
+
+end ContainHolds2
+
+section ContainHolds3
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+/-- `Containment` of the encoding's candidate. -/
+theorem containment_holds (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) (hrefs : refsLive g H h ls q)
+    (hlast : g.lastTx < t) (hcf : CollisionFree H h q ls) (hcfi : CollisionFreeIn H g h q ls) :
+    Rules.Containment (encCand H g h q ls t) := by
+  intro e he
+  have heN := (List.mem_filter.1 he).1
+  obtain ⟨a, ha, hid, hhome, hty, hlink⟩ := N_item heN
+  have htx := N_tx heN
+  have hv := N_valid heN
+  unfold Rules.exceeded
+  cases hl : e.link with
+  | none => rfl
+  | some p =>
+    obtain ⟨s, o⟩ := p
+    simp only
+    have hal : a.1.link = some (s, o) := by rw [← hlink, hl]
+    obtain ⟨p', hp', rfl⟩ := items_subject_item ha hal
+    have hkey := item_isKeyLink (t := t) hb hcf hcfi ha hlink hty (by rw [hal]; simp)
+    have hsub : (match Rules.versionAt (encCand H g h q ls t).post p'.1.id e.tx.start with
+        | some v => (!true || e.valid.sub v.valid) && e.tx.sub v.tx
+        | none => false) = true := by
+      rw [htx, hv]
+      exact within_of_live hw hlast (liveId_item hp') true (fun _ => (items_home p' hp').2.2) rfl
+    refine List.append_eq_nil_iff.2 ⟨?_, ?_⟩
+    · apply if_pos; exact hsub
+    · cases o with
+      | val w => rfl
+      | ref x =>
+        have hobj : (match Rules.versionAt (encCand H g h q ls t).post x e.tx.start with
+            | some v => (!!PS.isKeyLink (encCand H g h q ls t).P e || e.valid.sub v.valid) && e.tx.sub v.tx
+            | none => false) = true := by
+          rw [htx, hv, hkey]
+          exact within_of_live hw hlast (liveId_object hb hrefs ha hal) (!true) (by intro h'; simp at h') rfl
+        apply if_pos; exact hobj
+
+end ContainHolds3
