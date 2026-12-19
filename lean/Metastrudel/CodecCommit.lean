@@ -577,3 +577,254 @@ theorem find_item (hcf : CollisionFree H h q ls) (hcfi : CollisionFreeIn H g h q
     exact ⟨h2, h3, h4⟩
 
 end FindItem
+
+/-! ## Stage 3: chains of subjects end at an Atom -/
+
+theorem chainAtom_succ : ∀ (S : List Element) (n : Nat) (x : Id), Rules.chainAtom S n x = true →
+    Rules.chainAtom S (n + 1) x = true
+  | S, 0, x, h => by simp [Rules.chainAtom] at h
+  | S, n + 1, x, h => by
+    rw [Rules.chainAtom.eq_2] at h ⊢
+    cases hf : PS.find S x with
+    | none => simp [hf] at h
+    | some e =>
+      simp only [hf] at h ⊢
+      cases hl : e.link with
+      | none => rfl
+      | some p =>
+        obtain ⟨s, o⟩ := p
+        simp only [hl] at h ⊢
+        exact chainAtom_succ S n s h
+
+theorem chainAtom_mono (S : List Element) {n m : Nat} (hnm : n ≤ m) {x : Id}
+    (h : Rules.chainAtom S n x = true) : Rules.chainAtom S m x = true := by
+  induction hnm with
+  | refl => exact h
+  | step _ ih => exact chainAtom_succ S _ x ih
+
+theorem KOk.sub_eq {k : KeyEntry} (hk : KOk k) : ∀ j ∈ k.subs, ∃ m, j = posE m := by
+  obtain ⟨-, -, ⟨h1, -⟩ | ⟨m, h1, -⟩⟩ := hk
+  · intro j hj; rw [h1] at hj; simp at hj
+  · intro j hj; rw [h1] at hj; simp only [List.mem_singleton] at hj; exact ⟨m, hj⟩
+
+
+theorem keyLinkKs_pos_link (H : Bytes → Bytes) (h l : Id) : ∀ (subs : List KeyEntry),
+    (∀ j ∈ subs, ∃ m, j = posE m) → ∀ a ∈ keyLinkKs H h l subs, ∃ o, a.1.link = some (l, o)
+  | [], _, a, ha => by simp [keyLinkKs] at ha
+  | j :: js, hj, a, ha => by
+    obtain ⟨m, rfl⟩ := hj _ List.mem_cons_self
+    simp only [keyLinkKs, keyLinkK, posE, keyLinkKs, List.append_nil, List.mem_append, List.mem_cons,
+      List.not_mem_nil, or_false] at ha
+    rcases ha with rfl | ha
+    · exact ⟨_, rfl⟩
+    · exact keyLinkKs_pos_link H h l js (fun j' hj' => hj j' (List.mem_cons_of_mem _ hj')) a ha
+
+section Chain
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+/-- An item that links from `s`: its chain is one step longer than the subject's. -/
+theorem chain_of_link (hcf : CollisionFree H h q ls) (hcfi : CollisionFreeIn H g h q ls)
+    {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) {s : Id} {o : Metastrudel.Term} {d : Nat}
+    (hl : a.1.link = some (s, o)) (hs : Rules.chainAtom (encCand H g h q ls t).P d s = true) :
+    Rules.chainAtom (encCand H g h q ls t).P (d + 1) a.1.id = true := by
+  obtain ⟨se, hf, -, -, hsl⟩ := find_item (t := t) hcf hcfi ha
+  rw [Rules.chainAtom.eq_2]
+  simp only [hf]
+  rw [hl] at hsl
+  simp only [hsl]
+  exact hs
+
+theorem chain_atom (hcf : CollisionFree H h q ls) (hcfi : CollisionFreeIn H g h q ls)
+    {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) (hl : a.1.link = none) :
+    Rules.chainAtom (encCand H g h q ls t).P 1 a.1.id = true := by
+  obtain ⟨se, hf, -, -, hsl⟩ := find_item (t := t) hcf hcfi ha
+  rw [Rules.chainAtom.eq_2]
+  simp only [hf]
+  rw [hl] at hsl
+  simp only [hsl]
+
+theorem keyLinkKs_chain (hcf : CollisionFree H h q ls) (hcfi : CollisionFreeIn H g h q ls) (s : Id) (d : Nat)
+    (hs : Rules.chainAtom (encCand H g h q ls t).P d s = true) : ∀ (es : List KeyEntry), (∀ k ∈ es, KOk k) →
+    (∀ a ∈ keyLinkKs H h s es, a ∈ encodeItems H h q ls) →
+    ∀ a ∈ keyLinkKs H h s es, Rules.chainAtom (encCand H g h q ls t).P (d + 2) a.1.id = true
+  | [], _, _ => by simp [keyLinkKs]
+  | e :: es, hk, hin => by
+    intro a ha
+    simp only [keyLinkKs, List.mem_append] at ha
+    rcases ha with ha | ha
+    · obtain ⟨t', o, subs⟩ := e
+      simp only [keyLinkK, List.mem_cons] at ha
+      have hek : KOk ⟨t', o, subs⟩ := hk _ List.mem_cons_self
+      have hl : Rules.chainAtom (encCand H g h q ls t).P (d + 1) (keyLinkId H s ⟨t', o, subs⟩) = true :=
+        chain_of_link hcf hcfi (hin (⟨⟨keyLinkId H s ⟨t', o, subs⟩, h, t', some (s, o), some Interval.always⟩, subs⟩ :
+          NewElement × List KeyEntry) (by simp [keyLinkKs, keyLinkK])) rfl hs
+      rcases ha with rfl | ha
+      · exact chainAtom_succ _ _ _ hl
+      · obtain ⟨o', ho'⟩ := keyLinkKs_pos_link H h (keyLinkId H s ⟨t', o, subs⟩) subs
+          (fun j hj => hek.sub_eq j hj) a ha
+        exact chain_of_link hcf hcfi (hin a (by simp [keyLinkKs, keyLinkK, ha])) ho' hl
+    · exact keyLinkKs_chain hcf hcfi s d hs es (fun k h' => hk k (List.mem_cons_of_mem _ h'))
+        (fun a' ha' => hin a' (by simp [keyLinkKs, ha'])) a ha
+
+end Chain
+
+section Chain3
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+/-- Every emitted Element has a subject chain of at most three steps ending at an Atom. -/
+theorem item_chain (hcf : CollisionFree H h q ls) (hcfi : CollisionFreeIn H g h q ls)
+    {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) :
+    Rules.chainAtom (encCand H g h q ls t).P 3 a.1.id = true := by
+  obtain ⟨n, hn, ha'⟩ := List.mem_flatMap.1 ha
+  have hnf := nf_encode H h q ls n hn
+  obtain ⟨tt, es⟩ := n
+  obtain ⟨-, -, -, -, hL, hent, -⟩ := NodeForm.props hnf
+  have hmem : ∀ b ∈ nodeKs H h (tt, es), b ∈ encodeItems H h q ls := fun b hb => List.mem_flatMap.2 ⟨_, hn, hb⟩
+  have hatom : (⟨contentId H h tt es, h, tt, none, some Interval.always⟩, es) ∈ encodeItems H h q ls :=
+    hmem _ (by simp [nodeKs])
+  have h1 := chain_atom (t := t) hcf hcfi hatom rfl
+  simp only [nodeKs, List.mem_cons] at ha'
+  rcases ha' with rfl | ha'
+  · exact chainAtom_mono _ (by omega) h1
+  · refine keyLinkKs_chain hcf hcfi _ 1 h1 es (fun k hk => ?_) (fun b hb => hmem b (by simp [nodeKs, hb])) a ha'
+    obtain ⟨h1, h2⟩ := hent k hk
+    rcases h2 with ⟨h3, h4, h5⟩ | ⟨m, h3, h4, h5, h6⟩
+    · exact ⟨(hL _ h1).1, (hL _ h1).2, .inl ⟨h3, h4, h5⟩⟩
+    · exact ⟨(hL _ h1).1, (hL _ h1).2, .inr ⟨m, h3, h4, h5, h6⟩⟩
+
+end Chain3
+
+/-! ## Stage 3: `DanglingRef` -/
+
+set_option maxRecDepth 100000 in
+theorem qVocab_in_base : qVocabIds.all (fun x => base.any (·.id == x)) = true := by decide +kernel
+
+set_option maxRecDepth 100000 in
+theorem shapeIds_in_base : shapeIds.all (fun x => base.any (·.id == x)) = true := by decide +kernel
+
+section Dangling
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem has_of_mem_P {x : Id} {e : Element} (he : e ∈ (encCand H g h q ls t).P) (hid : e.id = x) :
+    PS.has (encCand H g h q ls t).P x = true :=
+  List.any_eq_true.2 ⟨e, he, by simp [hid]⟩
+
+theorem has_of_live {x : Id} (hx : ∃ e ∈ g, e.live = true ∧ e.id = x) :
+    PS.has (encCand H g h q ls t).P x = true := by
+  obtain ⟨e, he, hl, hid⟩ := hx
+  exact has_of_mem_P (by rw [encCand_P]; exact List.mem_append_left _ (List.mem_filter.2 ⟨he, hl⟩)) hid
+
+theorem has_of_base (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) {x : Id}
+    (hx : base.any (·.id == x) = true) : PS.has (encCand H g h q ls t).P x = true := by
+  obtain ⟨b, hbm, hbid⟩ := List.any_eq_true.1 hx
+  simp only [beq_iff_eq] at hbid
+  have hf := find_base (t := t) (h := h) (q := q) (ls := ls) hw hb hbm
+  unfold PS.find at hf
+  exact has_of_mem_P (List.mem_of_find?_eq_some hf) hbid
+
+theorem has_of_InI {x : Id} (hx : InI H h (encodeNodes H h q ls) x) :
+    PS.has (encCand H g h q ls t).P x = true := by
+  obtain ⟨n, hn, rfl⟩ := hx
+  have hi : (atomOf H h n, n.2) ∈ encodeItems H h q ls :=
+    List.mem_flatMap.2 ⟨n, hn, by simp [nodeKs, atomOf]⟩
+  exact has_post_of_item hi
+
+theorem InI_of_local {l : Local} (hl : l ∈ ls) : InI H h (encodeNodes H h q ls) (localId H h l) := by
+  cases l with
+  | pred a b =>
+    exact ⟨(Q.Pred, [⟨Q.symbol, .val (strV a), []⟩, ⟨Q.arity, .val (.int b), []⟩]),
+      List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hl, by simp [localNs]⟩)), rfl⟩
+  | sym a =>
+    exact ⟨(Q.Sym, [⟨Q.symbol, .val (strV a), []⟩]),
+      List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hl, by simp [localNs]⟩)), rfl⟩
+
+/-- The object of an emitted Link is present after the commit. -/
+theorem has_object (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) (hrefs : refsLive g H h ls q)
+    {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) {s x : Id}
+    (hl : a.1.link = some (s, .ref x)) : PS.has (encCand H g h q ls t).P x = true := by
+  rcases items_closed ha hl with hx | hx | hx
+  · exact has_of_InI hx
+  · by_cases hloc : x ∈ ls.map (localId H h)
+    · obtain ⟨l, hl', rfl⟩ := List.mem_map.1 hloc
+      exact has_of_InI (InI_of_local hl')
+    · exact has_of_live (hrefs x hx hloc)
+  · exact has_of_base hw hb (List.all_eq_true.1 shapeIds_in_base x hx)
+
+end Dangling
+
+set_option maxRecDepth 100000 in
+theorem base_nodup : base.Nodup := by decide +kernel
+
+set_option maxRecDepth 100000 in
+theorem base_length : 3 ≤ base.length := by decide +kernel
+
+section Dangling2
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem P_length (hb : ∀ e ∈ base, e ∈ g) : 3 ≤ (encCand H g h q ls t).P.length := by
+  have hsub : base ⊆ (encCand H g h q ls t).P := by
+    intro b hbm
+    rw [encCand_P]
+    exact List.mem_append_left _ (List.mem_filter.2 ⟨hb b hbm, base_live hbm⟩)
+  exact Nat.le_trans base_length (base_nodup.length_le_of_subset hsub)
+
+end Dangling2
+
+section Dangling3
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem items_subject_item {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) {s : Id}
+    {o : Metastrudel.Term} (hl : a.1.link = some (s, o)) : ∃ p ∈ encodeItems H h q ls, p.1.id = s := by
+  rcases items_struct a ha with ⟨n, -, rfl⟩ | ⟨p, hp, k, -, rfl⟩
+  · simp [atomOf] at hl
+  · simp only [linkOf, Option.some.injEq, Prod.mk.injEq] at hl
+    exact ⟨p, hp, hl.1⟩
+
+/-- `DanglingRef` of the encoding's candidate. -/
+theorem danglingRef_holds (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) (hrefs : refsLive g H h ls q)
+    (hlib : liveLibrary g h) (hcf : CollisionFree H h q ls) (hcfi : CollisionFreeIn H g h q ls) :
+    Rules.DanglingRef (encCand H g h q ls t) := by
+  intro e he _
+  obtain ⟨a, ha, hid, hhome, hty, hlink⟩ := N_item he
+  have hP3 := P_length (H := H) (g := g) (h := h) (q := q) (ls := ls) (t := t) hb
+  unfold Rules.danglingOf
+  rw [List.append_eq_nil_iff]
+  constructor
+  · rw [List.filter_eq_nil_iff]
+    intro x hx
+    suffices PS.has (encCand H g h q ls t).P x = true by simp [this]
+    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with (rfl | rfl) | hx
+    · rw [hty]
+      exact has_of_base hw hb (List.all_eq_true.1 qVocab_in_base _ (items_shipped a ha))
+    · rw [hhome, (items_home a ha).1]
+      exact has_of_live (by obtain ⟨b, hbg, hl, hbid, -⟩ := hlib; exact ⟨b, hbg, hl, hbid⟩)
+    · cases hl : e.link with
+      | none => rw [hl] at hx; simp at hx
+      | some p =>
+        obtain ⟨s, o⟩ := p
+        rw [hl] at hx
+        have hal : a.1.link = some (s, o) := by rw [← hlink, hl]
+        obtain ⟨p', hp', rfl⟩ := items_subject_item ha hal
+        cases o with
+        | ref y =>
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+          rcases hx with rfl | rfl
+          · exact has_post_of_item hp'
+          · exact has_object hw hb hrefs ha hal
+        | val v =>
+          simp only [List.mem_singleton] at hx
+          subst hx
+          exact has_post_of_item hp'
+  · cases hl : e.link with
+    | none => rfl
+    | some p =>
+      obtain ⟨s, o⟩ := p
+      have hal : a.1.link = some (s, o) := by rw [← hlink, hl]
+      obtain ⟨p', hp', rfl⟩ := items_subject_item ha hal
+      have hch := chainAtom_mono (encCand H g h q ls t).P (m := (encCand H g h q ls t).P.length + 1)
+        (by omega) (item_chain (t := t) hcf hcfi hp')
+      simp only [has_post_of_item hp', hch]
+      rfl
+
+end Dangling3
