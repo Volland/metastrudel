@@ -1277,5 +1277,42 @@ theorem retract_commit_ok {clock : Timestamp} (hw : WF H g) (hHC : HomeClosed g 
   exact ⟨_, rfl⟩
 
 end RetractRules2
+
+section RetractDecode
+variable {H : Bytes → Bytes} {g : Graph} {h root : Id}
+
+/-- The home's elements that survive the cascade. -/
+def keepCS (g : Graph) (h root : Id) (e : Element) : Bool := !(CS g h root).contains e.id
+
+include H in
+/-- A program of the home that the retraction does not touch is read alike from the home and from the
+home without the cascaded Elements, at every fuel. -/
+theorem decAgree_retract (hw : WF H g) (hHC : HomeClosed g h) (hRU : RootUnreferenced g h root)
+    (hroot : ∃ e, findEl (homed g h) root = some e ∧ e.link = none)
+    (HY : RetractHyp g h root) (r' : Id) :
+    DecAgree (fun z => z ∉ CS g h root)
+      ⟨H, h, (homed g h).filter (keepCS g h root), r'⟩ ⟨H, h, homed g h, r'⟩ := by
+  have hsv := survive hw hHC hRU hroot HY.shallow
+  refine ⟨⟨rfl, rfl, rfl⟩, fun p x ts hx => ?_, fun p x ts t es hx hr => ?_⟩
+  · show readNode H h _ p x ts = readNode H h _ p x ts
+    refine readNode_filter (keep := keepCS g h root) (fun e he hid => ?_) (fun y hy e he hes => ?_)
+    · simpa [keepCS, hid] using hx
+    · have hyN : y ∉ CS g h root := by
+        rcases hy with rfl | ⟨l, hl, hls, rfl⟩
+        · exact hx
+        · exact hsv l (List.mem_filter.2 ⟨(mem_homed hl).1, (mem_homed hl).2.1⟩) x hls hx
+      have := hsv e (List.mem_filter.2 ⟨(mem_homed he).1, (mem_homed he).2.1⟩) y hes hyN
+      simpa [keepCS] using this
+  · intro e' he' z hz
+    obtain ⟨l, hl, hls, hlo⟩ := readNode_objs hr e' he'
+    have hlg := mem_homed hl
+    have hlL : l ∈ g.liveSet := List.mem_filter.2 ⟨hlg.1, hlg.2.1⟩
+    have hobj : l.object? = some (.ref z) := by rw [hlo, hz]
+    intro hzC
+    have hzR := HY.shallow l hlL z hobj hzC
+    exact no_link_names_RS hw hHC hRU hroot hlL hzR hobj hls
+      (fun hxR => hx (RS_sub_CS hroot x hxR))
+
+end RetractDecode
 end RetractRules
 end Metastrudel.Query
