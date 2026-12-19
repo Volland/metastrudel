@@ -411,3 +411,14 @@ Reading `decode` and the cascade lemmas for the plan above found three things to
 - **Sub-type acyclicity needs monotonicity.** `SubCycle` of `P = G ∖ C` follows from `WF g` once `descends P ⊆ descends G` is shown: a smaller set of `sub_of` edges and a different fuel (`reachFrom_fuel` of `CodecCommit.lean` covers the fuel; reachability is monotone in the edge set, to be added).
 
 Order of work: the fuel-independence lemma, then the locality of `readNode` and `keyChildren` over the cone, then stage A.
+
+### 3.7, a shorter route and two more hypotheses (2026-12-19)
+
+Working through `readNode` shows the proof does not need `keyReach`, `shared` or the cone. `unpinned` already leaves a fixpoint: no live Link with its subject outside `R` names a node of `R` other than the root, nobody outside `R` is homed in or typed by one, and `RootUnreferenced` covers the root. So for every id `x ∉ C`, every live Element with subject `x` survives the cascade, and `findEl` on `x` finds the same Element. Every id the decoder reads from `r'` (a program outside `R`, since `r' ∈ others ⊆ shared`) is `r'` or the object of a key Link of a node already read, so it is outside `R` too. Hence `readNode`, `readSubs` and every decoder read the same data from `G = homed g h` and from `G' = homed g' h = G.filter (id ∉ C)`, and `decode H h r' G'` is `decode H h r' G` computed at a smaller fuel.
+
+That leaves two statement gaps, both of the kind the earlier proofs found:
+
+- **A cascade past the nodes.** `unpinned` guards the nodes of `R`, not the Links the cascade adds. A live Link whose object is a Link that hangs on a retracted node is itself cascaded, even when its subject is a survivor (a key Link of another program would then be removed with no `key-stable` check on the survivor's side beyond the one rule). Add `CascadeShallow g R`: `cascade g R` is `R` and the live Links with a subject or an object in `R` (no second round).
+- **Fuel and cycles.** The fuel of `decode` is the list length, so the shorter list may run out where the longer does not, unless the walk repeats no node on a path. A repeat means a hash cycle, which `WF g` does not exclude, and then the two decodes can report different errors. Prove the decode half for the programs that decode in `g` (`decode … g = .ok p → decode … g' = .ok p`: a successful walk repeats no node, so its depth is at most the number of nodes it reads, all in `G'`); leave an error result of the other programs to the differential tests, as the spec's scenario "other programs decode unchanged" is about programs that decode.
+
+Order of work: `cascade_mem_cases` (a retracted id is in `R` or hangs on `C`), then the survival lemma (`x ∉ C` keeps its links), then agreement of `readNode` on `G`/`G'`, then the fuel lemma for the success case, then the commit rules.
