@@ -1279,7 +1279,7 @@ theorem retract_commit_ok {clock : Timestamp} (hw : WF H g) (hHC : HomeClosed g 
 end RetractRules2
 
 section RetractDecode
-variable {H : Bytes → Bytes} {g : Graph} {h root : Id}
+variable {H : Bytes → Bytes} {g : Graph} {h root : Id} {N : Id → Prop} {c1 c2 : Ctx}
 
 /-- The home's elements that survive the cascade. -/
 def keepCS (g : Graph) (h root : Id) (e : Element) : Bool := !(CS g h root).contains e.id
@@ -1312,6 +1312,202 @@ theorem decAgree_retract (hw : WF H g) (hHC : HomeClosed g h) (hRU : RootUnrefer
     have hzR := HY.shallow l hlL z hobj hzC
     exact no_link_names_RS hw hHC hRU hroot hlL hzR hobj hls
       (fun hxR => hx (RS_sub_CS hroot x hxR))
+
+/-- `decodeWalk` at an explicit fuel. -/
+def walkAt (H : Bytes → Bytes) (h root : Id) (g : List Element) (F : Nat) : Except CodecError (List Clause) := do
+  let notProg : CodecError := ⟨.notAProgram, .id root, "not a q:Program of the home"⟩
+  let some e := findEl g root | throw notProg
+  unless e.type == Q.Program && e.home == h && e.link.isNone do throw notProg
+  let c : Ctx := ⟨H, h, g, root⟩
+  let (_, es) ← c.read root root [Q.Program]
+  (← seq root Q.clause es).mapM fun o => do
+    decClauseNode c F (maxDepth + 1) root (← refOf root o) Q.Clause
+
+theorem decodeWalk_eq (H : Bytes → Bytes) (h root : Id) (g : List Element) :
+    decodeWalk H h root g = walkAt H h root g (g.length + 1) := rfl
+
+/-- The part of `walkAt` after the checks of the root. -/
+def walkBody (c : Ctx) (F : Nat) : Except CodecError (List Clause) := do
+  let (_, es) ← c.read c.root c.root [Q.Program]
+  (← seq c.root Q.clause es).mapM fun o => do
+    decClauseNode c F (maxDepth + 1) c.root (← refOf c.root o) Q.Clause
+
+def notProgErr (root : Id) : CodecError := ⟨.notAProgram, .id root, "not a q:Program of the home"⟩
+
+theorem walkAt_eq (H : Bytes → Bytes) (h root : Id) (g : List Element) (F : Nat) :
+    walkAt H h root g F = (match findEl g root with
+      | none => Except.error (notProgErr root)
+      | some e => if (e.type == Q.Program && e.home == h && e.link.isNone) = true
+          then walkBody ⟨H, h, g, root⟩ F else Except.error (notProgErr root)) := by
+  unfold walkAt
+  cases findEl g root with
+  | none => rfl
+  | some e =>
+    by_cases hc : (e.type == Q.Program && e.home == h && e.link.isNone) = true
+    · simp only [hc, ite_true]; rfl
+    · simp only [hc, Bool.false_eq_true, ite_false]; rfl
+
+theorem walkBody_agree (hA : DecAgree N c1 c2) (h1 : c1.root = c2.root) (hr : N c2.root) (F : Nat) :
+    walkBody c1 F = walkBody c2 F := by
+  unfold walkBody
+  rw [h1, show c1.read c2.root c2.root [Q.Program] = c2.read c2.root c2.root [Q.Program] from hA.read _ _ _ hr]
+  cases hrd : c2.read c2.root c2.root [Q.Program] with
+  | error e => simp only [bind, Except.bind]
+  | ok r =>
+    obtain ⟨t', es⟩ := r
+    have hes := hA.objs _ _ _ t' es hr hrd
+    simp only [bind, Except.bind]
+    cases h2 : seq c2.root Q.clause es with
+    | error e => rfl
+    | ok os =>
+      try dsimp only
+      have key := mapM_ref_agree (F1 := fun y => decClauseNode c1 F (maxDepth + 1) c2.root y Q.Clause)
+        (F2 := fun y => decClauseNode c2 F (maxDepth + 1) c2.root y Q.Clause)
+        (fun y hy => decClauseNode_agree hA F (maxDepth + 1) c2.root y Q.Clause hy) hes h2
+      simp only [Except.bind] at key
+      rw [key]
+
+/-- The walk from a program outside the cascade reads the same from the home and from the home
+without the cascaded Elements, at every fuel. -/
+theorem walkAt_agree (hw : WF H g) (hHC : HomeClosed g h) (hRU : RootUnreferenced g h root)
+    (hroot : ∃ e, findEl (homed g h) root = some e ∧ e.link = none)
+    (HY : RetractHyp g h root) {r' : Id} (hr' : r' ∉ CS g h root) (F : Nat) :
+    walkAt H h r' ((homed g h).filter (keepCS g h root)) F = walkAt H h r' (homed g h) F := by
+  have hA := decAgree_retract (H := H) hw hHC hRU hroot HY r'
+  have hfind : findEl ((homed g h).filter (keepCS g h root)) r' = findEl (homed g h) r' := by
+    refine findEl_filter _ (fun e he hid => ?_)
+    simpa [keepCS, hid] using hr'
+  rw [walkAt_eq, walkAt_eq, hfind]
+  cases findEl (homed g h) r' with
+  | none => rfl
+  | some e =>
+    by_cases hc : (e.type == Q.Program && e.home == h && e.link.isNone) = true
+    · simp only [hc, ite_true]
+      exact walkBody_agree hA rfl hr' F
+    · simp only [hc, Bool.false_eq_true, ite_false]
+
+theorem filterMapM_congr_ok {α β : Type} {f f' : α → Except CodecError (Option β)} :
+    ∀ (l : List α), (∀ a ∈ l, f a = f' a) → l.filterMapM f = l.filterMapM f'
+  | [], _ => by simp only [List.filterMapM_nil]
+  | a :: l, h => by
+    simp only [List.filterMapM_cons]
+    rw [h a List.mem_cons_self, filterMapM_congr_ok l (fun b hb => h b (List.mem_cons_of_mem _ hb))]
+
+theorem readLocal_agree (H : Bytes → Bytes) (h : Id) (G G' : List Element) (x : Id)
+    (hfind : findEl G' x = findEl G x) (hread : ∀ ts, readNode H h G' x x ts = readNode H h G x x ts) :
+    readLocal H h G' x = readLocal H h G x := by
+  unfold readLocal
+  rw [hfind]
+  cases findEl G x with
+  | none => rfl
+  | some e =>
+    by_cases hc : (e.home == h && e.link.isNone && (e.type == Q.Pred || e.type == Q.Sym)) = true
+    · simp only [hc, ite_true]
+      rw [hread]
+    · simp only [hc, Bool.false_eq_true, ite_false]
+
+theorem checkDecoded_agree (H : Bytes → Bytes) (h r : Id) (G G' : List Element) (q : Program)
+    (hfind : ∀ z ∈ q.refs, findEl G' z = findEl G z)
+    (hread : ∀ z ∈ q.refs, ∀ ts, readNode H h G' z z ts = readNode H h G z z ts) :
+    checkDecoded H h r G' q = checkDecoded H h r G q := by
+  have hl : localsOf H h G' q = localsOf H h G q := by
+    unfold localsOf
+    refine filterMapM_congr_ok _ (fun z hz => ?_)
+    exact readLocal_agree H h G G' z (hfind z ((List.mem_eraseDups.1 hz))) (hread z (List.mem_eraseDups.1 hz))
+  unfold checkDecoded
+  rw [hl]
+
+/-- A program of the home that the retraction does not touch decodes alike from the home and from the
+home without the cascaded Elements, given that its walk fits the shorter list and that every id its
+decoded program refers to survives. -/
+theorem decode_retract_agree (hw : WF H g) (hHC : HomeClosed g h) (hRU : RootUnreferenced g h root)
+    (hroot : ∃ e, findEl (homed g h) root = some e ∧ e.link = none)
+    (HY : RetractHyp g h root) {r' : Id} (hr' : r' ∉ CS g h root)
+    (hfit : walkAt H h r' (homed g h) (((homed g h).filter (keepCS g h root)).length + 1) =
+      walkAt H h r' (homed g h) ((homed g h).length + 1))
+    (hrefs : ∀ cs, walkAt H h r' (homed g h) ((homed g h).length + 1) = .ok cs →
+      ∀ z ∈ (Program.mk cs).refs, z ∉ CS g h root) :
+    decode H h r' ((homed g h).filter (keepCS g h root)) = decode H h r' (homed g h) := by
+  have hA := decAgree_retract (H := H) hw hHC hRU hroot HY r'
+  have hfind : ∀ z, z ∉ CS g h root → findEl ((homed g h).filter (keepCS g h root)) z = findEl (homed g h) z := by
+    intro z hz
+    refine findEl_filter _ (fun e he hid => ?_)
+    simpa [keepCS, hid] using hz
+  unfold decode decodeAll
+  rw [decodeWalk_eq, decodeWalk_eq, walkAt_agree hw hHC hRU hroot HY hr', hfit]
+  cases hwk : walkAt H h r' (homed g h) ((homed g h).length + 1) with
+  | error e => rfl
+  | ok cs =>
+    simp only [bind, Except.bind]
+    rw [checkDecoded_agree H h r' (homed g h) _ ⟨cs⟩ (fun z hz => hfind z (hrefs cs hwk z hz))
+      (fun z hz ts => hA.read z z ts (hrefs cs hwk z hz))]
+
+theorem homed_eq_liveSet (g : Graph) (h : Id) : homed g h = g.liveSet.filter (fun e => e.home == h) := by
+  unfold homed Graph.liveSet
+  rw [List.filter_filter]
+  apply List.filter_congr
+  intro e _
+  exact Bool.and_comm _ _
+
+include H in
+theorem homed_post {d : Delta} {t : Timestamp} (hr : retractProgram H h root (homed g h) = .ok d) :
+    homed (mkCand H g d t).post h = (homed g h).filter (keepCS g h root) := by
+  have h1 : (mkCand H g d t).post = g.map (closeAt (mkCand H g d t).C t) ++ (mkCand H g d t).N := rfl
+  rw [h1, cand_N hr, List.append_nil, homed_eq_liveSet, homed_eq_liveSet, live_closeAt, List.filter_filter,
+    List.filter_filter]
+  apply List.filter_congr
+  intro e _
+  have hc : (mkCand H g d t).C.contains e.id = (CS g h root).contains e.id := by
+    apply Bool.eq_iff_iff.2
+    simp only [List.contains_iff_mem]
+    exact cand_C hr e.id
+  simp only [keepCS, hc, Bool.and_comm]
+
+theorem prog_not_CS (hw : WF H g) (hroot : ∃ e, findEl (homed g h) root = some e ∧ e.link = none)
+    {r' : Id} (hne : r' ≠ root) (hlive : isLiveProgram g h r')
+    (hlinkless : ∀ e ∈ g.liveSet, e.type = Q.Program → e.link = none) : r' ∉ CS g h root := by
+  obtain ⟨e, heg, hel, hid, hhome, hty⟩ := hlive
+  have heL : e ∈ g.liveSet := List.mem_filter.2 ⟨heg, hel⟩
+  have hl := hlinkless e heL hty
+  have heH : e ∈ homed g h := mem_homed_of heg hel hhome
+  have hot : r' ∈ othersOf h root (homed g h) := by
+    unfold othersOf
+    refine List.mem_map.2 ⟨e, List.mem_filter.2 ⟨heH, ?_⟩, hid⟩
+    simp [hel, hty, hhome, hl, hid, hne]
+  have hnR := other_not_retracted hne hot
+  intro hC
+  rcases CS_cases hroot r' hC with h1 | ⟨l, hlL, hlid, s', o', hlk, -⟩
+  · exact hnR h1
+  · have := live_unique hw hlL heL (by rw [hlid, hid])
+    rw [← this] at hl
+    rw [hl] at hlk
+    cases hlk
+
+-- @tg: implements:: [[openspec:query-codec#Retracting a stored query]]
+-- @tg: verifies:: [[openspec:query-codec#Retracting a stored query]] {level: proof}
+/-- `retractProgram_commits`: the retraction of a stored program commits, and every other live program of
+its home decodes as before. Beyond the hypotheses of the statement it assumes `RetractHyp`, that a
+`q:Program` Element is an Atom, that the walk of each other program fits the list that remains
+(`hfit`: more fuel does not change it), and that the ids its decoded program refers to survive
+(`hrefs`). -/
+theorem retractProgram_commits {clock : Timestamp} {d : Delta} (hw : WF H g) (hHC : HomeClosed g h)
+    (hRU : RootUnreferenced g h root) (hlive : isLiveProgram g h root)
+    (hr : retractProgram H h root (homed g h) = .ok d) (HY : RetractHyp g h root)
+    (hlinkless : ∀ e ∈ g.liveSet, e.type = Q.Program → e.link = none)
+    (hfit : ∀ r', r' ≠ root → isLiveProgram g h r' →
+      walkAt H h r' (homed g h) (((homed g h).filter (keepCS g h root)).length + 1) =
+        walkAt H h r' (homed g h) ((homed g h).length + 1))
+    (hrefs : ∀ r', r' ≠ root → isLiveProgram g h r' → ∀ cs,
+      walkAt H h r' (homed g h) ((homed g h).length + 1) = .ok cs → ∀ z ∈ (Program.mk cs).refs, z ∉ CS g h root) :
+    ∃ g' r, commit H g d clock = .ok (g', r) ∧
+      ∀ r', r' ≠ root → isLiveProgram g h r' → decode H h r' (homed g' h) = decode H h r' (homed g h) := by
+  obtain ⟨⟨e, he, -, -, -, hel⟩, -⟩ := retractProgram_ok hr
+  have hroot : ∃ e, findEl (homed g h) root = some e ∧ e.link = none := ⟨e, he, hel⟩
+  obtain ⟨r, hc⟩ := retract_commit_ok hr hroot (clock := clock) hw hHC hRU HY
+  refine ⟨_, r, hc, fun r' hne hl => ?_⟩
+  rw [homed_post (H := H) (t := txTime g clock) hr]
+  exact decode_retract_agree hw hHC hRU hroot HY (prog_not_CS hw hroot hne hl hlinkless)
+    (hfit r' hne hl) (hrefs r' hne hl)
 
 end RetractDecode
 end RetractRules

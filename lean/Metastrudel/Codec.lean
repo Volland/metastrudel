@@ -2987,14 +2987,7 @@ the root, say) would be cascaded with it, and a key Link that way fails with
 def RootUnreferenced (g : Graph) (h root : Id) : Prop :=
   ∀ e ∈ g, e.live = true → e.home = h → e.object? = some (.ref root) → e.subject? = some root
 
--- Tracked exception (task 3.7): states [[openspec:query-codec#Retracting a stored query]]; no `verifies` edge until proved.
-/-- Left open (task 3.7). -/
-theorem retractProgram_commits {g : Graph} {root : Id} {d : Delta} {t : Timestamp} :
-    WF blake3 g → HomeClosed g h → RootUnreferenced g h root → isLiveProgram g h root →
-    retractProgram blake3 h root (homed g h) = .ok d →
-    ∃ g' r, commit blake3 g d t = .ok (g', r) ∧
-      ∀ r', r' ≠ root → isLiveProgram g h r' →
-        decode blake3 h r' (homed g' h) = decode blake3 h r' (homed g h) := sorry
+-- `retractProgram_commits` is proved in `Metastrudel/CodecRetract.lean`, after the kernel rules and the cascade it reads.
 
 end
 
