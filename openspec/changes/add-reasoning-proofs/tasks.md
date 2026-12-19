@@ -23,4 +23,4 @@
 
 ## 5. Close
 
-- [ ] 5.1 Run `lake build`, `scripts/sorry-count.sh` (lower `lean/.sorry-baseline` with each proof), `openspec validate add-reasoning-proofs --strict`, `tg check` and `tg ontology check`.
+- [x] 5.1 Run `lake build`, `scripts/sorry-count.sh` (lower `lean/.sorry-baseline` with each proof), `openspec validate add-reasoning-proofs --strict`, `tg check` and `tg ontology check`. _Done (2026-12-19): `lake build` passes (244 jobs), the `sorry` count is 7 against a baseline of 7 (it was 10 before this change), strict validation, `tg check` and `tg ontology check` pass, and `tg trace reasoning --gaps` reports 65 of 65._
