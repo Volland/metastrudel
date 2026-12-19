@@ -44,6 +44,16 @@ The simulation of 2.4 does not change; `not` adds five pieces, in this order.
 
 Estimated 400 lines. The negation-free theorem stays valid throughout.
 
+### Plan for Calls in plans (tasks 3.1 to 3.3), written 2026-12-19
+
+M3's `Safe`, planner and `run` refuse a Call (`noCall_of_safe`), so `plan_preserves_answers` is the Call-free case. Three steps, each leaving `lake build` green.
+
+1. **3.1, the statement.** `Goal.call (pred) (args) (scope : ScopeRef := .all)`, set by `Goal.flatten` as for `Match.scope`; `Interp := Scope → Id → List Term → Prop` (the `ScopedInterp` of `Datalog/Semantics.lean`, so `toInterp` fits); `SatGoal`'s Call case `∃ sc ts, scope.resolve σ s = some sc ∧ args.mapM (·.get σ) = some ts ∧ I sc p ts`; `noCalls := fun _ _ _ => False`. About 50 uses in `Eval.lean` (`decEq`, `hash`, `vars`, `inst`, `ofCall`, `annotate`, `flatten_sat`) and 44 in `Plan.lean`. The Datalog proofs of 2.x use `noCalls` only as a constant, so they recompile.
+2. **3.2, the planner.** A Call step cannot enumerate a Prop, so `run` takes `facts : Scope → Id → List (List Term)` and `I sc p ts := ts ∈ facts sc p` (finite, as the executor's one solve per Call and scope gives). `Step.call goalIx p args scope`: `runSteps` binds the argument slots to each tuple (as `bindMatch` binds a Match), `eligible` needs the scope variables bound and no more, `runBinds` is the argument variables, `checkSteps` and `greedy` get a Call case. `SafeGoal` accepts a Call with free arguments. Re-prove what assumes no Call: `noCall_of_safe` goes, `safe_has_plan_of_noCalls` and `run_iff_isAnswer'` take the Call case beside the Match case, whose lemmas (`bindSlot_complete`, `Ext`) they reuse.
+3. **3.3, the theorem.** `plan_preserves_answers_calls` for a finite `facts`, with `plan_preserves_answers` its instance for `facts := fun _ _ => []`. The Rust planner needs no change if the vectors keep no Call steps (check `crates/metastrudel-query/tests/calls.rs`).
+
+Cost: 1500 to 2500 lines changed or added, mostly in step 2. Do 3.1 first and commit; the rest follows only if 3.1 leaves the build green without reopening proofs.
+
 ## Risks
 
 - A third mismatch may appear while proving E, as `cmpFirst` and the two above did. Each is fixed by a hypothesis or a corrected definition, recorded here and in `tg.md/decisions.md`.
