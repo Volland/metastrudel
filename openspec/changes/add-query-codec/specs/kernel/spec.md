@@ -16,6 +16,10 @@ Verification: proof (`prelude_wf`, `base_wf`); unit.
 - **WHEN** a new store is opened
 - **THEN** ids 29 to 33 are the Atoms `min_value`, `max_value`, `one_of`, `length` and `pattern`, of declared type LinkType and home Root, and id 34 is reserved until M6 (no Element has it before then)
 
+#### Scenario: External predicate link type is in the prelude
+- **WHEN** a new store is opened
+- **THEN** id 34 is the Atom `external`, of declared type LinkType and home Root
+
 #### Scenario: Fresh store has the shipped vocabularies
 - **WHEN** a new store is opened
 - **THEN** `q:Program` is readable by id 32769 with declared type Type and home Root, and its Layer is Schema
