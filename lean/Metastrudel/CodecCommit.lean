@@ -1,5 +1,6 @@
 import Metastrudel.Codec
 import Metastrudel.Laws
+import Metastrudel.CodecClosure
 
 /-!
 # Encoded programs commit (task 3.6), stage 1: the candidate
@@ -514,3 +515,65 @@ theorem find_base {H : Bytes → Bytes} {g : Graph} (hw : WF H g) (hb : ∀ e �
   have hy1 := List.mem_of_find?_eq_some hy
   have hy2 : y.id = b.id := by simpa using List.find?_some hy
   rw [hy, live_unique hw hy1 hbl hy2]
+
+/-! ## Stage 3: every encoded id is present after the commit -/
+
+section Present
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem mkCand_N_or_live (ns : List NewElement) {n : NewElement} (hn : n ∈ ns) :
+    (∃ e ∈ (mkCand H g (asserts ns) t).N, e.id = n.id) ∨ (∃ e ∈ g.liveSet, e.id = n.id) := by
+  simp only [mkCand]
+  refine Classical.byContradiction fun hcon => ?_
+  have hL : ∀ x ∈ g.liveSet, x.id ≠ n.id := fun x hx hid => hcon (Or.inr ⟨x, hx, hid⟩)
+  refine hcon (Or.inl ⟨_, List.mem_eraseDups.2 (List.mem_filter.2 ⟨List.mem_map.2 ⟨n, ?_, rfl⟩, ?_⟩), ?_⟩)
+  · refine List.mem_filterMap.2 ⟨.assert n, mem_normalize.2 (List.mem_map.2 ⟨n, hn, rfl⟩), rfl⟩
+  · have hnone : List.find? (fun x => x.id == n.id) g.liveSet = none :=
+      List.find?_eq_none.2 fun x hx => by simpa using hL x hx
+    simp [hnone]
+  · rfl
+
+theorem encoded_present {n : NewElement} (hn : n ∈ encode H h q ls) :
+    ∃ e ∈ (encCand H g h q ls t).P, e.id = n.id := by
+  rcases mkCand_N_or_live (H := H) (g := g) (t := t) (encode H h q ls) hn with ⟨e, he, hid⟩ | ⟨e, he, hid⟩
+  · exact ⟨e, by rw [encCand_P]; exact List.mem_append_right _ he, hid⟩
+  · exact ⟨e, by rw [encCand_P]; exact List.mem_append_left _ he, hid⟩
+
+theorem has_post_of_item {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) :
+    PS.has (encCand H g h q ls t).P a.1.id = true := by
+  have hm : a.1 ∈ encode H h q ls := mem_encode.2 ⟨a, ha, rfl⟩
+  obtain ⟨e, he, hid⟩ := encoded_present (g := g) (t := t) hm
+  unfold PS.has
+  exact List.any_eq_true.2 ⟨e, he, by simp [hid]⟩
+
+end Present
+
+/-! ## Stage 3: a lookup of an encoded id finds an Element with the encoded identity -/
+
+section FindItem
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem find_item (hcf : CollisionFree H h q ls) (hcfi : CollisionFreeIn H g h q ls)
+    {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) :
+    ∃ se, PS.find (encCand H g h q ls t).P a.1.id = some se ∧ se.home = a.1.home ∧
+      se.type = a.1.type ∧ se.link = a.1.link := by
+  have hm : a.1 ∈ encode H h q ls := mem_encode.2 ⟨a, ha, rfl⟩
+  obtain ⟨e, he, hid⟩ := encoded_present (g := g) (t := t) hm
+  unfold PS.find
+  obtain ⟨se, hse⟩ : ∃ se, (encCand H g h q ls t).P.find? (·.id == a.1.id) = some se := by
+    cases hf : (encCand H g h q ls t).P.find? (·.id == a.1.id) with
+    | none => exact absurd (List.find?_eq_none.1 hf e he) (by simp [hid])
+    | some se => exact ⟨se, rfl⟩
+  refine ⟨se, hse, ?_⟩
+  have hsm := List.mem_of_find?_eq_some hse
+  have hsid : se.id = a.1.id := by simpa using List.find?_some hse
+  rw [encCand_P] at hsm
+  rcases List.mem_append.1 hsm with hg | hn
+  · obtain ⟨hh, ht, hl, -⟩ := hcfi a ha se (List.mem_filter.1 hg).1 hsid
+    exact ⟨hh, ht, hl⟩
+  · obtain ⟨b, hb, h1, h2, h3, h4⟩ := N_item hn
+    have := (hcf a ha b hb (by rw [← hsid, h1])).1
+    rw [← this] at h2 h3 h4
+    exact ⟨h2, h3, h4⟩
+
+end FindItem

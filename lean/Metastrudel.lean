@@ -9,6 +9,7 @@ import Metastrudel.Wire
 import Metastrudel.Query
 import Metastrudel.Codec
 import Metastrudel.CodecDecode
+import Metastrudel.CodecClosure
 import Metastrudel.CodecCommit
 import Metastrudel.Normalize
 import Metastrudel.Present
