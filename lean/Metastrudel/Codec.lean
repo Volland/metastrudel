@@ -2016,7 +2016,7 @@ def FormOk (t : Id) (Ts Ps : List Id) : Prop :=
   (∀ P ∈ Ps, P ∈ PS.marks base t ∧ PS.marks base P = [Q.pos] ∧ qMarks P = [Q.pos] ∧
     markCard base t P = (0, none) ∧ markCard base P Q.pos = (1, some 1)) ∧
   (∀ L ∈ PS.marks base t, L ∉ Ts → L ∉ Ps → (markCard base t L).1 = 0) ∧
-  t ∈ qVocabIds
+  (t ∈ qVocabIds ∧ PS.marks base t ≠ [])
 
 instance (t : Id) (Ts Ps : List Id) : Decidable (FormOk t Ts Ps) := by unfold FormOk; infer_instance
 
@@ -2165,7 +2165,7 @@ theorem NodeForm.props {t : Id} {es : List KeyEntry} (hf : NodeForm (t, es)) :
 
 
 /-- Every node type of the encoding is shipped. -/
-theorem NodeForm.shipped {n : Node} (hn : NodeForm n) : n.1 ∈ qVocabIds := by
+theorem NodeForm.shipped {n : Node} (hn : NodeForm n) : n.1 ∈ qVocabIds ∧ PS.marks base n.1 ≠ [] := by
   obtain ⟨_, _, _, hf⟩ := hn
   exact hf.2.2.2.2.2.2.2.2
 

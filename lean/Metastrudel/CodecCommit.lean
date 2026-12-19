@@ -134,7 +134,7 @@ end
 theorem nodeKs_shipped (H : Bytes → Bytes) (h : Id) {n : Node} (hn : NodeForm n) :
     ∀ a ∈ nodeKs H h n, a.1.type ∈ qVocabIds := by
   obtain ⟨t, es⟩ := n
-  have hs := NodeForm.shipped hn
+  have hs := (NodeForm.shipped hn).1
   obtain ⟨-, -, -, -, hL, hent, -⟩ := NodeForm.props hn
   intro a ha
   simp only [nodeKs, List.mem_cons] at ha
@@ -157,7 +157,8 @@ theorem items_shipped {H : Bytes → Bytes} {h : Id} {q : Program} {ls : List Lo
 /-- Every Element of `N` is an assert of the delta, up to the resolved interval. -/
 theorem mem_N {H : Bytes → Bytes} {g : Graph} {ns : List NewElement} {t : Timestamp} {e : Element}
     (he : e ∈ (mkCand H g (asserts ns) t).N) :
-    ∃ n ∈ ns, e.id = n.id ∧ e.home = n.home ∧ e.type = n.type ∧ e.link = n.link ∧ e.tx = ⟨t, none⟩ := by
+    ∃ n ∈ ns, e.id = n.id ∧ e.home = n.home ∧ e.type = n.type ∧ e.link = n.link ∧ e.tx = ⟨t, none⟩ ∧
+      ∀ v, n.valid = some v → e.valid = v := by
   have hN : (mkCand H g (asserts ns) t).N = _ := rfl
   simp only [mkCand] at he
   rw [List.mem_eraseDups, List.mem_filter] at he
@@ -171,7 +172,7 @@ theorem mem_N {H : Bytes → Bytes} {g : Graph} {ns : List NewElement} {t : Time
     subst hn'
     obtain ⟨x, hx, hxm⟩ := List.mem_map.1 (mem_normalize.1 hop)
     cases hxm
-    exact ⟨m, hx, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨m, hx, rfl, rfl, rfl, rfl, rfl, fun v hv => by simp [resolveValid, hv]⟩
 
 set_option maxRecDepth 100000 in
 theorem qVocab_shipped_raw : qVocabIds.all (fun x => decide (32768 ≤ x.raw)) = true := by decide +kernel
@@ -190,7 +191,7 @@ abbrev encCand (H : Bytes → Bytes) (g : Graph) (h : Id) (q : Program) (ls : Li
   mkCand H g (asserts (encode H h q ls)) t
 
 theorem encCand_N_type {e : Element} (he : e ∈ (encCand H g h q ls t).N) : e.type ∈ qVocabIds := by
-  obtain ⟨n, hn, -, -, hty, -, -⟩ := mem_N he
+  obtain ⟨n, hn, -, -, hty, -, -, -⟩ := mem_N he
   obtain ⟨a, ha, rfl⟩ := mem_encode.1 hn
   rw [hty]
   exact items_shipped a ha
@@ -247,7 +248,7 @@ theorem keyMark_nil : Rules.keyMark (encCand H g h q ls t) = [] := by
 /-- An Element of `N` is an Element the encoding emits. -/
 theorem N_item {e : Element} (he : e ∈ (encCand H g h q ls t).N) :
     ∃ a ∈ encodeItems H h q ls, e.id = a.1.id ∧ e.home = a.1.home ∧ e.type = a.1.type ∧ e.link = a.1.link := by
-  obtain ⟨n, hn, h1, h2, h3, h4, -⟩ := mem_N he
+  obtain ⟨n, hn, h1, h2, h3, h4, -, -⟩ := mem_N he
   obtain ⟨a, ha, rfl⟩ := mem_encode.1 hn
   exact ⟨a, ha, h1, h2, h3, h4⟩
 
@@ -289,7 +290,7 @@ theorem prelude_nil : Rules.prelude (encCand H g h q ls t) = [] := by
     exact if_neg (by show ¬ ((e.id.isReserved || match e.link with | some (s, _) => s.isReserved | none => false) = true); rw [this]; simp)
 
 theorem N_live {e : Element} (he : e ∈ (encCand H g h q ls t).N) : e.live = true := by
-  obtain ⟨n, -, -, -, -, -, htx⟩ := mem_N he
+  obtain ⟨n, -, -, -, -, -, htx, -⟩ := mem_N he
   simp [Element.live, htx, Interval.isOpen]
 
 theorem encCand_P : (encCand H g h q ls t).P = g.liveSet ++ (encCand H g h q ls t).N := by
@@ -602,23 +603,6 @@ theorem chainAtom_mono (S : List Element) {n m : Nat} (hnm : n ≤ m) {x : Id}
   | refl => exact h
   | step _ ih => exact chainAtom_succ S _ x ih
 
-theorem KOk.sub_eq {k : KeyEntry} (hk : KOk k) : ∀ j ∈ k.subs, ∃ m, j = posE m := by
-  obtain ⟨-, -, ⟨h1, -⟩ | ⟨m, h1, -⟩⟩ := hk
-  · intro j hj; rw [h1] at hj; simp at hj
-  · intro j hj; rw [h1] at hj; simp only [List.mem_singleton] at hj; exact ⟨m, hj⟩
-
-
-theorem keyLinkKs_pos_link (H : Bytes → Bytes) (h l : Id) : ∀ (subs : List KeyEntry),
-    (∀ j ∈ subs, ∃ m, j = posE m) → ∀ a ∈ keyLinkKs H h l subs, ∃ o, a.1.link = some (l, o)
-  | [], _, a, ha => by simp [keyLinkKs] at ha
-  | j :: js, hj, a, ha => by
-    obtain ⟨m, rfl⟩ := hj _ List.mem_cons_self
-    simp only [keyLinkKs, keyLinkK, posE, keyLinkKs, List.append_nil, List.mem_append, List.mem_cons,
-      List.not_mem_nil, or_false] at ha
-    rcases ha with rfl | ha
-    · exact ⟨_, rfl⟩
-    · exact keyLinkKs_pos_link H h l js (fun j' hj' => hj j' (List.mem_cons_of_mem _ hj')) a ha
-
 section Chain
 variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
 
@@ -828,3 +812,101 @@ theorem danglingRef_holds (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) (hrefs : 
       rfl
 
 end Dangling3
+
+/-! ## Stage 3: `Malformed` -/
+
+theorem hashToId_inBounds (b : Bytes) : (hashToId b).inBounds = true := by
+  unfold Id.inBounds
+  rw [decide_eq_true_iff]
+  simp only [hashToId, Id.bound, Id.kindBit]
+  generalize (readNat 16 (b ++ List.replicate 16 0)).elim 0 (·.1) = n
+  have := Nat.mod_lt n (show 0 < 2 ^ 127 by decide)
+  omega
+
+set_option maxRecDepth 100000 in
+theorem qVocab_inBounds : qVocabIds.all (fun x => x.inBounds) = true := by decide +kernel
+
+set_option maxRecDepth 100000 in
+theorem shapeIds_inBounds : shapeIds.all (fun x => x.inBounds) = true := by decide +kernel
+
+theorem always_ok : Interval.always.inBounds = true ∧ Interval.always.nonempty = true := by decide
+
+/-- A live element of a well-formed graph is within bounds. -/
+theorem wf_malformed {H : Bytes → Bytes} {g : Graph} (hw : WF H g) {e : Element} (he : e ∈ g.liveSet) :
+    Rules.malformedEl g.liveSet e = false := by
+  have := hw.2.2.1 e he
+  simp only [wfEl, Bool.and_eq_true, Bool.not_eq_true'] at this
+  exact this.1.1.1.1.1
+
+theorem wf_inBounds {H : Bytes → Bytes} {g : Graph} (hw : WF H g) {e : Element} (he : e ∈ g.liveSet) :
+    e.id.inBounds = true := by
+  have h1 := wf_malformed hw he
+  unfold Rules.malformedEl at h1
+  simp only [Bool.not_eq_false', Bool.and_eq_true] at h1
+  exact h1.1.1.1.1.1
+
+section Malformed
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem items_inBounds {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) :
+    a.1.id.inBounds = true := by
+  rcases items_struct a ha with ⟨n, -, rfl⟩ | ⟨p, -, k, -, rfl⟩
+  · exact hashToId_inBounds _
+  · exact hashToId_inBounds _
+
+end Malformed
+
+section M2
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem descends_post (x y : Id) :
+    PS.descends (encCand H g h q ls t).P x y = PS.descends g.liveSet x y := by
+  unfold PS.descends
+  rw [supers_eq (subOfEdges_post (H := H) (g := g) (h := h) (q := q) (ls := ls) (t := t))]
+
+theorem refs_inBounds (hE : Encodable H h ls q) : ∀ x ∈ q.refs, x.inBounds = true := by
+  unfold Encodable isEncodable at hE
+  simp only [Bool.and_eq_true] at hE
+  intro x hx
+  have := List.all_eq_true.1 hE.1.2 x hx
+  exact this
+
+theorem InI_inBounds {x : Id} (hx : InI H h (encodeNodes H h q ls) x) : x.inBounds = true := by
+  obtain ⟨n, -, rfl⟩ := hx
+  exact hashToId_inBounds _
+
+/-- `Malformed` of the encoding's candidate. -/
+theorem malformed_holds (hw : WF H g) (hlib : liveLibrary g h) (hE : Encodable H h ls q)
+    (hvc : VC (encodeNodes H h q ls))
+    (hMem : ∀ x ∈ qVocabIds, PS.isMembershipType g.liveSet x = false) :
+    Rules.Malformed (encCand H g h q ls t) := by
+  intro e he
+  obtain ⟨a, ha, hid, hhome, hty, hlink⟩ := N_item he
+  obtain ⟨n, hn, -, -, -, -, -, hval⟩ := mem_N he
+  obtain ⟨a', ha', rfl⟩ := mem_encode.1 hn
+  have hv : e.valid = Interval.always := hval _ (items_home a' ha').2.1
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hid]; exact items_inBounds ha
+  · rw [hhome, (items_home a ha).1]
+    obtain ⟨b, hbg, hl, hbid, -⟩ := hlib
+    rw [← hbid]; exact wf_inBounds hw (List.mem_filter.2 ⟨hbg, hl⟩)
+  · rw [hty]; exact List.all_eq_true.1 qVocab_inBounds _ (items_shipped a ha)
+  · rw [hv]; exact always_ok.1
+  · rw [hv]; exact always_ok.2
+  · intro s o hl
+    have hal : a.1.link = some (s, o) := by rw [← hlink, hl]
+    obtain ⟨p', hp', rfl⟩ := items_subject_item ha hal
+    refine ⟨items_inBounds hp', ?_⟩
+    cases o with
+    | ref x =>
+      rcases items_closed ha hal with hx | hx | hx
+      · exact InI_inBounds hx
+      · exact refs_inBounds hE x hx
+      · exact List.all_eq_true.1 shapeIds_inBounds x hx
+    | val v =>
+      refine ⟨items_vals hvc ha hal, ?_⟩
+      unfold PS.isMembershipType
+      rw [descends_post, hty]
+      exact hMem _ (items_shipped a ha)
+
+end M2
