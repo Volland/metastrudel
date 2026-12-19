@@ -623,5 +623,346 @@ theorem readNode_filter {H : Bytes → Bytes} {h : Id} {G : List Element} {keep 
         simp only [hrs]
   · rfl
 
+section Dec
+variable {N : Id → Prop} {c1 c2 : Ctx}
+
+/-- What the decoders need of two contexts: they read alike at every id of `N`, and what a node
+of `N` reads names only ids of `N`. -/
+structure DecAgree (N : Id → Prop) (c1 c2 : Ctx) : Prop where
+  same : c1.H = c2.H ∧ c1.h = c2.h ∧ c1.root = c2.root
+  read : ∀ p x ts, N x → c1.read p x ts = c2.read p x ts
+  objs : ∀ p x ts t es, N x → c2.read p x ts = .ok (t, es) → EntN N es
+
+theorem objN_of_entN {es : List KeyEntry} (hes : EntN N es) {o : Metastrudel.Term}
+    (h : ∃ e ∈ es, e.object = o) : ∀ y, o = .ref y → N y := by
+  obtain ⟨e, he, rfl⟩ := h
+  intro y hy
+  exact hes e he y hy
+
+set_option maxRecDepth 100000 in
+theorem decVar_agree (hA : DecAgree N c1 c2) {parent x : Id} (hx : N x) :
+    decVar c1 parent x = decVar c2 parent x := by
+  unfold decVar
+  rw [hA.read parent x [Q.Var] hx]
+
+set_option maxRecDepth 100000 in
+theorem decSlot_agree (hA : DecAgree N c1 c2) (parent : Id) (os : Bool) {o : Metastrudel.Term}
+    (ho : ∀ y, o = .ref y → N y) : decSlot c1 parent os o = decSlot c2 parent os o := by
+  cases o with
+  | val v => simp only [decSlot]
+  | ref y =>
+    simp only [decSlot]
+    rw [hA.read parent y [Q.Var, Q.Const] (ho y rfl)]
+
+theorem decOptSlot_agree (hA : DecAgree N c1 c2) (x t : Id) (os : Bool) {es : List KeyEntry} (hes : EntN N es) :
+    decOptSlot c1 x t os es = decOptSlot c2 x t os es := by
+  unfold decOptSlot
+  cases ho : opt x t es with
+  | error e => simp only [bind, Except.bind]
+  | ok v =>
+    cases v with
+    | none => simp only [bind, Except.bind, pure, Except.pure]
+    | some o =>
+      simp only [bind, Except.bind, Functor.map, Except.map]
+      rw [decSlot_agree hA x os (objN_of_entN hes (opt_mem ho))]
+
+theorem decMatch_agree (hA : DecAgree N c1 c2) (x : Id) {es : List KeyEntry} (hes : EntN N es) :
+    decMatch c1 x es = decMatch c2 x es := by
+  have e : ∀ x t os, decOptSlot c1 x t os es = decOptSlot c2 x t os es :=
+    fun x t os => decOptSlot_agree hA x t os hes
+  unfold decMatch
+  simp only [e]
+
+theorem refOf_eq {x y : Id} {o : Metastrudel.Term} (h : refOf x o = .ok y) : o = .ref y := by
+  cases o with
+  | ref z => simp only [refOf, pure, Except.pure, Except.ok.injEq] at h; rw [h]
+  | val v => simp [refOf, throw, throwThe, MonadExceptOf.throw] at h
+
+theorem one_N {es : List KeyEntry} (hes : EntN N es) {x t : Id} {o : Metastrudel.Term}
+    (h : one x t es = .ok o) : ∀ y, o = .ref y → N y := objN_of_entN hes (one_mem h)
+
+theorem seq_N {es : List KeyEntry} (hes : EntN N es) {x t : Id} {os : List Metastrudel.Term}
+    (h : seq x t es = .ok os) : ∀ o ∈ os, ∀ y, o = .ref y → N y :=
+  fun o ho => objN_of_entN hes (seq_mem h o ho)
+
+theorem decTerm_agree_mapM (hA : DecAgree N c1 c2) (f d : Nat) (x : Id)
+    (IH : ∀ (p : Id) (t : Metastrudel.Term), (∀ y, t = .ref y → N y) → decTerm c1 f d p t = decTerm c2 f d p t)
+    {es : List KeyEntry} (hes : EntN N es) {t : Id} {os : List Metastrudel.Term} (h : seq x t es = .ok os) :
+    os.mapM (decTerm c1 f d x) = os.mapM (decTerm c2 f d x) :=
+  mapM_congr_ok os (fun o ho => IH x o (seq_N hes h o ho))
+
+/-- A term decodes alike in two contexts that read alike. -/
+theorem decTerm_agree (hA : DecAgree N c1 c2) : ∀ (f d : Nat) (p : Id) (t : Metastrudel.Term),
+    (∀ y, t = .ref y → N y) → decTerm c1 f d p t = decTerm c2 f d p t
+  | 0, d, p, t, ht => by simp only [decTerm, Ctx.outOfFuel, hA.same.2.2]
+  | f + 1, 0, p, t, ht => by simp only [decTerm]
+  | f + 1, d + 1, p, .val v, ht => by simp only [decTerm]
+  | f + 1, d + 1, p, .ref x, ht => by
+    have hx : N x := ht x rfl
+    simp only [decTerm]
+    rw [show c1.read p x [Q.Var, Q.Const, Q.App, Q.Lam] = c2.read p x [Q.Var, Q.Const, Q.App, Q.Lam] from
+      hA.read p x _ hx]
+    cases hr : c2.read p x [Q.Var, Q.Const, Q.App, Q.Lam] with
+    | error e => simp only [bind, Except.bind]
+    | ok r =>
+      obtain ⟨t', es⟩ := r
+      have hes := hA.objs p x _ t' es hx hr
+      simp only [bind, Except.bind]
+      have IH := decTerm_agree hA f d
+      by_cases hv : (t' == Q.Var) = true
+      · simp only [hv, ite_true]
+      · by_cases hc : (t' == Q.Const) = true
+        · simp only [hv, hc, Bool.false_eq_true, ite_false, ite_true]
+        · by_cases ha : (t' == Q.App) = true
+          · simp only [hv, hc, ha, Bool.false_eq_true, ite_false, ite_true]
+            cases h1 : one x Q.fun_ es with
+            | error e => rfl
+            | ok o1 =>
+              dsimp only
+              cases h2 : refOf x o1 with
+              | error e => rfl
+              | ok y1 =>
+                dsimp only
+                cases h3 : seq x Q.arg es with
+                | error e => rfl
+                | ok os =>
+                  dsimp only
+                  rw [decTerm_agree_mapM hA f d x IH hes h3]
+          · simp only [hv, hc, ha, Bool.false_eq_true, ite_false]
+            cases h1 : one x Q.binder es with
+            | error e => rfl
+            | ok o1 =>
+              dsimp only
+              cases h2 : refOf x o1 with
+              | error e => rfl
+              | ok y1 =>
+                dsimp only
+                have hy1 : N y1 := one_N hes h1 y1 (refOf_eq h2)
+                rw [decVar_agree hA hy1]
+                cases h3 : decVar c2 x y1 with
+                | error e => rfl
+                | ok b =>
+                  dsimp only
+                  cases h4 : one x Q.term es with
+                  | error e => rfl
+                  | ok o2 =>
+                    dsimp only
+                    rw [IH x o2 (one_N hes h4)]
+
+theorem mapM_ref_agree {β : Type} {F1 F2 : Id → Except CodecError β} (hF : ∀ y, N y → F1 y = F2 y)
+    {es : List KeyEntry} (hes : EntN N es) {a t : Id} {os : List Metastrudel.Term} (h : seq a t es = .ok os) :
+    os.mapM (fun o => Except.bind (refOf a o) F1) = os.mapM (fun o => Except.bind (refOf a o) F2) := by
+  refine mapM_congr_ok os (fun o ho => ?_)
+  cases hr : refOf a o with
+  | error e => rfl
+  | ok y => exact hF y (seq_N hes h o ho y (refOf_eq hr))
+
+/-- `mapM` of a function that does not read the context. -/
+theorem seq_ok_mem {es : List KeyEntry} {a t : Id} {os : List Metastrudel.Term} (h : seq a t es = .ok os) :
+    ∀ o ∈ os, ∃ e ∈ es, e.object = o := seq_mem h
+
+macro "stepE " h:ident " : " e:term : tactic =>
+  `(tactic| (cases $h:ident : $e with
+    | error e => rfl
+    | ok _ => dsimp only))
+
+mutual
+theorem decGoal_agree (hA : DecAgree N c1 c2) : ∀ (f d : Nat) (p x : Id), N x →
+    decGoal c1 f d p x = decGoal c2 f d p x
+  | 0, d, p, x, hx => by simp only [decGoal, Ctx.outOfFuel, hA.same.2.2]
+  | f + 1, 0, p, x, hx => by simp only [decGoal]
+  | f + 1, d + 1, p, x, hx => by
+    simp only [decGoal]
+    rw [show c1.read p x goalTypes = c2.read p x goalTypes from hA.read p x _ hx]
+    cases hr : c2.read p x goalTypes with
+    | error e => simp only [bind, Except.bind]
+    | ok r =>
+      obtain ⟨t', es⟩ := r
+      have hes := hA.objs p x _ t' es hx hr
+      simp only [bind, Except.bind]
+      have IHt := decTerm_agree hA f d
+      have IHg : ∀ q y, N y → decGoal c1 f d q y = decGoal c2 f d q y := fun q y hy => decGoal_agree hA f d q y hy
+      have IHc : ∀ q y tt, N y → decClauseNode c1 f d q y tt = decClauseNode c2 f d q y tt :=
+        fun q y tt hy => decClauseNode_agree hA f d q y tt hy
+      by_cases hm : (t' == Q.Match) = true
+      · simp only [hm, ite_true]
+        rw [decMatch_agree hA x hes]
+      · by_cases hcall : (t' == Q.Call) = true
+        · simp only [hm, hcall, Bool.false_eq_true, ite_false, ite_true]
+          cases h1 : one x Q.pred es with
+          | error e => rfl
+          | ok o1 =>
+            dsimp only
+            cases h2 : refOf x o1 with
+            | error e => rfl
+            | ok pr =>
+              dsimp only
+              cases h3 : seq x Q.arg es with
+              | error e => rfl
+              | ok as =>
+                dsimp only
+                rw [decTerm_agree_mapM hA f d x IHt hes h3]
+        · by_cases hor : (t' == Q.Or) = true
+          · simp only [hm, hcall, hor, Bool.false_eq_true, ite_false, ite_true]
+            cases h1 : one x Q.left es with
+            | error e => rfl
+            | ok o1 =>
+              dsimp only
+              cases h2 : refOf x o1 with
+              | error e => rfl
+              | ok l =>
+                dsimp only
+                cases h3 : one x Q.right es with
+                | error e => rfl
+                | ok o3 =>
+                  dsimp only
+                  cases h4 : refOf x o3 with
+                  | error e => rfl
+                  | ok r =>
+                    dsimp only
+                    have hl : N l := one_N hes h1 l (refOf_eq h2)
+                    have hrr : N r := one_N hes h3 r (refOf_eq h4)
+                    rw [show c1.read x l [Q.And] = c2.read x l [Q.And] from hA.read x l _ hl]
+                    cases hrl : c2.read x l [Q.And] with
+                    | error e => rfl
+                    | ok rl =>
+                      obtain ⟨tl, les⟩ := rl
+                      have hlesN := hA.objs x l _ tl les hl hrl
+                      dsimp only
+                      rw [show c1.read x r [Q.And] = c2.read x r [Q.And] from hA.read x r _ hrr]
+                      cases hrr' : c2.read x r [Q.And] with
+                      | error e => rfl
+                      | ok rr =>
+                        obtain ⟨tr, res⟩ := rr
+                        have hresN := hA.objs x r _ tr res hrr hrr'
+                        dsimp only
+                        cases h5 : seq l Q.body les with
+                        | error e => rfl
+                        | ok ls =>
+                          dsimp only
+                          have key := mapM_ref_agree (F1 := decGoal c1 f d l) (F2 := decGoal c2 f d l)
+                            (fun y hy => IHg l y hy) hlesN h5
+                          simp only [Except.bind] at key
+                          rw [key]
+                          cases h7 : seq r Q.body res with
+                          | error e => rfl
+                          | ok rs =>
+                            have key2 := mapM_ref_agree (F1 := decGoal c1 f d r) (F2 := decGoal c2 f d r)
+                              (fun y hy => IHg r y hy) hresN h7
+                            simp only [Except.bind] at key2
+                            dsimp only
+                            rw [key2]
+          · simp only [hm, hcall, hor, Bool.false_eq_true, ite_false]
+            cases h1 : seq x Q.body es with
+            | error e => rfl
+            | ok bs =>
+              dsimp only
+              have key := mapM_ref_agree (F1 := decGoal c1 f d x) (F2 := decGoal c2 f d x)
+                (fun y hy => IHg x y hy) hes h1
+              simp only [Except.bind] at key
+              rw [key]
+              generalize hM : List.mapM (m := Except CodecError) _ bs = M
+              cases M with
+              | error e => rfl
+              | ok body =>
+                dsimp only
+                by_cases hn : (t' == Q.Not) = true
+                · simp only [hn, ite_true]
+                · by_cases hp : (t' == Q.Pi) = true
+                  · simp only [hn, hp, Bool.false_eq_true, ite_false, ite_true]
+                    cases h3 : one x Q.binder es with
+                    | error e => rfl
+                    | ok o3 =>
+                      dsimp only
+                      cases h4 : refOf x o3 with
+                      | error e => rfl
+                      | ok b =>
+                        dsimp only
+                        rw [decVar_agree hA (one_N hes h3 b (refOf_eq h4))]
+                  · by_cases hs : (t' == Q.Sigma) = true
+                    · simp only [hn, hp, hs, Bool.false_eq_true, ite_false, ite_true]
+                      cases h3 : one x Q.binder es with
+                      | error e => rfl
+                      | ok o3 =>
+                        dsimp only
+                        cases h4 : refOf x o3 with
+                        | error e => rfl
+                        | ok b =>
+                        dsimp only
+                        rw [decVar_agree hA (one_N hes h3 b (refOf_eq h4))]
+                    · by_cases hh : (t' == Q.Hyp) = true
+                      · simp only [hn, hp, hs, hh, Bool.false_eq_true, ite_false, ite_true]
+                        cases h3 : seq x Q.assume es with
+                        | error e => rfl
+                        | ok as =>
+                          dsimp only
+                          have key3 := mapM_ref_agree (F1 := fun y => decClauseNode c1 f d x y Q.HypClause)
+                            (F2 := fun y => decClauseNode c2 f d x y Q.HypClause)
+                            (fun y hy => IHc x y Q.HypClause hy) hes h3
+                          simp only [Except.bind] at key3
+                          rw [key3]
+                      · simp only [hn, hp, hs, hh, Bool.false_eq_true, ite_false]
+                        cases h3 : one x Q.scope es with
+                        | error e => rfl
+                        | ok o3 =>
+                          dsimp only
+                          rw [decSlot_agree hA x false (one_N hes h3)]
+theorem decClauseNode_agree (hA : DecAgree N c1 c2) : ∀ (f d : Nat) (p x t : Id), N x →
+    decClauseNode c1 f d p x t = decClauseNode c2 f d p x t
+  | 0, d, p, x, t, hx => by simp only [decClauseNode, Ctx.outOfFuel, hA.same.2.2]
+  | f + 1, 0, p, x, t, hx => by simp only [decClauseNode]
+  | f + 1, d + 1, p, x, t, hx => by
+    simp only [decClauseNode]
+    rw [show c1.read p x [t] = c2.read p x [t] from hA.read p x _ hx]
+    cases hr : c2.read p x [t] with
+    | error e => simp only [bind, Except.bind]
+    | ok r =>
+      obtain ⟨t', es⟩ := r
+      have hes := hA.objs p x _ t' es hx hr
+      simp only [bind, Except.bind]
+      cases h1 : one x Q.head es with
+      | error e => rfl
+      | ok o1 =>
+        dsimp only
+        cases h2 : refOf x o1 with
+        | error e => rfl
+        | ok hd =>
+          dsimp only
+          have hhd : N hd := one_N hes h1 hd (refOf_eq h2)
+          rw [show c1.read x hd [Q.Call] = c2.read x hd [Q.Call] from hA.read x hd _ hhd]
+          cases hr2 : c2.read x hd [Q.Call] with
+          | error e => rfl
+          | ok r2 =>
+            obtain ⟨t2, hes2⟩ := r2
+            have hesN2 := hA.objs x hd _ t2 hes2 hhd hr2
+            dsimp only
+            cases h3 : one hd Q.pred hes2 with
+            | error e => rfl
+            | ok o3 =>
+              dsimp only
+              cases h4 : refOf hd o3 with
+              | error e => rfl
+              | ok pr =>
+                dsimp only
+                cases h5 : seq hd Q.arg hes2 with
+                | error e => rfl
+                | ok as =>
+                  dsimp only
+                  rw [decTerm_agree_mapM hA f d hd (decTerm_agree hA f d) hesN2 h5]
+                  cases h6 : as.mapM (decTerm c2 f d hd) with
+                  | error e => rfl
+                  | ok args =>
+                    dsimp only
+                    cases h7 : seq x Q.body es with
+                    | error e => rfl
+                    | ok bs =>
+                      dsimp only
+                      have key := mapM_ref_agree (F1 := decGoal c1 f d x) (F2 := decGoal c2 f d x)
+                        (fun y hy => decGoal_agree hA f d x y hy) hes h7
+                      simp only [Except.bind] at key
+                      rw [key]
+end
+
+end Dec
 end DecodeAgree
 end Metastrudel.Query

@@ -422,3 +422,17 @@ That leaves two statement gaps, both of the kind the earlier proofs found:
 - **Fuel and cycles.** The fuel of `decode` is the list length, so the shorter list may run out where the longer does not, unless the walk repeats no node on a path. A repeat means a hash cycle, which `WF g` does not exclude, and then the two decodes can report different errors. Prove the decode half for the programs that decode in `g` (`decode … g = .ok p → decode … g' = .ok p`: a successful walk repeats no node, so its depth is at most the number of nodes it reads, all in `G'`); leave an error result of the other programs to the differential tests, as the spec's scenario "other programs decode unchanged" is about programs that decode.
 
 Order of work: `cascade_mem_cases` (a retracted id is in `R` or hangs on `C`), then the survival lemma (`x ∉ C` keeps its links), then agreement of `readNode` on `G`/`G'`, then the fuel lemma for the success case, then the commit rules.
+
+### 3.7 progress (2026-12-19, `CodecRetract.lean`)
+
+Proved, no `sorry`:
+
+- `unpinned` and `keyReach` laws: `unpinned_fix` (a fixpoint after `|g| + 1` rounds, so `retractSet_unpinned` holds: nothing outside the set names, homes or types a retracted node), `keyReach` keeps its seed, stays duplicate-free, and finds only atoms; `retractProgram_ok` unpacks the delta; the root is retracted, atoms only, and another live program is not.
+- The commit candidate of a retract delta: `retract_N` (`N = []`), `retract_R`, `retract_C`, `retract_post`.
+- The cascade: `cascadeF_cases` (a cascaded id is requested or hangs on cascaded ids), `RS_sub_CS`, `CS_cases`, and `survive`: no Link whose subject survives is cascaded (`no_link_names_RS` combines `unpinned`, `HomeClosed` and `RootUnreferenced`; it assumes `hshallow`, that no live Link has a cascaded Link as its object).
+- The decoder reads the same data from `G` and from `G.filter (id ∉ C)`: `findEl_filter`, `readSubs_filter`, `readNode_filter`, `readNode_objs`, and `decVar`, `decSlot`, `decOptSlot`, `decMatch`, `decTerm`, `decGoal` and `decClauseNode` agree (`DecAgree`: they read alike at every id of `N` and a node of `N` names only ids of `N`).
+
+Open:
+
+- **Decode fuel.** `decodeWalk` runs at fuel `g.length + 1`, so `decode H h r' G'` is the same walk at a smaller fuel. Two lemmas close it: a result that is not `out of fuel` is stable under more fuel (the same induction as `DecAgree`, with two fuels), and a walk that succeeds repeats no node on a path, so its depth is at most the nodes it reads, all in `G'`. The alternative is to bound the walk by `maxDepth + 1` instead of `g.length + 1` (the depth budget `d` already bounds the recursion), which changes only the error of a cyclic cone from `out of fuel` to `too-large` and needs the lemmas of `CodecDecode.lean` that use the fuel re-checked and the Rust decoder aligned.
+- **The commit rules** over the cascade: `unknown-id`, `prelude`, `home-in-use`, `type-in-use`, `key-stable` (the cascade half), `key-mark`, `member-type`, `context-type`, `sub-cycle` (monotonicity of `descends` in the edge set); each reduces to `retractSet_unpinned`, `survive` and `cascade_closed`, plus `hplain`: the Links and nodes the retraction removes are not reserved, Contexts, types, `sub_of`, `key` or `card` Links.
