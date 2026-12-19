@@ -1963,3 +1963,174 @@ theorem idCollision_holds (hlast : g.lastTx < t) (hcf : CollisionFree H h q ls) 
   exact (encKEs_canon_perm hpost').symm
 
 end IdColl2
+
+/-! ## Stage 3: `KeyHash` -/
+
+section KeyHashHolds
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem N_type_ne_card {e : Element} (he : e ∈ (encCand H g h q ls t).N) : e.type ≠ P.card :=
+  shipped_ne (encCand_N_type he) P.card (by decide)
+
+theorem markCard_P_eq (t' L : Id) :
+    markCard (encCand H g h q ls t).P t' L = markCard g.liveSet t' L := by
+  have hnil : ∀ pr : Element → Bool, (∀ e ∈ (encCand H g h q ls t).N, pr e = false) →
+      (encCand H g h q ls t).P.find? pr = g.liveSet.find? pr := by
+    intro pr hpr
+    rw [encCand_P, List.find?_append]
+    have : (encCand H g h q ls t).N.find? pr = none := List.find?_eq_none.2 fun e he hp => by
+      rw [hpr e he] at hp; exact Bool.false_ne_true hp
+    rw [this, Option.or_none]
+  have h1 := hnil (fun e => e.type == P.key && e.link == some (t', .ref L)) (fun e he => by
+    have : (e.type == P.key) = false := by simpa using N_type_ne_key he
+    simp [this])
+  have h2 : ∀ x, (encCand H g h q ls t).P.find? (fun e => e.type == P.card && e.subject? == some x) =
+      g.liveSet.find? (fun e => e.type == P.card && e.subject? == some x) := fun x => hnil _ (fun e he => by
+    have : (e.type == P.card) = false := by simpa using N_type_ne_card he
+    simp [this])
+  unfold markCard
+  simp only [h1, h2]
+
+theorem count_P (hw : WF H g) (hcf : CollisionFree H h q ls) (hfr : Fresh H g h q ls)
+    {p : NewElement × List KeyEntry} (hp : p ∈ encodeItems H h q ls) {L : Id} (hL : L ∈ PS.marks base p.1.type) :
+    ((encCand H g h q ls t).P.filter fun l => l.subject? == some p.1.id && l.type == L).length =
+      (p.2.filter (·.type == L)).length := by
+  have h1 := (hS_P (t := t) hw hcf hfr p hp (fun ty => ty == L)).length_eq
+  simp only [List.length_map, Bool.true_and] at h1
+  rw [h1, ← count_S hcf hp hL, filter_S (items_home p hp).2.2 (fun l => l.type == L)]
+
+/-- `KeyHash` of a fresh encoding's candidate. -/
+theorem keyHash_holds (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) (hcf : CollisionFree H h q ls)
+    (hfr : Fresh H g h q ls) (hcfi : CollisionFreeIn H g h q ls)
+    (hMarks : ∀ x ∈ qVocabIds, PS.marks g.liveSet x = PS.marks base x)
+    (hCard : ∀ x ∈ qVocabIds, ∀ L, markCard g.liveSet x L = markCard base x L) :
+    Rules.KeyHash (encCand H g h q ls t) := by
+  intro e he
+  have heN := (List.mem_filter.1 he).1
+  obtain ⟨a, ha, hid, hhome, hty, hlink⟩ := N_item heN
+  have hv := N_valid heN
+  have ok := items_ok a ha
+  have hP3 := P_length (H := H) (g := g) (h := h) (q := q) (ls := ls) (t := t) hb
+  have hn : (encCand H g h q ls t).P.length + 1 = ((encCand H g h q ls t).P.length - 1) + 2 := by omega
+  have hMP : ∀ x ∈ qVocabIds, PS.marks (encCand H g h q ls t).P x = PS.marks base x := fun x hx => by
+    rw [marks_post_eq]; exact hMarks x hx
+  have hCP : ∀ L, markCard (encCand H g h q ls t).P a.1.type L = markCard base a.1.type L := fun L => by
+    rw [markCard_P_eq]; exact hCard _ (items_shipped a ha) L
+  have hsh := items_shipped a ha
+  have hMall : ∀ x ∈ qVocabIds, PS.marks (encCand H g h q ls t).P x = PS.marks base x := hMP
+  have hgen := fun {p : NewElement × List KeyEntry} (hp : p ∈ encodeItems H h q ls) (n : Nat) =>
+    entriesF_item_gen hcf (S := (encCand H g h q ls t).P) (sel := fun _ => true)
+      (M := PS.marks (encCand H g h q ls t).P) hMall (hS_P (t := t) hw hcf hfr) hp n
+  obtain ⟨eid, ehome, etype, elink, evalid, etx⟩ := e
+  simp only at hid hhome hty hlink hv
+  subst hid hhome hty hlink hv
+  have hcnt : ((PS.marks (encCand H g h q ls t).P a.1.type).all fun L =>
+      let n := ((encCand H g h q ls t).P.filter fun l => l.subject? == some a.1.id && l.type == L).length
+      let (lo, hi) := markCard (encCand H g h q ls t).P a.1.type L
+      decide (lo ≤ n) && match hi with | some h => decide (n ≤ h) | none => true) = true := by
+    rw [List.all_eq_true]
+    intro L hL
+    rw [hMP _ hsh] at hL
+    have e1 := count_P (t := t) hw hcf hfr ha hL
+    simp only [hCP, e1]
+    obtain ⟨c1, c2⟩ := ok.2.2.2.2.2 L hL
+    revert c1 c2
+    rcases markCard base a.1.type L with ⟨lo, _ | hi⟩ <;> simp <;> exact fun a b => ⟨a, b⟩
+  unfold Rules.keyHashOk
+  simp only [Bool.and_eq_true]
+  refine ⟨⟨?_, hcnt⟩, ?_⟩
+  · cases hl : a.1.link with
+    | none => simp only [hl]
+    | some pr =>
+      have hk := item_isKeyLink (t := t) (e := ⟨a.1.id, a.1.home, a.1.type, some pr, Interval.always, etx⟩) hb hcf hcfi ha
+        (by simp [hl]) rfl (by rw [hl]; simp)
+      simp [hl, hk]
+  · rcases items_struct a ha with ⟨nd, hnd, rfl⟩ | ⟨p, hp, k, hk, rfl⟩
+    · have hE := hgen ha ((encCand H g h q ls t).P.length - 1)
+      rw [← hn] at hE
+      have hne : PS.marks (encCand H g h q ls t).P (atomOf H h nd).type ≠ [] := by
+        rw [hMP _ hsh]; exact items_atom_marks ha (a := (atomOf H h nd, nd.2)) rfl
+      dsimp only
+      have hat : (atomOf H h nd).link.isNone = true := by simp [atomOf]
+      have hne' : (!(PS.marks (encCand H g h q ls t).P (atomOf H h nd).type).isEmpty) = true := by
+        cases hm : PS.marks (encCand H g h q ls t).P (atomOf H h nd).type with
+        | nil => exact absurd hm hne
+        | cons _ _ => rfl
+      rw [if_pos ⟨hat, hne'⟩]
+      simp only [beq_self_eq_true, Bool.true_and, beq_iff_eq]
+      exact contentId_perm_any H h nd.1 hE.symm
+    · have hc := items_kids p hp k hk
+      have hE := hgen hc ((encCand H g h q ls t).P.length - 1)
+      rw [← hn] at hE
+      have hkok := ((items_ok p hp).2.2.2.2.1 k hk).2
+      have hkey := item_isKeyLink (t := t) (e := ⟨(linkOf H h p.1.id k).id, (linkOf H h p.1.id k).home,
+        (linkOf H h p.1.id k).type, (linkOf H h p.1.id k).link, Interval.always, etx⟩) hb hcf hcfi hc rfl rfl
+        (by simp [linkOf])
+      obtain ⟨se, hf, hh, -, -⟩ := find_item (t := t) hcf hcfi hp
+      dsimp only
+      simp only [linkOf] at hkey hE ⊢
+      simp only [Element.isAtom, Option.isNone_some, Bool.false_eq_true, false_and, ite_false, hkey, ite_true,
+        hf, hh, (items_home p hp).1, beq_self_eq_true, Bool.true_and, Element.object?, Option.map_some,
+        Option.getD_some]
+      have hsub : entriesF (encCand H g h q ls t).P (PS.marks (encCand H g h q ls t).P) (fun _ => true)
+          ((encCand H g h q ls t).P.length + 1) (keyLinkId H p.1.id k) k.type = k.subs := by
+        obtain ⟨-, -, ⟨h1, -⟩ | ⟨m, h1, -⟩⟩ := hkok
+        · rw [h1] at hE ⊢; exact (List.Perm.nil_eq hE.symm).symm
+        · rw [h1] at hE ⊢; exact List.perm_singleton.1 hE
+      unfold keyEntryOf
+      simp only [Element.object?, Option.map_some, Option.getD_some, hsub]
+      obtain ⟨kt, ko, ks⟩ := k
+      exact beq_self_eq_true _
+
+end KeyHashHolds
+
+
+/-! ## `encode_commits` -/
+
+section EncodeCommits
+variable {H : Bytes → Bytes} {g : Graph} {h : Id} {q : Program} {ls : List Local}
+
+-- @tg: implements:: [[openspec:query-codec#Encoded programs commit]]
+-- @tg: verifies:: [[openspec:query-codec#Encoded programs commit]] {level: proof}
+/-- Committing the encoding of a new program (no id of it is live) to a well-formed graph that
+holds the vocabulary, a live library that is a Context, and every non-local Element the program
+names, succeeds. The hypotheses beyond `Good`, `CollisionFree(In)`, `WF`, `liveLibrary` and
+`refsLive` are the facts about `g` that every graph reached by commits has and `WF g` alone does
+not give: `hMem` and `hMarks`, `hCard` (the shipped `q:` types are not Membership types and carry
+only their shipped key marks and cardinalities), `hctx` and `hreach` (the library is a Context
+whose home chain reaches Root), `hloc` (the locals' Values are in bounds), `hlen` (a clause's
+arguments and body have fewer than `2^32` elements) and `Fresh` (no id of the program is live). -/
+theorem encode_commits {clock : Timestamp}
+    (hgood : Good H h ls q) (hcf : CollisionFree H h q ls) (hcfi : CollisionFreeIn H g h q ls)
+    (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) (hlib : liveLibrary g h) (hrefs : refsLive g H h ls q)
+    (hfr : Fresh H g h q ls)
+    (hMem : ∀ x ∈ qVocabIds, PS.isMembershipType g.liveSet x = false)
+    (hMarks : ∀ x ∈ qVocabIds, PS.marks g.liveSet x = PS.marks base x)
+    (hCard : ∀ x ∈ qVocabIds, ∀ L, markCard g.liveSet x L = markCard base x L)
+    (hctx : PS.isContext g.liveSet h = true) (hreach : homeReach g.liveSet g.liveSet.length h = true)
+    (hloc : ∀ l ∈ ls, VC (localNs l))
+    (hlen : ∀ c ∈ q.clauses, u32Ok (c.args.length + 1) = true ∧ u32Ok (c.body.length + 1) = true) :
+    ∃ g' r, commit H g (asserts (encode H h q ls)) clock = .ok (g', r) := by
+  have hE : Encodable H h ls q := hgood.2.1
+  have hlast : g.lastTx < txTime g clock := by unfold txTime; omega
+  have hn : u32Ok q.clauses.length = true := by
+    have := hE
+    unfold Encodable isEncodable at this
+    simp only [Bool.and_eq_true] at this
+    exact this.1.1
+  have hvc : VC (encodeNodes H h q ls) := encodeNodes_vc q ls hn (encodable_vc hE hlen) hloc
+  refine commit_ok_of_hold clock (allHold_of_stage3 hw (txTime g clock) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_)
+  · exact malformed_holds hw hlib hE hvc hMem
+  · exact danglingRef_holds hw hb hrefs hlib hcf hcfi
+  · exact idKind_holds hb hcf hcfi
+  · exact layer_holds hw hb hcf hcfi
+  · exact metaShape_holds hw hb hMem
+  · exact home_holds hctx hreach
+  · exact containment_holds hw hb hrefs hlast hcf hcfi
+  · exact keyHash_holds hw hb hcf hfr hcfi hMarks hCard
+  · exact keyStable_holds hcf hfr
+  · exact idCollision_holds hlast hcf hfr hcfi hMarks
+  · exact duplicateId_holds hcf hfr
+  · exact noUpdate_holds hcfi
+
+end EncodeCommits

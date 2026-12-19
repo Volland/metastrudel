@@ -2940,11 +2940,7 @@ def CollisionFreeIn (H : Bytes → Bytes) (g : Graph) (h : Id) (q : Program) (ls
     canonEntries (entriesF g (PS.marks (Graph.liveSet g)) (fun l => l.tx.start == v.tx.start)
       (g.length + 1) v.id v.type) = canonEntries a.2
 
-theorem encode_commits {g : Graph} {t : Timestamp} :
-    Good blake3 h ls q → CollisionFree blake3 h q ls → CollisionFreeIn blake3 g h q ls → WF blake3 g →
-    (∀ e ∈ base, e ∈ g) → liveLibrary g h →
-    refsLive g blake3 h ls q →
-    ∃ g' r, commit blake3 g (asserts (encode blake3 h q ls)) t = .ok (g', r) := sorry
+-- `encode_commits` is proved in `Metastrudel/CodecCommit.lean`, after the kernel rules it reads.
 
 
 theorem mem_clauseIds {g : List Element} {x : Id} :
