@@ -401,3 +401,13 @@ The statement has two halves: the commit of `d = retract root :: retracts R'` su
 **Likely missing hypotheses**, to be pinned by `#guard` on a small graph if the proof finds them (as `HomeClosed` and `RootUnreferenced` were): a Link of home `h` that names a child of the root without being a key Link (such as `q:hints`) is a pin and keeps the child, which is intended, but then a *parent* chain that depends on the child must keep its own key Link; a node reached through two programs counted once; and fuel (`g.length + 1` rounds in `keyReach` and `unpinned` is enough only when each round adds a node).
 
 Estimate: A is about 600 lines, B about 800. Do A first (it lowers nothing alone) only if B's locality lemma is known to hold, so start with B's lemma on a small case and the `#guard`s.
+
+### 3.7 probe (2026-12-19)
+
+Reading `decode` and the cascade lemmas for the plan above found three things to settle before the proof:
+
+- **Decode fuel depends on the list.** `decodeWalk` runs `decClauseNode` at fuel `g.length + 1`, and `homed g' h` is shorter than `homed g h`. The decode of another program is unchanged only if the walk never needs more than `g'.length + 1` levels. A successful walk repeats no node on a path (a repeated node recurs until the depth budget `maxDepth + 1` fails with `too-large`), so its depth is at most the number of nodes in the cone, all retained, and so at most `g'.length`. A walk that fails keeps its error: `out of fuel` and `too-large` are the only errors that depend on the bound, and both lists fail alike on a cycle. This needs a fuel-independence lemma for the mutual `decGoal`, `decTerm` and `decClauseNode`, by induction on the walk, and it is the first thing to prove.
+- **The cascade is already characterised.** `Cascade.lean` has `cascadeF_fix`, `cascadeStep_cascade` and `cascade_closed`, which give half of stage A1 for free.
+- **Sub-type acyclicity needs monotonicity.** `SubCycle` of `P = G ∖ C` follows from `WF g` once `descends P ⊆ descends G` is shown: a smaller set of `sub_of` edges and a different fuel (`reachFrom_fuel` of `CodecCommit.lean` covers the fuel; reachability is monotone in the edge set, to be added).
+
+Order of work: the fuel-independence lemma, then the locality of `readNode` and `keyChildren` over the cone, then stage A.
