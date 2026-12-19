@@ -338,3 +338,15 @@ Additive for stores: a store created before M2 lacks the vocabulary, and v1 has 
 - Whether the `q:` vocabulary should ship a Signature so that a `q:Library` can be closed and checked by M1. Deferred. The ids would come from the free part of `[2^15, 2^16)`.
 - Collecting query nodes left unreachable by hand retraction (see Risks).
 - ADRs 0040–0044 are accepted (commit `13c06d4`); ADRs 0077 and 0078 are `proposed` until task 0.1.
+
+## Plan for `encode_commits` (task 3.6), written 2026-12-19
+
+`commit blake3 g (asserts (encode …)) t` is `.ok` when `Rules.all (mkCand …) = []`. The delta has no retract, so `R = C = []`, `closed = g`, `post = g ++ N` and `N` is the deduplicated, non-no-op resolve of the encoding. The proof is one lemma per rule over that candidate, in three stages, each leaving `lake build` green.
+
+1. **The candidate.** `mkCand_asserts`: `R = C = []`, `post = g ++ N`, every element of `N` is an element of the encoding (with `valid` resolved to `always` for content-addressed ones, which `encode_keyHash` already gives), and every encoded element is in `N` or is a no-op of an element live in `g`. This needs `closeAt [] = id` and the shape of `Delta.normalize`.
+2. **Rules that do not look at the encoding's content.** With `C = []`: `unknownId`, `prelude` (retract half), `homeInUse`, `typeInUse`, `keyStable` (retract half) are `[]` by `C = []`. `memberType`, `contextType` and `subCycle` follow because no encoded type is `sub_of`, so `changedSubOf = []` and the cycles are those of `g`, which `WF` excludes. `keyMark` follows because no encoded type is `key` or `card`. `duplicateId` and `noUpdate` follow from `eraseDups`, `CollisionFreeIn` and `WF`. About 400 lines.
+3. **Rules over the encoding.** `malformed` and `dangling-ref` (`refsLive`, the vocabulary in `base ⊆ g`, `liveLibrary`), `idKind` and `layer` (the `q:` types sit in the base layer), `meta-shape` (`needsShape` and `shapeOk` for `q:` types), `home` (`h` is a live Context), `containment` (every end is live at `t`, key Links skip the valid check), `key-hash` (`encode_keyHash` over `P = g ++ N` instead of `base ++ encode`), `id-collision` (`CollisionFreeIn`) and the prelude half for asserts. Each is a lemma over the five element shapes `nodeEls` emits (the atom, a key Link, a key Link of a key Link). About 1500 lines, most in `meta-shape`, `containment` and `key-hash`.
+
+A hypothesis may be missing, as for `answers_noCall_eq_eval`; each one found is pinned by a `#guard` and recorded here. Likely candidates: `h` being a Context (not only a Library), the `q:` vocabulary being live in `g` with its key marks, and `WF` giving `lastTx < t` for the intervals. Do stage 1 and the two cheapest rules of stage 2 first to see whether the statement holds as written.
+
+`retractProgram_commits` (3.7) is the same shape over a retract delta (the cascade is not empty), plus the unchanged decode of the other programs, and waits on 3.6.
