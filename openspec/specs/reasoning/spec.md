@@ -687,3 +687,16 @@ Verification: integration (a test LF unit proves one judgment over a hand-built 
 - **GIVEN** a test LF unit declaring `reach` over the host judgment `link`, and a view with `depends_on` Links a→b and b→c
 - **WHEN** `reach a c` is solved as an LF solve
 - **THEN** the session returns one answer, a proof term, and the two `link` judgments it used as leaves
+
+### Requirement: Open proofs are tracked
+A Lean statement of the reasoning semantics that is not proved SHALL be a `sorry` counted in `lean/.sorry-baseline`, and the build SHALL fail when the count grows or an `axiom` is declared under `lean/Metastrudel` ([[tg.md/adr/0020-identifier-space]]). Each open statement SHALL be listed with the lemma it misses, and tests SHALL cover its behaviour.
+Verification: unit (`scripts/sorry-count.sh`).
+
+#### Scenario: The sorry count cannot grow unnoticed
+- **GIVEN** a baseline of 5 and a new `sorry` in `lean/Metastrudel`
+- **WHEN** `scripts/sorry-count.sh` runs
+- **THEN** it fails and names the count and the baseline
+
+#### Scenario: An axiom is refused
+- **WHEN** a file under `lean/Metastrudel` declares an `axiom`
+- **THEN** `scripts/sorry-count.sh` fails and prints the declaration
