@@ -965,4 +965,51 @@ end
 
 end Dec
 end DecodeAgree
+
+/-! ### The commit rules over the cascade -/
+
+section RetractRules
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h root : Id}
+
+theorem cascadeF_congr (L : List Element) : ∀ (n : Nat) (R R' : List Id), (∀ x, x ∈ R ↔ x ∈ R') →
+    ∀ y, y ∈ cascadeF L n R ↔ y ∈ cascadeF L n R'
+  | 0, R, R', h, y => h y
+  | n + 1, R, R', h, y => by
+    have hs : cascadeStep L R = cascadeStep L R' := by
+      unfold cascadeStep
+      have : ∀ z, R.contains z = R'.contains z := fun z => by
+        cases h1 : R.contains z <;> cases h2 : R'.contains z <;> simp_all [List.contains_iff_mem, h z]
+      simp only [this]
+    have hrec : ∀ (S : List Id), cascadeF L (n + 1) S = if (dedupIds (cascadeStep L S)).isEmpty then S else
+        cascadeF L n (S ++ dedupIds (cascadeStep L S)) := fun S => rfl
+    rw [hrec, hrec, hs]
+    split
+    · exact h y
+    · exact cascadeF_congr L n _ _ (fun z => by simp only [List.mem_append, h z]) y
+
+theorem cascade_congr (g : Graph) {R R' : List Id} (h : ∀ x, x ∈ R ↔ x ∈ R') (y : Id) :
+    y ∈ cascade g R ↔ y ∈ cascade g R' := by
+  unfold cascade
+  simp only [CascadeL.mem_sortIds]
+  refine cascadeF_congr _ _ _ _ (fun x => ?_) y
+  simp only [mem_dedupIds, List.mem_filter, h x]
+
+/-- The delta `retractProgram` returns retracts exactly `RS`. -/
+theorem delta_R {d : Delta} (hr : retractProgram H h root (homed g h) = .ok d) :
+    ∀ x, x ∈ (mkCand H g d t).R ↔ x ∈ RS g h root := by
+  obtain ⟨-, hd⟩ := retractProgram_ok hr
+  subst hd
+  intro x
+  rw [retract_R]
+  simp only [List.mem_mergeSort, List.mem_filter, bne_iff_ne, ne_eq]
+  constructor
+  · rintro (rfl | ⟨hx, -⟩)
+    · exact root_mem_retractSet
+    · exact hx
+  · intro hx
+    by_cases hxr : x = root
+    · exact Or.inl hxr
+    · exact Or.inr ⟨hx, hxr⟩
+
+end RetractRules
 end Metastrudel.Query
