@@ -359,3 +359,14 @@ A hypothesis may be missing, as for `answers_noCall_eq_eval`; each one found is 
 - **Item closure.** `DanglingRef`, `Containment` and `Layer_` need: every `.ref x` object of an emitted Link is an id of another emitted item, or is in `q.refs` (live by `refsLive`), or is a local id. This is one induction over the node lists, shaped like `nf_encode` (about 150 lines), and a lemma that each encoded id is present in `P` (in `N`, or live in `g` when the assert is a no-op).
 - **Fuel.** `layer` and `homeReach` use fuel `S.length + 1`, so each needs a fuel-stability lemma (a chain that holds in `g.liveSet` holds in `g.liveSet ++ N`), as `reachFrom_fuel` did for `sub_of`.
 - **No-ops.** `DuplicateId`, `NoUpdate`, `KeyStable` and `IdCollision` need the no-op argument: an encoded element that is live in `g` has the same home, type, link and key content (`CollisionFreeIn`), and is dropped from `N`.
+
+### Stage 3 progress (2026-12-19, later)
+
+Proved in `CodecCommit.lean` and `CodecClosure.lean`: `DanglingRef`, `Malformed`, `IdKind`, `Layer_`, `MetaShape`, `Home` and `NoUpdate` of the candidate, with the stage 2 rules, so thirteen of the twenty rules hold. Open: `Containment`, `KeyHash`, `KeyStable`, `IdCollision`, `DuplicateId`. The proofs found these hypotheses that `encode_commits` needs beyond `Good`, `CollisionFree(In)`, `WF`, `liveLibrary` and `refsLive`; each is true of every graph reached by commits and is pinned as a hypothesis, not assumed silently:
+
+- `hMem`: no shipped `q:` type is a Membership type in `g` (`PS.isMembershipType g.liveSet x = false` for `x ∈ qVocabIds`). Without it a Value Link of `q:index` is `malformed`. `WF g` does not give it: the prelude rule judges only asserts.
+- `hctx` and `hreach`: `h` is a Context in `g`, and its home chain reaches Root within `g.liveSet.length` steps. `liveLibrary` alone does not say the Library descends from Context in `g`.
+- Local names and arities in bounds (`VC (localNs l)` for every local): `Encodable` covers the program but not the locals' Values, and a symbol name longer than `maxLen` is `malformed`.
+- Lengths of every clause's arguments and body below `2^32` (`hlen`); for ad-hoc goals `Encodable` does not state them.
+
+The five open rules share the no-op argument, which is the hard part: an encoded element that is live in `g` must be exactly what `isNoop` recognises (same home, type, link and valid, and the same key content read by `keyContent` with the marks of the skeleton graph), or the commit reports `duplicate-id`. `CollisionFreeIn` states the key entries as `entriesF g (marks (liveSet g)) (sel v.tx.start)`, while `isNoop` compares `keyContent G M0 (fun _ => true)` with `keyContent S0 M0 (start = t)`, so a lemma equating the two readings, using that every version of `g` starts before `t`, comes first. `KeyHash` and `IdCollision` need the same reading over the post-delta graph, a version of `entriesF_item` for `g.liveSet ++ N` instead of `base ++ encode`.

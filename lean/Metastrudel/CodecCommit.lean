@@ -76,18 +76,17 @@ theorem mkCand_asserts (H : Bytes → Bytes) (g : Graph) (ns : List NewElement) 
 
 /-! ## Stage 2: the types an encoding uses are shipped -/
 
-set_option maxRecDepth 100000 in
-theorem marks_shipped_check : (base.all fun e =>
-    !(e.type == P.key) ||
-    !(match e.link with | some (s, _) => qVocabIds.contains s | none => false) ||
-    (match e.link with | some (_, .ref l) => qVocabIds.contains l | _ => true)) = true := by
-  decide +kernel
-
-/-- A key mark of a shipped `q:` type is a shipped type. -/
-theorem marks_shipped {t m : Id} (ht : t ∈ qVocabIds) (hm : m ∈ PS.marks base t) : m ∈ qVocabIds := by
+/-- A property of the objects of the key links of shipped types that `base` satisfies is
+satisfied by every key mark of a shipped type. -/
+theorem marks_of_check (Q : Id → Bool)
+    (hc : (base.all fun e =>
+      !(e.type == P.key) ||
+      !(match e.link with | some (s, _) => qVocabIds.contains s | none => false) ||
+      (match e.link with | some (_, .ref l) => Q l | _ => true)) = true)
+    {t m : Id} (ht : t ∈ qVocabIds) (hm : m ∈ PS.marks base t) : Q m = true := by
   unfold PS.marks at hm
   obtain ⟨e, he, hem⟩ := List.mem_filterMap.1 hm
-  have hc := List.all_eq_true.1 marks_shipped_check e he
+  have hc := List.all_eq_true.1 hc e he
   by_cases hk : e.type == P.key
   · simp only [hk, Bool.not_true, Bool.false_or, ite_true] at hem
     cases hl : e.link with
@@ -110,6 +109,18 @@ theorem marks_shipped {t m : Id} (ht : t ∈ qVocabIds) (hm : m ∈ PS.marks bas
           · exact hc
         · simp at hem
   · simp [hk] at hem
+
+set_option maxRecDepth 100000 in
+theorem marks_shipped_check : (base.all fun e =>
+    !(e.type == P.key) ||
+    !(match e.link with | some (s, _) => qVocabIds.contains s | none => false) ||
+    (match e.link with | some (_, .ref l) => qVocabIds.contains l | _ => true)) = true := by
+  decide +kernel
+
+/-- A key mark of a shipped `q:` type is a shipped type. -/
+theorem marks_shipped {t m : Id} (ht : t ∈ qVocabIds) (hm : m ∈ PS.marks base t) : m ∈ qVocabIds := by
+  have := marks_of_check (fun l => qVocabIds.contains l) marks_shipped_check ht hm
+  simpa using this
 
 mutual
 theorem keyLinkKs_shipped (H : Bytes → Bytes) (h s : Id) : ∀ (es : List KeyEntry),
@@ -909,4 +920,418 @@ theorem malformed_holds (hw : WF H g) (hlib : liveLibrary g h) (hE : Encodable H
       rw [descends_post, hty]
       exact hMem _ (items_shipped a ha)
 
+theorem marks_mono_post {t' m : Id} (hb : ∀ e ∈ base, e ∈ g) (hm : m ∈ PS.marks base t') :
+    m ∈ PS.marks (encCand H g h q ls t).P t' := by
+  unfold PS.marks at hm ⊢
+  obtain ⟨b, hbm, hbf⟩ := List.mem_filterMap.1 hm
+  refine List.mem_filterMap.2 ⟨b, ?_, hbf⟩
+  rw [encCand_P]
+  exact List.mem_append_left _ (List.mem_filter.2 ⟨hb b hbm, base_live hbm⟩)
+
+theorem items_atom_marks {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls)
+    (hl : a.1.link = none) : PS.marks base a.1.type ≠ [] := by
+  rcases items_struct a ha with ⟨n, hn, rfl⟩ | ⟨p, hp, k, -, rfl⟩
+  · exact (NodeForm.shipped (nf_encode H h q ls n hn)).2.1
+  · simp [linkOf] at hl
+
+/-- `IdKind` of the encoding's candidate. -/
+theorem idKind_holds (hb : ∀ e ∈ base, e ∈ g) (hcf : CollisionFree H h q ls)
+    (hcfi : CollisionFreeIn H g h q ls) : Rules.IdKind (encCand H g h q ls t) := by
+  intro e he
+  have heN := (List.mem_filter.1 he).1
+  obtain ⟨a, ha, hid, hhome, hty, hlink⟩ := N_item heN
+  have hh : e.id.isHashed = true := by rw [hid]; exact (items_home a ha).2.2
+  rw [hh]
+  symm
+  unfold PS.isContentAddressed
+  rcases items_struct a ha with ⟨n, hn, rfl⟩ | ⟨p, hp, k, hk, rfl⟩
+  · have hl : e.link = none := by rw [hlink]; rfl
+    have hm := items_atom_marks ha (a := (atomOf H h n, n.2)) (by rfl)
+    have hmt : (PS.marks (encCand H g h q ls t).P e.type).isEmpty = false := by
+      rw [hty]
+      obtain ⟨m, hm'⟩ := List.exists_mem_of_ne_nil _ hm
+      have := marks_mono_post (t := t) (H := H) (g := g) (h := h) (q := q) (ls := ls) hb hm'
+      cases hh' : PS.marks (encCand H g h q ls t).P (atomOf H h n).type with
+      | nil => rw [hh'] at this; simp at this
+      | cons _ _ => rfl
+    simp [Element.isAtom, hl, hmt]
+  · -- a key Link of `p`
+    have hsub : e.link = some (p.1.id, k.object) := by rw [hlink]; rfl
+    obtain ⟨se, hf, -, hse, -⟩ := find_item (t := t) hcf hcfi hp
+    have hk1 := ((items_ok p hp).2.2.2.2.1 k hk).1
+    have hmem := marks_mono_post (t := t) (H := H) (g := g) (h := h) (q := q) (ls := ls) hb hk1
+    simp only [PS.isKeyLink, hsub, PS.typeOf, hf, Option.map_some, hse]
+    have : e.type = k.type := by rw [hty]; rfl
+    rw [this]
+    simp [hmem]
+
 end M2
+
+
+/-! ## Stage 3: layers -/
+
+def LinkTy (t : Id) : Bool :=
+  base.any (fun b => b.id == t && isMetaId b.id && [P.LinkType, P.Role, P.Attribute].contains b.type) &&
+    !preludeLinkTypes.contains t
+
+set_option maxRecDepth 100000 in
+theorem marks_linkTy_check : (base.all fun e =>
+    !(e.type == P.key) ||
+    !(match e.link with | some (s, _) => qVocabIds.contains s | none => false) ||
+    (match e.link with | some (_, .ref l) => LinkTy l | _ => true)) = true := by
+  decide +kernel
+
+/-- A key mark of a shipped `q:` type is a shipped Meta link type, not a prelude one. -/
+theorem marks_linkTy {t m : Id} (ht : t ∈ qVocabIds) (hm : m ∈ PS.marks base t) : LinkTy m = true :=
+  marks_of_check LinkTy marks_linkTy_check ht hm
+
+theorem hashed_ge {x : Id} (hx : x.isHashed = true) : 2 ^ 127 ≤ x.raw := by
+  simp only [Id.isHashed, Id.kindBit, beq_iff_eq] at hx
+  by_cases hlt : x.raw < 2 ^ 127
+  · exfalso
+    have : x.raw / 2 ^ 127 = 0 := Nat.div_eq_of_lt hlt
+    omega
+  · omega
+
+set_option maxRecDepth 100000 in
+theorem meta_small : (preludeIds.all fun x => decide (x.raw < 2 ^ 127)) = true := by decide +kernel
+
+theorem hashed_not_meta {x : Id} (hx : x.isHashed = true) : isMetaId x = false := by
+  have h1 := hashed_ge hx
+  have h2 : preludeIds.contains x = false := by
+    cases hc : preludeIds.contains x with
+    | false => rfl
+    | true =>
+      have := List.all_eq_true.1 meta_small x (List.contains_iff_mem.1 hc)
+      simp only [decide_eq_true_eq] at this; omega
+  have h4 : ¬ x.raw < 32825 := by omega
+  have h5 : ¬ x.raw < 40977 := by omega
+  have h2' : x ∉ preludeIds := by simpa [List.contains_iff_mem] using h2
+  simp [isMetaId, isPreludeId, h2', isShippedLinkTypeId, h4, h5]
+
+/-- The layer of an Atom of a shipped Atom type. -/
+theorem layerF_atom {S : List Element} (hfb : ∀ b ∈ base, PS.find S b.id = some b) {t : Id}
+    (hty : AtomTy t = true) {e : Element} (he : e.id.isHashed = true)
+    (hl : e.link = none) (het : e.type = t) : ∀ f, 2 ≤ f → layerF S f e = some .data := by
+  intro f hf2
+  obtain ⟨f', rfl⟩ : ∃ f', f = f' + 2 := ⟨f - 2, by omega⟩
+  unfold AtomTy at hty
+  simp only [Bool.and_eq_true] at hty
+  obtain ⟨⟨hany, hs'⟩, hd'⟩ := hty
+  have hs : schemaTypes.contains t = false := by simpa using hs'
+  have hd : dataTypes.contains t = false := by simpa using hd'
+  obtain ⟨b, hbm, hb⟩ := List.any_eq_true.1 hany
+  simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hb
+  obtain ⟨⟨⟨hbid, hbl⟩, hbt⟩, hbm'⟩ := hb
+  have hfind := hfb b hbm
+  rw [hbid] at hfind
+  rw [layerF.eq_2]
+  simp only [hashed_not_meta he, Bool.false_eq_true, ite_false, hl, het, hs, hd, hfind]
+  rw [layerF.eq_2]
+  have hbl' : b.link = none := by simpa using hbl
+  simp only [hbm', Bool.false_eq_true, ite_false, hbl', hbt]
+  simp [schemaTypes]
+
+theorem layerF_link {S : List Element} {e : Element} (he : e.id.isHashed = true) {s : Id} {o : Metastrudel.Term}
+    (hl : e.link = some (s, o)) (f : Nat) :
+    layerF S (f + 1) e = match PS.find S s with | some se => layerF S f se | none => none := by
+  rw [layerF.eq_2]
+  simp only [hashed_not_meta he, Bool.false_eq_true, ite_false, hl]
+  cases PS.find S s <;> rfl
+
+section Layer
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+/-- The Element found for `x` has the Data layer at fuel `f`. -/
+def LayId (H : Bytes → Bytes) (g : Graph) (t : Timestamp) (h : Id) (q : Program) (ls : List Local)
+    (f : Nat) (x : Id) : Prop :=
+  ∃ se, PS.find (encCand H g h q ls t).P x = some se ∧ layerF (encCand H g h q ls t).P f se = some .data
+
+theorem layId_link (hcf : CollisionFree H h q ls) (hcfi : CollisionFreeIn H g h q ls)
+    {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) {s : Id} {o : Metastrudel.Term}
+    (hl : a.1.link = some (s, o)) {f : Nat} (hs : LayId H g t h q ls f s) : LayId H g t h q ls (f + 1) a.1.id := by
+  obtain ⟨se, hf, hh, hty, hsl⟩ := find_item (t := t) hcf hcfi ha
+  obtain ⟨sp, hsp, hlay⟩ := hs
+  have hsid : se.id = a.1.id := by
+    have := List.find?_some (by unfold PS.find at hf; exact hf)
+    simpa using this
+  refine ⟨se, hf, ?_⟩
+  rw [layerF_link (by rw [hsid]; exact (items_home a ha).2.2) (by rw [hsl, hl]), hsp]
+  exact hlay
+
+theorem layId_atom (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) (hcf : CollisionFree H h q ls)
+    (hcfi : CollisionFreeIn H g h q ls) {n : Node} (hn : n ∈ encodeNodes H h q ls)
+    {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) (hat : a = (atomOf H h n, n.2)) :
+    ∀ f, 2 ≤ f → LayId H g t h q ls f a.1.id := by
+  intro f hf
+  obtain ⟨se, hfi, hh, hty, hsl⟩ := find_item (t := t) hcf hcfi ha
+  refine ⟨se, hfi, ?_⟩
+  have hsid : se.id = a.1.id := by
+    have := List.find?_some (by unfold PS.find at hfi; exact hfi)
+    simpa using this
+  have hshp := (NodeForm.shipped (nf_encode H h q ls n hn)).2.2
+  subst hat
+  exact layerF_atom (fun b hbm => find_base (t := t) hw hb hbm) hshp (by rw [hsid]; exact (items_home _ ha).2.2)
+    (by rw [hsl]; rfl) (by rw [hty]; rfl) f hf
+
+end Layer
+
+section Layer2
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem keyLinkKs_layer (hcf : CollisionFree H h q ls) (hcfi : CollisionFreeIn H g h q ls) (s : Id) (d : Nat)
+    (hs : ∀ f, d ≤ f → LayId H g t h q ls f s) : ∀ (es : List KeyEntry), (∀ k ∈ es, KOk k) →
+    (∀ a ∈ keyLinkKs H h s es, a ∈ encodeItems H h q ls) →
+    ∀ a ∈ keyLinkKs H h s es, ∀ f, d + 2 ≤ f → LayId H g t h q ls f a.1.id
+  | [], _, _ => by simp [keyLinkKs]
+  | e :: es, hk, hin => by
+    intro a ha f hf
+    simp only [keyLinkKs, List.mem_append] at ha
+    rcases ha with ha | ha
+    · obtain ⟨t', o, subs⟩ := e
+      simp only [keyLinkK, List.mem_cons] at ha
+      have hek : KOk ⟨t', o, subs⟩ := hk _ List.mem_cons_self
+      have hhead := hin (⟨⟨keyLinkId H s ⟨t', o, subs⟩, h, t', some (s, o), some Interval.always⟩, subs⟩ :
+          NewElement × List KeyEntry) (by simp [keyLinkKs, keyLinkK])
+      have hl : ∀ f, d + 1 ≤ f → LayId H g t h q ls f (keyLinkId H s ⟨t', o, subs⟩) := by
+        intro f hf
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        exact layId_link hcf hcfi hhead rfl (hs f' (by omega))
+      rcases ha with rfl | ha
+      · obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        exact layId_link hcf hcfi hhead rfl (hs f' (by omega))
+      · obtain ⟨o', ho'⟩ := keyLinkKs_pos_link H h (keyLinkId H s ⟨t', o, subs⟩) subs
+          (fun j hj => hek.sub_eq j hj) a ha
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        exact layId_link hcf hcfi (hin a (by simp [keyLinkKs, keyLinkK, ha])) ho' (hl f' (by omega))
+    · exact keyLinkKs_layer hcf hcfi s d hs es (fun k h' => hk k (List.mem_cons_of_mem _ h'))
+        (fun a' ha' => hin a' (by simp [keyLinkKs, ha'])) a ha f hf
+
+/-- Every emitted Element has the Data layer (at fuel at least four). -/
+theorem item_layer (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) (hcf : CollisionFree H h q ls)
+    (hcfi : CollisionFreeIn H g h q ls) {a : NewElement × List KeyEntry} (ha : a ∈ encodeItems H h q ls) :
+    ∀ f, 4 ≤ f → LayId H g t h q ls f a.1.id := by
+  obtain ⟨n, hn, ha'⟩ := List.mem_flatMap.1 ha
+  have hnf := nf_encode H h q ls n hn
+  obtain ⟨tt, es⟩ := n
+  obtain ⟨-, -, -, -, hL, hent, -⟩ := NodeForm.props hnf
+  have hmem : ∀ b ∈ nodeKs H h (tt, es), b ∈ encodeItems H h q ls := fun b hb => List.mem_flatMap.2 ⟨_, hn, hb⟩
+  have hatom : (⟨contentId H h tt es, h, tt, none, some Interval.always⟩, es) ∈ encodeItems H h q ls :=
+    hmem _ (by simp [nodeKs])
+  have h1 := layId_atom (t := t) hw hb hcf hcfi hn hatom rfl
+  simp only [nodeKs, List.mem_cons] at ha'
+  rcases ha' with rfl | ha'
+  · intro f hf; exact h1 f (by omega)
+  · intro f hf
+    refine keyLinkKs_layer hcf hcfi _ 2 h1 es (fun k hk => ?_) (fun b hb => hmem b (by simp [nodeKs, hb])) a ha' f hf
+    obtain ⟨h1, h2⟩ := hent k hk
+    rcases h2 with ⟨h3, h4, h5⟩ | ⟨m, h3, h4, h5, h6⟩
+    · exact ⟨(hL _ h1).1, (hL _ h1).2, .inl ⟨h3, h4, h5⟩⟩
+    · exact ⟨(hL _ h1).1, (hL _ h1).2, .inr ⟨m, h3, h4, h5, h6⟩⟩
+
+end Layer2
+
+/-! ## Stage 3: `Layer_` -/
+
+theorem layerF_congr {S : List Element} {e e' : Element} (hi : e.id = e'.id) (hl : e.link = e'.link)
+    (ht : e.type = e'.type) (f : Nat) : layerF S f e = layerF S f e' := by
+  cases f with
+  | zero => rfl
+  | succ n =>
+    rw [layerF.eq_2, layerF.eq_2, hi, hl, ht]
+
+theorem atomTy_spec {t : Id} (hty : AtomTy t = true) :
+    ∃ b ∈ base, b.id = t ∧ b.link = none ∧ b.type = P.Type_ ∧ isMetaId b.id = false := by
+  unfold AtomTy at hty
+  simp only [Bool.and_eq_true] at hty
+  obtain ⟨⟨hany, -⟩, -⟩ := hty
+  obtain ⟨b, hbm, hb⟩ := List.any_eq_true.1 hany
+  simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hb
+  obtain ⟨⟨⟨hbid, hbl⟩, hbt⟩, hbm'⟩ := hb
+  exact ⟨b, hbm, hbid, by simpa using hbl, hbt, hbm'⟩
+
+theorem linkTy_spec {t : Id} (hty : LinkTy t = true) :
+    ∃ b ∈ base, b.id = t ∧ isMetaId b.id = true ∧ [P.LinkType, P.Role, P.Attribute].contains b.type = true := by
+  unfold LinkTy at hty
+  simp only [Bool.and_eq_true] at hty
+  obtain ⟨hany, -⟩ := hty
+  obtain ⟨b, hbm, hb⟩ := List.any_eq_true.1 hany
+  simp only [Bool.and_eq_true, beq_iff_eq] at hb
+  exact ⟨b, hbm, hb.1.1, hb.1.2, hb.2⟩
+
+section LayerHolds
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem layer_item_eq (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) (hcf : CollisionFree H h q ls)
+    (hcfi : CollisionFreeIn H g h q ls) {e : Element} {a : NewElement × List KeyEntry}
+    (ha : a ∈ encodeItems H h q ls) (hid : e.id = a.1.id) (hlink : e.link = a.1.link) (hty : e.type = a.1.type) :
+    layer (encCand H g h q ls t).P e = some .data := by
+  have hP3 := P_length (H := H) (g := g) (h := h) (q := q) (ls := ls) (t := t) hb
+  obtain ⟨se, hf, hlay⟩ := item_layer (t := t) hw hb hcf hcfi ha ((encCand H g h q ls t).P.length + 1) (by omega)
+  obtain ⟨se', hf', -, hty', hl'⟩ := find_item (t := t) hcf hcfi ha
+  rw [hf] at hf'
+  cases hf'
+  have hsid : se.id = a.1.id := by
+    have := List.find?_some (by unfold PS.find at hf; exact hf)
+    simpa using this
+  unfold layer
+  rw [layerF_congr (e' := se) (by rw [hid, hsid]) (by rw [hlink, hl']) (by rw [hty, hty'])]
+  exact hlay
+
+end LayerHolds
+
+section LayerHolds2
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem layer_schema_atom {S : List Element} {b : Element} (hm : isMetaId b.id = false) (hl : b.link = none)
+    (hty : b.type = P.Type_) : layer S b = some .schema := by
+  unfold layer
+  rw [layerF.eq_2]
+  simp [hm, hl, hty, schemaTypes]
+
+theorem layer_meta {S : List Element} {b : Element} (hm : isMetaId b.id = true) : layer S b = some .meta_ := by
+  unfold layer
+  rw [layerF.eq_2]
+  simp [hm]
+
+/-- `Layer_` of the encoding's candidate. -/
+theorem layer_holds (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g) (hcf : CollisionFree H h q ls)
+    (hcfi : CollisionFreeIn H g h q ls) : Rules.Layer_ (encCand H g h q ls t) := by
+  intro e he
+  have heN := (List.mem_filter.1 he).1
+  obtain ⟨a, ha, hid, hhome, hty, hlink⟩ := N_item heN
+  have hlay := layer_item_eq (t := t) hw hb hcf hcfi ha hid hlink hty
+  unfold layerOk
+  rw [hlay]
+  rcases items_struct a ha with ⟨n, hn, rfl⟩ | ⟨p, hp, k, hk, rfl⟩
+  · have hl : e.link = none := by rw [hlink]; rfl
+    have het : e.type = n.1 := by rw [hty]; rfl
+    obtain ⟨b, hbm, hbid, hbl, hbt, hbmeta⟩ := atomTy_spec (NodeForm.shipped (nf_encode H h q ls n hn)).2.2
+    have hfind : PS.find (encCand H g h q ls t).P e.type = some b := by
+      rw [het, ← hbid]; exact find_base hw hb hbm
+    have hsch := layer_schema_atom (S := (encCand H g h q ls t).P) hbmeta hbl hbt
+    simp only [Element.isAtom, hl, Option.isNone_none, ite_true, PS.isAtomType, PS.typeIs, PS.typeOf, hfind,
+      Option.map_some, hbt, beq_self_eq_true, hsch]
+    decide
+  · have hl : e.link = some (p.1.id, k.object) := by rw [hlink]; rfl
+    have het : e.type = k.type := by rw [hty]; rfl
+    have hk1 := ((items_ok p hp).2.2.2.2.1 k hk).1
+    have hlt := marks_linkTy (items_shipped p hp) hk1
+    obtain ⟨b, hbm, hbid, hbmeta, hbt⟩ := linkTy_spec hlt
+    have hfind : PS.find (encCand H g h q ls t).P e.type = some b := by
+      rw [het, ← hbid]; exact find_base hw hb hbm
+    have hmt := layer_meta (S := (encCand H g h q ls t).P) hbmeta
+    simp only [Element.isAtom, hl, Option.isNone_some, Bool.false_eq_true, ite_false, PS.isLinkType, PS.typeIn,
+      PS.typeOf, hfind, Option.map_some, hmt]
+    simp only [List.contains_iff_mem, List.mem_cons, List.not_mem_nil, or_false] at hbt ⊢
+    have hr : (Layer.data == Layer.meta_ || decide (Layer.data.rank < Layer.meta_.rank)) = true := by decide
+    rw [hr, Bool.and_true]
+    rcases hbt with h1 | h1 | h1 <;> simp [h1]
+
+end LayerHolds2
+
+section MetaShapeHolds
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+/-- `MetaShape` of the encoding's candidate: no emitted Element needs a shape. -/
+theorem metaShape_holds (hw : WF H g) (hb : ∀ e ∈ base, e ∈ g)
+    (hMem : ∀ x ∈ qVocabIds, PS.isMembershipType g.liveSet x = false) :
+    Rules.MetaShape (encCand H g h q ls t) := by
+  intro e he hneed
+  exfalso
+  have heN := (List.mem_filter.1 he).1
+  obtain ⟨a, ha, hid, hhome, hty, hlink⟩ := N_item heN
+  unfold needsShape at hneed
+  simp only [Bool.and_eq_true] at hneed
+  obtain ⟨hlk, hneed⟩ := hneed
+  rcases items_struct a ha with ⟨n, hn, rfl⟩ | ⟨p, hp, k, hk, rfl⟩
+  · have hl : e.link = none := by rw [hlink]; rfl
+    simp [Element.isLink, hl] at hlk
+  · have het : e.type = k.type := by rw [hty]; rfl
+    have hk1 := ((items_ok p hp).2.2.2.2.1 k hk).1
+    have hlt := marks_linkTy (items_shipped p hp) hk1
+    obtain ⟨b, hbm, hbid, hbmeta, hbt⟩ := linkTy_spec hlt
+    have hfind : PS.find (encCand H g h q ls t).P e.type = some b := by
+      rw [het, ← hbid]; exact find_base hw hb hbm
+    have hpl : preludeLinkTypes.contains k.type = false := by
+      unfold LinkTy at hlt
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hlt
+      exact hlt.2
+    have hsh := items_shipped p hp
+    have hksh : k.type ∈ qVocabIds := marks_shipped hsh hk1
+    have hmem : PS.isMembershipType (encCand H g h q ls t).P e.type = false := by
+      unfold PS.isMembershipType
+      rw [descends_post, het]
+      exact hMem _ hksh
+    have hpar : PS.typeIs (encCand H g h q ls t).P e.type P.Parameter = false := by
+      simp only [PS.typeIs, PS.typeOf, hfind, Option.map_some]
+      simp only [List.contains_iff_mem, List.mem_cons, List.not_mem_nil, or_false] at hbt
+      rcases hbt with h1 | h1 | h1 <;> simp [h1] <;> decide
+    simp only [Bool.or_eq_true] at hneed
+    rcases hneed with (h1 | h1) | h1
+    · rw [het, hpl] at h1; cases h1
+    · rw [hmem] at h1; cases h1
+    · rw [hpar] at h1; cases h1
+
+end MetaShapeHolds
+
+/-! ## Stage 3: `Home` -/
+
+theorem homeReach_post {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local} :
+    ∀ (n : Nat) (x : Id), homeReach g.liveSet n x = true → ∀ m, n ≤ m →
+      homeReach (encCand H g h q ls t).P m x = true
+  | 0, x, hx, m, _ => by simp [homeReach] at hx
+  | n + 1, x, hx, m, hm => by
+    obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+    rw [homeReach.eq_2] at hx ⊢
+    by_cases hr : (x == P.Root) = true
+    · simp [hr]
+    · simp only [hr, Bool.false_eq_true, ite_false] at hx ⊢
+      cases hf : PS.find g.liveSet x with
+      | none => simp [hf] at hx
+      | some e =>
+        simp only [hf] at hx
+        rw [find_post hf]
+        exact homeReach_post n e.home hx m' (by omega)
+
+section HomeHolds
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+theorem P_length_ge : g.liveSet.length ≤ (encCand H g h q ls t).P.length := by
+  rw [encCand_P, List.length_append]; omega
+
+/-- `Home` of the encoding's candidate, given that `h` is a Context whose home chain reaches Root. -/
+theorem home_holds (hctx : PS.isContext g.liveSet h = true) (hreach : homeReach g.liveSet g.liveSet.length h = true) :
+    Rules.Home (encCand H g h q ls t) := by
+  intro e he
+  have heN := (List.mem_filter.1 he).1
+  obtain ⟨a, ha, hid, hhome, hty, hlink⟩ := N_item heN
+  have hh : e.home = h := by rw [hhome]; exact (items_home a ha).1
+  unfold homeOk
+  rw [hh]
+  have hge := P_length_ge (H := H) (g := g) (h := h) (q := q) (ls := ls) (t := t)
+  rw [Bool.and_eq_true]
+  constructor
+  · unfold PS.isContext at hctx ⊢
+    cases hf : PS.find g.liveSet h with
+    | none => simp [PS.typeOf, hf] at hctx
+    | some eh =>
+      simp only [PS.typeOf, hf, Option.map_some] at hctx
+      simp only [PS.typeOf, find_post hf, Option.map_some]
+      rw [descends_post]; exact hctx
+  · exact homeReach_post _ _ hreach _ (by omega)
+
+end HomeHolds
+
+section NoUpdateHolds
+variable {H : Bytes → Bytes} {g : Graph} {t : Timestamp} {h : Id} {q : Program} {ls : List Local}
+
+/-- `NoUpdate` of the encoding's candidate: no earlier version of an emitted id differs in home, type
+or link (`CollisionFreeIn`). -/
+theorem noUpdate_holds (hcfi : CollisionFreeIn H g h q ls) : Rules.NoUpdate (encCand H g h q ls t) := by
+  intro e he v hv hvid
+  obtain ⟨a, ha, hid, hhome, hty, hlink⟩ := N_item (List.mem_filter.1 he).1
+  obtain ⟨h1, h2, h3, -⟩ := hcfi a ha v hv (by rw [hvid, hid])
+  exact ⟨by rw [h1, hhome], by rw [h2, hty], by rw [h3, hlink]⟩
+
+end NoUpdateHolds

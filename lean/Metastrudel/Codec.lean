@@ -2008,6 +2008,12 @@ theorem encode_eq_items (H : Bytes → Bytes) (h : Id) (q : Program) (ls : List 
 def sForm (sing : List (Id × Metastrudel.Term)) (pos : List (Id × List Metastrudel.Term)) : List KeyEntry :=
   sing.map (fun p => ⟨p.1, p.2, []⟩) ++ pos.flatMap (fun p => posEnts p.1 1 p.2)
 
+/-- `t` is a shipped Atom type that is not a Meta id and is neither a schema nor a data type
+itself: an Atom of type `t` has the Data layer. -/
+def AtomTy (t : Id) : Bool :=
+  base.any (fun b => b.id == t && b.link.isNone && b.type == P.Type_ && !isMetaId b.id) &&
+    !schemaTypes.contains t && !dataTypes.contains t
+
 def FormOk (t : Id) (Ts Ps : List Id) : Prop :=
   (Ts ++ Ps).Nodup ∧ t ≠ P.key ∧ t ≠ P.card ∧ qMarks t = PS.marks base t ∧
   (∀ L ∈ PS.marks base t, L ≠ P.key ∧ L ≠ P.card) ∧
@@ -2016,7 +2022,7 @@ def FormOk (t : Id) (Ts Ps : List Id) : Prop :=
   (∀ P ∈ Ps, P ∈ PS.marks base t ∧ PS.marks base P = [Q.pos] ∧ qMarks P = [Q.pos] ∧
     markCard base t P = (0, none) ∧ markCard base P Q.pos = (1, some 1)) ∧
   (∀ L ∈ PS.marks base t, L ∉ Ts → L ∉ Ps → (markCard base t L).1 = 0) ∧
-  (t ∈ qVocabIds ∧ PS.marks base t ≠ [])
+  (t ∈ qVocabIds ∧ PS.marks base t ≠ [] ∧ AtomTy t = true)
 
 instance (t : Id) (Ts Ps : List Id) : Decidable (FormOk t Ts Ps) := by unfold FormOk; infer_instance
 
@@ -2165,7 +2171,8 @@ theorem NodeForm.props {t : Id} {es : List KeyEntry} (hf : NodeForm (t, es)) :
 
 
 /-- Every node type of the encoding is shipped. -/
-theorem NodeForm.shipped {n : Node} (hn : NodeForm n) : n.1 ∈ qVocabIds ∧ PS.marks base n.1 ≠ [] := by
+theorem NodeForm.shipped {n : Node} (hn : NodeForm n) :
+    n.1 ∈ qVocabIds ∧ PS.marks base n.1 ≠ [] ∧ AtomTy n.1 = true := by
   obtain ⟨_, _, _, hf⟩ := hn
   exact hf.2.2.2.2.2.2.2.2
 
