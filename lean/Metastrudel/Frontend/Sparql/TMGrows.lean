@@ -1,0 +1,253 @@
+import Metastrudel.Frontend.Sparql.Translate
+
+/-!
+# The translator state only grows
+
+Task 3.3, stage 2a (add-query-frontends). A Hoare-style framework for the translator
+monad `TM`: `Preserves m` says that running `m` from any state leaves the earlier
+definitions, the fresh-variable counter and the filter atoms as a prefix of the
+final ones, so a Call to definition `j < defs.size` stays a call to an earlier
+definition. The lemmas for `pure`, `bind`, `for` loops and `mapM` let the
+invariants of the later stages follow the shape of the code.
+-/
+namespace Metastrudel.Frontend.Sparql
+
+/-- `t` extends `s`: earlier definitions and atoms are a prefix, the counter has not gone down. -/
+structure Grows (s t : TS) : Prop where
+  defs : s.defs.toList <+: t.defs.toList
+  next : s.next ≤ t.next
+  atoms : s.atoms.toList <+: t.atoms.toList
+
+theorem Grows.refl (s : TS) : Grows s s := ⟨List.prefix_refl _, Nat.le_refl _, List.prefix_refl _⟩
+
+theorem Grows.trans {s t u : TS} (h₁ : Grows s t) (h₂ : Grows t u) : Grows s u :=
+  ⟨h₁.defs.trans h₂.defs, Nat.le_trans h₁.next h₂.next, h₁.atoms.trans h₂.atoms⟩
+
+/-- Running `m` from any state and environment only grows the state. -/
+def Preserves {α : Type} (m : TM α) : Prop :=
+  ∀ env s, Grows s ((m.run env).run s).2
+
+theorem Preserves.pure {α : Type} (a : α) : Preserves (pure a : TM α) := fun _ s => Grows.refl s
+
+theorem Preserves.bind {α β : Type} {m : TM α} {f : α → TM β} (hm : Preserves m)
+    (hf : ∀ a, Preserves (f a)) : Preserves (m >>= f) := fun env s =>
+  (hm env s).trans (hf _ env _)
+
+theorem Preserves.read : Preserves (read : TM Env) := fun _ s => Grows.refl s
+
+theorem Preserves.get : Preserves (get : TM TS) := fun _ s => Grows.refl s
+
+theorem Preserves.fresh : Preserves fresh := fun _ _ =>
+  ⟨List.prefix_refl _, Nat.le_succ _, List.prefix_refl _⟩
+
+theorem Preserves.newDef (cs : List (List QTerm × List Metastrudel.Query.Goal)) (n : Nat) :
+    Preserves (newDef cs n) := fun _ s =>
+  ⟨by
+    show s.defs.toList <+: (s.defs.push ⟨cs, n⟩).toList
+    rw [Array.toList_push]; exact List.prefix_append _ _, Nat.le_refl _, List.prefix_refl _⟩
+
+theorem Preserves.forIn {α β : Type} (f : α → β → TM (ForInStep β)) (hf : ∀ a b, Preserves (f a b)) :
+    ∀ (xs : List α) (init : β), Preserves (forIn xs init f)
+  | [], init => by rw [List.forIn_nil]; exact Preserves.pure _
+  | a :: xs, init => by
+    rw [List.forIn_cons]
+    refine Preserves.bind (hf a init) fun r => ?_
+    cases r with
+    | done b => exact Preserves.pure _
+    | yield b => exact Preserves.forIn f hf xs b
+
+theorem Preserves.mapM {α β : Type} (f : α → TM β) (hf : ∀ a, Preserves (f a)) :
+    ∀ xs : List α, Preserves (xs.mapM f)
+  | [] => by simpa [List.mapM_nil] using Preserves.pure _
+  | a :: xs => by
+    rw [List.mapM_cons]
+    exact Preserves.bind (hf a) fun b => Preserves.bind (Preserves.mapM f hf xs) fun bs => Preserves.pure _
+
+theorem Preserves.modify_vars (f : TS → TS) (hf : ∀ s, Grows s (f s)) : Preserves (modify f : TM Unit) :=
+  fun _ s => hf s
+
+theorem pres_varOf (v : String) : Preserves (varOf v) := by
+  unfold Metastrudel.Frontend.Sparql.varOf
+  refine Preserves.bind Preserves.get fun s => ?_
+  split
+  · exact Preserves.pure _
+  · refine Preserves.bind Preserves.fresh fun i => ?_
+    refine Preserves.bind (Preserves.modify_vars _ fun s => ?_) fun _ => Preserves.pure _
+    exact ⟨List.prefix_refl _, Nat.le_refl _, List.prefix_refl _⟩
+
+theorem pres_iriId (s : String) : Preserves (iriId s) := by
+  unfold Metastrudel.Frontend.Sparql.iriId
+  refine Preserves.bind Preserves.read fun env => ?_
+  split <;> exact Preserves.pure _
+
+theorem pres_nodeTerm : ∀ n, Preserves (nodeTerm n)
+  | .var v _ => by
+    unfold Metastrudel.Frontend.Sparql.nodeTerm
+    exact Preserves.bind (pres_varOf v) fun _ => Preserves.pure _
+  | .iri s _ => by
+    unfold Metastrudel.Frontend.Sparql.nodeTerm
+    exact Preserves.bind (pres_iriId s) fun _ => Preserves.pure _
+  | .lit l _ => by unfold Metastrudel.Frontend.Sparql.nodeTerm; exact Preserves.pure _
+
+theorem pres_valArgs (vs : List String) : Preserves (valArgs vs) := by
+  unfold Metastrudel.Frontend.Sparql.valArgs
+  exact Preserves.mapM _ (fun v => Preserves.bind (pres_varOf v) fun _ => Preserves.pure _) vs
+
+theorem pres_trPath : ∀ (p : Path) (a b : QTerm), Preserves (trPath p a b)
+  | .iri s _, a, b => by
+    unfold Metastrudel.Frontend.Sparql.trPath
+    exact Preserves.bind (pres_iriId s) fun _ => Preserves.pure _
+  | .inv p, a, b => by unfold Metastrudel.Frontend.Sparql.trPath; exact pres_trPath p b a
+  | .seq p q, a, b => by
+    unfold Metastrudel.Frontend.Sparql.trPath
+    refine Preserves.bind Preserves.fresh fun z => ?_
+    exact Preserves.bind (pres_trPath p a _) fun _ =>
+      Preserves.bind (pres_trPath q _ b) fun _ => Preserves.pure _
+  | .alt p q, a, b => by
+    unfold Metastrudel.Frontend.Sparql.trPath
+    refine Preserves.bind Preserves.fresh fun x => ?_
+    refine Preserves.bind Preserves.fresh fun y => ?_
+    refine Preserves.bind (pres_trPath p _ _) fun g1 => ?_
+    refine Preserves.bind (pres_trPath q _ _) fun g2 => ?_
+    exact Preserves.bind (Preserves.newDef _ _) fun j => Preserves.pure _
+
+theorem pres_envArgs (fe : FEnv) : Preserves (envArgs fe) := by
+  unfold Metastrudel.Frontend.Sparql.envArgs
+  refine Preserves.bind (Preserves.forIn _ (fun a b => ?_) fe []) fun r => Preserves.pure _
+  refine Preserves.bind (pres_varOf _) fun x => Preserves.pure _
+
+theorem pres_envArgsOf (fe : FEnv) (vs : List String) : Preserves (envArgsOf fe vs) := by
+  unfold Metastrudel.Frontend.Sparql.envArgsOf
+  refine Preserves.bind (Preserves.forIn _ (fun a b => ?_) vs []) fun r => Preserves.pure _
+  refine Preserves.bind (pres_varOf _) fun x => ?_
+  split <;> exact Preserves.pure _
+
+theorem pres_opOf : ∀ n, Preserves (opOf n)
+  | .var v _ => by
+    unfold Metastrudel.Frontend.Sparql.opOf
+    exact Preserves.bind (pres_varOf v) fun _ => Preserves.pure _
+  | .iri s _ => by
+    unfold Metastrudel.Frontend.Sparql.opOf
+    exact Preserves.bind (pres_iriId s) fun _ => Preserves.pure _
+  | .lit l _ => by unfold Metastrudel.Frontend.Sparql.opOf; exact Preserves.pure _
+
+theorem pres_nameOf (i : Nat) : Preserves (nameOf i) := by
+  unfold Metastrudel.Frontend.Sparql.nameOf
+  exact Preserves.bind Preserves.get fun _ => Preserves.pure _
+
+theorem pres_flagOf (fe : FEnv) (i : Nat) : Preserves (flagOf fe i) := by
+  unfold Metastrudel.Frontend.Sparql.flagOf
+  refine Preserves.bind (pres_nameOf i) fun n => ?_
+  split <;> exact Preserves.pure _
+
+theorem pres_opTerm (fe : FEnv) : ∀ o, Preserves (opTerm fe o)
+  | .var i => by
+    unfold Metastrudel.Frontend.Sparql.opTerm
+    exact Preserves.bind (pres_flagOf fe i) fun _ => Preserves.pure _
+  | .term (.ref x) => by unfold Metastrudel.Frontend.Sparql.opTerm; exact Preserves.pure _
+  | .term (.val v) => by unfold Metastrudel.Frontend.Sparql.opTerm; exact Preserves.pure _
+
+theorem pres_kgoal (fe : FEnv) : ∀ g, Preserves (kgoal fe g)
+  | .flag i b => by
+    unfold Metastrudel.Frontend.Sparql.kgoal
+    refine Preserves.bind (pres_flagOf fe i) fun f => ?_
+    split
+    · exact Preserves.pure _
+    · split <;> exact Preserves.pure _
+  | .cmp op a b => by
+    unfold Metastrudel.Frontend.Sparql.kgoal
+    exact Preserves.bind (pres_opTerm fe a) fun _ =>
+      Preserves.bind (pres_opTerm fe b) fun _ => Preserves.pure _
+  | .call j => by
+    unfold Metastrudel.Frontend.Sparql.kgoal
+    exact Preserves.bind Preserves.get fun _ => Preserves.pure _
+  | .ncall j => by
+    unfold Metastrudel.Frontend.Sparql.kgoal
+    exact Preserves.bind Preserves.get fun _ => Preserves.pure _
+
+theorem pres_kform (fe : FEnv) (bd : Option (Nat × List QTerm)) : ∀ f, Preserves (kform fe bd f)
+  | .goal g => by unfold Metastrudel.Frontend.Sparql.kform; exact pres_kgoal fe g
+  | .conj a b => by
+    unfold Metastrudel.Frontend.Sparql.kform
+    exact Preserves.bind (pres_kform fe bd a) fun _ =>
+      Preserves.bind (pres_kform fe bd b) fun _ => Preserves.pure _
+  | .disj a b => by
+    unfold Metastrudel.Frontend.Sparql.kform
+    split
+    · refine Preserves.bind (pres_kform fe _ a) fun _ => ?_
+      refine Preserves.bind (pres_kform fe _ b) fun _ => ?_
+      exact Preserves.bind (Preserves.newDef _ _) fun _ => Preserves.pure _
+    · exact Preserves.pure _
+  | .top => by unfold Metastrudel.Frontend.Sparql.kform; exact Preserves.pure _
+  | .bot => by unfold Metastrudel.Frontend.Sparql.kform; exact Preserves.pure _
+
+theorem pres_finishFilter (base : List Metastrudel.Query.Goal) (fe : FEnv) :
+    ∀ φ, Preserves (finishFilter base fe φ)
+  | none => by unfold Metastrudel.Frontend.Sparql.finishFilter; exact Preserves.pure _
+  | some φ => by
+    unfold Metastrudel.Frontend.Sparql.finishFilter
+    dsimp only
+    split
+    · refine Preserves.bind (pres_envArgs fe) fun l => ?_
+      refine Preserves.bind (Preserves.newDef _ _) fun b => ?_
+      exact Preserves.bind (pres_kform fe _ _) fun _ => Preserves.pure _
+    · exact Preserves.bind (pres_kform fe _ _) fun _ => Preserves.pure _
+
+/-- Closes goals `Preserves m` for the monadic code of `Translate.lean`. -/
+macro "pres" : tactic => `(tactic| repeat' (first
+  | exact Preserves.pure _
+  | exact pres_varOf _ | exact pres_iriId _ | exact pres_nodeTerm _ | exact pres_valArgs _
+  | exact pres_trPath _ _ _ | exact pres_envArgs _ | exact pres_envArgsOf _ _
+  | exact pres_opOf _ | exact pres_kform _ _ _ | exact pres_finishFilter _ _ _
+  | exact Preserves.fresh | exact Preserves.get | exact Preserves.read
+  | exact Preserves.newDef _ _
+  | refine Preserves.forIn _ (fun _ _ => ?_) _ _
+  | refine Preserves.bind ?_ (fun _ => ?_)
+  | dsimp only
+  | split))
+
+theorem pres_optionalCore (fe : FEnv) (acc : List Metastrudel.Query.Goal) (s newVs : List String)
+    (qg : List Metastrudel.Query.Goal) (feQ : FEnv) : Preserves (optionalCore fe acc s newVs qg feQ) := by
+  unfold Metastrudel.Frontend.Sparql.optionalCore
+  pres
+
+theorem Preserves.modifyGet {α : Type} (f : TS → α × TS) (hf : ∀ s, Grows s (f s).2) :
+    Preserves (modifyGet f : TM α) := fun _ s => hf s
+
+set_option hygiene false in
+macro "pres2" : tactic => `(tactic| repeat' (first
+  | with_reducible exact Preserves.pure _
+  | with_reducible exact pres_varOf _ | with_reducible exact pres_iriId _ | with_reducible exact pres_nodeTerm _ | with_reducible exact pres_valArgs _
+  | with_reducible exact pres_trPath _ _ _ | with_reducible exact pres_envArgs _ | with_reducible exact pres_envArgsOf _ _
+  | with_reducible exact pres_opOf _ | with_reducible exact pres_kform _ _ _ | with_reducible exact pres_finishFilter _ _ _
+  | with_reducible exact pres_optionalCore _ _ _ _ _ _
+  | with_reducible exact Preserves.fresh | with_reducible exact Preserves.get | with_reducible exact Preserves.read
+  | with_reducible exact Preserves.newDef _ _
+  | with_reducible exact hx _ _ | with_reducible exact he _ _ _ | with_reducible exact hs _ _
+  | with_reducible refine Preserves.modifyGet _ (fun s => ?_)
+  | exact ⟨List.prefix_refl _, Nat.le_refl _, by rw [Array.toList_push]; exact List.prefix_append _ _⟩
+  | with_reducible refine Preserves.forIn _ (fun _ _ => ?_) _ _
+  | with_reducible refine Preserves.bind ?_ (fun _ => ?_)
+  | dsimp only
+  | split))
+
+theorem pres_translator (n : Nat) :
+    (∀ fe e, Preserves (trExpr n fe e)) ∧
+    (∀ fe acc e, Preserves (trElt n fe acc e)) ∧
+    (∀ fe es, Preserves (trElts n fe es)) := by
+  induction n with
+  | zero =>
+    refine ⟨fun fe e => ?_, fun fe acc e => ?_, fun fe es => ?_⟩ <;>
+      first
+      | (rw [trExpr]; exact Preserves.pure _)
+      | (rw [trElt]; exact Preserves.pure _)
+      | (rw [trElts]; exact Preserves.pure _)
+  | succ n ih =>
+    obtain ⟨hx, he, hs⟩ := ih
+    refine ⟨fun fe e => ?_, fun fe acc e => ?_, fun fe es => ?_⟩
+    · cases e <;> simp only [trExpr] <;> pres2
+    · cases e <;> simp only [trElt] <;> pres2
+    · simp only [trElts]
+      pres2
+
+end Metastrudel.Frontend.Sparql

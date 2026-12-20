@@ -1615,6 +1615,8 @@ The fragment, ordered-safety and non-recursion properties of a translation are c
 
 Stage 1 of 3.3 is proved in `Frontend/Sparql/Safety.lean`: a body of positive literals followed by comparisons and negations of positive literals, whose variables the positive part binds, has no unsafe variable and binds exactly the positive part's variables (`walkBody_ordered`, `orderedSafe_of_ordered`). It is the Datalog half of ordered safety for `orderGoals`; what is left is the translator-side invariant that every variable a comparison or negation uses is bound by an earlier goal, then the `nameDefs` and `canonClause` lemmas.
 
+Stage 2a is proved in `Frontend/Sparql/TMGrows.lean`: `Preserves m` says running a translator step from any state leaves the earlier definitions, the fresh-variable counter and the filter atoms as a prefix of the final ones. `pres_translator` proves it for `trExpr`, `trElt` and `trElts` at every fuel, by induction on the fuel with a `pres2` tactic that follows the shape of the `do` blocks. So a Call to a definition that exists stays a Call to an earlier definition; what remains is the invariant about which variables are bound.
+
 ## The rule base's clauses decode in the view clausesOfPred reads
 
 `ruleBase_noHyp` says a rule-base clause is a live `q:Clause` of its home that decodes in the sub-view `clausesOfPred` reads, not in the whole view (add-reasoning 2.6).
