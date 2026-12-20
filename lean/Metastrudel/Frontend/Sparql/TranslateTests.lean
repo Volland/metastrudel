@@ -170,4 +170,13 @@ def safeProgram (c : Compiled) : Bool :=
 #guard queries.all fun s => (okOf s).all safeProgram
 #guard (lines acceptedCorpus).all fun s => match compileSrc s with | .ok c => safeProgram c | .error _ => false
 
+-- A variable an `EXISTS` or `MINUS` group only mentions in a filter is not an argument of its
+-- definition (no goal of the group binds it), so these stay in the fragment.
+-- @tg: verifies:: [[openspec:frontends#Translations are safe Datalog]] {level: unit}
+#guard [ "SELECT ?x WHERE { ?x ms:p ?y FILTER EXISTS { FILTER(?x > 1) } }",
+         "SELECT ?x WHERE { ?x ms:p ?y FILTER EXISTS { ?z ms:q ?w FILTER(?x > ?z) } }",
+         "SELECT ?x WHERE { ?x ms:p ?y FILTER NOT EXISTS { FILTER(?x > 1) } }",
+         "SELECT ?x WHERE { ?x ms:p ?y MINUS { FILTER(?x > 1) } }" ].all fun s =>
+  (okOf (PFX ++ s)).all safeProgram && (okOf (PFX ++ s)).isSome
+
 end Metastrudel.Frontend.Sparql.TranslateTests

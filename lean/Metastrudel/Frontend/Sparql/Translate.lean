@@ -288,6 +288,14 @@ def sharedVars (fe : FEnv) (g : List Elt) : List String :=
   let gv := groupVars g
   (fe.map (·.1)).filter (gv.contains ·)
 
+/-- The variables of `fe` that the patterns of `g` bind, in `fe` order. An `EXISTS` or
+`MINUS` group is translated alone (an empty environment), so a variable it only mentions in a
+filter is not read there and cannot be an argument of its definition: no goal of the group
+would bind it, and the clause would be unsafe. -/
+def sharedBound (fe : FEnv) (g : List Elt) : List String :=
+  let gv := (inScope (patG g)).eraseDups
+  (fe.map (·.1)).filter (gv.contains ·)
+
 /-! ## Patterns -/
 
 -- @tg: implements:: [[openspec:frontends#Optional patterns compile to presence masks]]
@@ -338,7 +346,7 @@ def trExpr : Nat → FEnv → Sparql.Expr → TM Frontend.Expr
     | .bound v _ => do return .bound (← varOf v)
     | .exists neg g0 _ => do
       let g := dropOptionals g0
-      let s := sharedVars fe g
+      let s := sharedBound fe g
       let sArgs ← valArgs s
       let (qg, _) ← trElts n [] g
       let j ← newDef [(sArgs, orderGoals qg)] sArgs.length
@@ -416,7 +424,7 @@ def trElt : Nat → FEnv → List Goal → Elt → TM (List Goal × FEnv)
       let (qg, feQ) ← trElts n feIn g
       optionalCore fe acc s newVs qg feQ
     | .minus g _ => do
-      let s := sharedVars fe g
+      let s := sharedBound fe g
       if s.isEmpty then return (acc, fe)
       else
         let sArgs ← valArgs s
