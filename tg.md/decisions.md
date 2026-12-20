@@ -1613,6 +1613,8 @@ A path modifier, `FROM`, a variable class and `OPTIONAL` inside `MINUS` are reco
 
 The fragment, ordered-safety and non-recursion properties of a translation are checked by `#guard` on the golden queries and the accepted corpus (`TranslateTests.safeProgram`); `sparql_translate_fragment`, `sparql_translate_rename` and `translate_guarded` stay open in task 3.3.
 
+Stage 1 of 3.3 is proved in `Frontend/Sparql/Safety.lean`: a body of positive literals followed by comparisons and negations of positive literals, whose variables the positive part binds, has no unsafe variable and binds exactly the positive part's variables (`walkBody_ordered`, `orderedSafe_of_ordered`). It is the Datalog half of ordered safety for `orderGoals`; what is left is the translator-side invariant that every variable a comparison or negation uses is bound by an earlier goal, then the `nameDefs` and `canonClause` lemmas.
+
 ## The rule base's clauses decode in the view clausesOfPred reads
 
 `ruleBase_noHyp` says a rule-base clause is a live `q:Clause` of its home that decodes in the sub-view `clausesOfPred` reads, not in the whole view (add-reasoning 2.6).
