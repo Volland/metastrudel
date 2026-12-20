@@ -1617,6 +1617,8 @@ Stage 1 of 3.3 is proved in `Frontend/Sparql/Safety.lean`: a body of positive li
 
 Stage 2a is proved in `Frontend/Sparql/TMGrows.lean`: `Preserves m` says running a translator step from any state leaves the earlier definitions, the fresh-variable counter and the filter atoms as a prefix of the final ones. `pres_translator` proves it for `trExpr`, `trElt` and `trElts` at every fuel, by induction on the fuel with a `pres2` tactic that follows the shape of the `do` blocks. So a Call to a definition that exists stays a Call to an earlier definition; what remains is the invariant about which variables are bound.
 
+Stage 2b is proved in `Frontend/Sparql/SafeOrder.lean`: for simple goals (Matches, Calls, and negations of non-comparison Calls) lowering keeps the goal's rank, so `orderGoals` lowers to the positive literals, then the comparisons, then the negations, and `ordered_safe_of_covered` gives ordered safety of such a clause when every variable of a comparison, a negation and the head occurs in a positive literal. What is left of 3.3: that coverage hypothesis for what the translator emits, the scoped case for `GRAPH`'s `within` goal, the `nameDefs` and `canonClause` lemmas, and `translate_guarded`.
+
 ## The rule base's clauses decode in the view clausesOfPred reads
 
 `ruleBase_noHyp` says a rule-base clause is a live `q:Clause` of its home that decodes in the sub-view `clausesOfPred` reads, not in the whole view (add-reasoning 2.6).
