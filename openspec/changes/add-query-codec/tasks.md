@@ -95,7 +95,7 @@ Each section follows the order Lean statement → Lean definition → Lean proof
 
 ## 11. Integration check
 
-- [ ] 11.1 Run `lake build`, `scripts/sorry-count.sh`, `cargo test --workspace --all-features`, `openspec validate add-query-codec --strict`, `tg check`, `tg ontology check` and `tg trace query-codec --gaps` / `tg trace kernel --gaps`, and close every gap they report. Verify that all pass, that the `sorry` count did not grow beyond the baseline recorded in 3.6, and that every requirement has an `implements::` and a `verifies::`.
+- [x] 11.1 Run `lake build`, `scripts/sorry-count.sh`, `cargo test --workspace --all-features`, `openspec validate add-query-codec --strict`, `tg check`, `tg ontology check` and `tg trace query-codec --gaps` / `tg trace kernel --gaps`, and close every gap they report. Verify that all pass, that the `sorry` count did not grow beyond the baseline recorded in 3.6, and that every requirement has an `implements::` and a `verifies::`. Done (2026-12-20): `lake build` passes; `sorry` count 5 (baseline 5); `cargo test --workspace --all-features` exit 0 (118 suites ok); `openspec validate --strict` valid; `tg check` and `tg ontology check` pass; `tg trace query-codec --gaps` 52/52 and `tg trace kernel --gaps` 35/35 implemented, verified and documented.
 
 ## Workflow follow-up
 
