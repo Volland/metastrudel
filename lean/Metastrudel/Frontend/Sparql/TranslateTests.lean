@@ -179,4 +179,25 @@ def safeProgram (c : Compiled) : Bool :=
          "SELECT ?x WHERE { ?x ms:p ?y MINUS { FILTER(?x > 1) } }" ].all fun s =>
   (okOf (PFX ++ s)).all safeProgram && (okOf (PFX ++ s)).isSome
 
+-- Shapes the golden corpus does not cover (union with an outside variable, nested optionals,
+-- disjunctive filters, GRAPH with an optional part, paths, EXISTS over EXISTS): every accepted
+-- one stays in the fragment.
+-- @tg: verifies:: [[openspec:frontends#Translations are safe Datalog]] {level: unit}
+#guard [ "SELECT ?x WHERE { ?x ms:p ?y . { ?x ms:q ?z } UNION { ?x ms:r ?w } }",
+         "SELECT ?x WHERE { ?x ms:p ?y OPTIONAL { ?x ms:q ?z } FILTER(!BOUND(?z)) }",
+         "SELECT ?x WHERE { ?x ms:p ?y OPTIONAL { ?x ms:q ?z OPTIONAL { ?z ms:r ?w } } }",
+         "SELECT ?x WHERE { { ?x ms:p ?y } UNION { ?z ms:q ?w } FILTER(?x > 1) }",
+         "SELECT ?x WHERE { ?x ms:p ?y OPTIONAL { ?x ms:q ?z } FILTER(?z > 1 || ?y > 2) }",
+         "SELECT ?x WHERE { ?x ms:p ?y FILTER EXISTS { ?x ms:q ?z OPTIONAL { ?z ms:r ?w } FILTER(!BOUND(?w)) } }",
+         "SELECT ?x WHERE { ?x ms:p ?y FILTER NOT EXISTS { ?x ms:q ?z FILTER(?z > ?y) } }",
+         "SELECT ?x WHERE { ?x ms:p ?y MINUS { ?x ms:q ?z FILTER(?z > ?y) } }",
+         "SELECT ?x WHERE { GRAPH ?g { ?x ms:p ?y } FILTER(?y > 1) }",
+         "SELECT ?x WHERE { ?x ms:p ?y . GRAPH ?g { ?x ms:q ?z OPTIONAL { ?z ms:r ?w } } }",
+         "SELECT ?x WHERE { ?x ms:p/ms:q|ms:r ?y OPTIONAL { ?y ^ms:s ?z } }",
+         "SELECT ?x WHERE { OPTIONAL { ?x ms:p ?y } FILTER(?y > 1) }",
+         "SELECT ?x WHERE { { OPTIONAL { ?x ms:p ?y } } UNION { ?x ms:q ?y } }",
+         "SELECT ?x WHERE { ?x ms:p ?y FILTER(?q > 1) }",
+         "SELECT ?x WHERE { ?x ms:p ?y FILTER EXISTS { ?x ms:q ?z FILTER NOT EXISTS { FILTER(?y > 1) } } }" ].all fun s =>
+  (okOf (PFX ++ s)).all safeProgram && (okOf (PFX ++ s)).isSome
+
 end Metastrudel.Frontend.Sparql.TranslateTests

@@ -62,6 +62,19 @@ def safeProgram (c : Compiled) : Bool :=
 #guard queries.all fun s => (okOf s).all safeProgram
 #guard (lines acceptedCorpus).all fun s => match compileSrc s with | .ok c => safeProgram c | .error _ => false
 
+-- Shapes the golden corpus does not cover (an optional part that reads an outer property,
+-- negated patterns over typed ends, optional parts under filters): every one stays in the fragment.
+-- @tg: verifies:: [[openspec:frontends#Translations are safe Datalog]] {level: unit}
+#guard [ "MATCH (a) WHERE NOT (a)-[:t]->(:X) RETURN a",
+         "MATCH (a) OPTIONAL MATCH (a)-[:t]->(b) WHERE b.x > a.y RETURN a, b",
+         "MATCH (a) OPTIONAL MATCH (b)-[:t]->(c) RETURN a, b, c",
+         "MATCH (a) OPTIONAL MATCH (a)-[:t]->(b) WHERE NOT (b)-[:u]->(a) RETURN a, b",
+         "MATCH (a), (b) WHERE a.x = b.y RETURN a",
+         "MATCH (a) WHERE a.x = a.y OR a.z IS NULL RETURN a",
+         "MATCH (a) OPTIONAL MATCH (a)-[:t]->(b) RETURN b.x ORDER BY b.x",
+         "MATCH (a) WHERE NOT (a)-[:t]->(a) RETURN a" ].all fun s =>
+  (okOf s).all safeProgram && (okOf s).isSome
+
 -- Columns and modifiers.
 #guard (okOf "MATCH (p:Person) RETURN p, p.age ORDER BY p.age LIMIT 1").all fun c =>
   c.shape.columns.map (·.1) == ["p", "p.age"] && c.modifiers == { order := [(1, .asc)], offset := 0, limit := some 1 }
