@@ -17,11 +17,13 @@ structure Grows (s t : TS) : Prop where
   defs : s.defs.toList <+: t.defs.toList
   next : s.next ≤ t.next
   atoms : s.atoms.toList <+: t.atoms.toList
+  vars : s.vars <+: t.vars
 
-theorem Grows.refl (s : TS) : Grows s s := ⟨List.prefix_refl _, Nat.le_refl _, List.prefix_refl _⟩
+theorem Grows.refl (s : TS) : Grows s s := ⟨List.prefix_refl _, Nat.le_refl _, List.prefix_refl _, List.prefix_refl _⟩
 
 theorem Grows.trans {s t u : TS} (h₁ : Grows s t) (h₂ : Grows t u) : Grows s u :=
-  ⟨h₁.defs.trans h₂.defs, Nat.le_trans h₁.next h₂.next, h₁.atoms.trans h₂.atoms⟩
+  ⟨h₁.defs.trans h₂.defs, Nat.le_trans h₁.next h₂.next, h₁.atoms.trans h₂.atoms,
+    h₁.vars.trans h₂.vars⟩
 
 /-- Running `m` from any state and environment only grows the state. -/
 def Preserves {α : Type} (m : TM α) : Prop :=
@@ -38,13 +40,13 @@ theorem Preserves.read : Preserves (read : TM Env) := fun _ s => Grows.refl s
 theorem Preserves.get : Preserves (get : TM TS) := fun _ s => Grows.refl s
 
 theorem Preserves.fresh : Preserves fresh := fun _ _ =>
-  ⟨List.prefix_refl _, Nat.le_succ _, List.prefix_refl _⟩
+  ⟨List.prefix_refl _, Nat.le_succ _, List.prefix_refl _, List.prefix_refl _⟩
 
 theorem Preserves.newDef (cs : List (List QTerm × List Metastrudel.Query.Goal)) (n : Nat) :
     Preserves (newDef cs n) := fun _ s =>
   ⟨by
     show s.defs.toList <+: (s.defs.push ⟨cs, n⟩).toList
-    rw [Array.toList_push]; exact List.prefix_append _ _, Nat.le_refl _, List.prefix_refl _⟩
+    rw [Array.toList_push]; exact List.prefix_append _ _, Nat.le_refl _, List.prefix_refl _, List.prefix_refl _⟩
 
 theorem Preserves.forIn {α β : Type} (f : α → β → TM (ForInStep β)) (hf : ∀ a b, Preserves (f a b)) :
     ∀ (xs : List α) (init : β), Preserves (forIn xs init f)
@@ -73,7 +75,7 @@ theorem pres_varOf (v : String) : Preserves (varOf v) := by
   · exact Preserves.pure _
   · refine Preserves.bind Preserves.fresh fun i => ?_
     refine Preserves.bind (Preserves.modify_vars _ fun s => ?_) fun _ => Preserves.pure _
-    exact ⟨List.prefix_refl _, Nat.le_refl _, List.prefix_refl _⟩
+    exact ⟨List.prefix_refl _, Nat.le_refl _, List.prefix_refl _, List.prefix_append _ _⟩
 
 theorem pres_iriId (s : String) : Preserves (iriId s) := by
   unfold Metastrudel.Frontend.Sparql.iriId
@@ -225,7 +227,7 @@ macro "pres2" : tactic => `(tactic| repeat' (first
   | with_reducible exact Preserves.newDef _ _
   | with_reducible exact hx _ _ | with_reducible exact he _ _ _ | with_reducible exact hs _ _
   | with_reducible refine Preserves.modifyGet _ (fun s => ?_)
-  | exact ⟨List.prefix_refl _, Nat.le_refl _, by rw [Array.toList_push]; exact List.prefix_append _ _⟩
+  | exact ⟨List.prefix_refl _, Nat.le_refl _, by rw [Array.toList_push]; exact List.prefix_append _ _, List.prefix_refl _⟩
   | with_reducible refine Preserves.forIn _ (fun _ _ => ?_) _ _
   | with_reducible refine Preserves.bind ?_ (fun _ => ?_)
   | dsimp only
@@ -250,4 +252,56 @@ theorem pres_translator (n : Nat) :
     · simp only [trElts]
       pres2
 
+
+/-! ## Running the primitives -/
+
+theorem run_bind {α β : Type} (m : TM α) (f : α → TM β) (env : Env) (s : TS) :
+    (((m >>= f).run env).run s) = ((f ((m.run env).run s).1).run env).run ((m.run env).run s).2 := rfl
+theorem run_pure {α : Type} (a : α) (env : Env) (s : TS) :
+    (((pure a : TM α).run env).run s) = (a, s) := rfl
+theorem run_get (env : Env) (s : TS) : (((get : TM TS).run env).run s) = (s, s) := rfl
+theorem run_fresh (env : Env) (s : TS) :
+    ((fresh.run env).run s) = (s.next, { s with next := s.next + 1 }) := rfl
+theorem run_modify (f : TS → TS) (env : Env) (s : TS) :
+    (((modify f : TM Unit).run env).run s) = ((), f s) := rfl
+
+theorem lookup_append_none (v : String) (x : Nat) :
+    ∀ l : List (String × Nat), List.lookup v l = none → List.lookup v (l ++ [(v, x)]) = some x
+  | [], _ => by simp [List.lookup]
+  | (k, y) :: l, h => by
+    simp only [List.lookup, List.cons_append] at h ⊢
+    cases hk : (v == k) with
+    | true => simp [hk] at h
+    | false =>
+      simp only [hk] at h ⊢
+      exact lookup_append_none v x l h
+
+/-- The value variable of a source variable never changes once assigned: a lookup that
+succeeds in a prefix of the table succeeds in the longer table. -/
+theorem lookup_of_prefix (v : String) {l₁ l₂ : List (String × Nat)} (h : l₁ <+: l₂) {x : Nat}
+    (hl : List.lookup v l₁ = some x) : List.lookup v l₂ = some x := by
+  obtain ⟨t, rfl⟩ := h
+  induction l₁ with
+  | nil => simp [List.lookup] at hl
+  | cons p l ih =>
+    simp only [List.lookup, List.cons_append] at hl ⊢
+    cases hk : (v == p.1) with
+    | true => simpa [hk] using hl
+    | false => simp only [hk] at hl ⊢; exact ih hl
+
+/-- `varOf v` returns the variable it records, and the one already recorded if there is one. -/
+theorem varOf_run (v : String) (env : Env) (s : TS) :
+    List.lookup v (((varOf v).run env).run s).2.vars = some (((varOf v).run env).run s).1 ∧
+    ∀ y, List.lookup v s.vars = some y → (((varOf v).run env).run s).1 = y := by
+  unfold varOf
+  simp only [run_bind, run_get]
+  cases h : List.lookup v s.vars with
+  | some i =>
+    simp only [h]
+    exact ⟨h, fun y hy => Option.some.inj hy⟩
+  | none =>
+    simp only [h]
+    refine ⟨?_, fun y hy => by cases hy⟩
+    show List.lookup v (s.vars ++ [(v, s.next)]) = some s.next
+    exact lookup_append_none v s.next s.vars h
 end Metastrudel.Frontend.Sparql

@@ -1619,6 +1619,8 @@ Stage 2a is proved in `Frontend/Sparql/TMGrows.lean`: `Preserves m` says running
 
 Stage 2b is proved in `Frontend/Sparql/SafeOrder.lean`: for simple goals (Matches, Calls, and negations of non-comparison Calls) lowering keeps the goal's rank, so `orderGoals` lowers to the positive literals, then the comparisons, then the negations, and `ordered_safe_of_covered` gives ordered safety of such a clause when every variable of a comparison, a negation and the head occurs in a positive literal. What is left of 3.3: that coverage hypothesis for what the translator emits, the scoped case for `GRAPH`'s `within` goal, the `nameDefs` and `canonClause` lemmas, and `translate_guarded`.
 
+Stage 3a (the first step towards that coverage hypothesis) is in `TMGrows.lean`: `Grows` also records that the variable table only extends, `lookup_of_prefix` shows a variable's value variable never changes once assigned, and `varOf_run` gives what `varOf v` returns and records; `run_bind`, `run_pure`, `run_get`, `run_fresh` and `run_modify` let a proof compute a translator step without unfolding the monad. The coverage invariant itself (every value and flag variable of `fe` occurs in a positive goal of the clause so far) is not started; it relies on the parser's guarantee that a subject or a `GRAPH` name is never a literal.
+
 ## The rule base's clauses decode in the view clausesOfPred reads
 
 `ruleBase_noHyp` says a rule-base clause is a live `q:Clause` of its home that decodes in the sub-view `clausesOfPred` reads, not in the whole view (add-reasoning 2.6).
