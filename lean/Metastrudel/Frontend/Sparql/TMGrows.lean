@@ -226,7 +226,7 @@ macro "pres2" : tactic => `(tactic| repeat' (first
   | with_reducible exact pres_optionalCore _ _ _ _ _ _ _
   | with_reducible exact Preserves.fresh | with_reducible exact Preserves.get | with_reducible exact Preserves.read
   | with_reducible exact Preserves.newDef _ _
-  | with_reducible exact hx _ _ | with_reducible exact he _ _ _ _ | with_reducible exact hs _ _ _ | with_reducible exact hf _ _
+  | with_reducible exact hx _ _ _ | with_reducible exact he _ _ _ _ _ | with_reducible exact hs _ _ _ _ | with_reducible exact hf _ _ _
   | with_reducible refine Preserves.modifyGet _ (fun s => ?_)
   | exact ⟨List.prefix_refl _, Nat.le_refl _, by rw [Array.toList_push]; exact List.prefix_append _ _, List.prefix_refl _⟩
   | with_reducible refine Preserves.forIn _ (fun _ _ => ?_) _ _
@@ -235,13 +235,13 @@ macro "pres2" : tactic => `(tactic| repeat' (first
   | split))
 
 theorem pres_translator (n : Nat) :
-    (∀ fe e, Preserves (trExpr n fe e)) ∧
-    (∀ fe pre acc e, Preserves (trElt n fe pre acc e)) ∧
-    (∀ fe pre es, Preserves (trElts n fe pre es)) ∧
-    (∀ fe es, Preserves (trFilters n fe es)) := by
+    (∀ sc fe e, Preserves (trExpr n sc fe e)) ∧
+    (∀ sc fe pre acc e, Preserves (trElt n sc fe pre acc e)) ∧
+    (∀ sc fe pre es, Preserves (trElts n sc fe pre es)) ∧
+    (∀ sc fe es, Preserves (trFilters n sc fe es)) := by
   induction n with
   | zero =>
-    refine ⟨fun fe e => ?_, fun fe pre acc e => ?_, fun fe pre es => ?_, fun fe es => ?_⟩ <;>
+    refine ⟨fun sc fe e => ?_, fun sc fe pre acc e => ?_, fun sc fe pre es => ?_, fun sc fe es => ?_⟩ <;>
       first
       | (rw [trExpr]; exact Preserves.pure _)
       | (rw [trElt]; exact Preserves.pure _)
@@ -249,7 +249,7 @@ theorem pres_translator (n : Nat) :
       | (rw [trFilters]; exact Preserves.pure _)
   | succ n ih =>
     obtain ⟨hx, he, hs, hf⟩ := ih
-    refine ⟨fun fe e => ?_, fun fe pre acc e => ?_, fun fe pre es => ?_, fun fe es => ?_⟩
+    refine ⟨fun sc fe e => ?_, fun sc fe pre acc e => ?_, fun sc fe pre es => ?_, fun sc fe es => ?_⟩
     · cases e <;> simp only [trExpr] <;> pres2
     · cases e <;> simp only [trElt] <;> pres2
     · simp only [trElts]

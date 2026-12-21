@@ -212,7 +212,13 @@ def safeProgram (c : Compiled) : Bool :=
          "SELECT ?x WHERE { ?x ms:p ?w OPTIONAL { ?q ms:r ?s OPTIONAL { ?s ms:t ?u FILTER(?x > 1 || ?u > 2) } } }",
          "SELECT ?x WHERE { ?x ms:p ?w OPTIONAL { GRAPH ?g { ?q ms:r ?s FILTER(?x > 1 || ?w > 2) } } }",
          "SELECT ?x WHERE { ?x ms:p ?w GRAPH ?g { ?q ms:r ?s FILTER(?g > 1 || ?w > 2) } }",
-         "SELECT ?x WHERE { ?x ms:p ?w { ?x ms:q ?z OPTIONAL { ?z ms:r ?v FILTER(?w > 1 || ?v > 2) } } UNION { ?x ms:s ?z } }" ].all fun s =>
+         "SELECT ?x WHERE { ?x ms:p ?w { ?x ms:q ?z OPTIONAL { ?z ms:r ?v FILTER(?w > 1 || ?v > 2) } } UNION { ?x ms:s ?z } }",
+         "SELECT ?x WHERE { ?x ms:p ?w GRAPH ?g { ?q ms:r ?s FILTER(EXISTS { ?q ms:t ?u } || ?x > 1) } }",
+         "SELECT ?x WHERE { ?x ms:p ?w GRAPH ?g { FILTER(EXISTS { ?x ms:t ?u } || ?w > 1) } }",
+         "SELECT ?x WHERE { ?x ms:p ?w GRAPH ?g { ?q ms:r ?s OPTIONAL { ?s ms:t ?u FILTER(?x > 1 || ?u > 2) } } }",
+         "SELECT ?x WHERE { ?x ms:p ?w GRAPH ?g { GRAPH ?g { FILTER(EXISTS { ?q ms:t ?u } || ?x > 1) } } }",
+         "SELECT ?x WHERE { ?x ms:p ?w GRAPH ms:c { GRAPH ?g { ?q ms:r ?s FILTER(NOT EXISTS { ?s ms:t ?x } || ?w > 2) } } }",
+         "SELECT ?x WHERE { ?x ms:p ?w GRAPH ?g { ?q ms:r ?s . { ?q ms:r ?s . } UNION { ?x ms:r ?s . FILTER(?x > 1 || ?w > 2) } } }" ].all fun s =>
   (okOf (PFX ++ s)).all safeProgram && (okOf (PFX ++ s)).isSome
 
 end Metastrudel.Frontend.Sparql.TranslateTests
