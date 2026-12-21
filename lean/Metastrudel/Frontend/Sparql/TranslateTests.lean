@@ -200,4 +200,19 @@ def safeProgram (c : Compiled) : Bool :=
          "SELECT ?x WHERE { ?x ms:p ?y FILTER EXISTS { ?x ms:q ?z FILTER NOT EXISTS { FILTER(?y > 1) } } }" ].all fun s =>
   (okOf (PFX ++ s)).all safeProgram && (okOf (PFX ++ s)).isSome
 
+-- A disjunctive filter in an `OPTIONAL` or `GRAPH` group that reads a variable the group does
+-- not bind: its binder definition calls the left side (or the filter moves after the scope).
+-- @tg: verifies:: [[openspec:frontends#Translations are safe Datalog]] {level: unit}
+#guard [ "SELECT ?x WHERE { ?x ms:p ?w OPTIONAL { ?q ms:r ?s FILTER(?x > 1 || ?w > 2) } }",
+         "SELECT ?x WHERE { ?x ms:p ?w OPTIONAL { ?x ms:r ?s FILTER(?x > 1 || ?w > 2) } }",
+         "SELECT ?x WHERE { ?x ms:p ?w OPTIONAL { FILTER(?x > 1 || ?w > 2) } }",
+         "SELECT ?x WHERE { ?x ms:p ?w GRAPH ?g { FILTER(?x > 1 || ?w > 2) } }",
+         "SELECT ?x WHERE { ?x ms:p ?w GRAPH ?g { ?q ms:r ?s FILTER(?x > 1 || ?w > 2) } }",
+         "SELECT ?x WHERE { ?x ms:p ?w OPTIONAL { ?q ms:r ?s FILTER(EXISTS { ?q ms:t ?u } || ?x > 1) } }",
+         "SELECT ?x WHERE { ?x ms:p ?w OPTIONAL { ?q ms:r ?s OPTIONAL { ?s ms:t ?u FILTER(?x > 1 || ?u > 2) } } }",
+         "SELECT ?x WHERE { ?x ms:p ?w OPTIONAL { GRAPH ?g { ?q ms:r ?s FILTER(?x > 1 || ?w > 2) } } }",
+         "SELECT ?x WHERE { ?x ms:p ?w GRAPH ?g { ?q ms:r ?s FILTER(?g > 1 || ?w > 2) } }",
+         "SELECT ?x WHERE { ?x ms:p ?w { ?x ms:q ?z OPTIONAL { ?z ms:r ?v FILTER(?w > 1 || ?v > 2) } } UNION { ?x ms:s ?z } }" ].all fun s =>
+  (okOf (PFX ++ s)).all safeProgram && (okOf (PFX ++ s)).isSome
+
 end Metastrudel.Frontend.Sparql.TranslateTests

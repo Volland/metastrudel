@@ -96,14 +96,14 @@ aux3(V0, false, false) :- aux1(V0), not (aux2(V0)).
 ans(true, V0) :- match[V0 _ _ _ _ atom], aux3(V0, V1, V2), #32903(V1, true), #32905(V2, 10).
 
 -- MATCH (a:Person) OPTIONAL MATCH (a)-[:knows]->(b) WHERE b.age > 30 RETURN a, b.name
-aux1(V0) :- match[V1 _ _ _ _ atom], match[V2 _ #80001+ V1 V0 link], match[V0 _ _ _ _ atom].
-aux2(V0) :- aux1(V0), match[_ _ #80002+ V0 V1], #32906(V1, V1).
-aux3(V0, true, V1) :- aux1(V0), match[_ _ #80002+ V0 V1], #32906(V1, V1).
-aux3(V0, false, false) :- aux1(V0), not (aux2(V0)).
-aux4(V0) :- match[V0 _ _ _ _ atom], #32898(#32900, V0, #80000).
-aux5(V0) :- aux4(V0), match[V0 _ _ _ _ atom], match[V1 _ #80001+ V0 V2 link], match[V2 _ _ _ _ atom], aux3(V2, V3, V4), #32903(V3, true), #32905(30, V4).
-aux6(V0, true, V1, V2) :- aux4(V0), match[V0 _ _ _ _ atom], match[V1 _ #80001+ V0 V2 link], match[V2 _ _ _ _ atom], aux3(V2, V3, V4), #32903(V3, true), #32905(30, V4).
-aux6(V0, false, false, false) :- aux4(V0), not (aux5(V0)).
+aux1(V0) :- match[V0 _ _ _ _ atom], #32898(#32900, V0, #80000).
+aux2(V0) :- match[V1 _ _ _ _ atom], match[V2 _ #80001+ V1 V0 link], match[V0 _ _ _ _ atom].
+aux3(V0) :- aux2(V0), match[_ _ #80002+ V0 V1], #32906(V1, V1).
+aux4(V0, true, V1) :- aux2(V0), match[_ _ #80002+ V0 V1], #32906(V1, V1).
+aux4(V0, false, false) :- aux2(V0), not (aux3(V0)).
+aux5(V0) :- aux1(V0), match[V0 _ _ _ _ atom], match[V1 _ #80001+ V0 V2 link], match[V2 _ _ _ _ atom], aux4(V2, V3, V4), #32903(V3, true), #32905(30, V4).
+aux6(V0, true, V1, V2) :- aux1(V0), match[V0 _ _ _ _ atom], match[V1 _ #80001+ V0 V2 link], match[V2 _ _ _ _ atom], aux4(V2, V3, V4), #32903(V3, true), #32905(30, V4).
+aux6(V0, false, false, false) :- aux1(V0), not (aux5(V0)).
 aux7(V0, V1) :- match[V2 _ _ _ _ atom], #32898(#32900, V2, #80000), aux6(V2, V0, V3, V1).
 aux8(V0, V1) :- aux7(V0, V1), match[_ _ #80003+ V1 V2], #32903(V0, true), #32906(V2, V2).
 aux9(V0, V1, true, V2) :- aux7(V0, V1), match[_ _ #80003+ V1 V2], #32903(V0, true), #32906(V2, V2).

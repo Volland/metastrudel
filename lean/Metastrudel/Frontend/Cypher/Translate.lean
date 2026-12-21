@@ -138,7 +138,7 @@ where
 -- @tg: implements:: [[openspec:frontends#Cypher properties are Attribute links]]
 /-- The implicit optional part of `v.k` (design D5): `left_i(S)`, `opt_i`, `ex_i` over
 `k V K, K =< K`, guarded by `v`'s flag. A repeated access reuses the first. -/
-def access (fe : FEnv) (acc : List Goal) (v k : String) : TM (List Goal × FEnv) := do
+def access (fe : FEnv) (pre acc : List Goal) (v k : String) : TM (List Goal × FEnv) := do
   let pseudo := propKey v k
   if fe.has pseudo || !fe.has v then return (acc, fe)
   let xv ← varOf v
@@ -147,13 +147,17 @@ def access (fe : FEnv) (acc : List Goal) (v k : String) : TM (List Goal × FEnv)
   let qg := guards fe [v] ++
     [linkGoal kid (.var xv) (.var xk), .call Eval.Builtin.le [.var xk, .var xk]]
   let feIn : FEnv := (List.lookup v fe).toList.map (v, ·)
-  optionalCore fe acc [v] [pseudo] qg (feIn ++ [(pseudo, tt)])
+  let sArgs ← envArgsOf fe [v]
+  -- the outer binding goals go in only when the group's own goals do not bind `v`
+  let need := !((sArgs.flatMap Sparql.termVars).all (Sparql.goalsBinds acc).contains)
+  let left ← newDef [(sArgs, orderGoals (if need then pre ++ acc else acc))] sArgs.length
+  optionalCore fe acc sArgs left [pseudo] qg (feIn ++ [(pseudo, tt)])
 
-def accessAll (fe : FEnv) (acc : List Goal) (as : List (String × String)) : TM (List Goal × FEnv) := do
+def accessAll (fe : FEnv) (pre acc : List Goal) (as : List (String × String)) : TM (List Goal × FEnv) := do
   let mut acc := acc
   let mut fe := fe
   for (v, k) in as.eraseDups do
-    let (a, f) ← access fe acc v k
+    let (a, f) ← access fe pre acc v k
     acc := a
     fe := f
   return (acc, fe)
@@ -182,10 +186,10 @@ def trExpr (fe : FEnv) : Expr → TM Frontend.Expr
 -- @tg: implements:: [[openspec:frontends#Existence patterns]]
 /-- The `WHERE` of a clause over the goals so far: the property accesses first, then the
 Kleene filter. -/
-def applyCond (fe : FEnv) (acc : List Goal) (e : Expr) : TM (List Goal × FEnv) := do
-  let (acc', fe') ← accessAll fe acc (exprAccesses e)
+def applyCond (fe : FEnv) (pre acc : List Goal) (e : Expr) : TM (List Goal × FEnv) := do
+  let (acc', fe') ← accessAll fe pre acc (exprAccesses e)
   let φ ← trExpr fe' e
-  let goals ← finishFilter acc' fe' (some φ)
+  let goals ← finishFilter pre acc' fe' (some φ)
   return (orderGoals goals, fe')
 
 /-! ## Clauses -/
@@ -198,7 +202,7 @@ def clauseVars (m : MatchClause) : List String :=
       | none => [])
 
 /-- A `MATCH` over the goals so far, as a plain conjunction (its `WHERE` included). -/
-def trMatchPlain (fe : FEnv) (acc : List Goal) (m : MatchClause) : TM (List Goal × FEnv) := do
+def trMatchPlain (fe : FEnv) (pre acc : List Goal) (m : MatchClause) : TM (List Goal × FEnv) := do
   let mut gs : List Goal := []
   let mut rels : List Nat := []
   for p in m.pats do
@@ -209,19 +213,21 @@ def trMatchPlain (fe : FEnv) (acc : List Goal) (m : MatchClause) : TM (List Goal
   let acc' := acc ++ guards fe vs ++ gs ++ uniqueness rels
   let fe' := addCertain fe vs
   match m.cond with
-  | some e => applyCond fe' acc' e
+  | some e => applyCond fe' pre acc' e
   | none => return (orderGoals acc', fe')
 
 -- @tg: implements:: [[openspec:frontends#Optional patterns compile to presence masks]]
 def trClause (fe : FEnv) (acc : List Goal) (m : MatchClause) : TM (List Goal × FEnv) := do
-  if !m.optional then trMatchPlain fe acc m
+  if !m.optional then trMatchPlain fe [] acc m
   else
     let used := clauseVars m
     let s := (fe.map (·.1)).filter used.contains
     let newVs := (m.pats.flatMap pathNames').eraseDups.filter fun v => !fe.has v
     let feIn : FEnv := s.filterMap fun v => (List.lookup v fe).map (v, ·)
-    let (qg, feQ) ← trMatchPlain feIn [] m
-    optionalCore fe acc s newVs qg feQ
+    let sArgs ← envArgsOf fe s
+    let left ← newDef [(sArgs, orderGoals acc)] sArgs.length
+    let (qg, feQ) ← trMatchPlain feIn [callDef left sArgs] [] m
+    optionalCore fe acc sArgs left newVs qg feQ
 
 /-! ## Return -/
 
@@ -251,7 +257,7 @@ def trSingle (s : Single) : TM (List QTerm × List Goal × List Col × List (Nam
     fe := f
   let accesses := (s.items.flatMap fun i => match i.e with | .prop v k => [(v.name, k.name)] | _ => []) ++
     (s.order.flatMap fun k => match k.e with | .prop v key => [(v.name, key.name)] | _ => [])
-  let (acc', fe') ← accessAll fe acc accesses
+  let (acc', fe') ← accessAll fe [] acc accesses
   let cols : List Col :=
     if s.star then
       ((fe'.map (·.1)).filter fun v => !isBlank v && !isPropKey v).map fun v =>

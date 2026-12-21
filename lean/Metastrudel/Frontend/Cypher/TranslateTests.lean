@@ -72,7 +72,11 @@ def safeProgram (c : Compiled) : Bool :=
          "MATCH (a), (b) WHERE a.x = b.y RETURN a",
          "MATCH (a) WHERE a.x = a.y OR a.z IS NULL RETURN a",
          "MATCH (a) OPTIONAL MATCH (a)-[:t]->(b) RETURN b.x ORDER BY b.x",
-         "MATCH (a) WHERE NOT (a)-[:t]->(a) RETURN a" ].all fun s =>
+         "MATCH (a) WHERE NOT (a)-[:t]->(a) RETURN a",
+         "MATCH (a) OPTIONAL MATCH (a)-[:t]->(b) WHERE b.x > 1 OR a.y = 2 RETURN a, b",
+         "MATCH (a) OPTIONAL MATCH (a)-[:t]->(b) WHERE a.y = 2 OR a.z = 3 RETURN a, b",
+         "MATCH (a) OPTIONAL MATCH (b)-[:t]->(c) WHERE a.y = 2 OR c.z = 3 RETURN a, b",
+         "MATCH (a) OPTIONAL MATCH (a)-[:t]->(b) WHERE (a.y = 2 OR b.z = 3) AND NOT (b)-[:u]->(a) RETURN a, b" ].all fun s =>
   (okOf s).all safeProgram && (okOf s).isSome
 
 -- Columns and modifiers.
