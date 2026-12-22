@@ -65,6 +65,7 @@ import Metastrudel.Frontend.Sparql.RenameSafe
 import Metastrudel.Frontend.Sparql.SubstSafe
 import Metastrudel.Frontend.Sparql.OkWalk
 import Metastrudel.Frontend.Sparql.OkGoal
+import Metastrudel.Frontend.Sparql.TrPathOk
 import Metastrudel.Frontend.Sparql.Translate
 import Metastrudel.Frontend.Sparql.TranslateTests
 import Metastrudel.Frontend.Cypher.Ast
