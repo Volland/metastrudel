@@ -1,5 +1,6 @@
 import Metastrudel.Wire
 import Metastrudel.Frontend.Sparql.Translate
+import Metastrudel.Frontend.Sparql.Lift
 import Metastrudel.Frontend.Cypher.Translate
 
 /-!
@@ -318,7 +319,10 @@ def renderFor (lang : Lang) (_nt : Query.NameTable) (c : Compiled) : Except Fron
     .error { lang, kind := .notExpressible, construct := some con, span := sp,
              message := s!"not expressible in {langName}: {con.name}" }
   | none =>
-    .error { lang, kind := .notExpressible, construct := none, span := sp,
-             message := s!"rendering {langName} requires Lift (tasks 3.4 / 4.4)" }
+    match lang, Sparql.lift c with
+    | .sparql, some q => .ok (Sparql.print q)
+    | _, _ =>
+      .error { lang, kind := .notExpressible, construct := none, span := sp,
+               message := s!"rendering {langName} requires Lift (tasks 3.4 / 4.4)" }
 
 end Metastrudel.Frontend.Bridge
