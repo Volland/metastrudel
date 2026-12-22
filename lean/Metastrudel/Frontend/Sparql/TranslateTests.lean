@@ -170,6 +170,15 @@ def safeProgram (c : Compiled) : Bool :=
 #guard queries.all fun s => (okOf s).all safeProgram
 #guard (lines acceptedCorpus).all fun s => match compileSrc s with | .ok c => safeProgram c | .error _ => false
 
+-- An inverse path ends at a literal: the literal becomes a subject, which is never a match, but
+-- the other end must still be bound so that the clause is safe.
+-- @tg: verifies:: [[openspec:frontends#Translations are safe Datalog]] {level: unit}
+#guard [ "SELECT ?x WHERE { ?x ^ms:p \"a\" }", "SELECT ?x WHERE { ?x ^ms:p 5 }",
+         "SELECT ?x ?y WHERE { ?x ^ms:p \"a\" ?y ms:q ?x }",
+         "SELECT ?x WHERE { ?x (^ms:p/ms:q) \"a\" }",
+         "SELECT ?x WHERE { ?x ms:p/^ms:q \"a\" }" ].all fun s =>
+  match compileSrc (PFX ++ s) with | .ok c => safeProgram c | .error _ => true
+
 -- A variable an `EXISTS` or `MINUS` group only mentions in a filter is not an argument of its
 -- definition (no goal of the group binds it), so these stay in the fragment.
 -- @tg: verifies:: [[openspec:frontends#Translations are safe Datalog]] {level: unit}

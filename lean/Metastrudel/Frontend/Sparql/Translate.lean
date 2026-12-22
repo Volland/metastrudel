@@ -129,7 +129,12 @@ def metaContext : Id := (List.lookup "meta.context" Query.shippedNames).getD 0
 /-- A path between two terms (design D4): a sequence joins on a fresh variable,
 `^p` swaps the ends, and `p1|p2` is an auxiliary predicate with one clause per side. -/
 def trPath : Path → QTerm → QTerm → TM (List Goal)
-  | .iri s _, a, b => do return [linkGoal (← iriId s) a b]
+  | .iri s _, a, b => do
+    let p ← iriId s
+    -- a Value is never a subject: `?x ^p "a"` has no solution, but the goal list must still
+    -- bind `?x` (the clause stays safe), so the other end gets a membership goal
+    return if isVal a then failG :: (match b with | .var _ => [elGoal b] | _ => [])
+      else [linkGoal p a b]
   | .inv p, a, b => trPath p b a
   | .seq p q, a, b => do
     let z ← fresh
