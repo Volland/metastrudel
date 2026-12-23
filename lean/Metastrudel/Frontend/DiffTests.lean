@@ -180,6 +180,16 @@ def agreesInGraphs (rows : Bool) (src : String) : Bool :=
          "SELECT * WHERE { ?x ms:age ?w GRAPH ?g { ?q ms:knows ?z FILTER(?w > 20 || ?z > 1) } }" ].all
   (agreesInGraphs false)
 
+-- An `EXISTS` group whose nested `UNION` may leave a shared variable unbound takes its value from
+-- the solution it is tested on, however deep the `UNION` is.
+-- @tg: verifies:: [[openspec:frontends#SPARQL semantic preservation]] {level: differential}
+#guard [ "SELECT * WHERE { ?x ms:age ?y FILTER EXISTS { GRAPH ?g { { ?x ms:friend ?y } UNION { ?x ms:knows ?z } } } }",
+         "SELECT * WHERE { ?x ms:age ?y FILTER EXISTS { GRAPH ?g { ?x ms:knows ?w . { ?x ms:friend ?y } UNION { ?x ms:knows ?z } } } }",
+         "SELECT * WHERE { ?x ms:age ?y FILTER EXISTS { { ?x ms:friend ?y } UNION { ?x ms:knows ?z } } }" ].all
+  (agreesInGraphs true)
+#guard agreesInGraphs false
+  "SELECT * WHERE { ?x ms:age ?y FILTER NOT EXISTS { GRAPH ?g { { ?x ms:friend ?y } UNION { ?x ms:knows ?z } } } }"
+
 -- A variable a `UNION` branch leaves unbound joins with whatever binds it before or after.
 -- @tg: verifies:: [[openspec:frontends#SPARQL semantic preservation]] {level: differential}
 #guard [ "SELECT * WHERE { { ?x ms:age ?w } UNION { ?y ms:name ?w } OPTIONAL { ?x ms:knows ?u } }",

@@ -74,7 +74,7 @@ fn cli(args: &[&str]) -> Output {
 }
 
 fn rows(out: &Output) -> usize {
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "{}: {}", out.status, String::from_utf8_lossy(&out.stderr));
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     v["rows"].as_array().unwrap().len()
 }
@@ -118,7 +118,7 @@ fn explain_prints_a_plan_and_runs_nothing() {
         "query", "--lang", "cypher", "--explain", "--store", path.to_str().unwrap(),
         "--home", &LIB.to_string(), "MATCH (p:Person) RETURN p",
     ]);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "{}: {}", out.status, String::from_utf8_lossy(&out.stderr));
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(text.contains("route: Datalog"), "{text}");
 }

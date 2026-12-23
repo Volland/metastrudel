@@ -1,6 +1,7 @@
 import Metastrudel.Frontend.Sparql.OkWalk
 import Metastrudel.Frontend.Sparql.SafeOrder
 import Metastrudel.Frontend.Sparql.RenameSafe
+import Metastrudel.Datalog.Route
 
 /-!
 # Ordered safety of the goals the translator emits
@@ -16,10 +17,26 @@ namespace Metastrudel.Frontend.Sparql
 open Metastrudel.Datalog
 open Metastrudel.Query (Goal Clause)
 
-def GOk (B : List Nat) (gs : List Goal) (B' : List Nat) : Prop :=
-  ∃ ls, lowerGoals gs = .ok ls ∧ Lit.okAfterL B ls = some B'
+/-- What the translator may call: a placeholder of a definition, or a builtin. No id a
+definition is given (`2^127` to `2^128`) is either. -/
+def CallOk (p : Id) : Prop := phBase ≤ p.raw ∨ p.raw < 2 ^ 127
 
-theorem GOk_nil (B : List Nat) : GOk B [] B := ⟨[], rfl, rfl⟩
+def CallsOk (gs : List Goal) : Prop := ∀ p ∈ goalsCalls gs, CallOk p
+
+theorem goalsCalls_append : ∀ a b : List Goal, goalsCalls (a ++ b) = goalsCalls a ++ goalsCalls b
+  | [], _ => rfl
+  | g :: a, b => by simp [goalsCalls, goalsCalls_append a b]
+
+/-- The goals `gs` lower and pass the check from `B` to `B'`, and call only what they may. -/
+def GOk (B : List Nat) (gs : List Goal) (B' : List Nat) : Prop :=
+  ∃ ls, lowerGoals gs = .ok ls ∧ Lit.okAfterL B ls = some B' ∧ CallsOk gs
+
+theorem CallsOk.append {a b : List Goal} (ha : CallsOk a) (hb : CallsOk b) : CallsOk (a ++ b) := by
+  intro p hp
+  rw [goalsCalls_append] at hp
+  exact (List.mem_append.mp hp).elim (ha p) (hb p)
+
+theorem GOk_nil (B : List Nat) : GOk B [] B := ⟨[], rfl, rfl, by simp [CallsOk, goalsCalls]⟩
 
 theorem okAfterL_append : ∀ (B : List Nat) (a b : List Lit) (B1 B2 : List Nat),
     Lit.okAfterL B a = some B1 → Lit.okAfterL B1 b = some B2 → Lit.okAfterL B (a ++ b) = some B2
@@ -36,14 +53,14 @@ theorem okAfterL_append : ∀ (B : List Nat) (a b : List Lit) (B1 B2 : List Nat)
 
 theorem GOk_append {B B1 B2 : List Nat} {a b : List Goal} (ha : GOk B a B1) (hb : GOk B1 b B2) :
     GOk B (a ++ b) B2 := by
-  obtain ⟨la, h1, h2⟩ := ha
-  obtain ⟨lb, h3, h4⟩ := hb
-  exact ⟨la ++ lb, lowerGoals_append _ _ _ _ h1 h3, okAfterL_append B la lb B1 B2 h2 h4⟩
+  obtain ⟨la, h1, h2, c1⟩ := ha
+  obtain ⟨lb, h3, h4, c2⟩ := hb
+  exact ⟨la ++ lb, lowerGoals_append _ _ _ _ h1 h3, okAfterL_append B la lb B1 B2 h2 h4, c1.append c2⟩
 
 theorem GOk_within {B B' : List Nat} (s : Query.Slot) (b : List Goal)
     (hs : ∀ v ∈ (lowerSlot s).vars, v ∈ B) (h : GOk B b B') : GOk B [.within s b] B' := by
-  obtain ⟨ls, h1, h2⟩ := h
-  refine ⟨[.scoped (lowerSlot s) ls], ?_, ?_⟩
+  obtain ⟨ls, h1, h2, hc⟩ := h
+  refine ⟨[.scoped (lowerSlot s) ls], ?_, ?_, by simpa [CallsOk, goalsCalls, goalCalls] using hc⟩
   · simp [lowerGoals, lowerGoal, h1, bind, Except.bind, pure, Except.pure]
   · have : (lowerSlot s).vars.all B.contains = true := by
       simpa [List.all_eq_true] using hs
@@ -51,7 +68,7 @@ theorem GOk_within {B B' : List Nat} (s : Query.Slot) (b : List Goal)
 
 theorem GOk_match {B : List Nat} (m : Query.MatchPat) : GOk B [.match_ m] (B ++ (lowerMatch m).vars) :=
   ⟨[.match_ (lowerMatch m)], by simp [lowerGoals, lowerGoal, bind, Except.bind, pure, Except.pure],
-    by simp [Lit.okAfterL, Lit.okAfter]⟩
+    by simp [Lit.okAfterL, Lit.okAfter], by simp [CallsOk, goalsCalls, goalCalls]⟩
 
 /-- Goals each of which is inert over `B` (a comparison or a negation of positive goals whose
 variables are in `B`) pass with `B` unchanged. -/
@@ -151,7 +168,7 @@ end
 theorem inFragment_of_GOk (h p : Id) (args : List Query.Term) (body : List Goal) (as : List DTerm)
     (B' : List Nat) (hargs : args.mapM lowerTerm = .ok as) (hb : GOk [] body B')
     (hh : ∀ v ∈ as.flatMap DTerm.vars, v ∈ B') : InFragment h (Clause.mk p args body) := by
-  obtain ⟨ls, h1, h2⟩ := hb
+  obtain ⟨ls, h1, h2, _⟩ := hb
   have hr : lowerReason? (Clause.mk p args body) = none := by
     simp [lowerReason?, clauseReasons, termsReasons_of_mapM args as hargs,
       goalsReasons_of_lower body ls h1]

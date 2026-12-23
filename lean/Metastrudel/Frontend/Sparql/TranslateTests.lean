@@ -1,4 +1,4 @@
-import Metastrudel.Frontend.Sparql.Translate
+import Metastrudel.Frontend.Sparql.Guarded
 import Metastrudel.Frontend.Sparql.ParseTests
 import Metastrudel.Datalog
 
@@ -169,6 +169,22 @@ def safeProgram (c : Compiled) : Bool :=
 -- @tg: verifies:: [[openspec:frontends#Translations are safe Datalog]] {level: unit}
 #guard queries.all fun s => (okOf s).all safeProgram
 #guard (lines acceptedCorpus).all fun s => match compileSrc s with | .ok c => safeProgram c | .error _ => false
+
+-- @tg: verifies:: [[openspec:frontends#Optional patterns compile to presence masks]] {level: unit}
+#guard queries.all fun s => (okOf s).all (guardedProgram ·.program.clauses)
+#guard (lines acceptedCorpus).all fun s => (okOf s).all (guardedProgram ·.program.clauses)
+
+/-- A program without its flag tests. -/
+def unguard (c : Compiled) : List Clause := c.program.clauses.map fun
+  | .mk p a b => .mk p a (b.filter fun
+    | .call q [_, t] => !(q == Eval.Builtin.eq && t == tt)
+    | _ => true)
+
+-- Queries that use a maybe-unbound variable again: guarded, and without the flag tests not.
+#guard [ "SELECT ?x WHERE { ?x ms:p ?y OPTIONAL { ?x ms:q ?z } FILTER(?z > 1 || ?y > 2) }",
+         "SELECT ?x WHERE { ?x ms:p ?y OPTIONAL { ?x ms:q ?z } FILTER(?z > ?y) }",
+         "SELECT ?x WHERE { { ?x ms:p ?y } UNION { ?z ms:q ?w } FILTER(?x > 1) }" ].all fun s =>
+  (okOf (PFX ++ s)).any fun c => guardedProgram c.program.clauses && !guardedProgram (unguard c)
 
 -- An inverse path ends at a literal: the literal becomes a subject, which is never a match, but
 -- the other end must still be bound so that the clause is safe.

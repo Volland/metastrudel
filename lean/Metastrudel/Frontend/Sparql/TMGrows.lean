@@ -271,11 +271,35 @@ macro "presR" : tactic => `(tactic| repeat' (first
   | dsimp only
   | split))
 
+theorem pres_unionArgs (fe : FEnv) (flagged newVs : List String) (sArgs : List QTerm) :
+    Preserves (unionArgs fe flagged newVs sArgs) := by
+  unfold unionArgs
+  presR
+
+theorem pres_unionHead (feR : FEnv) (flagged newVs : List String) (sArgs : List QTerm) :
+    Preserves (unionHead feR flagged newVs sArgs) := by
+  unfold unionHead
+  presR
+
+theorem pres_unionClauses (wrap : List Metastrudel.Query.Goal → List Metastrudel.Query.Goal) (d : Bool) (fe : FEnv)
+    (pre acc : List Metastrudel.Query.Goal) (hd : List QTerm) (r : List Metastrudel.Query.Goal × FEnv) :
+    Preserves (unionClauses wrap d fe pre acc hd r) := by
+  unfold unionClauses
+  presR
+
 theorem pres_unionCore (wrap : List Metastrudel.Query.Goal → List Metastrudel.Query.Goal) (fe : FEnv)
     (pre acc : List Metastrudel.Query.Goal) (rs : List (List Metastrudel.Query.Goal × FEnv)) :
     Preserves (unionCore wrap fe pre acc rs) := by
   unfold Metastrudel.Frontend.Sparql.unionCore
-  presR
+  repeat' (first
+    | with_reducible exact Preserves.pure _
+    | with_reducible exact pres_envArgs _ | with_reducible exact pres_unionArgs _ _ _ _
+    | with_reducible exact pres_unionHead _ _ _ _ | with_reducible exact pres_unionClauses _ _ _ _ _ _ _
+    | with_reducible exact Preserves.newDef _ _
+    | with_reducible refine Preserves.forIn _ (fun _ _ => ?_) _ _
+    | with_reducible refine Preserves.bind ?_ (fun _ => ?_)
+    | dsimp only
+    | split)
 
 theorem Preserves.modifyGet {α : Type} (f : TS → α × TS) (hf : ∀ s, Grows s (f s).2) :
     Preserves (modifyGet f : TM α) := fun _ s => hf s

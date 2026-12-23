@@ -56,9 +56,9 @@ theorem callLit_plain (p : Id) (as : List DTerm) (h : isCmpPred p = false) : cal
 
 /-- An ordinary Call binds the variables of its arguments. -/
 theorem GOk_call (B : List Nat) (p : Id) (args : List QTerm) (hp : PlainPred p)
-    (hs : ∀ t ∈ args, NoFn t) : GOk B [.call p args] (B ++ tvars args) := by
+    (hs : ∀ t ∈ args, NoFn t) (hk : CallOk p) : GOk B [.call p args] (B ++ tvars args) := by
   obtain ⟨as, h1, h2⟩ := mapM_lowerTerm_ok args hs
-  refine ⟨[.call p as], ?_, ?_⟩
+  refine ⟨[.call p as], ?_, ?_, by simpa [CallsOk, goalsCalls, goalCalls] using hk⟩
   · have := lowerCall_of_ok p args as h1
     have hc : ¬ (p = Eval.Builtin.cut) := hp.1
     have ha : ¬ (p ∈ Eval.Builtin.arithmetic) := hp.2.1
@@ -70,7 +70,7 @@ theorem failG_plain : PlainPred Eval.Builtin.fail := by
   refine ⟨?_, ?_, ?_⟩ <;> decide
 
 theorem GOk_failG (B : List Nat) : GOk B [failG] B := by
-  simpa [failG, tvars] using GOk_call B Eval.Builtin.fail [] failG_plain (by simp)
+  simpa [failG, tvars] using GOk_call B Eval.Builtin.fail [] failG_plain (by simp) (Or.inr (by decide))
 
 theorem ph_plain (j : Nat) : PlainPred (ph j) := by
   have hge : 2 ^ 136 ≤ (ph j).raw := by simp [ph, phBase]
@@ -81,8 +81,11 @@ theorem ph_plain (j : Nat) : PlainPred (ph j) := by
   · simp [isCmpPred]
     refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> intro h <;> (rw [h] at hge; revert hge; decide)
 
+theorem ph_callOk (j : Nat) : CallOk (ph j) := Or.inl (by simp [ph])
+
 theorem GOk_callDef (B : List Nat) (j : Nat) (args : List QTerm) (hs : ∀ t ∈ args, NoFn t) :
-    GOk B [callDef j args] (B ++ tvars args) := GOk_call B (ph j) args (ph_plain j) hs
+    GOk B [callDef j args] (B ++ tvars args) :=
+  GOk_call B (ph j) args (ph_plain j) hs (ph_callOk j)
 
 
 /-! ## Matches -/
@@ -128,7 +131,7 @@ theorem GOk_linkGoal (B : List Nat) (p : Id) (s o : QTerm) (hs : isVal s = false
 
 theorem GOk_ofGoal (B : List Nat) (x : QTerm) (c : Id) (hx : NoFn x) :
     GOk B [ofGoal x c] (B ++ tvars [.const Eval.Builtin.here, x, .const c]) := by
-  refine GOk_call B Eval.Builtin.of _ ⟨?_, ?_, ?_⟩ ?_
+  refine GOk_call B Eval.Builtin.of _ ⟨?_, ?_, ?_⟩ ?_ (Or.inr (by decide))
   · decide
   · decide
   · decide

@@ -138,7 +138,7 @@ theorem Cover.not_callDef {P : List Nat} (j : Nat) (args : List QTerm) (h : ∀ 
   have hc : ¬ (ph j = Eval.Builtin.cut) := (ph_plain j).1
   have ha : ¬ (ph j ∈ Eval.Builtin.arithmetic) := (ph_plain j).2.1
   have hl := lowerCall_of_ok (ph j) args as h1
-  refine ⟨[.neg [.call (ph j) as]], ?_, ?_⟩
+  refine ⟨[.neg [.call (ph j) as]], ?_, ?_, by simpa [CallsOk, goalsCalls, goalCalls, Sparql.callDef] using ph_callOk j⟩
   · simp only [lowerGoals, lowerGoal, Sparql.callDef, hl, hc, ha, ite_false,
       callLit_plain (ph j) as (ph_plain j).2.2, bind, Except.bind, pure, Except.pure]
   · have : (Lit.varsL [.call (ph j) as]).all B.contains = true := by
@@ -158,6 +158,10 @@ theorem Cover.cmp {P : List Nat} (p : Id) (hp : isCmpPred p = true) (a b : QTerm
   have hx : ∀ v ∈ x.vars, v ∈ B := fun v hm => hB (hv (by rw [← h2]; simp [hm]))
   have hy : ∀ v ∈ y.vars, v ∈ B := fun v hm => hB (hv (by rw [← h4]; simp [hm]))
   have hl := lowerCall_of_ok p [a, b] [x, y] hm
+  have hk : CallOk p := by
+    have hp' := hp
+    simp only [isCmpPred, Bool.or_eq_true, beq_iff_eq] at hp'
+    rcases hp' with ((((hp' | hp') | hp') | hp') | hp') | hp' <;> subst hp' <;> exact Or.inr (by decide)
   obtain ⟨hc, har, op, u, w, he, hu, hw⟩ : p ≠ Eval.Builtin.cut ∧ p ∉ Eval.Builtin.arithmetic ∧
       ∃ op u w, callLit p [x, y] = .cmp op u w ∧ (∀ v ∈ u.vars, v ∈ B) ∧ ∀ v ∈ w.vars, v ∈ B := by
     simp only [isCmpPred, Bool.or_eq_true, beq_iff_eq] at hp
@@ -169,7 +173,7 @@ theorem Cover.cmp {P : List Nat} (p : Id) (hp : isCmpPred p = true) (a b : QTerm
     · exact ⟨_, _, _, rfl, hx, hy⟩
     · exact ⟨_, _, _, rfl, hy, hx⟩
     · exact ⟨_, _, _, rfl, hy, hx⟩
-  refine ⟨[.cmp op u w], ?_, ?_⟩
+  refine ⟨[.cmp op u w], ?_, ?_, by simpa [CallsOk, goalsCalls, goalCalls] using hk⟩
   · simp only [lowerGoals, lowerGoal, hl, hc, har, ite_false, he, bind, Except.bind, pure, Except.pure]
   · have : (u.vars ++ w.vars).all B.contains = true := by
       rw [List.all_eq_true]; intro v hm
@@ -213,7 +217,8 @@ theorem ClauseOk.closeWith {pre gs : List Goal} {args : List QTerm} (ha : ∀ t 
     · rename_i ls hl
       split at hs
       · rename_i B hB
-        refine ⟨as, B, h1, ⟨ls, hl, hB⟩, fun v hm => ?_⟩
+        obtain ⟨_, ⟨_, _, _, hk⟩, _, _⟩ := h.gok (goalsBinds pre) (fun _ h => h)
+        refine ⟨as, B, h1, ⟨ls, hl, hB, hk⟩, fun v hm => ?_⟩
         rw [h2] at hm
         simpa using List.all_eq_true.mp hs v hm
       · cases hs

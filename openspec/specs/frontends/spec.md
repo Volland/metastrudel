@@ -345,7 +345,7 @@ Verification: proof (`sparql_translate_sound`); differential.
 
 ### Requirement: Translations are safe Datalog
 Every successful translation SHALL be a non-recursive Datalog-fragment program with stratified negation that is safe in stored order ([[tg.md/adr/0054-datalog-safety-is-judged-left-to-right]]), so that it is routed to the Datalog engine. When a Compiled query is stored, every auxiliary predicate SHALL be homed with the entry predicate.
-Verification: unit (`#guard`s over the golden queries and the accepted corpora); proof (`sparql_translate_fragment`, `cypher_translate_fragment`). The proofs are open and tracked in `add-query-frontends-proofs`.
+Verification: unit (`#guard`s over the golden queries and the accepted corpora); proof (`sparql_translate_fragment`, `sparql_translate_nonrecursive`, `cypher_translate_fragment`). The Cypher proof is open and tracked in `add-query-frontends-proofs`.
 
 #### Scenario: OPTIONAL with a filter routes to Datalog
 - **WHEN** `SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a FILTER(?a > 17) } }` is compiled and planned
@@ -353,7 +353,7 @@ Verification: unit (`#guard`s over the golden queries and the accepted corpora);
 
 ### Requirement: Optional patterns compile to presence masks
 SPARQL `OPTIONAL` and Cypher `OPTIONAL MATCH` SHALL translate as [[tg.md/adr/0069-optional-patterns-compile-to-binding-shapes]] defines: a bound flag and a Term per projected variable (the flags of a result row are its presence mask), and `not` of the optional part over its shared variables S where it has no match. A filter inside an optional part SHALL belong to its condition, and S SHALL include the variables of the enclosing pattern that the filter uses, with their flags. Wherever a variable that may be unbound reaches a Match or a Call, the goal SHALL be guarded by its flag `B = true`. No null or unbound marker SHALL be stored or compared as a Value.
-Verification: proof (`translate_guarded`; `sparql_translate_sound`, `cypher_translate_sound`); differential.
+Verification: unit (`#guard`s of `guardedProgram`); proof (`translate_guarded` for SPARQL, for well-designed queries whose definitions have no hash clash; `sparql_translate_sound`, `cypher_translate_sound`); differential. The Cypher case of `translate_guarded` and the two soundness proofs are open and tracked in `add-query-frontends-proofs`.
 
 #### Scenario: Optional with no match leaves the variable unbound
 - **GIVEN** alice with no age Link and bob with age 30
@@ -589,7 +589,7 @@ Verification: proof (`cypher_translate_sound`); differential (Rust engines again
 
 ### Requirement: Variable names do not change identity
 Consistently renaming the variables of a source query SHALL NOT change the root id of its QueryGraph. Source variable names SHALL be kept only as non-key `q:hints`.
-Verification: unit (`#guard`s over renamed queries); proof (`sparql_translate_rename`, `cypher_translate_rename`, with the M2 α-normal form). The proofs are open and tracked in `add-query-frontends-proofs`.
+Verification: unit (`#guard`s over renamed queries); proof (`sparql_translate_rename`, `cypher_translate_rename`, with the M2 α-normal form). The Cypher proof is open and tracked in `add-query-frontends-proofs`.
 
 #### Scenario: Renamed query has the same id
 - **WHEN** `SELECT ?a WHERE { ?a ms:name ?b }` and `SELECT ?x WHERE { ?x ms:name ?y }` are compiled with one home
