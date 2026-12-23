@@ -2,6 +2,7 @@ import Metastrudel.Frontend.Sparql.Check
 import Metastrudel.Frontend.AuxName
 import Metastrudel.Normalize
 import Metastrudel.Surface
+import Metastrudel.Frontend.Sparql.OkAfter
 
 /-!
 # The SPARQL front-end: translation into a DSL program
@@ -120,6 +121,11 @@ def elGoal (x : QTerm) : Goal :=
 -- @tg: implements:: [[openspec:frontends#Class and label patterns are derived typing]]
 /-- `C X`: the typing atom, the Call `of q.here X C`. -/
 def ofGoal (x : QTerm) (c : Id) : Goal := .call Eval.Builtin.of [.const Eval.Builtin.here, x, .const c]
+
+/-- No solution, with every variable of `ts` still bound, so that a clause that uses them stays
+safe. -/
+def failWith (ts : List QTerm) : List Goal :=
+  failG :: ts.flatMap fun | .var i => [elGoal (.var i)] | _ => []
 
 def metaContext : Id := (List.lookup "meta.context" Query.shippedNames).getD 0
 
@@ -262,23 +268,6 @@ def goalsBinds : List Goal → List Nat
   | g :: gs => goalBinds g ++ goalsBinds gs
 end
 
-/-- A pattern's goals followed by its filter: `T φ` (design D5), over a binder
-predicate when `T φ` has a disjunction. The binder is `b(l) :- base`; when `base` does not bind
-every variable of `l` (the variables come from outside the group, as in an `OPTIONAL` or a
-`GRAPH`), `pre` (the goals that bind them from outside) goes in front, or the clause of `b`
-would be unsafe. -/
-def finishFilter (pre base : List Goal) (fe : FEnv) : Option Frontend.Expr → TM (List Goal)
-  | none => return base
-  | some φ => do
-    let f := T φ
-    if f.hasDisj then
-      let l ← envArgs fe
-      let bound := goalsBinds base
-      let need := !((l.flatMap termVars).all bound.contains)
-      let b ← newDef [(l, if need then pre ++ base else base)] l.length
-      return callDef b l :: (← kform fe (some (b, l)) f)
-    else return base ++ (← kform fe none f)
-
 /-! ## Goal order -/
 
 /-- 0: a positive goal, 1: a comparison, 2: a negation. -/
@@ -292,6 +281,35 @@ def goalRank : Goal → Nat
 ordered safety (A8) holds by construction. -/
 def orderGoals (gs : List Goal) : List Goal :=
   gs.filter (goalRank · == 0) ++ gs.filter (goalRank · == 1) ++ gs.filter (goalRank · == 2)
+
+/-- A definition with head `args` and body `gs` stands alone: the ordered goals pass the
+left-to-right binding check from nothing and bind every variable of `args`. -/
+def standsAlone (args : List QTerm) (gs : List Goal) : Bool :=
+  match Metastrudel.Datalog.lowerGoals (orderGoals gs) with
+  | .ok ls =>
+    match Metastrudel.Datalog.Lit.okAfterL [] ls with
+    | some B => (args.flatMap termVars).all B.contains
+    | none => false
+  | .error _ => false
+
+/-- The body of a definition with head `args` made from the goals `gs` of a group: `gs` when
+they stand alone, and otherwise after `pre`, the goals that bind the group's outside variables. -/
+def closeWith (pre : List Goal) (args : List QTerm) (gs : List Goal) : List Goal :=
+  if standsAlone args gs then gs else pre ++ gs
+
+/-- A pattern's goals followed by its filter: `T φ` (design D5), over a binder
+predicate when `T φ` has a disjunction. The binder is `b(l) :- base`, with `pre` (the goals
+that bind the group's outside variables, as in an `OPTIONAL`) in front when `base` does not
+stand alone, or the clause of `b` would be unsafe. -/
+def finishFilter (pre base : List Goal) (fe : FEnv) : Option Frontend.Expr → TM (List Goal)
+  | none => return base
+  | some φ => do
+    let f := T φ
+    if f.hasDisj then
+      let l ← envArgs fe
+      let b ← newDef [(l, orderGoals (closeWith pre l base))] l.length
+      return callDef b l :: (← kform fe (some (b, l)) f)
+    else return base ++ (← kform fe none f)
 
 /-! ## Variables of a group -/
 
@@ -326,13 +344,49 @@ def sharedVars (fe : FEnv) (g : List Elt) : List String :=
   let gv := groupVars g
   (fe.map (·.1)).filter (gv.contains ·)
 
-/-- The variables of `fe` that the patterns of `g` bind, in `fe` order. An `EXISTS` or
-`MINUS` group is translated alone (an empty environment), so a variable it only mentions in a
-filter is not read there and cannot be an argument of its definition: no goal of the group
-would bind it, and the clause would be unsafe. -/
+/-- The variables of `fe` that the patterns of `g` bind, in `fe` order. -/
 def sharedBound (fe : FEnv) (g : List Elt) : List String :=
   let gv := (inScope (patG g)).eraseDups
   (fe.map (·.1)).filter (gv.contains ·)
+
+/-- The variables the elements of a group bind themselves, before a given point of it. A
+nested group is joined with these: what is bound further out is not in its solutions. -/
+def ownVars (es : List Elt) : List String := inScope (patSeq .empty es)
+
+def hasUnion (g : List Elt) : Bool := g.any fun | .union _ => true | _ => false
+
+/-- An `EXISTS` group reads the solution it is tested on (its filters may use any variable of
+it, and a branch of a `UNION` may leave a shared variable to it), so its definition needs the
+goals that bind that solution. Without such a use the group is a definition of its own. -/
+def readsOuter (fe : FEnv) (g : List Elt) : Bool :=
+  let gv := inScope (patG g)
+  hasUnion g || (sharedVars fe g).any (!gv.contains ·)
+
+def FEnv.restrict (fe : FEnv) (vs : List String) : FEnv := fe.filter fun p => vs.contains p.1
+
+/-- The flags of `vs`, in `vs` order. -/
+def FEnv.pick (fe : FEnv) (vs : List String) : FEnv :=
+  vs.filterMap fun v => (List.lookup v fe).map (v, ·)
+
+/-- `envArgs fe` with the value variable of each `v` of `sub` replaced: a Call with these
+arguments reads the filler of an unbound `v` into a variable nothing else uses. -/
+def envArgsSub (sub : List (String × Nat)) (fe : FEnv) : TM (List QTerm) := do
+  let mut out := []
+  for (v, f) in fe do
+    let x ← varOf v
+    out := out ++ (if f == tt then [] else [f]) ++ [.var ((List.lookup v sub).getD x)]
+  return out
+
+/-- For each way the variables of `ps` (each with a fresh variable and its flag) can be bound
+or not: the unbound ones with their fresh variables, and the goals that test the flags. -/
+def presence : List (String × Nat × QTerm) → List (List (String × Nat) × List Goal)
+  | [] => [([], [])]
+  | (v, x', f) :: ps => (presence ps).flatMap fun (sub, gs) =>
+    [(sub, .call Eval.Builtin.eq [f, tt] :: gs), ((v, x') :: sub, .call Eval.Builtin.eq [f, ff] :: gs)]
+
+/-- The variables of `fe` with a flag, each with a fresh variable. -/
+def withFresh (fe : FEnv) : TM (List (String × Nat × QTerm)) :=
+  fe.mapM fun (v, f) => do return (v, (← fresh), f)
 
 /-! ## Patterns -/
 
@@ -356,9 +410,8 @@ def optionalCore (fe : FEnv) (acc : List Goal) (sArgs : List QTerm) (left : Nat)
       else
         nTrue := nTrue ++ [f, .var x]; nFalse := nFalse ++ [ff, ff]
         outFe := outFe ++ [(v, f)]
-    | none =>
-      nTrue := nTrue ++ [.var x]; nFalse := nFalse ++ [ff]
-      outFe := outFe ++ [(v, .var bi)]
+    -- the part's environment has every variable the part binds
+    | none => pure ()
   let ex ← newDef [(sArgs, orderGoals (callDef left sArgs :: qg))] sArgs.length
   let opt ← newDef
     [(sArgs ++ [tt] ++ nTrue, orderGoals (callDef left sArgs :: qg)),
@@ -366,37 +419,106 @@ def optionalCore (fe : FEnv) (acc : List Goal) (sArgs : List QTerm) (left : Nat)
     (sArgs.length + 1 + nTrue.length)
   return (acc ++ [callDef opt (sArgs ++ [.var bi] ++ nTrue)], outFe)
 
+/-- The branches `rs` of a union, joined with the goals `acc` (environment `fe`): one clause
+per branch, a variable some branch leaves unbound carrying a flag. `wrap` puts a branch's goals
+in their scope (`GRAPH`). -/
+def unionCore (wrap : List Goal → List Goal) (fe : FEnv) (pre acc : List Goal) (rs : List (List Goal × FEnv)) :
+    TM (List Goal × FEnv) := do
+  let vs := (rs.flatMap fun r => r.2.map (·.1)).eraseDups
+  -- a variable is flagged when some branch leaves it unbound or maybe unbound
+  let flagged := vs.filter fun v => rs.any fun r =>
+    match List.lookup v r.2 with
+    | some f => !(f == tt)
+    | none => true
+  -- a variable the outside binds that some branch leaves unbound does not join
+  -- as an equality: the left side goes into every branch (SPARQL's compatibility)
+  let distribute := vs.any fun v => fe.has v && flagged.contains v
+  let newVs := if distribute then vs.filter fun v => !fe.has v else vs
+  let sArgs ← if distribute then envArgsOf fe (fe.map (·.1)) else pure []
+  let mut outFe := fe
+  let mut outerArgs : List QTerm := sArgs
+  for v in newVs do
+    let x ← varOf v
+    if flagged.contains v then
+      let b ← match List.lookup v fe with
+        | some f => pure f
+        | none => do pure (.var (← fresh) : QTerm)
+      outerArgs := outerArgs ++ [b, .var x]
+      if !fe.has v then outFe := outFe ++ [(v, b)]
+    else
+      outerArgs := outerArgs ++ [.var x]
+      if !fe.has v then outFe := outFe ++ [(v, tt)]
+  let mut cls : List (List QTerm × List Goal) := []
+  for r in rs do
+    let mut hd : List QTerm := sArgs
+    for v in newVs do
+      let x ← varOf v
+      let inner := List.lookup v r.2
+      if flagged.contains v then
+        match inner with
+        | some f => hd := hd ++ [if f == tt then tt else f, .var x]
+        | none => hd := hd ++ [ff, ff]
+      else hd := hd ++ [.var x]
+    -- a variable of the outside that the branch itself may leave unbound joins only when the
+    -- branch binds it: the branch becomes a definition, and each way to bind those variables
+    -- is a clause that calls it, with a variable of its own for each unbound one
+    let maybe := if distribute then r.2.filter fun p => fe.has p.1 && !(p.2 == tt) else []
+    if maybe.isEmpty then
+      cls := cls ++ [(hd, orderGoals (closeWith pre hd (if distribute then acc ++ wrap r.1 else wrap r.1)))]
+    else
+      let rArgs ← envArgs r.2
+      let rj ← newDef [(rArgs, orderGoals r.1)] rArgs.length
+      for (sub, gs) in presence (← withFresh maybe) do
+        let args ← envArgsSub sub r.2
+        cls := cls ++ [(hd, orderGoals (closeWith pre hd (acc ++ wrap [callDef rj args] ++ gs)))]
+  let j ← newDef cls outerArgs.length
+  return ((if distribute then [] else acc) ++ [callDef j outerArgs], outFe)
+
+/-- The variables an element binds that may be unbound before it. -/
+def maybeBefore (fe : FEnv) (e : Elt) : FEnv :=
+  let vs := ownVars [e]
+  fe.filter fun p => !(p.2 == tt) && vs.contains p.1
+
 -- @tg: implements:: [[openspec:frontends#Front-ends translate into the DSL]]
 mutual
 /-- A filter expression of the source, as the `Frontend.Expr` of `Filter.lean`;
 an `EXISTS` group becomes the definition `ex_j(S)` and an atom standing for its
-Call (design D5). -/
-def trExpr : Nat → Slot → FEnv → Sparql.Expr → TM Frontend.Expr
-  | 0, _, _, _ => return .lit false
-  | n + 1, sc, fe, e =>
+Call (design D5). `pre` and `base` are the goals that bind the variables of `fe`. -/
+def trExpr : Nat → FEnv → List Goal → List Goal → Sparql.Expr → TM Frontend.Expr
+  | 0, _, _, _, _ => return .lit false
+  | n + 1, fe, pre, base, e =>
     match e with
-    | .or a b => do return .or (← trExpr n sc fe a) (← trExpr n sc fe b)
-    | .and a b => do return .and (← trExpr n sc fe a) (← trExpr n sc fe b)
-    | .not e => do return .not (← trExpr n sc fe e)
+    | .or a b => do return .or (← trExpr n fe pre base a) (← trExpr n fe pre base b)
+    | .and a b => do return .and (← trExpr n fe pre base a) (← trExpr n fe pre base b)
+    | .not e => do return .not (← trExpr n fe pre base e)
     | .cmp op a b _ => do return .cmp op (← opOf a) (← opOf b)
     | .bound v _ => do return .bound (← varOf v)
     | .exists neg g0 _ => do
       let g := dropOptionals g0
-      let s := sharedBound fe g
-      let sArgs ← valArgs s
-      let (qg, _) ← trElts n sc [] [] g
-      let j ← newDef [(sArgs, orderGoals qg)] sArgs.length
-      let a ← modifyGet fun st => (st.atoms.size, { st with atoms := st.atoms.push (callDef j sArgs) })
+      let call ← if readsOuter fe g then do
+          let s := sharedVars fe g
+          let sArgs ← envArgsOf fe s
+          let left ← newDef [(sArgs, orderGoals (closeWith pre sArgs base))] sArgs.length
+          let (qg, _) ← trElts n (fe.pick s) s [callDef left sArgs] g
+          let j ← newDef [(sArgs, orderGoals (callDef left sArgs :: qg))] sArgs.length
+          pure (callDef j sArgs)
+        else do
+          let sArgs ← valArgs (sharedBound fe g)
+          let (qg, _) ← trElts n [] [] [] g
+          let j ← newDef [(sArgs, orderGoals qg)] sArgs.length
+          pure (callDef j sArgs)
+      let a ← modifyGet fun st => (st.atoms.size, { st with atoms := st.atoms.push call })
       return if neg then .not (.atom a) else .atom a
 
 -- @tg: implements:: [[openspec:frontends#GRAPH is a scope]]
 -- @tg: implements:: [[openspec:frontends#Absence patterns]]
 -- @tg: implements:: [[openspec:frontends#Existence patterns]]
-/-- One non-filter element: the goals of the group so far, extended, and the
-environment. -/
-def trElt : Nat → Slot → FEnv → List Goal → List Goal → Elt → TM (List Goal × FEnv)
-  | 0, _, fe, _, acc, _ => return (acc ++ [failG], fe)
-  | n + 1, sc, fe, pre, acc, e =>
+/-- One non-filter element: the goals of the group so far, extended, and the environment.
+`own` are the variables the group binds before the element (a `MINUS` and an `OPTIONAL` see
+only these), and `pre` the goals that bind the variables of `fe` that come from outside. -/
+def trElt : Nat → FEnv → List String → List Goal → List Goal → Elt → TM (List Goal × FEnv)
+  | 0, fe, _, _, acc, _ => return (acc ++ [failG], fe)
+  | n + 1, fe, own, pre, acc, e =>
     match e with
     | .filter _ => return (acc, fe)
     | .triple s p o => do
@@ -406,77 +528,46 @@ def trElt : Nat → Slot → FEnv → List Goal → List Goal → Elt → TM (Li
         | .a _ =>
           match o with
           | .iri c _ => do pure [elGoal st, ofGoal st (← iriId c)]
-          | _ => pure [failG]
-        | .var v _ => do pure [varPredGoal (.var (← varOf v)) st ot]
+          | _ => pure (failWith [st, ot])
+        | .var v _ => do
+          let x ← varOf v
+          pure (if isVal st then failWith [.var x, ot] else [varPredGoal (.var x) st ot])
         | .path pa => trPath pa st ot
       let vs := nodeVars s ++ verbVars p ++ nodeVars o
       return (acc ++ guards fe vs ++ gs, addCertain fe vs)
     | .union brs => do
       let mut rs : List (List Goal × FEnv) := []
       for br in brs do
-        rs := rs ++ [← trElts n sc [] [] br]
-      let vs := (rs.flatMap fun r => r.2.map (·.1)).eraseDups
-      -- a variable is flagged when some branch leaves it unbound or maybe unbound
-      let flagged := vs.filter fun v => rs.any fun r =>
-        match List.lookup v r.2 with
-        | some f => !(f == tt)
-        | none => true
-      -- a variable the outside binds that some branch leaves unbound does not join
-      -- as an equality: the left side goes into every branch (SPARQL's compatibility)
-      let distribute := vs.any fun v => fe.has v && flagged.contains v
-      let newVs := if distribute then vs.filter fun v => !fe.has v else vs
-      let sArgs ← if distribute then envArgsOf fe (fe.map (·.1)) else pure []
-      let mut outFe := fe
-      let mut outerArgs : List QTerm := sArgs
-      for v in newVs do
-        let x ← varOf v
-        if flagged.contains v then
-          let b ← match List.lookup v fe with
-            | some f => pure f
-            | none => do pure (.var (← fresh) : QTerm)
-          outerArgs := outerArgs ++ [b, .var x]
-          if !fe.has v then outFe := outFe ++ [(v, b)]
-        else
-          outerArgs := outerArgs ++ [.var x]
-          if !fe.has v then outFe := outFe ++ [(v, tt)]
-      let mut cls : List (List QTerm × List Goal) := []
-      for r in rs do
-        let mut hd : List QTerm := sArgs
-        for v in newVs do
-          let x ← varOf v
-          let inner := List.lookup v r.2
-          if flagged.contains v then
-            match inner with
-            | some f => hd := hd ++ [if f == tt then tt else f, .var x]
-            | none => hd := hd ++ [ff, ff]
-          else hd := hd ++ [.var x]
-        cls := cls ++ [(hd, orderGoals (if distribute then pre ++ acc ++ r.1 else r.1))]
-      let j ← newDef cls outerArgs.length
-      return ((if distribute then [] else acc) ++ [callDef j outerArgs], outFe)
+        rs := rs ++ [← trElts n [] [] [] br]
+      unionCore id fe pre acc rs
     | .optional g _ => do
-      let s := sharedVars fe g
+      let feO := fe.restrict own
+      let s := sharedVars feO g
       let newVs := ((inScope (patG g)).eraseDups).filter fun v => !fe.has v
-      let feIn : FEnv := s.filterMap fun v => (List.lookup v fe).map (v, ·)
       let sArgs ← envArgsOf fe s
-      -- the outer binding goals go in only when the group's own goals do not bind `S`
-      let need := !((sArgs.flatMap termVars).all (goalsBinds acc).contains)
-      let left ← newDef [(sArgs, orderGoals (if need then pre ++ acc else acc))] sArgs.length
-      let (qg, feQ) ← trElts n sc feIn [callDef left sArgs] g
+      let left ← newDef [(sArgs, orderGoals (closeWith pre sArgs acc))] sArgs.length
+      let (qg, feQ) ← trElts n (feO.pick s) [] [callDef left sArgs] g
       optionalCore fe acc sArgs left newVs qg feQ
     | .minus g _ => do
-      let s := sharedBound fe g
+      let s := sharedBound (fe.restrict own) g
       if s.isEmpty then return (acc, fe)
       else
         let sArgs ← valArgs s
-        let (qg, _) ← trElts n sc [] [] g
-        let j ← newDef [(sArgs, orderGoals qg)] sArgs.length
-        return (acc ++ [.not [callDef j sArgs]], fe)
+        let (qg, feQ) ← trElts n [] [] [] g
+        -- a solution of the group removes a row when they agree on the shared variables the
+        -- solution binds, at least one: a definition per way the maybe-unbound ones are bound
+        let nots ← (presence (← withFresh (feQ.filter fun p => s.contains p.1 && !(p.2 == tt)))).mapM
+            fun (sub, gs) => do
+          let args ← valArgs (s.filter fun v => (List.lookup v sub).isNone)
+          if args.isEmpty then return []
+          else
+            let j ← newDef [(args, orderGoals (qg ++ gs))] args.length
+            return [Goal.not [callDef j args]]
+        return (acc ++ nots.flatten, fe)
     | .graph nd g _ => do
-      -- the patterns go inside the scope; a filter that reads no Element and has a
-      -- disjunction goes after it, where the goals before the scope bind its variables.
-      -- A definition made inside the scope that needs a variable bound outside calls the
-      -- outer goals under an explicit `within` of the enclosing scope (scopes do not accumulate).
-      let ps := g.filter fun | .filter _ => false | _ => true
+      -- the group is evaluated alone in the named scope and joined with the goals outside by
+      -- the variables both bind; nothing outside is visible in it (SPARQL evaluates `GRAPH`
+      -- bottom-up), so no definition made inside needs a goal of an enclosing scope
       let some (hd, slot, extra) ← (match nd with
           | .iri s _ => do
             let c ← iriId s
@@ -487,50 +578,49 @@ def trElt : Nat → Slot → FEnv → List Goal → List Goal → Elt → TM (Li
               (Slot.var x), [v]))
           | .lit _ _ => pure none)
         | return (acc ++ [failG], fe)
-      let pre' := pre ++ [Goal.within sc (orderGoals hd)]
-      let (inner, feI) ← trElts n slot fe pre' ps
-      let phi ← trFilters n slot feI g
-      let hoist := match phi with
-        | some φ => (T φ).hasDisj && !(T φ).hasAtom
-        | none => false
-      if hoist then
-        return (← finishFilter pre (hd ++ [.within slot inner]) (addCertain feI extra) phi,
-          addCertain feI extra)
-      else
-        let inner' ← finishFilter pre' inner feI phi
-        return (hd ++ [.within slot (orderGoals inner')], addCertain feI extra)
+      let (inner, feI) ← trElts n [] [] [] g
+      let feO := addCertain fe extra
+      let outFe := addCertain (fe ++ feI.filter fun p => !feO.has p.1) extra
+      let shared := feI.filter fun p => feO.has p.1
+      let certain := (shared.filter (·.2 == tt)).map (·.1)
+      let hd' := hd ++ guards fe certain
+      let maybe := shared.filter fun p => !(p.2 == tt)
+      if maybe.isEmpty then return (hd' ++ [.within slot inner], outFe)
+      else unionCore (fun gs => [.within slot gs]) feO pre hd' [(inner, feI)]
 
-/-- The filters of a group, translated and conjoined. -/
-def trFilters : Nat → Slot → FEnv → List Elt → TM (Option Frontend.Expr)
-  | 0, _, _, _ => return none
-  | n + 1, sc, fe, es => do
-    let mut phi : Option Frontend.Expr := none
-    for e in es do
-      match e with
-      | .filter x => do
-        let y ← trExpr n sc fe x
-        phi := some (match phi with | none => y | some p => .and p y)
-      | _ => pure ()
-    return phi
-
-/-- A group: its patterns left to right, then its filters over the whole group. -/
-def trElts : Nat → Slot → FEnv → List Goal → List Elt → TM (List Goal × FEnv)
-  | 0, _, fe, _, _ => return ([failG], fe)
-  | n + 1, sc, fe0, pre, es => do
+/-- A group: its patterns left to right, then its filters over the whole group. `own0` are
+the variables of `fe0` that count as bound by the group itself (an `EXISTS` group starts from
+the solution it is tested on). -/
+def trElts : Nat → FEnv → List String → List Goal → List Elt → TM (List Goal × FEnv)
+  | 0, fe, _, _, _ => return ([failG], fe)
+  | n + 1, fe0, own0, pre, es => do
     let mut acc : List Goal := []
     let mut fe := fe0
-    for e in es do
+    for (e, i) in es.zipIdx do
       match e with
       | .filter _ => pure ()
       | _ => do
-        let (a, f) ← trElt n sc fe pre acc e
+        let own := own0 ++ ownVars (es.take i)
+        let maybe := maybeBefore fe e
+        let (a, f) ← if maybe.isEmpty then trElt n fe own pre acc e
+          else do
+            -- the element binds a variable that may be unbound here: the goals so far become a
+            -- definition, and the element is translated once per way to bind those variables
+            let args ← envArgs fe
+            let aj ← newDef [(args, orderGoals (closeWith pre args acc))] args.length
+            let rs ← (presence (← withFresh maybe)).mapM fun (sub, gs) => do
+              let gone := sub.map (·.1)
+              let fe' := (fe.filter fun p => !gone.contains p.1).map fun p =>
+                if maybe.has p.1 then (p.1, tt) else p
+              trElt n fe' (own.filter (!gone.contains ·)) pre (callDef aj (← envArgsSub sub fe) :: gs) e
+            unionCore id [] pre [] rs
         acc := a
         fe := f
     let mut phi : Option Frontend.Expr := none
     for e in es do
       match e with
       | .filter x => do
-        let y ← trExpr n sc fe x
+        let y ← trExpr n fe pre acc x
         phi := some (match phi with | none => y | some p => .and p y)
       | _ => pure ()
     let goals ← finishFilter pre acc fe phi
@@ -601,7 +691,7 @@ def modifiersOf (q : Sparql.Query) : Modifiers :=
 def translate (H : Bytes → Bytes) (h : Id) (env : Env) (q : Sparql.Query) :
     Except FrontendError Compiled :=
   let m : TM (Id × ResultShape × Modifiers × List Clause × List Query.Local) := do
-    let (goals, fe) ← trElts (fuelOf env) (.const Eval.Builtin.here) [] [] q.where_
+    let (goals, fe) ← trElts (fuelOf env) [] [] [] q.where_
     let (args, cols) ← entryOf q fe
     let _ ← newDef [(args, goals)] args.length
     let st ← get

@@ -345,7 +345,7 @@ Verification: proof (`sparql_translate_sound`); differential.
 
 ### Requirement: Translations are safe Datalog
 Every successful translation SHALL be a non-recursive Datalog-fragment program with stratified negation that is safe in stored order ([[tg.md/adr/0054-datalog-safety-is-judged-left-to-right]]), so that it is routed to the Datalog engine. When a Compiled query is stored, every auxiliary predicate SHALL be homed with the entry predicate.
-Verification: proof (`sparql_translate_fragment`, `cypher_translate_fragment`).
+Verification: unit (`#guard`s over the golden queries and the accepted corpora); proof (`sparql_translate_fragment`, `cypher_translate_fragment`). The proofs are open and tracked in `add-query-frontends-proofs`.
 
 #### Scenario: OPTIONAL with a filter routes to Datalog
 - **WHEN** `SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a FILTER(?a > 17) } }` is compiled and planned
@@ -589,19 +589,11 @@ Verification: proof (`cypher_translate_sound`); differential (Rust engines again
 
 ### Requirement: Variable names do not change identity
 Consistently renaming the variables of a source query SHALL NOT change the root id of its QueryGraph. Source variable names SHALL be kept only as non-key `q:hints`.
-Verification: proof (`sparql_translate_rename`, `cypher_translate_rename`, with the M2 α-normal form).
+Verification: unit (`#guard`s over renamed queries); proof (`sparql_translate_rename`, `cypher_translate_rename`, with the M2 α-normal form). The proofs are open and tracked in `add-query-frontends-proofs`.
 
 #### Scenario: Renamed query has the same id
 - **WHEN** `SELECT ?a WHERE { ?a ms:name ?b }` and `SELECT ?x WHERE { ?x ms:name ?y }` are compiled with one home
 - **THEN** their root ids are equal
-
-### Requirement: Printing back
-Each front-end SHALL render a Compiled query, or a decoded stored query in the image of its translation, in its own language, printing an Element reference by the symbol of a `q:Name` atom that targets it when there is one and as a `urn:metastrudel:id:` IRI otherwise. Compiling the rendered text SHALL give the same Compiled query: the same program, so the same root id, the same result shape and the same request modifiers.
-Verification: proof (`sparql_lift_translate`, `cypher_lift_translate`); unit (property test: print then parse gives a normalised AST back).
-
-#### Scenario: Round trip through text
-- **WHEN** `SELECT ?x WHERE { ?x a ms:Person ; ms:name ?n }` is compiled, rendered to SPARQL and compiled again
-- **THEN** both compiles give the same root id
 
 ### Requirement: Rendering outside the image
 Rendering a stored query that is not in the image of a front-end's translation SHALL fail with kind `not-expressible`, naming the first construct outside it (such as `recursion`, `pi` or `hypothetical`). Rendering any stored query to the DSL SHALL succeed.

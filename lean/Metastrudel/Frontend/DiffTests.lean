@@ -120,6 +120,77 @@ def sparqlQueries : List String := [
 -- @tg: verifies:: [[openspec:frontends#SPARQL semantic preservation]] {level: differential}
 #guard sparqlQueries.all sparqlAgrees
 
+/-! ## Nested groups, with named graphs -/
+
+/-- The view with two Contexts, each with its own Links. -/
+def graphView : List Element := DiffTests.view ++
+  [el 4000 1 10 none, el 4001 1 10 none,
+   el 3101 4000 2010 (some (1001, .ref ⟨1002⟩)), el 3102 4000 2010 (some (1002, .ref ⟨1003⟩)),
+   el 3103 4000 2012 (some (1002, .val (.int 15))), el 3104 4001 2012 (some (1001, .val (.int 30)))]
+
+/-- The rows of a compiled query over `graphView`, its predicates evaluated in scope All and
+in each Context (a Call inside a `within` runs in that scope). -/
+def runInGraphs (c : Compiled) : Option (List ResultRow) :=
+  let lowered := c.program.clauses.map fun cl => (lower home cl).toOption
+  if lowered.any Option.isNone then none else
+  let P := lowered.filterMap id
+  let dom := adom P graphView
+  let D := (nodes P).flatMap fun p => [Scope.all, .ctx ⟨4000⟩, .ctx ⟨4001⟩].map fun s => (s, p)
+  let M : FactSet := match stratify P with
+    | .ok S => S.foldl (fun low st =>
+        let ps := st.flatten
+        normFacts (low ++ iter (fun J => tpOn (clausesOn ps P) graphView dom (pairsOn ps D) low (low ++ J)) 30 []))
+        []
+    | .error _ => []
+  let tuples := normTuples (evalClause ⟨graphView, dom, M, M⟩ .all (goalClause c.entry (2 * c.shape.columns.length)))
+  let rec cells : List Term → List (Option Term)
+    | f :: x :: rest => (match f with | .val (.bool true) => some x | _ => none) :: cells rest
+    | _ => []
+  some (tuples.map cells)
+
+/-- The program and the reference agree, and the reference has a row if `rows` says so. -/
+def agreesInGraphs (rows : Bool) (src : String) : Bool :=
+  match Sparql.check env src with
+  | .error _ => false
+  | .ok q =>
+    match Sparql.translate blake3 home env q with
+    | .error _ => false
+    | .ok c =>
+      let ref := Sparql.Ref.evalRows
+        { nt, supers := PS.supers graphView, ds := rdfProj graphView .all [person] } q
+      match runInGraphs c with
+      | some a => sameSet a ref && ref.isEmpty != rows
+      | none => false
+
+-- A nested group is evaluated on its own and then joined: what is bound further out is not
+-- visible to its `MINUS`, nor to a filter that is not the direct condition of an `OPTIONAL`,
+-- while an `EXISTS` group reads the solution it is tested on.
+-- @tg: verifies:: [[openspec:frontends#SPARQL semantic preservation]] {level: differential}
+#guard [ "SELECT * WHERE { ?x ms:age ?w OPTIONAL { ?q ms:knows ?z MINUS { ?x ms:friend ?k } } }",
+         "SELECT * WHERE { ?x ms:age ?w OPTIONAL { ?q ms:knows ?z MINUS { ?x ms:friend ?k } OPTIONAL { ?z ms:age ?v } } }",
+         "SELECT * WHERE { ?x ms:age ?w OPTIONAL { ?q ms:knows ?s OPTIONAL { ?s ms:age ?u FILTER(?w > 20) } } }",
+         "SELECT * WHERE { ?x ms:age ?w OPTIONAL { ?q ms:knows ?s FILTER(?w > 20 || ?s > 1) } }",
+         "SELECT * WHERE { ?x ms:age ?w GRAPH ?g { ?q ms:knows ?z FILTER(!BOUND(?w)) } }",
+         "SELECT * WHERE { ?x ms:age ?w GRAPH ?g { ?q ms:knows ?z MINUS { ?x ms:knows ?k } } }",
+         "SELECT * WHERE { ?x ms:age ?w GRAPH ?g { ?x ms:knows ?z OPTIONAL { ?z ms:age ?v FILTER(?w > 20) } } }",
+         "SELECT * WHERE { ?x ms:age ?w FILTER EXISTS { ?x ms:knows ?z . ?z ms:age ?v FILTER(?v < ?w) } }",
+         "SELECT * WHERE { ?x ms:age ?w FILTER NOT EXISTS { ?x ms:knows ?z FILTER(?w > 20) } }",
+         "SELECT * WHERE { ?x ms:age ?w FILTER EXISTS { FILTER(?w > 20) } }" ].all (agreesInGraphs true)
+#guard [ "SELECT * WHERE { ?x ms:age ?w GRAPH ?g { ?q ms:knows ?z FILTER(?w > 20) } }",
+         "SELECT * WHERE { ?x ms:age ?w GRAPH ?g { ?q ms:knows ?z FILTER(?w > 20 || ?z > 1) } }" ].all
+  (agreesInGraphs false)
+
+-- A variable a `UNION` branch leaves unbound joins with whatever binds it before or after.
+-- @tg: verifies:: [[openspec:frontends#SPARQL semantic preservation]] {level: differential}
+#guard [ "SELECT * WHERE { { ?x ms:age ?w } UNION { ?y ms:name ?w } OPTIONAL { ?x ms:knows ?u } }",
+         "SELECT * WHERE { { ?x ms:age ?w } UNION { ?y ms:name ?w } ?x ms:knows ?u }",
+         "SELECT * WHERE { { ?x ms:age ?w } UNION { ?y ms:name ?w } GRAPH ?g { ?x ms:knows ?u } }",
+         "SELECT * WHERE { ?x ms:age ?w GRAPH ?g { { ?x ms:knows ?u } UNION { ?u ms:age ?k } } }",
+         "SELECT * WHERE { ?x ms:age ?w OPTIONAL { { ?x ms:knows ?u } UNION { ?u ms:friend ?k } } }",
+         "SELECT * WHERE { ?w ms:knows ?y . { ?x ms:friend ?y } UNION { ?x ms:knows ?y { ?x ms:age ?w } UNION { ?x ms:name ?z } } }",
+         "SELECT * WHERE { ?z ms:knows ?y MINUS { { ?z ms:friend ?w } UNION { ?x ms:knows ?x . ?y ms:knows ?y } } }" ].all
+  (agreesInGraphs true)
+
 /-- The reference rows of a Cypher query on the property-graph projection of the view. -/
 def cypherRef (q : Cypher.Query) (labels : List Id) : List ResultRow :=
   Cypher.Ref.evalUnmodified { nt, supers := PS.supers view, pg := pgProj view .all labels } q

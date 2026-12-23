@@ -18,12 +18,14 @@ structure Grows (s t : TS) : Prop where
   next : s.next ≤ t.next
   atoms : s.atoms.toList <+: t.atoms.toList
   vars : s.vars <+: t.vars
+  /-- No source variable gets two entries. -/
+  table : (s.vars.map (·.1)).Nodup → (t.vars.map (·.1)).Nodup
 
-theorem Grows.refl (s : TS) : Grows s s := ⟨List.prefix_refl _, Nat.le_refl _, List.prefix_refl _, List.prefix_refl _⟩
+theorem Grows.refl (s : TS) : Grows s s := ⟨List.prefix_refl _, Nat.le_refl _, List.prefix_refl _, List.prefix_refl _, id⟩
 
 theorem Grows.trans {s t u : TS} (h₁ : Grows s t) (h₂ : Grows t u) : Grows s u :=
   ⟨h₁.defs.trans h₂.defs, Nat.le_trans h₁.next h₂.next, h₁.atoms.trans h₂.atoms,
-    h₁.vars.trans h₂.vars⟩
+    h₁.vars.trans h₂.vars, h₂.table ∘ h₁.table⟩
 
 /-- Running `m` from any state and environment only grows the state. -/
 def Preserves {α : Type} (m : TM α) : Prop :=
@@ -40,13 +42,13 @@ theorem Preserves.read : Preserves (read : TM Env) := fun _ s => Grows.refl s
 theorem Preserves.get : Preserves (get : TM TS) := fun _ s => Grows.refl s
 
 theorem Preserves.fresh : Preserves fresh := fun _ _ =>
-  ⟨List.prefix_refl _, Nat.le_succ _, List.prefix_refl _, List.prefix_refl _⟩
+  ⟨List.prefix_refl _, Nat.le_succ _, List.prefix_refl _, List.prefix_refl _, id⟩
 
 theorem Preserves.newDef (cs : List (List QTerm × List Metastrudel.Query.Goal)) (n : Nat) :
     Preserves (newDef cs n) := fun _ s =>
   ⟨by
     show s.defs.toList <+: (s.defs.push ⟨cs, n⟩).toList
-    rw [Array.toList_push]; exact List.prefix_append _ _, Nat.le_refl _, List.prefix_refl _, List.prefix_refl _⟩
+    rw [Array.toList_push]; exact List.prefix_append _ _, Nat.le_refl _, List.prefix_refl _, List.prefix_refl _, id⟩
 
 theorem Preserves.forIn {α β : Type} (f : α → β → TM (ForInStep β)) (hf : ∀ a b, Preserves (f a b)) :
     ∀ (xs : List α) (init : β), Preserves (forIn xs init f)
@@ -65,17 +67,50 @@ theorem Preserves.mapM {α β : Type} (f : α → TM β) (hf : ∀ a, Preserves 
     rw [List.mapM_cons]
     exact Preserves.bind (hf a) fun b => Preserves.bind (Preserves.mapM f hf xs) fun bs => Preserves.pure _
 
+theorem run_bind {α β : Type} (m : TM α) (f : α → TM β) (env : Env) (s : TS) :
+    (((m >>= f).run env).run s) = ((f ((m.run env).run s).1).run env).run ((m.run env).run s).2 := rfl
+theorem run_pure {α : Type} (a : α) (env : Env) (s : TS) :
+    (((pure a : TM α).run env).run s) = (a, s) := rfl
+theorem run_get (env : Env) (s : TS) : (((get : TM TS).run env).run s) = (s, s) := rfl
+theorem run_fresh (env : Env) (s : TS) :
+    ((fresh.run env).run s) = (s.next, { s with next := s.next + 1 }) := rfl
+theorem run_modify (f : TS → TS) (env : Env) (s : TS) :
+    (((modify f : TM Unit).run env).run s) = ((), f s) := rfl
+
 theorem Preserves.modify_vars (f : TS → TS) (hf : ∀ s, Grows s (f s)) : Preserves (modify f : TM Unit) :=
   fun _ s => hf s
 
-theorem pres_varOf (v : String) : Preserves (varOf v) := by
-  unfold Metastrudel.Frontend.Sparql.varOf
-  refine Preserves.bind Preserves.get fun s => ?_
-  split
-  · exact Preserves.pure _
-  · refine Preserves.bind Preserves.fresh fun i => ?_
-    refine Preserves.bind (Preserves.modify_vars _ fun s => ?_) fun _ => Preserves.pure _
-    exact ⟨List.prefix_refl _, Nat.le_refl _, List.prefix_refl _, List.prefix_append _ _⟩
+theorem not_mem_of_lookup_none (v : String) : ∀ l : List (String × Nat), List.lookup v l = none →
+    v ∉ l.map (·.1)
+  | [], _ => by simp
+  | (k, y) :: l, h => by
+    simp only [List.lookup] at h
+    cases hk : (v == k) with
+    | true => simp [hk] at h
+    | false =>
+      simp only [hk] at h
+      have := not_mem_of_lookup_none v l h
+      simp only [List.map_cons, List.mem_cons, not_or]
+      exact ⟨by simpa using hk, this⟩
+
+theorem pres_varOf (v : String) : Preserves (varOf v) := fun env s => by
+  have e : ((varOf v).run env).run s = match List.lookup v s.vars with
+      | some i => (i, s)
+      | none => (s.next, { s with
+          next := s.next + 1, vars := s.vars ++ [(v, s.next)],
+          display := if isBlank v then s.display else s.display ++ [(s.next, v)] }) := by
+    show (((get : TM TS) >>= _).run env).run s = _
+    cases h : List.lookup v s.vars <;> simp only [run_bind, run_get, h] <;> rfl
+  rw [e]
+  cases h : List.lookup v s.vars with
+  | some i => exact Grows.refl s
+  | none =>
+    refine ⟨List.prefix_refl _, Nat.le_succ _, List.prefix_refl _, List.prefix_append _ _, fun hn => ?_⟩
+    simp only [List.map_append, List.map_cons, List.map_nil, List.nodup_append]
+    refine ⟨hn, by simp, ?_⟩
+    intro a ha b hb hab
+    simp at hb; subst hb; subst hab
+    exact not_mem_of_lookup_none _ _ h ha
 
 theorem pres_iriId (s : String) : Preserves (iriId s) := by
   unfold Metastrudel.Frontend.Sparql.iriId
@@ -123,6 +158,15 @@ theorem pres_envArgsOf (fe : FEnv) (vs : List String) : Preserves (envArgsOf fe 
   refine Preserves.bind (Preserves.forIn _ (fun a b => ?_) vs []) fun r => Preserves.pure _
   refine Preserves.bind (pres_varOf _) fun x => ?_
   split <;> exact Preserves.pure _
+
+theorem pres_envArgsSub (sub : List (String × Nat)) (fe : FEnv) : Preserves (envArgsSub sub fe) := by
+  unfold Metastrudel.Frontend.Sparql.envArgsSub
+  refine Preserves.bind (Preserves.forIn _ (fun a b => ?_) fe []) fun r => Preserves.pure _
+  exact Preserves.bind (pres_varOf _) fun x => Preserves.pure _
+
+theorem pres_withFresh (fe : FEnv) : Preserves (withFresh fe) := by
+  unfold Metastrudel.Frontend.Sparql.withFresh
+  exact Preserves.mapM _ (fun _ => Preserves.bind Preserves.fresh fun _ => Preserves.pure _) fe
 
 theorem pres_opOf : ∀ n, Preserves (opOf n)
   | .var v _ => by
@@ -204,6 +248,7 @@ macro "pres" : tactic => `(tactic| repeat' (first
   | exact Preserves.fresh | exact Preserves.get | exact Preserves.read
   | exact Preserves.newDef _ _
   | refine Preserves.forIn _ (fun _ _ => ?_) _ _
+  | refine Preserves.mapM _ (fun _ => ?_) _
   | refine Preserves.bind ?_ (fun _ => ?_)
   | dsimp only
   | split))
@@ -214,6 +259,24 @@ theorem pres_optionalCore (fe : FEnv) (acc : List Metastrudel.Query.Goal) (sArgs
   unfold Metastrudel.Frontend.Sparql.optionalCore
   pres
 
+/-- `pres` with every step reducible, for the larger definitions. -/
+macro "presR" : tactic => `(tactic| repeat' (first
+  | with_reducible exact Preserves.pure _
+  | with_reducible exact pres_varOf _ | with_reducible exact pres_envArgsOf _ _
+  | with_reducible exact pres_envArgs _ | with_reducible exact pres_envArgsSub _ _ | with_reducible exact pres_withFresh _
+  | with_reducible exact Preserves.fresh | with_reducible exact Preserves.newDef _ _
+  | with_reducible refine Preserves.forIn _ (fun _ _ => ?_) _ _
+  | with_reducible refine Preserves.mapM _ (fun _ => ?_) _
+  | with_reducible refine Preserves.bind ?_ (fun _ => ?_)
+  | dsimp only
+  | split))
+
+theorem pres_unionCore (wrap : List Metastrudel.Query.Goal → List Metastrudel.Query.Goal) (fe : FEnv)
+    (pre acc : List Metastrudel.Query.Goal) (rs : List (List Metastrudel.Query.Goal × FEnv)) :
+    Preserves (unionCore wrap fe pre acc rs) := by
+  unfold Metastrudel.Frontend.Sparql.unionCore
+  presR
+
 theorem Preserves.modifyGet {α : Type} (f : TS → α × TS) (hf : ∀ s, Grows s (f s).2) :
     Preserves (modifyGet f : TM α) := fun _ s => hf s
 
@@ -223,51 +286,39 @@ macro "pres2" : tactic => `(tactic| repeat' (first
   | with_reducible exact pres_varOf _ | with_reducible exact pres_iriId _ | with_reducible exact pres_nodeTerm _ | with_reducible exact pres_valArgs _
   | with_reducible exact pres_trPath _ _ _ | with_reducible exact pres_envArgs _ | with_reducible exact pres_envArgsOf _ _
   | with_reducible exact pres_opOf _ | with_reducible exact pres_kform _ _ _ | with_reducible exact pres_finishFilter _ _ _ _
-  | with_reducible exact pres_optionalCore _ _ _ _ _ _ _
+  | with_reducible exact pres_optionalCore _ _ _ _ _ _ _ | with_reducible exact pres_unionCore _ _ _ _ _
+  | with_reducible exact pres_envArgsSub _ _ | with_reducible exact pres_withFresh _
   | with_reducible exact Preserves.fresh | with_reducible exact Preserves.get | with_reducible exact Preserves.read
   | with_reducible exact Preserves.newDef _ _
-  | with_reducible exact hx _ _ _ | with_reducible exact he _ _ _ _ _ | with_reducible exact hs _ _ _ _ | with_reducible exact hf _ _ _
+  | with_reducible exact hx _ _ _ _ | with_reducible exact he _ _ _ _ _ | with_reducible exact hs _ _ _ _
   | with_reducible refine Preserves.modifyGet _ (fun s => ?_)
-  | exact ⟨List.prefix_refl _, Nat.le_refl _, by rw [Array.toList_push]; exact List.prefix_append _ _, List.prefix_refl _⟩
+  | exact ⟨List.prefix_refl _, Nat.le_refl _, by rw [Array.toList_push]; exact List.prefix_append _ _, List.prefix_refl _, id⟩
   | with_reducible refine Preserves.forIn _ (fun _ _ => ?_) _ _
+  | with_reducible refine Preserves.mapM _ (fun _ => ?_) _
   | with_reducible refine Preserves.bind ?_ (fun _ => ?_)
   | dsimp only
   | split))
 
 theorem pres_translator (n : Nat) :
-    (∀ sc fe e, Preserves (trExpr n sc fe e)) ∧
-    (∀ sc fe pre acc e, Preserves (trElt n sc fe pre acc e)) ∧
-    (∀ sc fe pre es, Preserves (trElts n sc fe pre es)) ∧
-    (∀ sc fe es, Preserves (trFilters n sc fe es)) := by
+    (∀ fe pre base e, Preserves (trExpr n fe pre base e)) ∧
+    (∀ fe own pre acc e, Preserves (trElt n fe own pre acc e)) ∧
+    (∀ fe own pre es, Preserves (trElts n fe own pre es)) := by
   induction n with
   | zero =>
-    refine ⟨fun sc fe e => ?_, fun sc fe pre acc e => ?_, fun sc fe pre es => ?_, fun sc fe es => ?_⟩ <;>
+    refine ⟨fun fe pre base e => ?_, fun fe own pre acc e => ?_, fun fe own pre es => ?_⟩ <;>
       first
       | (rw [trExpr]; exact Preserves.pure _)
       | (rw [trElt]; exact Preserves.pure _)
       | (rw [trElts]; exact Preserves.pure _)
-      | (rw [trFilters]; exact Preserves.pure _)
   | succ n ih =>
-    obtain ⟨hx, he, hs, hf⟩ := ih
-    refine ⟨fun sc fe e => ?_, fun sc fe pre acc e => ?_, fun sc fe pre es => ?_, fun sc fe es => ?_⟩
+    obtain ⟨hx, he, hs⟩ := ih
+    refine ⟨fun fe pre base e => ?_, fun fe own pre acc e => ?_, fun fe own pre es => ?_⟩
     · cases e <;> simp only [trExpr] <;> pres2
     · cases e <;> simp only [trElt] <;> pres2
     · simp only [trElts]
       pres2
-    · simp only [trFilters]
-      pres2
 
 /-! ## Running the primitives -/
-
-theorem run_bind {α β : Type} (m : TM α) (f : α → TM β) (env : Env) (s : TS) :
-    (((m >>= f).run env).run s) = ((f ((m.run env).run s).1).run env).run ((m.run env).run s).2 := rfl
-theorem run_pure {α : Type} (a : α) (env : Env) (s : TS) :
-    (((pure a : TM α).run env).run s) = (a, s) := rfl
-theorem run_get (env : Env) (s : TS) : (((get : TM TS).run env).run s) = (s, s) := rfl
-theorem run_fresh (env : Env) (s : TS) :
-    ((fresh.run env).run s) = (s.next, { s with next := s.next + 1 }) := rfl
-theorem run_modify (f : TS → TS) (env : Env) (s : TS) :
-    (((modify f : TM Unit).run env).run s) = ((), f s) := rfl
 
 theorem lookup_append_none (v : String) (x : Nat) :
     ∀ l : List (String × Nat), List.lookup v l = none → List.lookup v (l ++ [(v, x)]) = some x

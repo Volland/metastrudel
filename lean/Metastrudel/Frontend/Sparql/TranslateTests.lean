@@ -230,4 +230,13 @@ def safeProgram (c : Compiled) : Bool :=
          "SELECT ?x WHERE { ?x ms:p ?w GRAPH ?g { ?q ms:r ?s . { ?q ms:r ?s . } UNION { ?x ms:r ?s . FILTER(?x > 1 || ?w > 2) } } }" ].all fun s =>
   (okOf (PFX ++ s)).all safeProgram && (okOf (PFX ++ s)).isSome
 
+-- A `GRAPH` whose own `UNION` leaves the graph variable or a joined variable unbound, and a
+-- `UNION` variable bound again by a later element.
+-- @tg: verifies:: [[openspec:frontends#Translations are safe Datalog]] {level: unit}
+#guard [ "SELECT * WHERE { GRAPH ?x { ?w ms:age ?w . { ?z ms:knows ?y . ?w ms:knows ?x } UNION { ?w ms:name ?z } } }",
+         "SELECT * WHERE { ?z ms:name ?z . GRAPH ?x { ?z ms:knows ?w . { ?y ms:knows ?x } UNION { ?z ms:name ?w } } GRAPH ?g { } }",
+         "SELECT * WHERE { ?w ms:knows ?z . { ?x ms:age ?y } UNION { ?w ms:q ?z } GRAPH ?g { ?w ms:knows ?x MINUS { ?w ms:age ?z } } }",
+         "SELECT * WHERE { { ?z ms:knows ?x } UNION { ?x ms:knows ?y } OPTIONAL { ?y ms:age ?w FILTER(BOUND(?z)) } }" ].all fun s =>
+  (okOf (PFX ++ s)).all safeProgram && (okOf (PFX ++ s)).isSome
+
 end Metastrudel.Frontend.Sparql.TranslateTests

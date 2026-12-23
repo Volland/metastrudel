@@ -63,9 +63,15 @@ import Metastrudel.Frontend.Sparql.TMGrows
 import Metastrudel.Frontend.Sparql.SafeOrder
 import Metastrudel.Frontend.Sparql.RenameSafe
 import Metastrudel.Frontend.Sparql.SubstSafe
+import Metastrudel.Frontend.Sparql.OkAfter
 import Metastrudel.Frontend.Sparql.OkWalk
 import Metastrudel.Frontend.Sparql.OkGoal
 import Metastrudel.Frontend.Sparql.TrPathOk
+import Metastrudel.Frontend.Sparql.Cover
+import Metastrudel.Frontend.Sparql.CoverFilter
+import Metastrudel.Frontend.Sparql.CoverEnv
+import Metastrudel.Frontend.Sparql.CoverTriple
+import Metastrudel.Frontend.Sparql.CoverOptional
 import Metastrudel.Frontend.Sparql.Lift
 import Metastrudel.Frontend.Sparql.LiftTests
 import Metastrudel.Frontend.Sparql.Translate

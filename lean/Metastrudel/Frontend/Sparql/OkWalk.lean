@@ -1,11 +1,12 @@
 import Metastrudel.Frontend.Sparql.Safety
+import Metastrudel.Frontend.Sparql.OkAfter
 
 /-!
 # A checkable sufficient condition for ordered safety, with scopes
 
 Task 3.3, stage 5a (add-query-frontends). `Safety.lean` covers a body of positive literals
 followed by comparisons and negations. The translator also emits `within` (a `GRAPH`), whose
-body binds variables for the literals after it. `Lit.okAfter B l` is `some B'` when the
+body binds variables for the literals after it. `Lit.okAfter B l` (`OkAfter.lean`) is `some B'` when the
 literal `l` is safe with the variables `B` bound before it, and `B'` are the variables bound
 after it: a Match or a Call binds its variables; a comparison needs all its variables in `B`;
 a negation of positive literals needs all its variables in `B`; a scope needs its scope term
@@ -13,27 +14,6 @@ bound and its body is checked in turn. A body that passes is ordered-safe whatev
 of the clause holds, because every variable a negation or comparison uses is already bound.
 -/
 namespace Metastrudel.Datalog
-
-def Lit.isPos : Lit → Bool
-  | .match_ _ => true
-  | .call _ _ => true
-  | _ => false
-
-mutual
-def Lit.okAfter (B : List Nat) : Lit → Option (List Nat)
-  | .match_ m => some (B ++ m.vars)
-  | .call _ as => some (B ++ as.flatMap DTerm.vars)
-  | .cmp _ x y => if (x.vars ++ y.vars).all B.contains then some B else none
-  | .neg body => if body.all Lit.isPos && (Lit.varsL body).all B.contains then some B else none
-  | .or _ _ => none
-  | .scoped m body => if m.vars.all B.contains then Lit.okAfterL B body else none
-def Lit.okAfterL (B : List Nat) : List Lit → Option (List Nat)
-  | [] => some B
-  | l :: ls =>
-    match Lit.okAfter B l with
-    | none => none
-    | some B' => Lit.okAfterL B' ls
-end
 
 theorem isPos_pos (l : Lit) (h : l.isPos = true) : l.Pos := by
   cases l <;> simp_all [Lit.isPos, Lit.Pos]
