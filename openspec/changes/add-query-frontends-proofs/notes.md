@@ -16,3 +16,47 @@ Commit `0153fde`, which closed `add-query-frontends`, answers some accepted SPAR
 
 - `WellDesigned`: the checker rejects every other query (`wellDesigned_check_iff`).
 - `NoClash`: no two different definitions of the translated program have the same hashed id. A hypothesis that the hash is injective would be false for every real hash, and the theorem would then say nothing. This one is decidable for a given program.
+
+## Two naming errors in the Cypher translator (2026-12-23)
+
+Both are in commit `0153fde`, both need a backtick-quoted name, and both were found while preparing `cypher_translate_rename`.
+
+- `ORDER BY` looked for a column by the name it is shown under. ``RETURN a.age, `a.age` ORDER BY `a.age` `` sorted by the property and not by the variable. A sort key now names an alias, or the variable itself.
+- A property value was kept under the variable's name, U+0001 and the property. A quoted name may hold U+0001, so ``MATCH (a)-[:knows]->(`a\u0001age`) RETURN a.age`` returned the node. The reference evaluator used the same key and was wrong in the same way, so the differential tests could not see it. A quoted name could also equal the key of an anonymous element (`_:line.column`), and `RETURN *` left such a variable out.
+
+Variables, anonymous elements and property values now have keys that never meet (`varKey`, `anonName`, `propKey`; `propKey_inj` and `propKey_ne_varKey` prove it). Rejecting such names in the lexer was the other option; openCypher allows them, so they stay accepted. `TranslateTests` and `DiffTests` have the queries.
+
+## Hypotheses of the Cypher `translate_guarded` (2026-12-23)
+
+- `WellDesigned` for each part, and `NoClash`, as for SPARQL. Here both halves of `WellDesigned` are used: a later pattern never mentions a maybe-null variable.
+- `AnonApart`: no two clauses share the key of an anonymous element. The key is the element's position, so parsed queries satisfy it, but an arbitrary AST may repeat a position.
+- `SameWidth`: the parts of a `UNION` have equally many columns, which the parser enforces.
+
+## Wrong rows for nested optional parts and for `EXISTS` (2026-12-23)
+
+Commit `0153fde` and the commit that closed tasks 1.1-1.4 answer some accepted SPARQL queries wrongly. Working out the statement of `sparql_translate_sound` for `OPTIONAL` and `EXISTS` showed two errors:
+
+- An optional part read the values of the outside while its own patterns were still being joined. When a `UNION` in it left such a variable unbound and a nested `OPTIONAL` used it, the nested part was tried with the outside value: `?x ms:knows ?w OPTIONAL { { ?w ms:age ?y } UNION { ?x ms:age ?u } OPTIONAL { ?w ms:knows ?t } }`. SPARQL evaluates the part alone and joins the result.
+- An optional part inside `EXISTS` was dropped unless a filter used its variables. It also matters when a later pattern uses a variable the part may bind first: `EXISTS { { ?q ms:age ?b } UNION { ?q ms:knows ?y } OPTIONAL { ?y ms:knows ?q } ?y ms:age ?b }`.
+
+The translator now follows the algebra. The patterns of an optional part are translated alone and joined with the rows on the left (`joinLeft`), and only its filters see the joined rows. An `EXISTS` group starts from the solution it is tested on whenever it has anything besides triple patterns and filters; there the order of the elements and that solution matters. No query was found on which the old rule for the second point failed, but the proof has no case for it. The parameters `own` and `pre` of the translator are gone. Golden files did not change, and `DiffTests` has the queries.
+
+Fuzzing against the reference had missed this, because no generated group started with a `UNION` and went on with an `OPTIONAL` that uses its variables. A generator for that shape finds both.
+
+## Shape of the proof of 4.1 (2026-12-23)
+
+Part A (naming) is proved: `query_model` (`SemDefs.lean`). The program of a well-designed query without a hash clash is stratified, has a perfect model, and the model satisfies the equation of every definition the translator wrote (`DefEq`). It also needed `of` to be judged unsafe when one of its variables is unbound, as the engine evaluates it.
+
+Part B is open: whatever satisfies these equations gives the rows of the reference, one lemma per operator. Expected hypotheses besides those of `translate_guarded`: names resolve, and no `GRAPH` inside a `GRAPH` (the recorded deviation of ADR 0046).
+
+## Three more errors found while stating 4.1 (2026-12-23)
+
+All three are in commit `0153fde`.
+
+- **`q.here` as a constant.** A query could name the id of `q.here` as a literal IRI. A reference to it in a stored query means the scope, so `FILTER(?x != <urn:metastrudel:id:…8084>)` had no rows in scope All. No name and no literal id denotes `q.here` now: it is `unknown-name` (`denotes` in `Literal.lean`, proved by `resolveIri_ne_here`).
+- **Literal ids in Cypher.** The spec lets a backtick-quoted `urn:metastrudel:id:H` stand for an Element, but Cypher looked it up as a name and rejected it. Cypher now resolves names with `resolveIri`, as SPARQL does.
+- **The SPARQL reference evaluator lost rows.** It named the middle node of `p/q` by the position of the subject, which `;` and `,` repeat, so two paths of one subject had to share their middle node. The translator was right. The reference now evaluates a path as the bag of pairs it connects (`pathPairs`) and invents no names. The fuzzer never wrote two paths with one written subject.
+
+## A timing-dependent test outside this change (2026-12-23)
+
+In the full run for task 2.1, `a_solve_is_cancelled_from_a_second_thread` (`metastrudel-reason-elpi`, `concurrency.rs`) failed once: it cancels after a fixed 150 ms, and with the machine busy the solve had not taken a step by then. The suite passed 20 of 20 reruns. This change does not touch that crate, and the test is unchanged. Waiting for the first step instead of a fixed time would remove the race.

@@ -289,17 +289,17 @@ structure WrapOk (wrap : List Goal → List Goal) (acc : List Goal) : Prop where
   cover : ∀ P gs, goalsBinds acc ⊆ P → Cover P gs → Cover P (wrap gs)
 
 theorem unionClauses_ok {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F t) (wrap : List Goal → List Goal)
-    (distribute : Bool) (fe : FEnv) (pre acc : List Goal) (sArgs hd : List QTerm) (newVs : List String)
-    (r : List Goal × FEnv) (hw : WrapOk wrap acc) (hp : Cover [] pre) (ha : Cover (goalsBinds pre) acc)
-    (hpl : distribute = false → sArgs = [] ∧ ∀ gs, Cover (goalsBinds pre) gs → Cover (goalsBinds pre) (wrap gs))
-    (hsub : tvars sArgs ⊆ goalsBinds pre ++ goalsBinds acc)
+    (distribute : Bool) (fe : FEnv) (acc : List Goal) (sArgs hd : List QTerm) (newVs : List String)
+    (r : List Goal × FEnv) (hw : WrapOk wrap acc) (ha : Cover (goalsBinds []) acc)
+    (hpl : distribute = false → sArgs = [] ∧ ∀ gs, Cover (goalsBinds []) gs → Cover (goalsBinds []) (wrap gs))
+    (hsub : tvars sArgs ⊆ goalsBinds [] ++ goalsBinds acc)
     (hnew : distribute = true → ∀ v ∈ newVs, fe.has v = false)
-    (hr : ∀ s, F s → GroupOk pre s r) (hr0 : fe = [] ∨ ∀ s, F s → GroupOk [] s r) :
-    HoareS (fun s => HeadOk r.2 newVs sArgs s hd ∧ F s) (unionClauses wrap distribute fe pre acc hd r)
+    (hr : ∀ s, F s → GroupOk [] s r) (hr0 : fe = [] ∨ ∀ s, F s → GroupOk [] s r) :
+    HoareS (fun s => HeadOk r.2 newVs sArgs s hd ∧ F s) (unionClauses wrap distribute fe acc hd r)
       (fun s cs => (∀ c ∈ cs, ClauseOk c) ∧ F s) := by
   have hG : ∀ s t, Grows s t → (HeadOk r.2 newVs sArgs s hd ∧ F s) → (HeadOk r.2 newVs sArgs t hd ∧ F t) :=
     fun s t hg h => ⟨⟨h.1.1, fun w hw => (h.1.2 w hw).imp id (HeadVar.grows hg)⟩, hF s t hg h.2⟩
-  have hv : ∀ s w, F s → HeadVar r.2 newVs s w → w ∈ goalsBinds pre ++ goalsBinds (wrap r.1) := fun s w h hh => by
+  have hv : ∀ s w, F s → HeadVar r.2 newVs s w → w ∈ goalsBinds [] ++ goalsBinds (wrap r.1) := fun s w h hh => by
     have := hh.bound (hr s h).env
     simp only [List.mem_append] at this ⊢
     exact this.imp id fun h => hw.binds _ h
@@ -310,7 +310,7 @@ theorem unionClauses_ok {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F
     obtain ⟨e, hc⟩ := hpl rfl
     refine HoareS.pure _ fun s h => ⟨fun c hc' => ?_, h.2⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'; subst hc'
-    refine ClauseOk.closeWith h.1.1 hp (hc _ (hr s h.2).cover) fun w hm => ?_
+    refine ClauseOk.alone h.1.1 (hc _ (hr s h.2).cover) fun w hm => ?_
     rcases h.1.2 w hm with hh | hh
     · rw [e] at hh; simp [tvars] at hh
     · exact hv s w h.2 hh
@@ -319,7 +319,7 @@ theorem unionClauses_ok {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F
     split
     · refine HoareS.pure _ fun s h => ⟨fun c hc => ?_, h.2⟩
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; subst hc
-      refine ClauseOk.closeWith h.1.1 hp (ha.append (hw.cover _ _ (by simp) ((hr s h.2).cover.mono (by simp)))) fun w hm => ?_
+      refine ClauseOk.alone h.1.1 (ha.append (hw.cover _ _ (by simp) ((hr s h.2).cover.mono (by simp)))) fun w hm => ?_
       rw [goalsBinds_append]
       rcases h.1.2 w hm with hh | hh
       · have := hsub hh; simp only [List.mem_append] at this ⊢; exact this.imp id Or.inl
@@ -353,7 +353,7 @@ theorem unionClauses_ok {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F
         obtain ⟨ha1, ha2⟩ := h.1
         have ba : tvars args ⊆ goalsBinds (wrap [callDef rj args]) := fun w hm =>
           hw.binds _ (by rw [binds_callDef]; exact hm)
-        have ce : Each (goalsBinds pre ++ goalsBinds (acc ++ wrap [callDef rj args])) c.2 := by
+        have ce : Each (goalsBinds [] ++ goalsBinds (acc ++ wrap [callDef rj args])) c.2 := by
           intro g hg
           obtain ⟨q, hq, b, hb, e⟩ := h2 g hg
           have hm := hps q hq
@@ -366,7 +366,7 @@ theorem unionClauses_ok {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F
           rw [vb, List.append_nil] at hv
           rw [goalsBinds_append]
           exact List.mem_append_right _ (List.mem_append_right _ (ba (mem_tvars hf hv)))
-        refine ClauseOk.closeWith h.2.1.1 hp ((ha.append (hw.cover _ _ (by simp) (Cover.callDef _ rj args ha1))).append
+        refine ClauseOk.alone h.2.1.1 ((ha.append (hw.cover _ _ (by simp) (Cover.callDef _ rj args ha1))).append
           ce.cover) fun w hm => ?_
         rw [goalsBinds_append, goalsBinds_append]
         rcases h.2.1.2 w hm with hh | hh
@@ -392,15 +392,15 @@ theorem unionClauses_ok {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F
 /-! ## The union -/
 
 theorem unionCore_ok {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F t) (wrap : List Goal → List Goal)
-    {fe : FEnv} {pre acc : List Goal} {rs : List (List Goal × FEnv)} (hw : WrapOk wrap acc) (hp : Cover [] pre)
-    (hwp : (∀ gs, Cover (goalsBinds pre) gs → Cover (goalsBinds pre) (wrap gs)) ∨
+    {fe : FEnv} {acc : List Goal} {rs : List (List Goal × FEnv)} (hw : WrapOk wrap acc)
+    (hwp : (∀ gs, Cover (goalsBinds []) gs → Cover (goalsBinds []) (wrap gs)) ∨
       ∃ r ∈ rs, ∃ v f, List.lookup v r.2 = some f ∧ (f == tt) = false ∧ fe.has v = true)
-    (ha : ∀ s, F s → GroupOk pre s (acc, fe)) (hr : ∀ s, F s → ∀ r ∈ rs, GroupOk pre s r)
+    (ha : ∀ s, F s → GroupOk [] s (acc, fe)) (hr : ∀ s, F s → ∀ r ∈ rs, GroupOk [] s r)
     (hr0 : fe = [] ∨ ∀ s, F s → ∀ r ∈ rs, GroupOk [] s r) :
-    HoareS F (unionCore wrap fe pre acc rs) (fun s r => GroupOk pre s r ∧ F s) := by
+    HoareS F (unionCore wrap fe acc rs) (fun s r => GroupOk [] s r ∧ F s) := by
   intro env s0 hs0 h00
   have hac := (ha s0 h00).cover
-  suffices H : HoareS F (unionCore wrap fe pre acc rs) (fun s r => GroupOk pre s r ∧ F s) from H env s0 hs0 h00
+  suffices H : HoareS F (unionCore wrap fe acc rs) (fun s r => GroupOk [] s r ∧ F s) from H env s0 hs0 h00
   clear hs0 h00 env s0
   unfold unionCore
   dsimp only
@@ -410,7 +410,7 @@ theorem unionCore_ok {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F t)
     rw [← hvs, List.mem_eraseDups]
     exact List.mem_flatMap.mpr ⟨r, hr, List.mem_map.mpr ⟨_, lookup_mem _ _ _ hl, rfl⟩⟩
   generalize hd : (vs.any fun v => fe.has v && (unionFlagged rs vs).contains v) = d
-  have hwp' : d = false → ∀ gs, Cover (goalsBinds pre) gs → Cover (goalsBinds pre) (wrap gs) := by
+  have hwp' : d = false → ∀ gs, Cover (goalsBinds []) gs → Cover (goalsBinds []) (wrap gs) := by
     intro e
     rcases hwp with h | ⟨r, hr, v, f, h1, h2, h3⟩
     · exact h
@@ -439,51 +439,51 @@ theorem unionCore_ok {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F t)
     rw [← hn, e] at hv; simp only [ite_true] at hv; simpa using (List.mem_filter.mp hv).2
   -- the rest, for the arguments `sArgs` that carry the outside
   have rest : ∀ sArgs : List QTerm, HoareS (fun s => ((∀ t ∈ sArgs, NoFn t) ∧ (d = false → sArgs = []) ∧
-        tvars sArgs ⊆ goalsBinds pre ++ goalsBinds acc ∧
-        EnvOk s fe ((goalsBinds pre ++ if d = true then [] else goalsBinds acc) ++ tvars sArgs)) ∧ F s)
+        tvars sArgs ⊆ goalsBinds [] ++ goalsBinds acc ∧
+        EnvOk s fe ((goalsBinds [] ++ if d = true then [] else goalsBinds acc) ++ tvars sArgs)) ∧ F s)
       (do
         let (outerArgs, outFe) ← unionArgs fe (unionFlagged rs vs) newVs sArgs
         let mut cls : List (List QTerm × List Goal) := []
         for r in rs do
           let hd ← unionHead r.2 (unionFlagged rs vs) newVs sArgs
-          cls := cls ++ (← unionClauses wrap d fe pre acc hd r)
+          cls := cls ++ (← unionClauses wrap d fe acc hd r)
         let j ← newDef cls outerArgs.length
         return ((if d = true then [] else acc) ++ [callDef j outerArgs], outFe) : TM (List Goal × FEnv))
-      (fun s r => GroupOk pre s r ∧ F s) := by
+      (fun s r => GroupOk [] s r ∧ F s) := by
     intro sArgs
     refine HoareS.use fun s0 h0 => ?_
     obtain ⟨⟨a1, a2, a3, _⟩, _⟩ := h0
-    have hF' : ∀ s t, Grows s t → (EnvOk s fe ((goalsBinds pre ++ if d = true then [] else goalsBinds acc) ++ tvars sArgs) ∧ F s) →
-        (EnvOk t fe ((goalsBinds pre ++ if d = true then [] else goalsBinds acc) ++ tvars sArgs) ∧ F t) :=
+    have hF' : ∀ s t, Grows s t → (EnvOk s fe ((goalsBinds [] ++ if d = true then [] else goalsBinds acc) ++ tvars sArgs) ∧ F s) →
+        (EnvOk t fe ((goalsBinds [] ++ if d = true then [] else goalsBinds acc) ++ tvars sArgs) ∧ F t) :=
       fun s t hg h => ⟨h.1.grows hg, hF s t hg h.2⟩
     refine HoareS.bind ((unionArgs_ok hF' fe (unionFlagged rs vs) newVs sArgs _ a1 fun s h => h.1).pre
       fun s h => ⟨h.1.2.2.2, h.2⟩) fun q => ?_
     obtain ⟨outerArgs, outFe⟩ := q
     dsimp only
     have hE : ∀ s t, Grows s t →
-        (((∀ t ∈ outerArgs, NoFn t) ∧ EnvOk s outFe ((goalsBinds pre ++ if d = true then [] else goalsBinds acc) ++ tvars outerArgs)) ∧ F s) →
-        (((∀ t ∈ outerArgs, NoFn t) ∧ EnvOk t outFe ((goalsBinds pre ++ if d = true then [] else goalsBinds acc) ++ tvars outerArgs)) ∧ F t) :=
+        (((∀ t ∈ outerArgs, NoFn t) ∧ EnvOk s outFe ((goalsBinds [] ++ if d = true then [] else goalsBinds acc) ++ tvars outerArgs)) ∧ F s) →
+        (((∀ t ∈ outerArgs, NoFn t) ∧ EnvOk t outFe ((goalsBinds [] ++ if d = true then [] else goalsBinds acc) ++ tvars outerArgs)) ∧ F t) :=
       fun s t hg h => ⟨⟨h.1.1, h.1.2.grows hg⟩, hF s t hg h.2⟩
     refine HoareS.bind (Q := fun s cls => (∀ c ∈ cls, ClauseOk c) ∧ ((∀ t ∈ outerArgs, NoFn t) ∧
-      EnvOk s outFe ((goalsBinds pre ++ if d = true then [] else goalsBinds acc) ++ tvars outerArgs)) ∧ F s) ?_ fun cls => ?_
+      EnvOk s outFe ((goalsBinds [] ++ if d = true then [] else goalsBinds acc) ++ tvars outerArgs)) ∧ F s) ?_ fun cls => ?_
     · refine HoareS.pre (HoareS.forIn (Inv := fun s cls => (∀ c ∈ cls, ClauseOk c) ∧ ((∀ t ∈ outerArgs, NoFn t) ∧
-        EnvOk s outFe ((goalsBinds pre ++ if d = true then [] else goalsBinds acc) ++ tvars outerArgs)) ∧ F s) _ rs [] ?_)
+        EnvOk s outFe ((goalsBinds [] ++ if d = true then [] else goalsBinds acc) ++ tvars outerArgs)) ∧ F s) _ rs [] ?_)
         fun s h => And.intro (by simp) ⟨h.1, h.2.2⟩
       intro r hrm cls
       have hK := fun s t hg (h : (∀ c ∈ cls, ClauseOk c) ∧ ((∀ t ∈ outerArgs, NoFn t) ∧
-        EnvOk s outFe ((goalsBinds pre ++ if d = true then [] else goalsBinds acc) ++ tvars outerArgs)) ∧ F s) =>
+        EnvOk s outFe ((goalsBinds [] ++ if d = true then [] else goalsBinds acc) ++ tvars outerArgs)) ∧ F s) =>
         And.intro h.1 (hE s t hg h.2)
       refine HoareS.use fun s h => ?_
       have hnf : ∀ p ∈ r.2, NoFn p.2 := fun p hp => ((hr s h.2.2 r hrm).env p hp).1
       refine HoareS.bind (unionHead_ok hK r.2 (unionFlagged rs vs) newVs sArgs a1 hnf (hflag newVs hnv r hrm))
-        fun hd => HoareS.bind (unionClauses_ok hK wrap d fe pre acc sArgs hd newVs r hw hp hac
+        fun hd => HoareS.bind (unionClauses_ok hK wrap d fe acc sArgs hd newVs r hw hac
           (fun e => ⟨a2 e, hwp' e⟩) a3 hnew (fun s h => hr s h.2.2 r hrm)
           (hr0.imp id fun h0 s h => h0 s h.2.2 r hrm)) fun cs => HoareS.pure _ fun s h => ⟨?_, h.2.2⟩
       intro c hc
       exact (List.mem_append.mp hc).elim (h.2.1 c) (h.1 c)
     · refine HoareS.bind (HoareS.newDef' (fun s t hg h => And.intro h.1 (hE s t hg h.2)) _ _ fun s h => h.1)
         fun j => HoareS.pure _ fun s h => ⟨⟨?_, ?_⟩, h.2.2⟩
-      · have c := Cover.callDef (goalsBinds pre ++ goalsBinds (if d = true then [] else acc)) j outerArgs h.2.1.1
+      · have c := Cover.callDef (goalsBinds [] ++ goalsBinds (if d = true then [] else acc)) j outerArgs h.2.1.1
         refine Cover.append ?_ c
         split
         · exact Cover.nil _

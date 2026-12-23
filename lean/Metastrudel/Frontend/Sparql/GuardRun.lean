@@ -31,11 +31,16 @@ def Def (w : W) (j : Nat) (σ : Sig) : Prop := j < w.s.defs.size ∧ w.Sg j = σ
 
 def W.sig (w : W) : Sigs := fun p σ => ∃ j, p = ph j ∧ Def w j σ
 
+/-- The layouts of the definitions before `j`: what the clauses of definition `j` may call. -/
+def W.sigTo (w : W) (j : Nat) : Sigs := fun p σ => ∃ k, k < j ∧ p = ph k ∧ Def w k σ
+
+theorem W.sigTo_sig {w : W} {j : Nat} : ∀ p σ, w.sigTo j p σ → w.sig p σ := fun _ _ ⟨k, _, e, d⟩ => ⟨k, e, d⟩
+
 structure W.Ok (w : W) : Prop where
   tab : TableOk w.s
   bnd : ∀ v x, Named w v x → x < w.s.next
   inj : ∀ v v' x, Named w v x → Named w v' x → v = v'
-  defs : ∀ (j : Nat) (d : PDef), w.s.defs[j]? = some d → (w.Sg j).Wf ∧ ∀ c ∈ d.clauses, ClauseG w.sig (w.Sg j) c.1 c.2
+  defs : ∀ (j : Nat) (d : PDef), w.s.defs[j]? = some d → (w.Sg j).Wf ∧ ∀ c ∈ d.clauses, ClauseG (w.sigTo j) (w.Sg j) c.1 c.2
 
 structure W.Le (w w' : W) : Prop where
   grows : Grows w.s w'.s
@@ -261,15 +266,15 @@ theorem Run.newDef {w : W} (hw : w.Ok) (σ : Sig) (hσ : σ.Wf) (cs : List (List
     · rename_i e
       cases hd
       have e' : w'.Sg j = σ := if_pos e
-      show (w'.Sg j).Wf ∧ ∀ c ∈ cs, ClauseG w'.sig (w'.Sg j) c.1 c.2
+      show (w'.Sg j).Wf ∧ ∀ c ∈ cs, ClauseG (w'.sigTo j) (w'.Sg j) c.1 c.2
       rw [e']
-      exact ⟨hσ, fun c hc => (h c hc).mono le.sig⟩
+      exact ⟨hσ, fun c hc => (h c hc).mono fun p τ ⟨k, hk, d⟩ => ⟨k, e ▸ d.1, hk, d.le le⟩⟩
     · rename_i e
       obtain ⟨h1, h2⟩ := hw.defs j d hd
       have e' : w'.Sg j = w.Sg j := if_neg e
-      show (w'.Sg j).Wf ∧ ∀ c ∈ d.clauses, ClauseG w'.sig (w'.Sg j) c.1 c.2
+      show (w'.Sg j).Wf ∧ ∀ c ∈ d.clauses, ClauseG (w'.sigTo j) (w'.Sg j) c.1 c.2
       rw [e']
-      exact ⟨h1, fun c hc => (h2 c hc).mono le.sig⟩
+      exact ⟨h1, fun c hc => (h2 c hc).mono fun p τ ⟨k, hj, hk, d⟩ => ⟨k, hj, hk, d.le le⟩⟩
   · show w.s.defs.size < (w.s.defs.push _).size
     simp
   · exact if_pos rfl

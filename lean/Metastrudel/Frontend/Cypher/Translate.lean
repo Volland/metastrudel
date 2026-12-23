@@ -31,8 +31,8 @@ abbrev QTerm := Metastrudel.Query.Term
 
 /-- The Element a Cypher name denotes (labels, relationship types, property keys). -/
 def nameId (s : String) : TM Id := do
-  match resolveName (← read).nt s with
-  | .ok (x, _) => return x
+  match resolveIri (← read).nt s with
+  | .ok x => return x
   | .error _ => return 0
 
 def cyLitValue (l : LitForm) : Value :=
@@ -40,18 +40,42 @@ def cyLitValue (l : LitForm) : Value :=
   | .ok v => v
   | .error _ => .bool false
 
+/-! ## Keys
+
+The environment and the state know a variable, an anonymous element and the value of a property
+access by a string key. A backtick-quoted name may hold any character, so the three kinds of key
+are kept apart: `_:` starts the key of an anonymous element, U+0001 that of a property value, and
+a variable whose name starts like one of them has U+0002 in front. -/
+
+/-- Does a name start like the key of something else? -/
+def reservedName : List Char → Bool
+  | '_' :: ':' :: _ => true
+  | '\x01' :: _ | '\x02' :: _ => true
+  | _ => false
+
+/-- The key of the variable `s`. -/
+def varKey (s : String) : String := if reservedName s.toList then "\x02" ++ s else s
+
+/-- The name of the variable with key `s`. -/
+def keyName (s : String) : String :=
+  match s.toList with
+  | '\x02' :: cs => String.ofList cs
+  | _ => s
+
 /-- An anonymous node or relationship is named by its position. -/
 def anonName (sp : Span) : String := s!"_:#{sp.start.line}.{sp.start.col}"
 
-def nodeName (n : NodePat) : String := match n.var with | some v => v.name | none => anonName n.span
-def relName (r : RelPat) : String := match r.var with | some v => v.name | none => anonName r.span
+def nodeName (n : NodePat) : String := match n.var with | some v => varKey v.name | none => anonName n.span
+def relName (r : RelPat) : String := match r.var with | some v => varKey v.name | none => anonName r.span
 
 /-- The names a path binds, anonymous ones included. -/
 def pathNames' (p : PathPat) : List String :=
   nodeName p.head :: p.steps.flatMap fun (r, n) => [relName r, nodeName n]
 
-/-- The name of the value of `v.k`: it cannot clash with a variable name. -/
-def propKey (v k : String) : String := v ++ "\x01" ++ k
+/-- The key of the value of `v.k`, for the variable with key `v`. The run of U+0001 is one longer
+than `v`, so the two names can be told apart whatever characters they hold. -/
+def propKey (v k : String) : String :=
+  String.ofList (List.replicate (v.length + 1) '\x01' ++ '\x02' :: (v.toList ++ k.toList))
 
 /-- `q.atom X _ _`: an Atom that is a member of the scope. -/
 def atomGoal (x : QTerm) : Goal :=
@@ -69,6 +93,17 @@ def trNode (n : NodePat) : TM (List Goal) := do
     gs := gs ++ [linkGoal (← nameId p.key.name) (.var x) (.val (cyLitValue p.value))]
   return gs
 
+/-- The ends a relationship may have, for the direction it is written in. -/
+def relEnds (d : Direction) (a b : Nat) : List (Nat × Nat) :=
+  match d with
+  | .out => [(a, b)]
+  | .inc => [(b, a)]
+  | .either => [(a, b), (b, a)]
+
+/-- One alternative per type and direction. -/
+def relAlts (d : Direction) (a b : Nat) (tys : List Id) : List (Option Id × (Nat × Nat)) :=
+  (if tys.isEmpty then [none] else tys.map some).flatMap fun t => (relEnds d a b).map fun e => (t, e)
+
 -- @tg: implements:: [[openspec:frontends#Patterns map to Links]]
 /-- A relationship between the node variables `a` and `b`: a Match on `link`, or an
 auxiliary predicate with a clause per direction and type. Returns its goals and the
@@ -76,13 +111,7 @@ relationship variable. -/
 def trRel (r : RelPat) (a b : Nat) : TM (List Goal × Nat) := do
   let rx ← varOf (relName r)
   let tys ← r.types.mapM fun t => nameId t.name
-  let ends : List (Nat × Nat) :=
-    match r.dir with
-    | .out => [(a, b)]
-    | .inc => [(b, a)]
-    | .either => [(a, b), (b, a)]
-  let ties : List (Option Id) := if tys.isEmpty then [none] else tys.map some
-  let alts := ties.flatMap fun t => ends.map fun e => (t, e)
+  let alts := relAlts r.dir a b tys
   let mk (t : Option Id) (e : Nat × Nat) : Goal :=
     .match_ ⟨some (.var rx), none, t.map .const, some (.var e.1), some (.var e.2), true, some .link⟩
   let mut gs : List Goal := []
@@ -119,21 +148,22 @@ def uniqueness : List Nat → List Goal
 /-! ## Filters -/
 
 def trOperand : Operand → TM Frontend.Operand
-  | .var v => do return .var (← varOf v.name)
-  | .prop v k => do return .var (← varOf (propKey v.name k.name))
+  | .var v => do return .var (← varOf (varKey v.name))
+  | .prop v k => do return .var (← varOf (propKey (varKey v.name) k.name))
   | .lit l _ => return .term (.val (cyLitValue l))
 
-/-- The property accesses of an expression, once each. -/
+/-- The property access of an operand: the key of its variable, and the property. -/
+def operandAccess : Operand → List (String × String)
+  | .prop v k => [(varKey v.name, k.name)]
+  | _ => []
+
+/-- The property accesses of an expression. -/
 def exprAccesses : Expr → List (String × String)
   | .or a b | .and a b => exprAccesses a ++ exprAccesses b
   | .not e => exprAccesses e
   | .cmp _ a b _ => (operandAccess a ++ operandAccess b)
   | .isNull _ a _ => operandAccess a
   | .bool .. | .path _ => []
-where
-  operandAccess : Operand → List (String × String)
-    | .prop v k => [(v.name, k.name)]
-    | _ => []
 
 -- @tg: implements:: [[openspec:frontends#Cypher properties are Attribute links]]
 /-- The implicit optional part of `v.k` (design D5): `left_i(S)`, `opt_i`, `ex_i` over
@@ -148,10 +178,9 @@ def access (fe : FEnv) (pre acc : List Goal) (v k : String) : TM (List Goal × F
     [linkGoal kid (.var xv) (.var xk), .call Eval.Builtin.le [.var xk, .var xk]]
   let feIn : FEnv := (List.lookup v fe).toList.map (v, ·)
   let sArgs ← envArgsOf fe [v]
-  -- the outer binding goals go in only when the group's own goals do not bind `v`
-  let need := !((sArgs.flatMap Sparql.termVars).all (Sparql.goalsBinds acc).contains)
-  let left ← newDef [(sArgs, orderGoals (if need then pre ++ acc else acc))] sArgs.length
-  optionalCore fe acc sArgs left [pseudo] qg (feIn ++ [(pseudo, tt)])
+  -- the outer binding goals go in only when the group's own goals do not stand alone
+  let left ← newDef [(sArgs, orderGoals (Sparql.closeWith pre sArgs acc))] sArgs.length
+  optionalCore fe acc sArgs left [pseudo] (callDef left sArgs :: qg) (feIn ++ [(pseudo, tt)])
 
 def accessAll (fe : FEnv) (pre acc : List Goal) (as : List (String × String)) : TM (List Goal × FEnv) := do
   let mut acc := acc
@@ -198,7 +227,7 @@ def applyCond (fe : FEnv) (pre acc : List Goal) (e : Expr) : TM (List Goal × FE
 def clauseVars (m : MatchClause) : List String :=
   (m.pats.flatMap pathNames') ++
     (match m.cond with
-      | some e => (exprVars e).map (·.name) ++ ((exprPaths e).flatMap pathNames')
+      | some e => (exprVars e).map (varKey ·.name) ++ ((exprPaths e).flatMap pathNames')
       | none => [])
 
 /-- A `MATCH` over the goals so far, as a plain conjunction (its `WHERE` included). -/
@@ -227,7 +256,7 @@ def trClause (fe : FEnv) (acc : List Goal) (m : MatchClause) : TM (List Goal × 
     let sArgs ← envArgsOf fe s
     let left ← newDef [(sArgs, orderGoals acc)] sArgs.length
     let (qg, feQ) ← trMatchPlain feIn [callDef left sArgs] [] m
-    optionalCore fe acc sArgs left newVs qg feQ
+    optionalCore fe acc sArgs left newVs (callDef left sArgs :: qg) feQ
 
 /-! ## Return -/
 
@@ -239,50 +268,72 @@ structure Col where
 
 def itemCol (i : Item) : Col :=
   match i.e with
-  | .var v => { name := (i.alias.map (·.name)).getD v.name, key := v.name, aliased := i.alias.isSome }
+  | .var v => { name := (i.alias.map (·.name)).getD v.name, key := varKey v.name, aliased := i.alias.isSome }
   | .prop v k =>
-    { name := (i.alias.map (·.name)).getD (v.name ++ "." ++ k.name), key := propKey v.name k.name,
+    { name := (i.alias.map (·.name)).getD (v.name ++ "." ++ k.name), key := propKey (varKey v.name) k.name,
       aliased := i.alias.isSome }
-  | .lit .. => { name := "", key := "", aliased := false }
+  | .lit .. => { name := "", key := "\x01", aliased := false }
 
-def isPropKey (s : String) : Bool := s.contains '\x01'
+def isPropKey (s : String) : Bool := s.toList.head? == some '\x01'
 
-/-- One part of the query: its entry clause, and the columns. -/
-def trSingle (s : Single) : TM (List QTerm × List Goal × List Col × List (Name × Nat)) := do
+/-- The columns of a part whose clauses leave the environment `fe`. -/
+def colsOf (s : Single) (fe : FEnv) : List Col :=
+  if s.star then
+    ((fe.map (·.1)).filter fun v => !isBlank v && !isPropKey v).map fun v =>
+      { name := keyName v, key := v, aliased := false }
+  else s.items.map itemCol
+
+/-- The clauses of a part, then the property accesses of its columns and sort keys. -/
+def trBody (s : Single) : TM (List Goal × FEnv) := do
   let mut acc : List Goal := []
   let mut fe : FEnv := []
   for m in s.clauses do
     let (a, f) ← trClause fe acc m
     acc := a
     fe := f
-  let accesses := (s.items.flatMap fun i => match i.e with | .prop v k => [(v.name, k.name)] | _ => []) ++
-    (s.order.flatMap fun k => match k.e with | .prop v key => [(v.name, key.name)] | _ => [])
-  let (acc', fe') ← accessAll fe [] acc accesses
-  let cols : List Col :=
-    if s.star then
-      ((fe'.map (·.1)).filter fun v => !isBlank v && !isPropKey v).map fun v =>
-        { name := v, key := v, aliased := false }
-    else s.items.map itemCol
+  accessAll fe [] acc ((s.items.flatMap (operandAccess ·.e)) ++ s.order.flatMap (operandAccess ·.e))
+
+/-- The entry's arguments, a flag and a term per key, and the value variables of the keys. -/
+def entryArgs (fe : FEnv) (keys : List String) : TM (List QTerm × List Nat) := do
   let mut args : List QTerm := []
-  let mut shape : List (Name × Nat) := []
-  for c in cols do
-    let x ← varOf c.key
-    shape := shape ++ [(c.name, x)]
-    match List.lookup c.key fe' with
+  let mut xs : List Nat := []
+  for k in keys do
+    let x ← varOf k
+    xs := xs ++ [x]
+    match List.lookup k fe with
     | some f => args := args ++ [f, .var x]
     | none => args := args ++ [ff, ff]
-  return (args, orderGoals acc', cols, shape)
+  return (args, xs)
+
+/-- One part of the query: its entry clause, the columns and their value variables. -/
+def trSingle (s : Single) : TM (List QTerm × List Goal × List Col × List Nat) := do
+  let (acc, fe) ← trBody s
+  let cols := colsOf s fe
+  let (args, xs) ← entryArgs fe (cols.map (·.key))
+  return (args, orderGoals acc, cols, xs)
 
 /-- The request modifiers of a single-part query: sort keys as column positions. -/
 def modifiers (s : Single) (cols : List Col) : Modifiers :=
   { order := s.order.filterMap fun k =>
       let idx? := match k.e with
-        | .var v => cols.findIdx? (fun (c : Col) => c.name == v.name)
-        | .prop v key => cols.findIdx? (fun (c : Col) => c.key == propKey v.name key.name && !c.aliased)
+        | .var v => cols.findIdx? (fun (c : Col) => if c.aliased then c.name == v.name else c.key == varKey v.name)
+        | .prop v key => cols.findIdx? (fun (c : Col) => c.key == propKey (varKey v.name) key.name && !c.aliased)
         | .lit .. => none
       idx?.map (·, k.dir)
     offset := (s.skip.map (·.1)).getD 0
     limit := s.limit.map (·.1) }
+
+/-- The columns and the modifiers of a query: those of its first part. -/
+def firstPart : List Single → List (List QTerm × List Goal × List Col × List Nat) → List (Name × Nat) × Modifiers
+  | p :: _, (_, _, cols, xs) :: _ => ((cols.map (·.name)).zip xs, modifiers p cols)
+  | _, _ => ([], {})
+
+/-- The parts of a query: a clause of the entry per part, with the columns and the modifiers of
+the first. -/
+def trParts (ps : List Single) : TM (List (List QTerm × List Goal) × List (Name × Nat) × Modifiers) := do
+  let rs ← ps.mapM trSingle
+  let (shape, mods) := firstPart ps rs
+  return (rs.map fun r => (r.1, r.2.1), shape, mods)
 
 -- @tg: implements:: [[openspec:frontends#Cypher semantic preservation]]
 -- @tg: implements:: [[openspec:frontends#Front-ends translate into the DSL]]
@@ -291,18 +342,7 @@ the home `h` fix the ids of the entry and the auxiliary predicates. -/
 def translate (H : Bytes → Bytes) (h : Id) (env : Sparql.Env) (q : Query) :
     Except FrontendError Compiled :=
   let m : TM (Id × ResultShape × Modifiers × List Clause × List Query.Local) := do
-    let parts := q.first :: q.rest.map (·.2)
-    let mut cls : List (List QTerm × List Goal) := []
-    let mut shape : List (Name × Nat) := []
-    let mut mods : Modifiers := {}
-    let mut first := true
-    for p in parts do
-      let (args, goals, cols, sh) ← trSingle p
-      cls := cls ++ [(args, goals)]
-      if first then
-        shape := sh
-        mods := modifiers p cols
-        first := false
+    let (cls, shape, mods) ← trParts (q.first :: q.rest.map (·.2))
     let arity := (cls.head?.map (·.1.length)).getD 0
     let _ ← newDef cls arity
     let st ← get

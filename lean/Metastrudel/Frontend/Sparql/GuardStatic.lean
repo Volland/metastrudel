@@ -62,9 +62,7 @@ theorem patG_cert (g : List Elt) : (patG g).certain = g.flatMap certE := by
   unfold patG; rw [(patFilters_cs _ _).1, (patSeq_cs _ _).1]; rfl
 theorem patG_scope' (g : List Elt) : inScope (patG g) = g.flatMap scopeE := by
   unfold patG; rw [(patFilters_cs _ _).2, (patSeq_cs _ _).2]; rfl
-theorem ownVars_eq (g : List Elt) : ownVars g = g.flatMap scopeE := by
-  unfold ownVars; rw [(patSeq_cs _ _).2]; rfl
-theorem ownVars_one (e : Elt) : ownVars [e] = scopeE e := by rw [ownVars_eq]; simp
+theorem ownVars_one (e : Elt) : inScope (patSeq .empty [e]) = scopeE e := by rw [(patSeq_cs _ _).2]; simp [inScope]
 
 theorem mem_patU_cert (v : String) : ∀ gs : List (List Elt), v ∈ (patU gs).certain → gs ≠ [] ∧ ∀ g ∈ gs, v ∈ (patG g).certain
   | [], h => by simp [patU, certain] at h
@@ -224,43 +222,136 @@ theorem absOk_exists {mu : List String} : ∀ (e : Expr) {a a' : Pat}, Less a a'
     exact fun o => ⟨ha o.1, fun v hv hm => o.2.1 v hv (h.maybe mu v hm), AbsOk.anti _ (h.maybe mu) o.2.2⟩
   | .cmp _ _ _ _, a, a', _, ha | .bound _ _, a, a', _, ha => by unfold patExists; exact ha
 
-theorem absOk_filters {mu : List String} (keep : Elt → Bool) (hk : ∀ e, keep (.filter e) = true) : ∀ (es : List Elt) {a a' : Pat},
-    Less a a' → (AbsOk mu a → AbsOk mu a') → AbsOk mu (patFilters a es) → AbsOk mu (patFilters a' (es.filter keep))
-  | [], a, a', _, ha => ha
-  | .filter e :: es, a, a', h, ha => by
-    rw [List.filter_cons_of_pos (hk e)]
-    unfold patFilters
-    refine absOk_filters keep hk es ?_ (absOk_exists e h ha)
-    show Less (.filter _ _) (.filter _ _)
-    unfold Less; simp only [certain, inScope]
-    rw [(patExists_cs e a).1, (patExists_cs e a).2, (patExists_cs e a').1, (patExists_cs e a').2]; exact h
-  | .triple _ _ _ :: es, a, a', h, ha | .union _ :: es, a, a', h, ha | .optional _ _ :: es, a, a', h, ha
-  | .minus _ _ :: es, a, a', h, ha | .graph _ _ _ :: es, a, a', h, ha => by
-    rw [List.filter_cons]
-    split <;> · simp only [patFilters]; exact absOk_filters keep hk es h ha
+/-- `g'` is `g` without some of its optional parts. -/
+inductive Drops : List Elt → List Elt → Prop
+  | nil : Drops [] []
+  | keep (e : Elt) {g g' : List Elt} : Drops g g' → Drops (e :: g) (e :: g')
+  | drop (p : List Elt) (sp : Span) {g g' : List Elt} : Drops g g' → Drops (.optional p sp :: g) g'
 
-theorem absOk_seq {mu : List String} (keep : Elt → Bool) (hk : ∀ e, keep e = false → ∃ g sp, e = .optional g sp) :
-    ∀ (es : List Elt) {a a' : Pat}, Less a a' → (AbsOk mu a → AbsOk mu a') →
-      Less (patSeq a es) (patSeq a' (es.filter keep)) ∧ (AbsOk mu (patSeq a es) → AbsOk mu (patSeq a' (es.filter keep)))
-  | [], a, a', h, ha => ⟨h, ha⟩
-  | e :: es, a, a', h, ha => by
-    rw [List.filter_cons]
-    split
-    · simp only [patSeq]; exact absOk_seq keep hk es (h.elt e) (absOk_elt h e ha)
-    · rename_i hf
-      obtain ⟨g, sp, rfl⟩ := hk e (by simpa using hf)
-      simp only [patSeq]
-      refine absOk_seq keep hk es ?_ fun o => ha o.1
-      exact ⟨h.1, fun v hv => List.mem_append_left _ (h.2 v hv)⟩
+theorem Drops.sub {g g' : List Elt} (h : Drops g g') : ∀ e ∈ g', e ∈ g := by
+  induction h with
+  | nil => exact fun _ h => h
+  | keep e _ ih => intro x hx; exact List.mem_cons.mpr ((List.mem_cons.mp hx).imp id (ih x))
+  | drop _ _ _ ih => exact fun x hx => List.mem_cons_of_mem _ (ih x hx)
+
+theorem dropFrom_drops (used : List String) : ∀ (g before : List Elt), Drops g (dropFrom used before g)
+  | [], _ => .nil
+  | e :: es, before => by
+    cases e with
+    | optional p sp =>
+      simp only [dropFrom]
+      split
+      · exact .keep _ (dropFrom_drops used es _)
+      · exact .drop _ _ (dropFrom_drops used es _)
+    | _ => simp only [dropFrom, ite_true]; exact .keep _ (dropFrom_drops used es _)
+
+theorem dropOptionals_drops (g : List Elt) : Drops g (dropOptionals g) := by unfold dropOptionals; exact dropFrom_drops _ _ _
+
+theorem absOk_filters {mu : List String} {es es' : List Elt} (d : Drops es es') : ∀ {a a' : Pat},
+    Less a a' → (AbsOk mu a → AbsOk mu a') → AbsOk mu (patFilters a es) → AbsOk mu (patFilters a' es') := by
+  induction d with
+  | nil => exact fun _ ha => ha
+  | drop _ _ _ ih => intro a a' h ha; simp only [patFilters]; exact ih h ha
+  | keep e _ ih =>
+    intro a a' h ha
+    cases e with
+    | filter e =>
+      unfold patFilters
+      refine ih ?_ (absOk_exists e h ha)
+      show Less (.filter _ _) (.filter _ _)
+      unfold Less; simp only [certain, inScope]
+      rw [(patExists_cs e a).1, (patExists_cs e a).2, (patExists_cs e a').1, (patExists_cs e a').2]; exact h
+    | _ => simp only [patFilters]; exact ih h ha
+
+theorem absOk_seq {mu : List String} {es es' : List Elt} (d : Drops es es') : ∀ {a a' : Pat}, Less a a' → (AbsOk mu a → AbsOk mu a') →
+    Less (patSeq a es) (patSeq a' es') ∧ (AbsOk mu (patSeq a es) → AbsOk mu (patSeq a' es')) := by
+  induction d with
+  | nil => exact fun h ha => ⟨h, ha⟩
+  | keep e _ ih => intro a a' h ha; simp only [patSeq]; exact ih (h.elt e) (absOk_elt h e ha)
+  | drop _ _ _ ih =>
+    intro a a' h ha
+    simp only [patSeq]
+    exact ih ⟨h.1, fun v hv => List.mem_append_left _ (h.2 v hv)⟩ fun o => ha o.1
 
 theorem dropOptionals_ok {mu : List String} {g : List Elt} (h : AbsOk mu (patG g)) : AbsOk mu (patG (dropOptionals g)) := by
-  unfold dropOptionals patG
-  dsimp only
-  obtain ⟨h1, h2⟩ := absOk_seq (mu := mu) (a := .empty) (a' := .empty) (fun
-    | .optional gp _ => (groupVars gp).any
-      ((g.filterMap fun | .filter e => some e | _ => none).flatMap fun e => (leavesE e).flatMap leafVars).contains
-    | _ => true) (fun e he => by cases e <;> simp at he; exact ⟨_, _, rfl⟩) g ⟨fun _ h => h, fun _ h => h⟩ (fun h => h)
-  exact absOk_filters _ (fun _ => rfl) g h1 h2 h
+  have d := dropOptionals_drops g
+  unfold patG at h ⊢
+  obtain ⟨h1, h2⟩ := absOk_seq (mu := mu) d (a := .empty) (a' := .empty) ⟨fun _ h => h, fun _ h => h⟩ (fun h => h)
+  exact absOk_filters d h1 h2 h
+
+/-! ## The patterns and the filters of an optional part -/
+
+theorem patSeq_pats : ∀ (g : List Elt) (a : Pat), patSeq a (g.filter (!·.isFilter)) = patSeq a g
+  | [], _ => rfl
+  | e :: g, a => by
+    cases e <;> rw [List.filter_cons] <;> simp only [Elt.isFilter, Bool.not_true, Bool.not_false, if_true, Bool.false_eq_true, if_false, patSeq] <;>
+      exact patSeq_pats g _
+
+theorem patFilters_pats : ∀ (g : List Elt) (a : Pat), patFilters a (g.filter (!·.isFilter)) = a
+  | [], _ => rfl
+  | e :: g, a => by
+    cases e <;> rw [List.filter_cons] <;> simp only [Elt.isFilter, Bool.not_true, Bool.not_false, if_true, Bool.false_eq_true, if_false, patFilters] <;>
+      exact patFilters_pats g _
+
+theorem patSeq_filters : ∀ (g : List Elt) (a : Pat), patSeq a (g.filter (·.isFilter)) = a
+  | [], _ => rfl
+  | e :: g, a => by
+    cases e <;> rw [List.filter_cons] <;> simp only [Elt.isFilter, if_true, Bool.false_eq_true, if_false, patSeq] <;>
+      exact patSeq_filters g _
+
+theorem patG_pats (g : List Elt) : patG (g.filter (!·.isFilter)) = patSeq .empty g := by unfold patG; rw [patFilters_pats, patSeq_pats]
+
+theorem scope_filter (e : Elt) (h : e.isFilter = true) : scopeE e = [] ∧ certE e = [] := by
+  cases e <;> simp [Elt.isFilter] at h
+  exact ⟨rfl, rfl⟩
+
+theorem scope_filters (g : List Elt) (v : String) : v ∉ (g.filter (·.isFilter)).flatMap scopeE := fun h => by
+  obtain ⟨e, he, h⟩ := List.mem_flatMap.mp h
+  rw [(scope_filter e (List.mem_filter.mp he).2).1] at h; simp at h
+
+theorem flatMap_pats (f : Elt → List String) (hf : ∀ e, e.isFilter = true → f e = []) : ∀ g : List Elt,
+    (g.filter (!·.isFilter)).flatMap f = g.flatMap f
+  | [] => rfl
+  | e :: g => by
+    rw [List.filter_cons]
+    cases h : e.isFilter with
+    | true => simp [hf e h, flatMap_pats f hf g]
+    | false => simp [flatMap_pats f hf g]
+
+theorem ExOk.anti {M M' : List String} (h : ∀ v ∈ M', v ∈ M) : ∀ e : Expr, ExOk M e → ExOk M' e
+  | .or a b, o | .and a b, o => ⟨ExOk.anti h a o.1, ExOk.anti h b o.2⟩
+  | .not e, o => ExOk.anti (M := M) h e o
+  | .exists _ _ _, o => ⟨fun v hv hm => o.1 v hv (h v hm), AbsOk.anti _ h o.2⟩
+  | .cmp _ _ _ _, _ | .bound _ _, _ => trivial
+
+theorem patExists_mk (mu : List String) : ∀ (e : Expr) (a : Pat), AbsOk mu a → ExOk (maybeAfter mu a) e → AbsOk mu (patExists a e)
+  | .or x y, a, h, o | .and x y, a, h, o => by
+    unfold patExists
+    refine patExists_mk mu y _ (patExists_mk mu x a h o.1) ?_
+    rw [maybeAfter_eq (patExists_cs x a).1 (patExists_cs x a).2]; exact o.2
+  | .not x, a, h, o => by unfold patExists; exact patExists_mk mu x a h o
+  | .exists _ g _, a, h, o => by unfold patExists; exact ⟨h, o⟩
+  | .cmp _ _ _ _, a, h, _ | .bound _ _, a, h, _ => by unfold patExists; exact h
+
+theorem patFilters_mk (mu : List String) : ∀ (es : List Elt) (a : Pat), AbsOk mu a → (∀ e, Elt.filter e ∈ es → ExOk (maybeAfter mu a) e) →
+    AbsOk mu (patFilters a es)
+  | [], a, h, _ => h
+  | .filter e :: es, a, h, o => by
+    unfold patFilters
+    refine patFilters_mk mu es _ (patExists_mk mu e a h (o e (by simp))) fun x hx => ?_
+    rw [maybeAfter_eq (p := .filter (patExists a e) (exprVars e)) (q := a) (patExists_cs e a).1 (patExists_cs e a).2]
+    exact o x (List.mem_cons_of_mem _ hx)
+  | .triple _ _ _ :: es, a, h, o | .union _ :: es, a, h, o | .optional _ _ :: es, a, h, o | .minus _ _ :: es, a, h, o
+  | .graph _ _ _ :: es, a, h, o => by unfold patFilters; exact patFilters_mk mu es a h fun x hx => o x (List.mem_cons_of_mem _ hx)
+
+/-- The patterns of a group are fine alone, and its filters are after them. -/
+theorem split_ok {M : List String} {g : List Elt} (h : AbsOk M (patG g)) :
+    AbsOk M (patG (g.filter (!·.isFilter))) ∧ AbsOk (maybeSeq M g) (patG (g.filter (·.isFilter))) := by
+  refine ⟨?_, ?_⟩
+  · rw [patG_pats]; exact (patFilters_ok M g _ h).1
+  · unfold patG; rw [patSeq_filters]
+    refine patFilters_mk _ _ _ trivial fun e he => ExOk.anti (fun v hv => ?_) e ((group_ok h).2 e (List.mem_filter.mp he).1)
+    rw [mem_maybeAfter] at hv; simpa [inScope] using hv.1
 
 /-! ## The variables a group mentions -/
 
@@ -418,7 +509,7 @@ theorem groupVars_all {g : List Elt} {v : String} (h : v ∈ groupVars g) : v �
 theorem dropOptionals_vars {g : List Elt} {v : String} (h : v ∈ groupVars (dropOptionals g)) : v ∈ groupVars g := by
   rw [mem_groupVars, mem_lvG] at h ⊢
   obtain ⟨e, he, h⟩ := h
-  exact ⟨e, (List.mem_filter.mp he).1, h⟩
+  exact ⟨e, (dropOptionals_drops g).sub e he, h⟩
 
 mutual
 theorem scopeE_vars (v : String) : ∀ e : Elt, v ∈ scopeE e → v ∈ lvElt e

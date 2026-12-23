@@ -78,14 +78,9 @@ theorem OptInv.step {V W : List Nat} {bi : Nat} {s : TS} {nT nF : List QTerm} {o
         exact Or.inr (Or.inr (Or.inr h7))
 
 theorem optionalCore_ok {pre acc qg : List Goal} {fe feQ : FEnv} {sArgs : List QTerm} (left : Nat)
-    (newVs : List String) (ha : ∀ t ∈ sArgs, NoFn t) (hq : Cover (tvars sArgs) qg) :
-    HoareS (fun s => GroupOk pre s (acc, fe) ∧ EnvOk s feQ (tvars sArgs ++ goalsBinds qg))
+    (newVs : List String) (ha : ∀ t ∈ sArgs, NoFn t) (hq : Cover [] qg) (hl : tvars sArgs ⊆ goalsBinds qg) :
+    HoareS (fun s => GroupOk pre s (acc, fe) ∧ EnvOk s feQ (goalsBinds qg))
       (optionalCore fe acc sArgs left newVs qg feQ) (GroupOk pre) := by
-  have bL : goalsBinds (callDef left sArgs :: qg) = tvars sArgs ++ goalsBinds qg := by
-    rw [show callDef left sArgs :: qg = [callDef left sArgs] ++ qg from rfl, goalsBinds_append, binds_callDef]
-  have cL : Cover [] (callDef left sArgs :: qg) := by
-    refine Cover.append (a := [_]) (Cover.callDef [] left sArgs ha) (hq.mono ?_)
-    rw [binds_callDef]; simp
   have oneTT : ∀ t ∈ [tt], NoFn t := by intro t ht; simp at ht; subst ht; trivial
   have oneFF : ∀ t ∈ [ff], NoFn t := by intro t ht; simp at ht; subst ht; trivial
   have app : ∀ {a b : List QTerm}, (∀ t ∈ a, NoFn t) → (∀ t ∈ b, NoFn t) → ∀ t ∈ a ++ b, NoFn t :=
@@ -94,24 +89,24 @@ theorem optionalCore_ok {pre acc qg : List Goal} {fe feQ : FEnv} {sArgs : List Q
   refine HoareS.bind (HoareS.fresh fun s t hg h => ⟨GroupOk.grows s t hg h.1, h.2.grows hg⟩) fun bi => ?_
   dsimp only
   refine HoareS.bind (Q := fun s r => GroupOk pre s (acc, fe) ∧
-      OptInv (goalsBinds pre ++ goalsBinds acc) (tvars sArgs ++ goalsBinds qg) bi s r.1 r.2.1 r.2.2) ?_ fun r => ?_
+      OptInv (goalsBinds pre ++ goalsBinds acc) (goalsBinds qg) bi s r.1 r.2.1 r.2.2) ?_ fun r => ?_
   · refine HoareS.pre (HoareS.post (HoareS.forIn (Inv := fun s r => (GroupOk pre s (acc, fe) ∧
-        EnvOk s feQ (tvars sArgs ++ goalsBinds qg)) ∧
-        OptInv (goalsBinds pre ++ goalsBinds acc) (tvars sArgs ++ goalsBinds qg) bi s r.1 r.2.1 r.2.2)
+        EnvOk s feQ (goalsBinds qg)) ∧
+        OptInv (goalsBinds pre ++ goalsBinds acc) (goalsBinds qg) bi s r.1 r.2.1 r.2.2)
         _ newVs _ ?_) fun s r h => ⟨h.1.1, h.2⟩) fun s h => ⟨h, ⟨by simp, by simp, by simp [tvars], by simp [tvars],
           h.1.env.mono (by simp)⟩⟩
     intro v _ r
     refine HoareS.bind (((HoareS.varOf v).frame (pres_varOf v) (F := fun s => (GroupOk pre s (acc, fe) ∧
-        EnvOk s feQ (tvars sArgs ++ goalsBinds qg)) ∧
-        OptInv (goalsBinds pre ++ goalsBinds acc) (tvars sArgs ++ goalsBinds qg) bi s r.1 r.2.1 r.2.2)
+        EnvOk s feQ (goalsBinds qg)) ∧
+        OptInv (goalsBinds pre ++ goalsBinds acc) (goalsBinds qg) bi s r.1 r.2.1 r.2.2)
         fun s t hg h => ⟨⟨GroupOk.grows s t hg h.1.1, h.1.2.grows hg⟩,
           ⟨h.2.okT, h.2.okF, h.2.subT, h.2.subF, h.2.env.grows hg⟩⟩).pre fun s h => ⟨trivial, h⟩) fun x => ?_
     cases hf : List.lookup v feQ with
     | none => exact HoareS.pure _ fun s h => h.2
     | some f =>
       dsimp only
-      have inW : ∀ s, List.lookup v s.vars = some x → EnvOk s feQ (tvars sArgs ++ goalsBinds qg) →
-          NoFn f ∧ termVars f ⊆ tvars sArgs ++ goalsBinds qg ∧ x ∈ tvars sArgs ++ goalsBinds qg := by
+      have inW : ∀ s, List.lookup v s.vars = some x → EnvOk s feQ (goalsBinds qg) →
+          NoFn f ∧ termVars f ⊆ goalsBinds qg ∧ x ∈ goalsBinds qg := by
         intro s hx he
         obtain ⟨h1, h2, y, h3, h4⟩ := he _ (lookup_mem _ _ _ hf)
         rw [hx] at h3; cases h3; exact ⟨h1, h2, h4⟩
@@ -138,17 +133,17 @@ theorem optionalCore_ok {pre acc qg : List Goal} {fe feQ : FEnv} {sArgs : List Q
     dsimp only
     intro env s hs h
     have hI := h.2
-    have exOk : ∀ c ∈ [(sArgs, orderGoals (callDef left sArgs :: qg))], ClauseOk c := by
+    have exOk : ∀ c ∈ [(sArgs, orderGoals qg)], ClauseOk c := by
       intro c hc; simp at hc; subst hc
-      exact ClauseOk.of_cover ha cL (by rw [bL]; simp)
-    have optOk : ∀ ex, ∀ c ∈ [(sArgs ++ [tt] ++ nT, orderGoals (callDef left sArgs :: qg)),
+      exact ClauseOk.of_cover ha hq hl
+    have optOk : ∀ ex, ∀ c ∈ [(sArgs ++ [tt] ++ nT, orderGoals qg),
         (sArgs ++ [ff] ++ nF, [callDef left sArgs, .not [callDef ex sArgs]])], ClauseOk c := by
       intro ex c hc
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl
-      · refine ClauseOk.of_cover (app (app ha oneTT) hI.okT) cL ?_
-        rw [bL, tvars_append, tvars_append]
-        exact List.append_subset.mpr ⟨List.append_subset.mpr ⟨by simp, by simp [tvars, tt, termVars]⟩, hI.subT⟩
+      · refine ClauseOk.of_cover (app (app ha oneTT) hI.okT) hq ?_
+        rw [tvars_append, tvars_append]
+        exact List.append_subset.mpr ⟨List.append_subset.mpr ⟨hl, by simp [tvars, tt, termVars]⟩, hI.subT⟩
       · obtain ⟨as, h1, h2⟩ := mapM_lowerTerm_ok _ (app (app ha oneFF) hI.okF)
         have g1 := GOk_callDef [] left sArgs ha
         obtain ⟨B', g2, g3, _⟩ := (Each.one (Cover.not_callDef (P := tvars sArgs) ex sArgs ha fun _ h => h)).seq

@@ -91,6 +91,9 @@ structure Query where
   deriving Repr, Inhabited
 
 /-- Blank-node variables are written `_:…`. -/
-def isBlank (v : String) : Bool := "_:".isPrefixOf v
+def isBlank (v : String) : Bool :=
+  match v.toList with
+  | '_' :: ':' :: _ => true
+  | _ => false
 
 end Metastrudel.Frontend.Sparql

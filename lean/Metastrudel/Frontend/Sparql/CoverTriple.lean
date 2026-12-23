@@ -99,13 +99,13 @@ theorem failWith_each (P : List Nat) (ts : List QTerm) : Each P (failWith ts) :=
     | var i => simp at hg; subst hg; exact (elGoal_cover P (.var i) rfl).1
     | _ => simp at hg
 
-theorem ofGoal_cover (P : List Nat) (x : QTerm) (c : Id) (hx : NoFn x) :
+theorem ofGoal_cover (P : List Nat) (x : QTerm) (c : Id) (hx : NoFn x) (hP : termVars x ⊆ P) :
     Cover P [ofGoal x c] ∧ termVars x ⊆ goalsBinds [ofGoal x c] := by
   have hp : isCmpPred Eval.Builtin.of = false := by decide
   have e : goalBinds (ofGoal x c) = tvars [.const Eval.Builtin.here, x, .const c] := by
     simp [ofGoal, goalBinds, hp, tvars]
-  refine ⟨Cover.pos1 (by simp [ofGoal, goalRank, hp]) fun B _ =>
-    ⟨_, GOk_ofGoal B x c hx, fun v hv => by simp [hv], fun v hv => ?_⟩, fun v hv => ?_⟩
+  refine ⟨Cover.pos1 (by simp [ofGoal, goalRank, hp]) fun B hB =>
+    ⟨_, GOk_ofGoal B x c hx (fun v hv => hB (hP hv)), fun v hv => by simp [hv], fun v hv => ?_⟩, fun v hv => ?_⟩
   · rw [e] at hv; exact List.mem_append_right _ hv
   · simp [goalsBinds, e, tvars, hv]
 
@@ -274,18 +274,18 @@ theorem trPath_binds : ∀ (p : Path) (a b : QTerm), NoFn a → NoFn b → Hoare
 theorem Bound.sub {s : TS} {V W : List Nat} {v : String} (h : Bound s V v) (hs : V ⊆ W) : Bound s W v := by
   obtain ⟨x, h1, h2⟩ := h; exact ⟨x, h1, hs h2⟩
 
-theorem trElt_triple (n : Nat) (fe : FEnv) (own : List String) (pre acc : List Goal) (sn : Node) (p : Verb) (o : Node) :
-    HoareS (fun s => GroupOk pre s (acc, fe)) (trElt (n + 1) fe own pre acc (.triple sn p o)) (GroupOk pre) := by
-  have start : HoareS (fun s => GroupOk pre s (acc, fe)) (nodeTerm sn)
-      (fun s st => TermOf sn s st ∧ GroupOk pre s (acc, fe)) :=
+theorem trElt_triple (n : Nat) (fe : FEnv) (acc : List Goal) (sn : Node) (p : Verb) (o : Node) :
+    HoareS (fun s => GroupOk [] s (acc, fe)) (trElt (n + 1) fe acc (.triple sn p o)) (GroupOk []) := by
+  have start : HoareS (fun s => GroupOk [] s (acc, fe)) (nodeTerm sn)
+      (fun s st => TermOf sn s st ∧ GroupOk [] s (acc, fe)) :=
     ((HoareS.nodeTerm sn).frame (pres_nodeTerm sn) GroupOk.grows).pre fun s h => ⟨trivial, h⟩
-  have next : ∀ st, HoareS (fun s => TermOf sn s st ∧ GroupOk pre s (acc, fe)) (nodeTerm o)
-      (fun s ot => TermOf o s ot ∧ TermOf sn s st ∧ GroupOk pre s (acc, fe)) := fun st =>
-    ((HoareS.nodeTerm o).frame (F := fun s => TermOf sn s st ∧ GroupOk pre s (acc, fe)) (pres_nodeTerm o)
+  have next : ∀ st, HoareS (fun s => TermOf sn s st ∧ GroupOk [] s (acc, fe)) (nodeTerm o)
+      (fun s ot => TermOf o s ot ∧ TermOf sn s st ∧ GroupOk [] s (acc, fe)) := fun st =>
+    ((HoareS.nodeTerm o).frame (F := fun s => TermOf sn s st ∧ GroupOk [] s (acc, fe)) (pres_nodeTerm o)
       fun s t hg h => ⟨TermOf.grows s t hg h.1, GroupOk.grows s t hg h.2⟩).pre fun s h => ⟨trivial, h⟩
   have fin : ∀ (st ot : QTerm) (gs : List Goal) (s : TS), TermOf o s ot → TermOf sn s st →
-      GroupOk pre s (acc, fe) → Binds [st, ot] gs → (∀ v ∈ verbVars p, Bound s (goalsBinds gs) v) →
-      GroupOk pre s (acc ++ guards fe (nodeVars sn ++ verbVars p ++ nodeVars o) ++ gs,
+      GroupOk [] s (acc, fe) → Binds [st, ot] gs → (∀ v ∈ verbVars p, Bound s (goalsBinds gs) v) →
+      GroupOk [] s (acc ++ guards fe (nodeVars sn ++ verbVars p ++ nodeVars o) ++ gs,
         addCertain fe (nodeVars sn ++ verbVars p ++ nodeVars o)) := by
     intro st ot gs s h1 h2 h3 h4 h5
     refine h3.extend _ h4.1.cover fun v hv => ?_
@@ -296,35 +296,38 @@ theorem trElt_triple (n : Nat) (fe : FEnv) (own : List String) (pre acc : List G
     · exact (h1.2 v hv).sub fun w hw => h4.2 (by simp [tvars, hw])
   simp only [trElt]
   refine HoareS.bind start fun st => HoareS.bind (next st) fun ot => ?_
-  have frame : ∀ s t, Grows s t → (TermOf o s ot ∧ TermOf sn s st ∧ GroupOk pre s (acc, fe)) →
-      (TermOf o t ot ∧ TermOf sn t st ∧ GroupOk pre t (acc, fe)) := fun s t hg h =>
+  have frame : ∀ s t, Grows s t → (TermOf o s ot ∧ TermOf sn s st ∧ GroupOk [] s (acc, fe)) →
+      (TermOf o t ot ∧ TermOf sn t st ∧ GroupOk [] t (acc, fe)) := fun s t hg h =>
     ⟨TermOf.grows s t hg h.1, TermOf.grows s t hg h.2.1, GroupOk.grows s t hg h.2.2⟩
   have fail : ∀ ts, Binds ts (failWith ts) := fun ts => ⟨failWith_each [] ts, (failWith_cover [] ts).2⟩
   cases p with
   | a sp =>
-    have bad : HoareS (fun s => TermOf o s ot ∧ TermOf sn s st ∧ GroupOk pre s (acc, fe))
+    have bad : HoareS (fun s => TermOf o s ot ∧ TermOf sn s st ∧ GroupOk [] s (acc, fe))
         (pure (acc ++ guards fe (nodeVars sn ++ verbVars (.a sp) ++ nodeVars o) ++ failWith [st, ot],
-          addCertain fe (nodeVars sn ++ verbVars (.a sp) ++ nodeVars o)) : TM _) (GroupOk pre) :=
+          addCertain fe (nodeVars sn ++ verbVars (.a sp) ++ nodeVars o)) : TM _) (GroupOk []) :=
       HoareS.pure _ fun s h => fin st ot _ s h.1 h.2.1 h.2.2 (fail _) (by simp [verbVars])
     cases o with
     | iri c sp' =>
       dsimp only
       refine HoareS.bind (((HoareS.of (Hoare.iriId c)).frame (pres_iriId c) frame).pre fun s h => ⟨trivial, h⟩)
-        fun x => HoareS.bind (Q := fun s gs => Binds [st] gs ∧
-          TermOf (.iri c sp') s ot ∧ TermOf sn s st ∧ GroupOk pre s (acc, fe)) ?_ fun gs => HoareS.pure _ fun s h => ?_
+        fun x => HoareS.bind (Q := fun s gs => (Cover [] gs ∧ tvars [st] ⊆ goalsBinds gs) ∧
+          TermOf (.iri c sp') s ot ∧ TermOf sn s st ∧ GroupOk [] s (acc, fe)) ?_ fun gs => HoareS.pure _ fun s h => ?_
       · refine HoareS.pure _ fun s h => ⟨?_, h.2⟩
         have hn := h.2.2.1.1
-        have h2 := ofGoal_cover [] st x hn
+        have h2 := ofGoal_cover (termVars st) st x hn fun _ h => h
         have e : [elGoal st, ofGoal st x] = [elGoal st] ++ [ofGoal st x] := rfl
         refine ⟨?_, fun v hv => ?_⟩
         · rw [e]
-          refine Each.append (Each.one ?_) (Each.one h2.1)
           cases hs : isVal st with
-          | true => simpa [elGoal, hs] using Cover.failG []
-          | false => exact (elGoal_cover [] st hs).1
+          | true =>
+            have e0 : termVars st = [] := by cases st <;> simp_all [isVal, termVars]
+            exact Cover.append (by simpa [elGoal, hs] using Cover.failG []) (h2.1.mono (by simp [e0]))
+          | false =>
+            obtain ⟨c1, c2⟩ := elGoal_cover [] st hs
+            exact c1.append (h2.1.mono fun v hv => List.mem_append_right _ (c2 hv))
         · rw [e, goalsBinds_append]
           exact List.mem_append_right _ (h2.2 (by simpa [tvars] using hv))
-      · refine h.2.2.2.extend _ h.1.1.cover fun v hv => ?_
+      · refine h.2.2.2.extend _ h.1.1 fun v hv => ?_
         simp only [verbVars, nodeVars, List.append_nil] at hv
         exact (h.2.2.1.2 v hv).sub fun w hw => h.1.2 (by simpa [tvars] using hw)
     | var c sp' => exact bad
@@ -333,7 +336,7 @@ theorem trElt_triple (n : Nat) (fe : FEnv) (own : List String) (pre acc : List G
     dsimp only
     refine HoareS.bind (((HoareS.varOf v).frame (pres_varOf v) frame).pre fun s h => ⟨trivial, h⟩)
       fun x => HoareS.bind (Q := fun s gs => (Binds [st, ot] gs ∧ Bound s (goalsBinds gs) v) ∧
-      TermOf o s ot ∧ TermOf sn s st ∧ GroupOk pre s (acc, fe)) ?_ fun gs => HoareS.pure _ fun s h =>
+      TermOf o s ot ∧ TermOf sn s st ∧ GroupOk [] s (acc, fe)) ?_ fun gs => HoareS.pure _ fun s h =>
         fin st ot gs s h.2.1 h.2.2.1 h.2.2.2 h.1.1 (by intro w hw; simp [verbVars] at hw; subst hw; exact h.1.2)
     refine HoareS.pure _ fun s h => ⟨?_, h.2⟩
     split

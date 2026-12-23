@@ -275,4 +275,22 @@ theorem branch_clause {w : W} (hw : w.Ok) {fe feR : FEnv} (hf : FeOk w fe) (hr :
               exact Or.inr (Or.inr ⟨c, e.2.1, this, rfl, kap_opt hw n (lk.trans l), (cr e he' c ln l).mono (fun _ _ h => h) sx⟩)
   rwa [List.map_append (f := fun z : Pos × QTerm => z.2), ← ehd] at main
 
+theorem closeWith_nil (args : List QTerm) (gs : List Goal) : closeWith [] args gs = gs := by unfold closeWith; split <;> rfl
+
+theorem GI.closeNil {w : W} (hw : w.Ok) {acc : List Goal} {fe : FEnv} (g : GI w [] acc fe) {zs : List (Pos × QTerm)}
+    (hz : Fits w fe zs) : ClauseG w.sig (zs.map (·.1)) (zs.map (·.2)) (orderGoals acc) := by
+  have := g.close hw hz; rwa [closeWith_nil] at this
+
+/-- `branch_clause` of a body that stands alone. -/
+theorem branch_clause' {w : W} (hw : w.Ok) {fe feR : FEnv} (hf : FeOk w fe) (hr : FeOk w feR) {N : Nat} {flagged : List String} {L : UL}
+    (hL : ULOk w N fe flagged L) (hN : ∀ v b, List.lookup v fe = some (.var b) → b < N)
+    (unf : ∀ e ∈ L, flagged.contains e.1 = false → List.lookup e.1 (fe ++ feR) = some tt)
+    {X : List Goal} (op : On w.sig (kap w fe) [] []) (vp : Vs w fe []) (ox : On w.sig (kap w (fe ++ feR)) X X)
+    (cr : ∀ e ∈ L, ∀ b, List.lookup e.1 fe = none → List.lookup e.1 feR = some (.var b) → Carries w.sig X b e.2.1)
+    {z0 : List (Pos × QTerm)} (h0 : z0 = [] ∨ (z0 = pairs w.s fe ∧ ∀ v b x, List.lookup v fe = some (.var b) → Named w v x →
+      (x ∈ gvars X → Carries w.sig X b x) ∧ (Carries w.sig X b x ∨ Carries w.sig [] b x))) {hd : List QTerm}
+    (ehd : hd = z0.map (·.2) ++ (L.flatMap (hdZ feR)).map (·.2)) :
+    ClauseG w.sig ((z0 ++ L.flatMap outZ).map (·.1)) hd (orderGoals X) := by
+  have := branch_clause hw hf hr hL hN unf op vp ox cr h0 ehd; rwa [closeWith_nil] at this
+
 end Metastrudel.Frontend.Sparql

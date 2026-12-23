@@ -136,112 +136,116 @@ theorem envArgsOf_ok {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F t)
 
 theorem TableOk.grows {s t : TS} (h : TableOk s) (hg : Grows s t) : TableOk t := hg.table h
 
-def SOk (n : Nat) : Prop := ∀ fe own pre es, Cover [] pre →
-  HoareS (fun s => TableOk s ∧ EnvOk s fe (goalsBinds pre)) (trElts n fe own pre es) (GroupOk pre)
+def SOk (n : Nat) : Prop := ∀ fe acc es,
+  HoareS (fun s => TableOk s ∧ GroupOk [] s (acc, fe)) (trElts n fe acc es) (GroupOk [])
 
-def EOk (n : Nat) : Prop := ∀ fe own pre acc e, Cover [] pre →
-  HoareS (fun s => TableOk s ∧ GroupOk pre s (acc, fe)) (trElt n fe own pre acc e) (GroupOk pre)
+def EOk (n : Nat) : Prop := ∀ fe acc e,
+  HoareS (fun s => TableOk s ∧ GroupOk [] s (acc, fe)) (trElt n fe acc e) (GroupOk [])
 
-def XOk (n : Nat) : Prop := ∀ fe pre base e, Cover [] pre →
-  HoareS (fun s => TableOk s ∧ GroupOk pre s (base, fe)) (trExpr n fe pre base e)
+def XOk (n : Nat) : Prop := ∀ fe base e,
+  HoareS (fun s => TableOk s ∧ GroupOk [] s (base, fe)) (trExpr n fe base e)
     (fun s x => x.atomsAll (AtomEnv s fe))
+
+theorem GroupOk.nil (s : TS) : GroupOk [] s ([], []) := ⟨Cover.nil _, by simp [EnvOk]⟩
 
 /-- A group on its own, inside anything stable. -/
 theorem SOk.alone {n : Nat} (h : SOk n) {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F t)
     (hT : ∀ s, F s → TableOk s) (es : List Elt) :
-    HoareS F (trElts n [] [] [] es) (fun s r => GroupOk [] s r ∧ F s) :=
-  ((h [] [] [] es (Cover.nil _)).frame ((pres_translator n).2.2 _ _ _ _) hF).pre fun s hs =>
-    ⟨⟨hT s hs, by simp [EnvOk]⟩, hs⟩
+    HoareS F (trElts n [] [] es) (fun s r => GroupOk [] s r ∧ F s) :=
+  ((h [] [] es).frame ((pres_translator n).2.2 _ _ _) hF).pre fun s hs => ⟨⟨hT s hs, GroupOk.nil s⟩, hs⟩
 
-theorem baseGrows {pre acc : List Goal} {fe : FEnv} : ∀ s t, Grows s t →
-    (TableOk s ∧ GroupOk pre s (acc, fe)) → (TableOk t ∧ GroupOk pre t (acc, fe)) :=
+theorem baseGrows {acc : List Goal} {fe : FEnv} : ∀ s t, Grows s t →
+    (TableOk s ∧ GroupOk [] s (acc, fe)) → (TableOk t ∧ GroupOk [] t (acc, fe)) :=
   fun s t hg h => ⟨h.1.grows hg, h.2.grows s t hg⟩
 
-theorem trElt_union {n : Nat} (ih : SOk n) (fe : FEnv) (own : List String) (pre acc : List Goal) (brs : List (List Elt))
-    (hp : Cover [] pre) :
-    HoareS (fun s => TableOk s ∧ GroupOk pre s (acc, fe)) (trElt (n + 1) fe own pre acc (.union brs)) (GroupOk pre) := by
+theorem trElt_union {n : Nat} (ih : SOk n) (fe : FEnv) (acc : List Goal) (brs : List (List Elt)) :
+    HoareS (fun s => TableOk s ∧ GroupOk [] s (acc, fe)) (trElt (n + 1) fe acc (.union brs)) (GroupOk []) := by
   simp only [trElt]
-  refine HoareS.bind (Q := fun s rs => (∀ r ∈ rs, GroupOk [] s r) ∧ TableOk s ∧ GroupOk pre s (acc, fe)) ?_ fun rs => ?_
-  · refine HoareS.pre (HoareS.forIn (Inv := fun s rs => (∀ r ∈ rs, GroupOk [] s r) ∧ TableOk s ∧ GroupOk pre s (acc, fe))
+  refine HoareS.bind (Q := fun s rs => (∀ r ∈ rs, GroupOk [] s r) ∧ TableOk s ∧ GroupOk [] s (acc, fe)) ?_ fun rs => ?_
+  · refine HoareS.pre (HoareS.forIn (Inv := fun s rs => (∀ r ∈ rs, GroupOk [] s r) ∧ TableOk s ∧ GroupOk [] s (acc, fe))
       _ brs [] ?_) fun s h => And.intro (by simp) h
     intro br _ rs
-    refine HoareS.bind (ih.alone (F := fun s => (∀ r ∈ rs, GroupOk [] s r) ∧ TableOk s ∧ GroupOk pre s (acc, fe))
+    refine HoareS.bind (ih.alone (F := fun s => (∀ r ∈ rs, GroupOk [] s r) ∧ TableOk s ∧ GroupOk [] s (acc, fe))
       (fun s t hg h => ⟨fun r hr => (h.1 r hr).grows s t hg, baseGrows s t hg h.2⟩) (fun s h => h.2.1) br) fun q =>
       HoareS.pure _ fun s h => ⟨fun r hr => ?_, h.2.2⟩
     rcases List.mem_append.mp hr with hr | hr
     · exact h.2.1 r hr
     · simp at hr; subst hr; exact h.1
-  · exact (unionCore_ok (F := fun s => (∀ r ∈ rs, GroupOk [] s r) ∧ TableOk s ∧ GroupOk pre s (acc, fe))
+  · exact (unionCore_ok (F := fun s => (∀ r ∈ rs, GroupOk [] s r) ∧ TableOk s ∧ GroupOk [] s (acc, fe))
       (fun s t hg h => ⟨fun r hr => (h.1 r hr).grows s t hg, baseGrows s t hg h.2⟩) id
-      ⟨fun _ _ h => h, fun _ _ _ h => h⟩ hp (Or.inl fun _ h => h) (fun s h => h.2.2)
-      (fun s h r hr => (h.1 r hr).weaken) (Or.inr fun s h => h.1)).post fun _ _ h => h.1
+      ⟨fun _ _ h => h, fun _ _ _ h => h⟩ (Or.inl fun _ h => h) (fun s h => h.2.2)
+      (fun s h r hr => h.1 r hr) (Or.inr fun s h => h.1)).post fun _ _ h => h.1
 
 theorem mem_shared {fe : FEnv} {v : String} {q : String → Bool} (h : v ∈ (fe.map (·.1)).filter q) : fe.has v = true :=
   has_of_mem (List.mem_filter.mp h).1
 
-theorem lookup_restrict (vs : List String) (v : String) : ∀ fe : FEnv,
-    List.lookup v (fe.restrict vs) = if vs.contains v then List.lookup v fe else none
-  | [] => by simp [FEnv.restrict]
-  | (w, f) :: fe => by
-    have ih := lookup_restrict vs v fe
-    unfold FEnv.restrict at ih ⊢
-    by_cases e : v = w
-    · subst e
-      by_cases c : vs.contains v = true
-      · simp only [List.filter_cons, c, ite_true, List.lookup, beq_self_eq_true]
-      · simp only [List.filter_cons, c, Bool.false_eq_true, ite_false] at ih ⊢; exact ih
-    · by_cases c : vs.contains w = true
-      · simp only [List.filter_cons, c, ite_true, List.lookup, beq_false_of_ne e]; exact ih
-      · simp only [List.filter_cons, c, Bool.false_eq_true, ite_false, List.lookup, beq_false_of_ne e]; exact ih
+theorem startWith_ok {c : Goal} {gs : List Goal} (hc : Cover [] [c]) (hg : Cover [] gs) :
+    Cover [] (startWith c gs) ∧ goalsBinds [c] ⊆ goalsBinds (startWith c gs) ∧ goalsBinds gs ⊆ goalsBinds (startWith c gs) := by
+  have e : c :: gs = [c] ++ gs := rfl
+  unfold startWith
+  split
+  · rename_i h
+    have hm : c ∈ gs := by simpa using h
+    exact ⟨hg, fun v hv => (mem_goalsBinds _ _).2 ⟨c, hm, by simpa [goalsBinds] using hv⟩, fun _ h => h⟩
+  · rw [e, goalsBinds_append]
+    exact ⟨hc.append (hg.mono (by simp)), List.subset_append_left _ _, List.subset_append_right _ _⟩
 
-theorem pick_restrict (vs own : List String) (fe : FEnv) : ∀ p ∈ (fe.restrict own).pick vs, p ∈ fe.pick vs := by
-  intro p hp
-  simp only [FEnv.pick, List.mem_filterMap] at hp ⊢
-  obtain ⟨v, hv, e⟩ := hp
-  refine ⟨v, hv, ?_⟩
-  rw [lookup_restrict] at e
-  split at e
-  · exact e
-  · simp at e
+theorem joinLeft_ok {F : TS → Prop} (hF : ∀ s t, Grows s t → F s → F t) {fe : FEnv} {left : Goal} {r : List Goal × FEnv}
+    (hl : ∀ s, F s → GroupOk [] s ([left], fe)) (hr : ∀ s, F s → GroupOk [] s r) :
+    HoareS F (joinLeft fe left r) (fun s q => GroupOk [] s q ∧ F s) := by
+  unfold joinLeft
+  split
+  · refine HoareS.pure _ fun s h => ⟨⟨?_, ?_⟩, h⟩
+    · exact Cover.append (a := [left]) (hl s h).cover ((hr s h).cover.mono (by simp [goalsBinds]))
+    · have e : goalsBinds (left :: r.1) = goalsBinds [left] ++ goalsBinds r.1 := goalsBinds_append [left] r.1
+      dsimp only
+      rw [e]
+      refine EnvOk.append ((hl s h).env.mono ?_) (((hr s h).env.sub fun p hp => (List.mem_filter.mp hp).1).mono ?_)
+      · intro v hv; simp only [goalsBinds, List.nil_append, List.append_nil, List.mem_append] at hv ⊢; exact Or.inl hv
+      · intro v hv; simp only [goalsBinds, List.nil_append, List.append_nil, List.mem_append] at hv ⊢; exact Or.inr hv
+  · exact unionCore_ok hF id ⟨fun _ _ h => h, fun _ _ _ h => h⟩ (Or.inl fun _ h => h) hl
+      (fun s h r' hr' => by simp at hr'; subst hr'; exact hr s h) (Or.inr fun s h r' hr' => by simp at hr'; subst hr'; exact hr s h)
 
-theorem has_restrict {fe : FEnv} {own : List String} {v : String} (h : (fe.restrict own).has v = true) : fe.has v = true := by
-  obtain ⟨p, hp, e⟩ := List.any_eq_true.mp h
-  exact List.any_eq_true.mpr ⟨p, (List.mem_filter.mp hp).1, e⟩
-
-theorem trElt_optional {n : Nat} (ih : SOk n) (fe : FEnv) (own : List String) (pre acc : List Goal) (g : List Elt) (sp : Span)
-    (hp : Cover [] pre) :
-    HoareS (fun s => TableOk s ∧ GroupOk pre s (acc, fe)) (trElt (n + 1) fe own pre acc (.optional g sp)) (GroupOk pre) := by
+theorem trElt_optional {n : Nat} (ih : SOk n) (fe : FEnv) (acc : List Goal) (g : List Elt) (sp : Span) :
+    HoareS (fun s => TableOk s ∧ GroupOk [] s (acc, fe)) (trElt (n + 1) fe acc (.optional g sp)) (GroupOk []) := by
   simp only [trElt]
-  generalize hs : sharedVars (fe.restrict own) g = vs
-  have hsh : ∀ v ∈ vs, fe.has v = true := fun v hv => by rw [← hs] at hv; exact has_restrict (mem_shared hv)
+  generalize hs : sharedVars fe g = vs
+  have hsh : ∀ v ∈ vs, fe.has v = true := fun v hv => by rw [← hs] at hv; exact mem_shared hv
   refine HoareS.bind (envArgsOf_ok baseGrows vs (fun s h => h.2.env) hsh) fun sArgs => ?_
-  have hG : ∀ s t, Grows s t → (((∀ t ∈ sArgs, NoFn t) ∧ tvars sArgs ⊆ goalsBinds pre ++ goalsBinds acc ∧
-      EnvOk s (fe.pick vs) (tvars sArgs)) ∧ TableOk s ∧ GroupOk pre s (acc, fe)) →
-      (((∀ t ∈ sArgs, NoFn t) ∧ tvars sArgs ⊆ goalsBinds pre ++ goalsBinds acc ∧
-      EnvOk t (fe.pick vs) (tvars sArgs)) ∧ TableOk t ∧ GroupOk pre t (acc, fe)) :=
+  have hG : ∀ s t, Grows s t → (((∀ t ∈ sArgs, NoFn t) ∧ tvars sArgs ⊆ goalsBinds [] ++ goalsBinds acc ∧
+      EnvOk s (fe.pick vs) (tvars sArgs)) ∧ TableOk s ∧ GroupOk [] s (acc, fe)) →
+      (((∀ t ∈ sArgs, NoFn t) ∧ tvars sArgs ⊆ goalsBinds [] ++ goalsBinds acc ∧
+      EnvOk t (fe.pick vs) (tvars sArgs)) ∧ TableOk t ∧ GroupOk [] t (acc, fe)) :=
     fun s t hg h => ⟨⟨h.1.1, h.1.2.1, h.1.2.2.grows hg⟩, baseGrows s t hg h.2⟩
   refine HoareS.bind (HoareS.newDef' hG _ _ fun s h c hc => ?_) fun left => ?_
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; subst hc
-    exact ClauseOk.closeWith h.1.1 hp h.2.2.cover h.1.2.1
+    exact ClauseOk.alone h.1.1 h.2.2.cover h.1.2.1
   refine HoareS.use fun s0 h0 => ?_
   have ha := h0.1.1
   have hb : goalsBinds [callDef left sArgs] = tvars sArgs := binds_callDef left sArgs
-  refine HoareS.bind (((ih ((fe.restrict own).pick vs) [] [callDef left sArgs] g (Cover.callDef _ _ _ ha)).frame
-    ((pres_translator n).2.2 _ _ _ _) hG).pre fun s h => ⟨⟨h.2.1, ?_⟩, h⟩) fun q => ?_
-  · rw [hb]; exact h.1.2.2.sub (pick_restrict _ _ _)
-  · obtain ⟨qg, feQ⟩ := q
-    refine HoareS.use fun s1 h1 => ?_
-    have hc := h1.1.cover
-    rw [hb] at hc
-    refine (optionalCore_ok left _ ha hc).pre fun s h => ⟨h.2.2.2, ?_⟩
-    have := h.1.env
-    rwa [hb] at this
+  refine HoareS.bind (ih.alone hG (fun s h => h.2.1) _) fun r => ?_
+  refine HoareS.bind (joinLeft_ok (F := fun s => GroupOk [] s r ∧ ((∀ t ∈ sArgs, NoFn t) ∧ tvars sArgs ⊆ goalsBinds [] ++ goalsBinds acc ∧
+      EnvOk s (fe.pick vs) (tvars sArgs)) ∧ TableOk s ∧ GroupOk [] s (acc, fe))
+    (fun s t hg h => ⟨h.1.grows s t hg, hG s t hg h.2⟩) (fun s h => ⟨Cover.callDef _ _ _ ha, by
+      show EnvOk s (fe.pick vs) (goalsBinds [callDef left sArgs]); rw [hb]; exact h.2.1.2.2⟩) fun s h => h.1) fun j => ?_
+  obtain ⟨jg, feJ⟩ := j
+  have hJ : ∀ s t, Grows s t → (GroupOk [] s (jg, feJ) ∧ GroupOk [] s r ∧
+      ((∀ t ∈ sArgs, NoFn t) ∧ tvars sArgs ⊆ goalsBinds [] ++ goalsBinds acc ∧
+      EnvOk s (fe.pick vs) (tvars sArgs)) ∧ TableOk s ∧ GroupOk [] s (acc, fe)) → (GroupOk [] t (jg, feJ) ∧ GroupOk [] t r ∧
+      ((∀ t ∈ sArgs, NoFn t) ∧ tvars sArgs ⊆ goalsBinds [] ++ goalsBinds acc ∧
+      EnvOk t (fe.pick vs) (tvars sArgs)) ∧ TableOk t ∧ GroupOk [] t (acc, fe)) :=
+    fun s t hg h => ⟨h.1.grows s t hg, h.2.1.grows s t hg, hG s t hg h.2.2⟩
+  refine HoareS.bind (((ih feJ jg (g.filter (·.isFilter))).frame ((pres_translator n).2.2 _ _ _) hJ).pre
+    fun s h => ⟨⟨h.2.2.2.1, h.1⟩, h⟩) fun q => ?_
+  obtain ⟨qg, feQ⟩ := q
+  refine HoareS.use fun s1 h1 => ?_
+  obtain ⟨k1, k2, k3⟩ := startWith_ok (Cover.callDef [] left sArgs ha) h1.1.cover
+  exact (optionalCore_ok left _ ha k1 (by rw [← hb]; exact k2)).pre fun s h => ⟨h.2.2.2.2.2, h.1.env.mono fun v hv => k3 (by
+    simpa [goalsBinds] using hv)⟩
 
-theorem trElt_minus {n : Nat} (ih : SOk n) (fe : FEnv) (own : List String) (pre acc : List Goal) (g : List Elt) (sp : Span) :
-    HoareS (fun s => TableOk s ∧ GroupOk pre s (acc, fe)) (trElt (n + 1) fe own pre acc (.minus g sp)) (GroupOk pre) := by
-  have hsh : ∀ v ∈ sharedBound (fe.restrict own) g, fe.has v = true := fun v hv => by
-    obtain ⟨p, hp, e⟩ := List.any_eq_true.mp (mem_shared hv)
-    exact List.any_eq_true.mpr ⟨p, (List.mem_filter.mp hp).1, e⟩
+theorem trElt_minus {n : Nat} (ih : SOk n) (fe : FEnv) (acc : List Goal) (g : List Elt) (sp : Span) :
+    HoareS (fun s => TableOk s ∧ GroupOk [] s (acc, fe)) (trElt (n + 1) fe acc (.minus g sp)) (GroupOk []) := by
+  have hsh : ∀ v ∈ sharedBound fe g, fe.has v = true := fun v hv => mem_shared hv
   simp only [trElt]
   split
   · exact HoareS.pure _ fun s h => h.2
@@ -250,26 +254,26 @@ theorem trElt_minus {n : Nat} (ih : SOk n) (fe : FEnv) (own : List String) (pre 
     refine HoareS.bind ((ih.alone baseGrows (fun s h => h.1) g).pre fun s h => h.2) fun q => ?_
     obtain ⟨qg, feQ⟩ := q
     dsimp only
-    have hG : ∀ s t, Grows s t → (GroupOk [] s (qg, feQ) ∧ TableOk s ∧ GroupOk pre s (acc, fe)) →
-      (GroupOk [] t (qg, feQ) ∧ TableOk t ∧ GroupOk pre t (acc, fe)) := fun s t hg h => ⟨h.1.grows s t hg, baseGrows s t hg h.2⟩
+    have hG : ∀ s t, Grows s t → (GroupOk [] s (qg, feQ) ∧ TableOk s ∧ GroupOk [] s (acc, fe)) →
+      (GroupOk [] t (qg, feQ) ∧ TableOk t ∧ GroupOk [] t (acc, fe)) := fun s t hg h => ⟨h.1.grows s t hg, baseGrows s t hg h.2⟩
     refine HoareS.bind (withFresh_ok hG _) fun ps => ?_
     refine HoareS.use fun s0 h0 => ?_
     have hps := h0.1
-    refine HoareS.bind (HoareS.pre (HoareS.mapM (F := fun s => GroupOk [] s (qg, feQ) ∧ TableOk s ∧ GroupOk pre s (acc, fe))
-      (R := fun _ gs => Cover (goalsBinds pre ++ goalsBinds acc) gs ∧ goalsBinds gs = []) _ (presence ps) fun c hc => ?_) fun s h => h.2)
+    refine HoareS.bind (HoareS.pre (HoareS.mapM (F := fun s => GroupOk [] s (qg, feQ) ∧ TableOk s ∧ GroupOk [] s (acc, fe))
+      (R := fun _ gs => Cover (goalsBinds [] ++ goalsBinds acc) gs ∧ goalsBinds gs = []) _ (presence ps) fun c hc => ?_) fun s h => h.2)
       fun nots => HoareS.pure _ fun s h => h.2.2.2.add ?_
     · obtain ⟨_, h2⟩ := presence_ok ps c hc
       -- the arguments are bound by the group and by what is outside
-      have ha := (valArgs_ok hG ((sharedBound (fe.restrict own) g).filter fun v => feQ.has v && (List.lookup v c.1).isNone)
+      have ha := (valArgs_ok hG ((sharedBound fe g).filter fun v => feQ.has v && (List.lookup v c.1).isNone)
         (goalsBinds qg) fun s h v hv => by
           have := (List.mem_filter.mp hv).2
           simp only [Bool.and_eq_true] at this
           simpa [goalsBinds] using h.1.env.bound this.1)
-      have hb := (valArgs_ok hG ((sharedBound (fe.restrict own) g).filter fun v => feQ.has v && (List.lookup v c.1).isNone)
-        (goalsBinds pre ++ goalsBinds acc) fun s h v hv => h.2.2.env.bound (hsh v (List.mem_filter.mp hv).1))
-      have hab : HoareS (fun s => GroupOk [] s (qg, feQ) ∧ TableOk s ∧ GroupOk pre s (acc, fe)) (valArgs _)
-          (fun s a => (((∀ t ∈ a, NoFn t) ∧ tvars a ⊆ goalsBinds qg) ∧ tvars a ⊆ goalsBinds pre ++ goalsBinds acc) ∧
-            GroupOk [] s (qg, feQ) ∧ TableOk s ∧ GroupOk pre s (acc, fe)) := fun env s hs h =>
+      have hb := (valArgs_ok hG ((sharedBound fe g).filter fun v => feQ.has v && (List.lookup v c.1).isNone)
+        (goalsBinds [] ++ goalsBinds acc) fun s h v hv => h.2.2.env.bound (hsh v (List.mem_filter.mp hv).1))
+      have hab : HoareS (fun s => GroupOk [] s (qg, feQ) ∧ TableOk s ∧ GroupOk [] s (acc, fe)) (valArgs _)
+          (fun s a => (((∀ t ∈ a, NoFn t) ∧ tvars a ⊆ goalsBinds qg) ∧ tvars a ⊆ goalsBinds [] ++ goalsBinds acc) ∧
+            GroupOk [] s (qg, feQ) ∧ TableOk s ∧ GroupOk [] s (acc, fe)) := fun env s hs h =>
         ⟨(ha env s hs h).1, ⟨(ha env s hs h).2, (hb env s hs h).2.2⟩, hG _ _ (pres_valArgs _ env s) h⟩
       refine HoareS.bind hab fun args => ?_
       split
@@ -287,8 +291,8 @@ theorem trElt_minus {n : Nat} (ih : SOk n) (fe : FEnv) (own : List String) (pre 
         have vb : termVars b = [] := by rcases hb with rfl | rfl <;> rfl
         refine Cover.cmp _ (by decide) q.2.2 b n1 nb ?_
         rw [vb, List.append_nil]; simpa [goalsBinds] using n2
-    · have : ∀ l : List (List Goal), (∀ x ∈ l, Cover (goalsBinds pre ++ goalsBinds acc) x ∧ goalsBinds x = []) →
-          Cover (goalsBinds pre ++ goalsBinds acc) l.flatten := by
+    · have : ∀ l : List (List Goal), (∀ x ∈ l, Cover (goalsBinds [] ++ goalsBinds acc) x ∧ goalsBinds x = []) →
+          Cover (goalsBinds [] ++ goalsBinds acc) l.flatten := by
         intro l
         induction l with
         | nil => intro _; exact Cover.nil _
@@ -301,11 +305,11 @@ theorem trElt_minus {n : Nat} (ih : SOk n) (fe : FEnv) (own : List String) (pre 
 /-! ## `GRAPH` -/
 
 /-- The part of the `GRAPH` case after its scope: `hd` binds the slot and the variables `extra`. -/
-theorem graph_rest {n : Nat} (ih : SOk n) (fe : FEnv) (pre hd : List Goal) (slot : Slot) (extra : List String) (g : List Elt)
-    (hp : Cover [] pre) (hsl : slotVars slot ⊆ goalsBinds hd) :
-    HoareS (fun s => (TableOk s ∧ GroupOk pre s (hd, fe)) ∧ ∀ v ∈ extra, Bound s (goalsBinds hd) v)
+theorem graph_rest {n : Nat} (ih : SOk n) (fe : FEnv) (hd : List Goal) (slot : Slot) (extra : List String) (g : List Elt)
+    (hsl : slotVars slot ⊆ goalsBinds hd) :
+    HoareS (fun s => (TableOk s ∧ GroupOk [] s (hd, fe)) ∧ ∀ v ∈ extra, Bound s (goalsBinds hd) v)
       (do
-        let (inner, feI) ← trElts n [] [] [] g
+        let (inner, feI) ← trElts n [] [] g
         let feO := addCertain fe extra
         let outFe := addCertain (fe ++ feI.filter fun p => !feO.has p.1) extra
         let shared := feI.filter fun p => feO.has p.1
@@ -313,16 +317,16 @@ theorem graph_rest {n : Nat} (ih : SOk n) (fe : FEnv) (pre hd : List Goal) (slot
         let hd' := hd ++ guards fe certain
         let maybe := shared.filter fun p => !((List.lookup p.1 feI).all (· == tt))
         if maybe.isEmpty then return (hd' ++ [.within slot (orderGoals inner)], outFe)
-        else unionCore (fun gs => [.within slot (orderGoals gs)]) feO pre hd' [(inner, feI)] : TM (List Goal × FEnv))
-      (GroupOk pre) := by
-  have hG : ∀ s t, Grows s t → ((TableOk s ∧ GroupOk pre s (hd, fe)) ∧ ∀ v ∈ extra, Bound s (goalsBinds hd) v) →
-      ((TableOk t ∧ GroupOk pre t (hd, fe)) ∧ ∀ v ∈ extra, Bound t (goalsBinds hd) v) :=
+        else unionCore (fun gs => [.within slot (orderGoals gs)]) feO hd' [(inner, feI)] : TM (List Goal × FEnv))
+      (GroupOk []) := by
+  have hG : ∀ s t, Grows s t → ((TableOk s ∧ GroupOk [] s (hd, fe)) ∧ ∀ v ∈ extra, Bound s (goalsBinds hd) v) →
+      ((TableOk t ∧ GroupOk [] t (hd, fe)) ∧ ∀ v ∈ extra, Bound t (goalsBinds hd) v) :=
     fun s t hg h => ⟨baseGrows s t hg h.1, fun v hv => (h.2 v hv).grows hg⟩
   refine HoareS.bind (ih.alone hG (fun s h => h.1.1) g) fun q => ?_
   obtain ⟨inner, feI⟩ := q
   dsimp only
   generalize hgd : guards fe _ = gd
-  have hdOk : ∀ s, GroupOk pre s (hd, fe) → GroupOk pre s (hd ++ gd, fe) := fun s h => by
+  have hdOk : ∀ s, GroupOk [] s (hd, fe) → GroupOk [] s (hd ++ gd, fe) := fun s h => by
     rw [← hgd]; exact h.add (guards_ok h.env _).cover
   have bw : ∀ gs, goalsBinds gs ⊆ goalsBinds [.within slot (orderGoals gs)] := fun gs v hv => by
     simp only [goalsBinds, goalBinds, List.append_nil, List.mem_append]
@@ -330,7 +334,7 @@ theorem graph_rest {n : Nat} (ih : SOk n) (fe : FEnv) (pre hd : List Goal) (slot
   split
   · refine HoareS.pure _ fun s h => ?_
     have h1 := hdOk s h.2.1.2
-    have hc : Cover (goalsBinds pre ++ goalsBinds (hd ++ gd)) [.within slot (orderGoals inner)] :=
+    have hc : Cover (goalsBinds [] ++ goalsBinds (hd ++ gd)) [.within slot (orderGoals inner)] :=
       Cover.within slot inner (fun v hv => List.mem_append_right _ (by
         rw [goalsBinds_append]; exact List.mem_append_left _ (hsl hv))) (h.1.cover.mono (by simp [goalsBinds]))
     have h2 := h1.add hc
@@ -351,9 +355,9 @@ theorem graph_rest {n : Nat} (ih : SOk n) (fe : FEnv) (pre hd : List Goal) (slot
       cases hl : List.lookup p.1 feI with
       | none => rw [hl] at h2; simp at h2
       | some f => rw [hl] at h2; exact ⟨_, List.mem_singleton.mpr rfl, p.1, f, hl, by simpa using h2, (List.mem_filter.mp h1).2⟩
-    refine HoareS.post (unionCore_ok (F := fun s => GroupOk [] s (inner, feI) ∧ (TableOk s ∧ GroupOk pre s (hd, fe)) ∧
+    refine HoareS.post (unionCore_ok (F := fun s => GroupOk [] s (inner, feI) ∧ (TableOk s ∧ GroupOk [] s (hd, fe)) ∧
       ∀ v ∈ extra, Bound s (goalsBinds hd) v) (fun s t hg h => ⟨h.1.grows s t hg, hG s t hg h.2⟩) _ ⟨bw, fun P gs h1 h2 =>
-        Cover.within slot gs (fun v hv => h1 (by rw [goalsBinds_append]; exact List.mem_append_left _ (hsl hv))) h2⟩ hp
+        Cover.within slot gs (fun v hv => h1 (by rw [goalsBinds_append]; exact List.mem_append_left _ (hsl hv))) h2⟩
       (Or.inr hm) (fun s h => ?_) (fun s h r hr => ?_) (Or.inr fun s h r hr => ?_)) fun _ _ h => h.1
     · have h1 := hdOk s h.2.1.2
       refine ⟨h1.cover, addCertain_ok _ h1.env fun v hv => (h.2.2 v hv).sub fun w hw => ?_⟩
@@ -361,12 +365,12 @@ theorem graph_rest {n : Nat} (ih : SOk n) (fe : FEnv) (pre hd : List Goal) (slot
     · simp at hr; subst hr; exact h.1.weaken
     · simp at hr; subst hr; exact h.1
 
-theorem trElt_graph {n : Nat} (ih : SOk n) (fe : FEnv) (own : List String) (pre acc : List Goal) (nd : Node) (g : List Elt)
-    (sp : Span) (hp : Cover [] pre) :
-    HoareS (fun s => TableOk s ∧ GroupOk pre s (acc, fe)) (trElt (n + 1) fe own pre acc (.graph nd g sp)) (GroupOk pre) := by
+theorem trElt_graph {n : Nat} (ih : SOk n) (fe : FEnv) (acc : List Goal) (nd : Node) (g : List Elt)
+    (sp : Span) :
+    HoareS (fun s => TableOk s ∧ GroupOk [] s (acc, fe)) (trElt (n + 1) fe acc (.graph nd g sp)) (GroupOk []) := by
   simp only [trElt]
-  refine HoareS.bind (Q := fun s (q : List Goal × Slot × List String) => (TableOk s ∧ GroupOk pre s (acc, fe)) ∧
-      slotVars q.2.1 ⊆ goalsBinds q.1 ∧ GroupOk pre s (q.1, fe) ∧ ∀ v ∈ q.2.2, Bound s (goalsBinds q.1) v) ?_ fun q => ?_
+  refine HoareS.bind (Q := fun s (q : List Goal × Slot × List String) => (TableOk s ∧ GroupOk [] s (acc, fe)) ∧
+      slotVars q.2.1 ⊆ goalsBinds q.1 ∧ GroupOk [] s (q.1, fe) ∧ ∀ v ∈ q.2.2, Bound s (goalsBinds q.1) v) ?_ fun q => ?_
   · cases nd with
     | lit l sp' => exact HoareS.pure _ fun s h => ⟨h, by simp [slotVars], h.2.add (Cover.failG _), by simp⟩
     | iri i sp' =>
@@ -385,21 +389,22 @@ theorem trElt_graph {n : Nat} (ih : SOk n) (fe : FEnv) (own : List String) (pre 
       · simp [slotVars] at hw; subst hw; exact hx
       · refine (h.2.2.add (guards_ok h.2.2.env _).cover).add ?_
         rw [e]
-        exact (elGoal_cover _ (.var x) rfl).1.append (ofGoal_cover _ (.var x) metaContext trivial).1
+        exact (elGoal_cover _ (.var x) rfl).1.append (ofGoal_cover _ (.var x) metaContext trivial fun v hv =>
+          List.mem_append_right _ ((elGoal_cover [] (.var x) rfl).2 hv)).1
       · simp at hw; subst hw; exact ⟨x, h.1, hx⟩
   · obtain ⟨hd, slot, extra⟩ := q
     refine HoareS.use fun s0 h0 => ?_
-    exact (graph_rest ih fe pre hd slot extra g hp h0.2.1).pre fun s h => ⟨⟨h.1.1, h.2.2.1⟩, h.2.2.2⟩
+    exact (graph_rest ih fe hd slot extra g h0.2.1).pre fun s h => ⟨⟨h.1.1, h.2.2.1⟩, h.2.2.2⟩
 
 theorem elt_step {n : Nat} (ih : SOk n) : EOk (n + 1) := by
-  intro fe own pre acc e hp
+  intro fe acc e
   cases e with
   | filter x => simp only [trElt]; exact HoareS.pure _ fun s h => h.2
-  | triple s p o => exact (trElt_triple n fe own pre acc s p o).pre fun s h => h.2
-  | union brs => exact trElt_union ih fe own pre acc brs hp
-  | optional g sp => exact trElt_optional ih fe own pre acc g sp hp
-  | minus g sp => exact trElt_minus ih fe own pre acc g sp
-  | graph nd g sp => exact trElt_graph ih fe own pre acc nd g sp hp
+  | triple s p o => exact (trElt_triple n fe acc s p o).pre fun s h => h.2
+  | union brs => exact trElt_union ih fe acc brs
+  | optional g sp => exact trElt_optional ih fe acc g sp
+  | minus g sp => exact trElt_minus ih fe acc g sp
+  | graph nd g sp => exact trElt_graph ih fe acc nd g sp
 
 /-! ## Filters -/
 
@@ -436,16 +441,15 @@ theorem HoareS.useAt {α : Type} {P : TS → Prop} {m : TM α} {Q : TS → α �
     (h : ∀ s0, P s0 → ∃ G : TS → Prop, G s0 ∧ HoareS (fun s => P s ∧ G s) m Q) : HoareS P m Q := fun env s hs hp => by
   obtain ⟨G, g, h⟩ := h s hp; exact h env s hs ⟨hp, g⟩
 
-theorem trExpr_exists {n : Nat} (ih : SOk n) (fe : FEnv) (pre base : List Goal) (neg : Bool) (g0 : List Elt) (sp : Span)
-    (hp : Cover [] pre) :
-    HoareS (fun s => TableOk s ∧ GroupOk pre s (base, fe)) (trExpr (n + 1) fe pre base (.exists neg g0 sp))
+theorem trExpr_exists {n : Nat} (ih : SOk n) (fe : FEnv) (base : List Goal) (neg : Bool) (g0 : List Elt) (sp : Span) :
+    HoareS (fun s => TableOk s ∧ GroupOk [] s (base, fe)) (trExpr (n + 1) fe base (.exists neg g0 sp))
       (fun s x => x.atomsAll (AtomEnv s fe)) := by
   refine HoareS.useAt fun s0 h0 => ⟨fun s => fe.flatMap (argOf s) = fe.flatMap (argOf s0) ∧
     EnvOk s fe (tvars (fe.flatMap (argOf s0))), ⟨rfl, (envArgs_ok h0.2.env).2.2⟩, ?_⟩
   have hL := (envArgs_ok h0.2.env).2.1
   generalize fe.flatMap (argOf s0) = L at hL ⊢
-  have hG : ∀ s t, Grows s t → ((TableOk s ∧ GroupOk pre s (base, fe)) ∧ fe.flatMap (argOf s) = L ∧ EnvOk s fe (tvars L)) →
-      ((TableOk t ∧ GroupOk pre t (base, fe)) ∧ fe.flatMap (argOf t) = L ∧ EnvOk t fe (tvars L)) := fun s t hg h =>
+  have hG : ∀ s t, Grows s t → ((TableOk s ∧ GroupOk [] s (base, fe)) ∧ fe.flatMap (argOf s) = L ∧ EnvOk s fe (tvars L)) →
+      ((TableOk t ∧ GroupOk [] t (base, fe)) ∧ fe.flatMap (argOf t) = L ∧ EnvOk t fe (tvars L)) := fun s t hg h =>
     ⟨baseGrows s t hg h.1, by rw [argOf_grows hg h.2.2]; exact h.2.1, h.2.2.grows hg⟩
   simp only [trExpr]
   generalize dropOptionals g0 = g
@@ -469,34 +473,33 @@ theorem trExpr_exists {n : Nat} (ih : SOk n) (fe : FEnv) (pre base : List Goal) 
     have hsh : ∀ v ∈ vs, fe.has v = true := fun v hv => by rw [← hs] at hv; exact mem_shared hv
     refine HoareS.bind (envArgsOf_ok hG vs (fun s h => h.2.2) hsh) fun a => ?_
     have hK := fun s t hg (h : ((∀ t ∈ a, NoFn t) ∧ tvars a ⊆ tvars L ∧ EnvOk s (fe.pick vs) (tvars a)) ∧
-        (TableOk s ∧ GroupOk pre s (base, fe)) ∧ fe.flatMap (argOf s) = L ∧ EnvOk s fe (tvars L)) =>
+        (TableOk s ∧ GroupOk [] s (base, fe)) ∧ fe.flatMap (argOf s) = L ∧ EnvOk s fe (tvars L)) =>
       And.intro (And.intro h.1.1 (And.intro h.1.2.1 (h.1.2.2.grows hg))) (hG s t hg h.2)
     refine HoareS.bind (HoareS.newDef' hK _ _ fun s h c hc => ?_) fun left => ?_
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; subst hc
-      exact ClauseOk.closeWith h.1.1 hp h.2.1.2.cover fun w hw => hL (h.1.2.1 hw)
+      exact ClauseOk.alone h.1.1 h.2.1.2.cover fun w hw => hL (h.1.2.1 hw)
     refine HoareS.use fun s1 h1 => ?_
     have ha := h1.1.1
     have hb : goalsBinds [callDef left a] = tvars a := binds_callDef left a
-    refine HoareS.bind (((ih (fe.pick vs) vs [callDef left a] g (Cover.callDef _ _ _ ha)).frame
-      ((pres_translator n).2.2 _ _ _ _) hK).pre fun s h => ⟨⟨h.2.1.1, by rw [hb]; exact h.1.2.2⟩, h⟩) fun q => ?_
+    refine HoareS.bind (((ih (fe.pick vs) [callDef left a] g).frame
+      ((pres_translator n).2.2 _ _ _) hK).pre fun s h => ⟨⟨h.2.1.1, ⟨Cover.callDef _ _ _ ha, by
+        show EnvOk s (fe.pick vs) (goalsBinds [callDef left a]); rw [hb]; exact h.1.2.2⟩⟩, h⟩) fun q => ?_
     refine HoareS.bind (HoareS.newDef' (fun s t hg h => And.intro (h.1.grows s t hg) (hK s t hg h.2)) _ _ fun s h c hc => ?_)
       fun j => HoareS.bind (HoareS.pure _ fun s h => ⟨⟨j, a, rfl, ha, h.2.1.2.1⟩, h.2.2.2.1⟩) tail
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; subst hc
-    have e : callDef left a :: q.1 = [callDef left a] ++ q.1 := rfl
-    rw [e]
-    exact ClauseOk.of_cover ha ((Cover.callDef _ _ _ ha).append (h.1.cover.mono (by simp))) fun w hw => by
-      rw [goalsBinds_append, hb]; exact List.mem_append_left _ hw
+    obtain ⟨k1, k2, _⟩ := startWith_ok (Cover.callDef [] left a ha) h.1.cover
+    exact ClauseOk.of_cover ha k1 (by rw [← hb]; exact k2)
   · refine HoareS.bind (ih.alone hG (fun s h => h.1.1) g) fun q => ?_
-    have hK := fun s t hg (h : GroupOk [] s q ∧ (TableOk s ∧ GroupOk pre s (base, fe)) ∧ fe.flatMap (argOf s) = L ∧
+    have hK := fun s t hg (h : GroupOk [] s q ∧ (TableOk s ∧ GroupOk [] s (base, fe)) ∧ fe.flatMap (argOf s) = L ∧
       EnvOk s fe (tvars L)) => And.intro (h.1.grows s t hg) (hG s t hg h.2)
     have ha := valArgs_ok hK ((sharedBound fe g).filter q.2.has) (goalsBinds q.1) fun s h v hv => by
       simpa [goalsBinds] using h.1.env.bound (List.mem_filter.mp hv).2
     have hb := valArgs_ok hK ((sharedBound fe g).filter q.2.has) (tvars L) fun s h v hv =>
       h.2.2.2.bound (mem_shared (List.mem_filter.mp hv).1)
-    have hab : HoareS (fun s => GroupOk [] s q ∧ (TableOk s ∧ GroupOk pre s (base, fe)) ∧ fe.flatMap (argOf s) = L ∧
+    have hab : HoareS (fun s => GroupOk [] s q ∧ (TableOk s ∧ GroupOk [] s (base, fe)) ∧ fe.flatMap (argOf s) = L ∧
         EnvOk s fe (tvars L)) (valArgs ((sharedBound fe g).filter q.2.has))
         (fun s a => (((∀ t ∈ a, NoFn t) ∧ tvars a ⊆ goalsBinds q.1) ∧ tvars a ⊆ tvars L) ∧
-          GroupOk [] s q ∧ (TableOk s ∧ GroupOk pre s (base, fe)) ∧ fe.flatMap (argOf s) = L ∧ EnvOk s fe (tvars L)) :=
+          GroupOk [] s q ∧ (TableOk s ∧ GroupOk [] s (base, fe)) ∧ fe.flatMap (argOf s) = L ∧ EnvOk s fe (tvars L)) :=
       fun env s hs h => ⟨(ha env s hs h).1, ⟨(ha env s hs h).2, (hb env s hs h).2.2⟩, hK _ _ (pres_valArgs _ env s) h⟩
     refine HoareS.bind hab fun a => ?_
     refine HoareS.bind (HoareS.newDef' (fun s t hg h => And.intro h.1 (hK s t hg h.2)) _ _ fun s h c hc => ?_)
@@ -514,29 +517,29 @@ theorem opOf_ok (F : TS → Prop) : ∀ nd : Node, HoareS F (opOf nd) (fun _ _ =
   | .lit l _ => by unfold opOf; exact HoareS.pure _ fun _ _ => trivial
 
 theorem expr_step {n : Nat} (ih : SOk n) (ihx : XOk n) : XOk (n + 1) := by
-  intro fe pre base e hp
+  intro fe base e
   have two : ∀ (a b : Sparql.Expr) (f : Frontend.Expr → Frontend.Expr → Frontend.Expr),
       (∀ A x y, x.atomsAll A → y.atomsAll A → (f x y).atomsAll A) →
-      HoareS (fun s => TableOk s ∧ GroupOk pre s (base, fe))
-      (do let x ← trExpr n fe pre base a; let y ← trExpr n fe pre base b; pure (f x y))
+      HoareS (fun s => TableOk s ∧ GroupOk [] s (base, fe))
+      (do let x ← trExpr n fe base a; let y ← trExpr n fe base b; pure (f x y))
       (fun s q => q.atomsAll (AtomEnv s fe)) := by
     intro a b f hf
-    refine HoareS.bind (((ihx fe pre base a hp).frame ((pres_translator n).1 _ _ _ _) baseGrows).pre fun s h => ⟨h, h⟩) fun x => ?_
-    refine HoareS.bind (((ihx fe pre base b hp).frame ((pres_translator n).1 _ _ _ _)
-      (F := fun s => x.atomsAll (AtomEnv s fe) ∧ TableOk s ∧ GroupOk pre s (base, fe)) fun s t hg h =>
+    refine HoareS.bind (((ihx fe base a).frame ((pres_translator n).1 _ _ _) baseGrows).pre fun s h => ⟨h, h⟩) fun x => ?_
+    refine HoareS.bind (((ihx fe base b).frame ((pres_translator n).1 _ _ _)
+      (F := fun s => x.atomsAll (AtomEnv s fe) ∧ TableOk s ∧ GroupOk [] s (base, fe)) fun s t hg h =>
         ⟨atomsAll_mono (fun j => AtomEnv.grows hg h.2.2.env) x h.1, baseGrows s t hg h.2⟩).pre fun s h => ⟨h.2, h⟩) fun y =>
       HoareS.pure _ fun s h => hf _ x y h.2.1 h.1
   cases e with
   | or a b => simp only [trExpr]; exact two a b .or fun _ _ _ h1 h2 => ⟨h1, h2⟩
   | and a b => simp only [trExpr]; exact two a b .and fun _ _ _ h1 h2 => ⟨h1, h2⟩
-  | not e => simp only [trExpr]; exact HoareS.bind (ihx fe pre base e hp) fun x => HoareS.pure _ fun s h => h
+  | not e => simp only [trExpr]; exact HoareS.bind (ihx fe base e) fun x => HoareS.pure _ fun s h => h
   | cmp op a b sp =>
     simp only [trExpr]
     exact HoareS.bind (opOf_ok _ a) fun x => HoareS.bind (opOf_ok _ b) fun y => HoareS.pure _ fun s _ => trivial
   | bound v sp =>
     simp only [trExpr]
     exact HoareS.bind ((HoareS.varOf v).pre fun _ _ => trivial) fun x => HoareS.pure _ fun s _ => trivial
-  | «exists» neg g sp => exact trExpr_exists ih fe pre base neg g sp hp
+  | «exists» neg g sp => exact trExpr_exists ih fe base neg g sp
 
 /-! ## Groups -/
 
@@ -550,17 +553,17 @@ theorem lookup_none_of_gone {sub : List (String × Nat)} {v : String} (h : (sub.
     exact absurd this h
 
 /-- One way to bind the maybe-unbound variables of an element. -/
-theorem way_ok {n : Nat} (ihe : EOk n) (fe : FEnv) (own : List String) (pre acc : List Goal) (e : Elt) (aj : Nat)
+theorem way_ok {n : Nat} (ihe : EOk n) (fe : FEnv) (acc : List Goal) (e : Elt) (aj : Nat)
     (test : String → Bool) (c : List (String × Nat) × List Goal)
     (h2 : ∀ g ∈ c.2, ∃ f v b, (v, f) ∈ fe ∧ (f == tt) = false ∧ (b = tt ∨ b = ff) ∧ g = .call Eval.Builtin.eq [f, b]) :
-    HoareS (fun s => TableOk s ∧ GroupOk pre s (acc, fe))
+    HoareS (fun s => TableOk s ∧ GroupOk [] s (acc, fe))
       (do let a ← envArgsSub c.1 fe
           trElt n ((fe.filter fun p => !(c.1.map (·.1)).contains p.1).map fun p => if test p.1 = true then (p.1, tt) else p)
-            own [] (callDef aj a :: c.2) e)
-      (fun s r => GroupOk [] s r ∧ TableOk s ∧ GroupOk pre s (acc, fe)) := by
+            (callDef aj a :: c.2) e)
+      (fun s r => GroupOk [] s r ∧ TableOk s ∧ GroupOk [] s (acc, fe)) := by
   refine HoareS.use fun s0 h0 => ?_
   refine HoareS.bind (envArgsSub_ok baseGrows c.1 fe fun p hp => (h0.2.env p hp).1) fun a => ?_
-  refine ((ihe _ own [] _ e (Cover.nil _)).frame ((pres_translator n).2.1 _ _ _ _ _) baseGrows).pre fun s h => ⟨⟨h.2.1, ?_⟩, h.2⟩
+  refine ((ihe _ _ e).frame ((pres_translator n).2.1 _ _ _) baseGrows).pre fun s h => ⟨⟨h.2.1, ?_⟩, h.2⟩
   obtain ⟨⟨a1, a2⟩, _, g⟩ := h
   have e0 : callDef aj a :: c.2 = [callDef aj a] ++ c.2 := rfl
   have hin : ∀ w ∈ tvars a, w ∈ goalsBinds [] ++ goalsBinds (callDef aj a :: c.2) := fun w hw => by
@@ -588,68 +591,53 @@ theorem way_ok {n : Nat} (ihe : EOk n) (fe : FEnv) (own : List String) (pre acc 
       | true => rw [eq_of_beq hf] at hw; simp [tt, termVars] at hw
       | false => exact hin w (mem_tvars ((a2 q hq).1 hf) hw)
 
-theorem GroupOk.sub {pr pre : List Goal} {s : TS} {r : List Goal × FEnv} (h : GroupOk pr s r)
-    (hs : goalsBinds pr ⊆ goalsBinds pre) : GroupOk pre s r :=
-  ⟨h.cover.mono hs, h.env.mono fun v hv => by
-    simp only [List.mem_append] at hv ⊢; exact hv.imp (hs ·) id⟩
-
-/-- What the loop over the elements of a group keeps: the third component is the goals that
-bind the outside variables, `pre` or nothing. -/
-def EltsInv (pre : List Goal) (s : TS) (r : List Goal × FEnv × List Goal) : Prop :=
-  (Cover [] r.2.2 ∧ goalsBinds r.2.2 ⊆ goalsBinds pre) ∧ TableOk s ∧ GroupOk r.2.2 s (r.1, r.2.1)
-
 theorem elts_step {n : Nat} (ihe : EOk n) (ihx : XOk n) : SOk (n + 1) := by
-  intro fe0 own pre es hp
+  intro fe0 acc0 es
   simp only [trElts]
-  refine HoareS.bind (Q := EltsInv pre) ?_ fun r => ?_
-  · refine HoareS.pre (HoareS.forIn (Inv := EltsInv pre) _ es.zipIdx ([], fe0, pre) ?_)
-      fun s h => And.intro ⟨hp, fun _ h => h⟩ ⟨h.1, ⟨Cover.nil _, by simpa [goalsBinds] using h.2⟩⟩
-    rintro ⟨e, i⟩ _ ⟨acc, fe, pr⟩
+  refine HoareS.bind (Q := fun s (r : List Goal × FEnv) => TableOk s ∧ GroupOk [] s (r.1, r.2)) ?_ fun r => ?_
+  · refine HoareS.forIn (Inv := fun s (r : List Goal × FEnv) => TableOk s ∧ GroupOk [] s (r.1, r.2)) _ es (acc0, fe0) ?_
+    rintro e _ ⟨acc, fe⟩
     dsimp only
     -- an element that is not a filter
-    have main : HoareS (fun s => EltsInv pre s (acc, fe, pr))
+    have main : HoareS (fun s => TableOk s ∧ GroupOk [] s (acc, fe))
         (if List.isEmpty (maybeBefore fe e) = true then do
-            let x ← trElt n fe (own ++ ownVars (List.take i es)) pr acc e
-            pure (ForInStep.yield (x.fst, x.snd, pr))
+            let x ← trElt n fe acc e
+            pure (ForInStep.yield (x.fst, x.snd))
           else do
             let args ← envArgs fe
-            let aj ← newDef [(args, orderGoals (closeWith pr args acc))] args.length
+            let aj ← newDef [(args, orderGoals acc)] args.length
             let ps ← withFresh (maybeBefore fe e)
             let rs ← List.mapM (fun (c : List (String × Nat) × List Goal) => do
                 let a ← envArgsSub c.1 fe
                 trElt n ((fe.filter fun p => !(c.1.map (·.1)).contains p.1).map fun p =>
-                    if (maybeBefore fe e).has p.1 = true then (p.1, tt) else p)
-                  ((own ++ ownVars (List.take i es)).filter fun x => !(c.1.map (·.1)).contains x) [] (callDef aj a :: c.2) e)
+                    if (maybeBefore fe e).has p.1 = true then (p.1, tt) else p) (callDef aj a :: c.2) e)
               (presence ps)
-            let x ← unionCore id [] [] [] rs
-            pure (ForInStep.yield (x.fst, x.snd, [])) : TM (ForInStep (List Goal × FEnv × List Goal)))
-        (fun s r => EltsInv pre s (stepVal r)) := by
-      refine HoareS.use fun s00 h00 => ?_
-      obtain ⟨hpr, hsub⟩ := h00.1
-      refine HoareS.pre (P := fun s => TableOk s ∧ GroupOk pr s (acc, fe)) ?_ fun s h => h.2
+            let x ← unionCore id [] [] rs
+            pure (ForInStep.yield (x.fst, x.snd)) : TM (ForInStep (List Goal × FEnv)))
+        (fun s r => TableOk s ∧ GroupOk [] s ((stepVal r).1, (stepVal r).2)) := by
       split
-      · exact HoareS.bind (((ihe fe _ pr acc e hpr).frame ((pres_translator n).2.1 _ _ _ _ _) baseGrows).pre
-          fun s h => ⟨h, h⟩) fun x => HoareS.pure _ fun s h => ⟨⟨hpr, hsub⟩, h.2.1, h.1⟩
+      · exact HoareS.bind (((ihe fe acc e).frame ((pres_translator n).2.1 _ _ _) baseGrows).pre
+          fun s h => ⟨h, h⟩) fun x => HoareS.pure _ fun s h => ⟨h.2.1, h.1⟩
       · refine HoareS.bind (envArgs_hoare baseGrows fun s h => h.2.env) fun args => ?_
         refine HoareS.bind (HoareS.newDef' (fun s t hg h => And.intro (And.intro h.1.1 (And.intro h.1.2.1 (h.1.2.2.grows hg)))
           (baseGrows s t hg h.2)) _ _ fun s h c hc => ?_) fun aj => ?_
         · simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; subst hc
-          exact ClauseOk.closeWith h.1.1 hpr h.2.2.cover h.1.2.1
+          exact ClauseOk.alone h.1.1 h.2.2.cover h.1.2.1
         refine HoareS.bind ((withFresh_ok baseGrows _).pre fun s h => h.2) fun ps => ?_
         refine HoareS.use fun s0 h0 => ?_
         have hps := h0.1
-        refine HoareS.bind (HoareS.pre (HoareS.mapM' (R := GroupOk []) (F := fun s => TableOk s ∧ GroupOk pr s (acc, fe))
-          (fun b s t hg h => h.grows s t hg) _ (fun c => Preserves.bind (pres_envArgsSub _ _) fun _ => (pres_translator n).2.1 _ _ _ _ _)
+        refine HoareS.bind (HoareS.pre (HoareS.mapM' (R := GroupOk []) (F := fun s => TableOk s ∧ GroupOk [] s (acc, fe))
+          (fun b s t hg h => h.grows s t hg) _ (fun c => Preserves.bind (pres_envArgsSub _ _) fun _ => (pres_translator n).2.1 _ _ _)
           (presence ps) fun c hc => ?_) fun s h => h.2) fun rs => ?_
-        · refine way_ok ihe fe _ pr acc e aj _ c fun g hg => ?_
+        · refine way_ok ihe fe acc e aj _ c fun g hg => ?_
           obtain ⟨q, hq, b, hb, eq⟩ := (presence_ok ps c hc).2 g hg
           obtain ⟨m1, m2⟩ := List.mem_filter.mp (hps q hq)
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at m2
           exact ⟨_, _, b, m1, m2.1, hb, eq⟩
-        · refine HoareS.bind (unionCore_ok (F := fun s => (∀ b ∈ rs, GroupOk [] s b) ∧ TableOk s ∧ GroupOk pr s (acc, fe))
+        · refine HoareS.bind (unionCore_ok (F := fun s => (∀ b ∈ rs, GroupOk [] s b) ∧ TableOk s ∧ GroupOk [] s (acc, fe))
             (fun s t hg h => ⟨fun b hb => (h.1 b hb).grows s t hg, baseGrows s t hg h.2⟩) id
-            ⟨fun _ _ h => h, fun _ _ _ h => h⟩ (Cover.nil _) (Or.inl fun _ h => h) (fun s _ => ⟨Cover.nil _, by simp [EnvOk]⟩)
-            (fun s h => h.1) (Or.inl rfl)) fun x => HoareS.pure _ fun s h => ⟨⟨Cover.nil _, List.nil_subset (goalsBinds pre)⟩, h.2.2.1, h.1⟩
+            ⟨fun _ _ h => h, fun _ _ _ h => h⟩ (Or.inl fun _ h => h) (fun s _ => ⟨Cover.nil _, by simp [EnvOk]⟩)
+            (fun s h => h.1) (Or.inl rfl)) fun x => HoareS.pure _ fun s h => ⟨h.2.2.1, h.1⟩
     cases e with
     | filter x => exact HoareS.pure _ fun s h => h
     | triple s p o => exact main
@@ -657,21 +645,18 @@ theorem elts_step {n : Nat} (ihe : EOk n) (ihx : XOk n) : SOk (n + 1) := by
     | optional g sp => exact main
     | minus g sp => exact main
     | graph nd g sp => exact main
-  · obtain ⟨acc, fe, pr⟩ := r
+  · obtain ⟨acc, fe⟩ := r
     dsimp only
-    refine HoareS.use fun s00 h00 => ?_
-    obtain ⟨hpr, hsub⟩ := h00.1
-    refine HoareS.pre (P := fun s => TableOk s ∧ GroupOk pr s (acc, fe)) ?_ fun s h => h.2
     refine HoareS.bind (Q := fun s (φ : Option Frontend.Expr) => (∀ e, φ = some e → e.atomsAll (AtomEnv s fe)) ∧
-      TableOk s ∧ GroupOk pr s (acc, fe)) ?_ fun φ => ?_
+      TableOk s ∧ GroupOk [] s (acc, fe)) ?_ fun φ => ?_
     · refine HoareS.pre (HoareS.forIn (Inv := fun s (φ : Option Frontend.Expr) => (∀ e, φ = some e → e.atomsAll (AtomEnv s fe)) ∧
-        TableOk s ∧ GroupOk pr s (acc, fe)) _ es none ?_) fun s h => And.intro (by simp) h
+        TableOk s ∧ GroupOk [] s (acc, fe)) _ es none ?_) fun s h => And.intro (by simp) h
       intro e _ φ
       cases e with
       | filter x =>
         dsimp only
-        refine HoareS.bind (((ihx fe pr acc x hpr).frame ((pres_translator n).1 _ _ _ _)
-          (F := fun s => (∀ e, φ = some e → e.atomsAll (AtomEnv s fe)) ∧ TableOk s ∧ GroupOk pr s (acc, fe))
+        refine HoareS.bind (((ihx fe acc x).frame ((pres_translator n).1 _ _ _)
+          (F := fun s => (∀ e, φ = some e → e.atomsAll (AtomEnv s fe)) ∧ TableOk s ∧ GroupOk [] s (acc, fe))
           fun s t hg h => ⟨fun e he => atomsAll_mono (fun j => AtomEnv.grows hg h.2.2.env) e (h.1 e he), baseGrows s t hg h.2⟩).pre
           fun s h => ⟨h.2, h⟩) fun y => HoareS.pure _ fun s h => ⟨fun e he => ?_, h.2.2⟩
         cases φ with
@@ -682,8 +667,8 @@ theorem elts_step {n : Nat} (ihe : EOk n) (ihx : XOk n) : SOk (n + 1) := by
       | optional g sp => exact HoareS.pure _ fun s h => h
       | minus g sp => exact HoareS.pure _ fun s h => h
       | graph nd g sp => exact HoareS.pure _ fun s h => h
-    · refine HoareS.bind (Q := fun s gs => GroupOk pr s (gs, fe)) (fun env s hs h => ?_) fun gs => HoareS.pure _ fun s h => (h.sub hsub).order
-      obtain ⟨h1, h2, h3⟩ := finishFilter_ok hpr h.2.2.cover φ env s hs h.2.2.env h.2.1 h.1
+    · refine HoareS.bind (Q := fun s gs => GroupOk [] s (gs, fe)) (fun env s hs h => ?_) fun gs => HoareS.pure _ fun s h => h.order
+      obtain ⟨h1, h2, h3⟩ := finishFilter_ok (Cover.nil _) h.2.2.cover φ env s hs h.2.2.env h.2.1 h.1
       exact ⟨h1, h2, h3⟩
 
 /-! ## The translator -/
@@ -691,10 +676,10 @@ theorem elts_step {n : Nat} (ihe : EOk n) (ihx : XOk n) : SOk (n + 1) := by
 /-- Every filter, element and group the translator makes is covered, whatever the fuel. -/
 theorem translator_ok : ∀ n, XOk n ∧ EOk n ∧ SOk n
   | 0 => by
-    refine ⟨fun fe pre base e hp => ?_, fun fe own pre acc e hp => ?_, fun fe own pre es hp => ?_⟩
+    refine ⟨fun fe base e => ?_, fun fe acc e => ?_, fun fe acc es => ?_⟩
     · rw [trExpr]; exact HoareS.pure _ fun s _ => trivial
     · rw [trElt]; exact HoareS.pure _ fun s h => h.2.add (Cover.failG _)
-    · rw [trElts]; exact HoareS.pure _ fun s h => ⟨Cover.failG _, h.2.mono (by simp)⟩
+    · rw [trElts]; exact HoareS.pure _ fun s h => h.2.add (Cover.failG _)
   | n + 1 =>
     have ⟨hx, he, hs⟩ := translator_ok n
     ⟨expr_step hs hx, elt_step hs, elts_step he hx⟩
@@ -702,8 +687,8 @@ theorem translator_ok : ∀ n, XOk n ∧ EOk n ∧ SOk n
 /-- The definitions of a query's pattern are all fine: each head and body lowers, the body is
 ordered safe and binds the head. -/
 theorem trElts_query_ok (n : Nat) (env : Env) (es : List Elt) :
-    DefsOk (((trElts n [] [] [] es).run env).run {}).2 ∧
-    GroupOk [] (((trElts n [] [] [] es).run env).run {}).2 (((trElts n [] [] [] es).run env).run {}).1 :=
-  (translator_ok n).2.2 [] [] [] es (Cover.nil _) env {} (by intro d hd; simp at hd) ⟨by simp [TableOk], by simp [EnvOk]⟩
+    DefsOk (((trElts n [] [] es).run env).run {}).2 ∧
+    GroupOk [] (((trElts n [] [] es).run env).run {}).2 (((trElts n [] [] es).run env).run {}).1 :=
+  (translator_ok n).2.2 [] [] es env {} (by intro d hd; simp at hd) ⟨by simp [TableOk], GroupOk.nil _⟩
 
 end Metastrudel.Frontend.Sparql

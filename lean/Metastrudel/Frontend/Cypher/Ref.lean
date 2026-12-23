@@ -30,8 +30,8 @@ structure Ctx where
   pg : PropertyGraph
 
 def nameOf (c : Ctx) (s : String) : Option Id :=
-  match resolveName c.nt s with
-  | .ok (x, _) => some x
+  match resolveIri c.nt s with
+  | .ok x => some x
   | .error _ => none
 
 /-- A key or type `q` matches a declared type `t` when `t` is `q` or a subtype of it. -/
@@ -109,8 +109,8 @@ def expandAccesses (c : Ctx) (G : List Sol) (as : List (String × String)) : Lis
   as.eraseDups.foldl (fun G' (v, k) => G'.flatMap fun μ => expandAccess c μ v k) G
 
 def operandVal (c : Ctx) (μ : Sol) : Operand → Option Term
-  | .var v => (μ.lookup v.name).join
-  | .prop v k => (μ.lookup (propKey v.name k.name)).join
+  | .var v => (μ.lookup (varKey v.name)).join
+  | .prop v k => (μ.lookup (propKey (varKey v.name) k.name)).join
   | .lit l _ => (litOf l).map .val
 
 /-- A `WHERE` expression under `μ` (its property accesses already expanded). -/
@@ -146,14 +146,13 @@ def boundNames (s : Single) : List String :=
 /-- The rows of one part of a query, before `DISTINCT` and the modifiers. -/
 def evalSingle (c : Ctx) (s : Single) : List ResultRow :=
   let G := s.clauses.foldl (evalClause c) [[]]
-  let accesses := (s.items.flatMap fun i => match i.e with | .prop v k => [(v.name, k.name)] | _ => []) ++
-    (s.order.flatMap fun k => match k.e with | .prop v key => [(v.name, key.name)] | _ => [])
+  let accesses := (s.items.flatMap (operandAccess ·.e)) ++ s.order.flatMap (operandAccess ·.e)
   let G' := expandAccesses c G accesses
   let keys : List String :=
     if s.star then (boundNames s).filter fun v => !Sparql.isBlank v
     else s.items.map fun i => match i.e with
-      | .var v => v.name
-      | .prop v k => propKey v.name k.name
+      | .var v => varKey v.name
+      | .prop v k => propKey (varKey v.name) k.name
       | .lit .. => ""
   G'.map fun μ => keys.map fun k => (μ.lookup k).join
 

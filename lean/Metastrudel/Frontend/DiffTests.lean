@@ -190,6 +190,41 @@ def agreesInGraphs (rows : Bool) (src : String) : Bool :=
 #guard agreesInGraphs false
   "SELECT * WHERE { ?x ms:age ?y FILTER NOT EXISTS { GRAPH ?g { { ?x ms:friend ?y } UNION { ?x ms:knows ?z } } } }"
 
+-- The patterns of an optional part are evaluated alone and then joined, so a variable that a
+-- `UNION` in it leaves unbound does not take its outside value before a nested `OPTIONAL` is tried.
+-- In an `EXISTS` group an optional part stays when a later pattern uses what it may bind first.
+-- @tg: verifies:: [[openspec:frontends#SPARQL semantic preservation]] {level: differential}
+-- @tg: verifies:: [[openspec:frontends#Existence patterns#Optional inside EXISTS is kept when a later pattern reads it]] {level: differential}
+#guard [ "SELECT * WHERE { ?x ms:knows ?w OPTIONAL { { ?w ms:age ?y } UNION { ?x ms:age ?u } OPTIONAL { ?w ms:knows ?t } } }",
+         "SELECT * WHERE { ?z ms:knows ?w OPTIONAL { { ?w ms:knows ?y } UNION { ?z ms:knows ?w } OPTIONAL { ?y ms:knows ?t } } }",
+         "SELECT * WHERE { ?q ms:age ?v FILTER EXISTS { { ?q ms:age ?b } UNION { ?q ms:knows ?y } OPTIONAL { ?y ms:knows ?q } ?y ms:age ?b } }",
+         "SELECT * WHERE { ?q ms:age ?v FILTER NOT EXISTS { { ?q ms:age ?b } UNION { ?q ms:knows ?y } OPTIONAL { ?y ms:knows ?q } ?y ms:age ?b } }" ].all
+  (agreesInGraphs true)
+
+-- `q.here` names the scope, not an Element, so neither language has a word for it.
+-- @tg: verifies:: [[openspec:frontends#IRIs denote Elements]]
+#guard [idIri Eval.Builtin.here, namePrefix ++ "q.here"].all fun s =>
+  (match Sparql.check env ("SELECT * WHERE { ?x ms:age ?y FILTER(?x != <" ++ s ++ ">) }") with
+    | .error e => e.kind == .unknownName | .ok _ => false) &&
+  (match Cypher.check { nt } ("MATCH (a)-[:`" ++ s ++ "`]->(b) RETURN a") with
+    | .error e => e.kind == .unknownName | .ok _ => false)
+
+-- A Cypher name in backticks may be a literal id; it means the same as the name of that Element.
+-- @tg: verifies:: [[openspec:frontends#Names resolve to one Element]]
+#guard
+  let compile (src : String) := match Cypher.check { nt } src with
+    | .error _ => none
+    | .ok q => (Cypher.translate blake3 home { nt } q).toOption.map Compiled.entry
+  let byId := compile ("MATCH (a:`" ++ idIri person ++ "`)-[:`" ++ idIri knowsT ++ "`]->(b) RETURN a, b")
+  byId.isSome && byId == compile "MATCH (a:Person)-[:knows]->(b) RETURN a, b"
+
+-- Two paths from the same written subject (`;` and `,`) go through nodes of their own.
+-- @tg: verifies:: [[openspec:frontends#Property paths expand into patterns]] {level: differential}
+#guard [ "SELECT * WHERE { ?x ms:knows/ms:age ?y ; ms:friend/^ms:knows ?z }",
+         "SELECT * WHERE { ?x ms:knows/ms:age ?y , ?w ; ms:friend/^ms:knows ?z }",
+         "SELECT * WHERE { ?x ms:knows/ms:age ?y FILTER EXISTS { ?x ms:friend/^ms:knows ?z ; ms:knows/ms:age ?y } }" ].all
+  (agreesInGraphs true)
+
 -- A variable a `UNION` branch leaves unbound joins with whatever binds it before or after.
 -- @tg: verifies:: [[openspec:frontends#SPARQL semantic preservation]] {level: differential}
 #guard [ "SELECT * WHERE { { ?x ms:age ?w } UNION { ?y ms:name ?w } OPTIONAL { ?x ms:knows ?u } }",
@@ -241,9 +276,14 @@ def cypherQueries : List String := [
   "MATCH (p:Person) OPTIONAL MATCH (p)-[:knows]->(q) RETURN p, q.name",
   "MATCH (p:Person) RETURN p UNION MATCH (p:Person) RETURN p",
   "MATCH (a:Person)-[:friend]->(b) RETURN a, b",
-  "MATCH (a)-->(b)<--(c) RETURN a, c"]
+  "MATCH (a)-->(b)<--(c) RETURN a, c",
+  -- a quoted name that looks like an internal key
+  "MATCH (a:Person)-[:knows]->(`a\x01age`) RETURN a, a.age",
+  "MATCH (`_:1.35`:Person)-[:knows]->() RETURN *"]
 
 -- @tg: verifies:: [[openspec:frontends#Cypher semantic preservation]] {level: differential}
 #guard cypherQueries.all cypherAgrees
+#guard (cypherCompare "MATCH (a:Person)-[:knows]->(`a\x01age`) RETURN a, a.age").map (·.1) ==
+  (cypherCompare "MATCH (a:Person)-[:knows]->(b) RETURN a, a.age").map (·.1)
 
 end Metastrudel.Frontend.DiffTests

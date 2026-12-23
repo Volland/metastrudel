@@ -284,9 +284,9 @@ theorem filterFe_ren (p q : String × QTerm → Bool) (h : ∀ x, p (r x.1, x.2)
     (fe.ren r).filter p = FEnv.ren r (fe.filter q) := by
   unfold FEnv.ren; rw [List.filter_map]; congr 2; funext x; exact h x
 
-theorem com_unionClauses (wrap : List Goal → List Goal) (d : Bool) (fe : FEnv) (pre acc : List Goal)
+theorem com_unionClauses (wrap : List Goal → List Goal) (d : Bool) (fe : FEnv) (acc : List Goal)
     (hd : List QTerm) (b : List Goal × FEnv) :
-    Com r id (unionClauses wrap d fe pre acc hd b) (unionClauses wrap d (fe.ren r) pre acc hd (resRen r b)) := by
+    Com r id (unionClauses wrap d fe acc hd b) (unionClauses wrap d (fe.ren r) acc hd (resRen r b)) := by
   unfold unionClauses
   have e : (if d = true then (resRen r b).2.filter fun p => (fe.ren r).has p.1 && !(p.2 == tt) else []) =
       FEnv.ren r (if d = true then b.2.filter fun p => fe.has p.1 && !(p.2 == tt) else []) := by
@@ -301,16 +301,16 @@ theorem com_unionClauses (wrap : List Goal → List Goal) (d : Bool) (fe : FEnv)
   have := Com.mapM (r := r) (fun c : List (String × Nat) × List Goal => (subRen r c.1, c.2)) (id : List QTerm × List Goal → _)
     (k := fun c => do
       let args ← envArgsSub c.1 b.2
-      return (hd, orderGoals (closeWith pre hd (acc ++ wrap [callDef j args] ++ c.2))))
+      return (hd, orderGoals (acc ++ wrap [callDef j args] ++ c.2)))
     (k' := fun c => do
       let args ← envArgsSub c.1 (b.2.ren r)
-      return (hd, orderGoals (closeWith pre hd (acc ++ wrap [callDef j args] ++ c.2))))
+      return (hd, orderGoals (acc ++ wrap [callDef j args] ++ c.2)))
     (presence ps) fun c _ => Com.bind (com_envArgsSub hr c.1 b.2) fun x => Com.pure _ rfl
   rw [List.map_id_fun] at this
   exact this
 
-theorem com_unionCore (wrap : List Goal → List Goal) (fe : FEnv) (pre acc : List Goal) (rs : List (List Goal × FEnv)) :
-    Com r (resRen r) (unionCore wrap fe pre acc rs) (unionCore wrap (fe.ren r) pre acc (rs.map (resRen r))) := by
+theorem com_unionCore (wrap : List Goal → List Goal) (fe : FEnv) (acc : List Goal) (rs : List (List Goal × FEnv)) :
+    Com r (resRen r) (unionCore wrap fe acc rs) (unionCore wrap (fe.ren r) acc (rs.map (resRen r))) := by
   unfold unionCore
   have e1 : ((rs.map (resRen r)).flatMap fun p => p.2.map (·.1)).eraseDups =
       ((rs.flatMap fun p => p.2.map (·.1)).eraseDups).map r := by
@@ -336,14 +336,14 @@ theorem com_unionCore (wrap : List Goal → List Goal) (fe : FEnv) (pre acc : Li
       (do let p ← unionArgs fe flagged newVs sArgs
           let cls ← ForIn.forIn rs ([] : List (List QTerm × List Goal)) fun b cls => do
             let hd ← unionHead b.2 flagged newVs sArgs
-            let c ← unionClauses wrap d fe pre acc hd b
+            let c ← unionClauses wrap d fe acc hd b
             pure (ForInStep.yield (cls ++ c))
           let j ← newDef cls p.1.length
           pure ((if d = true then [] else acc) ++ [callDef j p.1], p.2))
       (do let p ← unionArgs (fe.ren r) (flagged.map r) (newVs.map r) sArgs
           let cls ← ForIn.forIn (rs.map (resRen r)) ([] : List (List QTerm × List Goal)) fun b cls => do
             let hd ← unionHead b.2 (flagged.map r) (newVs.map r) sArgs
-            let c ← unionClauses wrap d (fe.ren r) pre acc hd b
+            let c ← unionClauses wrap d (fe.ren r) acc hd b
             pure (ForInStep.yield (cls ++ c))
           let j ← newDef cls p.1.length
           pure ((if d = true then [] else acc) ++ [callDef j p.1], p.2)) := fun sArgs => by
@@ -351,10 +351,25 @@ theorem com_unionCore (wrap : List Goal → List Goal) (fe : FEnv) (pre acc : Li
     refine Com.bind (f := id) (Com.forIn (resRen r) id rs [] fun b _ cls => ?_) fun cls =>
       Com.bind (Com.newDef _ _) fun j => Com.pure _ rfl
     exact Com.bind (com_unionHead hr b.2 flagged newVs sArgs) fun hd =>
-      Com.bind (com_unionClauses hr wrap d fe pre acc hd b) fun c => Com.pure _ rfl
+      Com.bind (com_unionClauses hr wrap d fe acc hd b) fun c => Com.pure _ rfl
   cases d with
   | true => exact Com.bind (com_envArgs hr fe) fun l => rest l
   | false => exact Com.bind (f := id) (Com.pure _ rfl) fun l => rest l
+
+theorem com_joinLeft (fe : FEnv) (left : Goal) (q : List Goal × FEnv) :
+    Com r (resRen r) (joinLeft fe left q) (joinLeft (fe.ren r) left (resRen r q)) := by
+  have h1 : (resRen r q).2.all (fun p => p.2 == tt || !(fe.ren r).has p.1) = q.2.all fun p => p.2 == tt || !fe.has p.1 := by
+    simp only [resRen, FEnv.ren, List.all_map]
+    congr 1; funext p
+    have := has_ren hr.inj fe p.1
+    simp only [FEnv.ren] at this
+    simp only [Function.comp, this]
+  have h2 : (resRen r q).2.filter (fun p => !(fe.ren r).has p.1) = FEnv.ren r (q.2.filter fun p => !fe.has p.1) :=
+    filterFe_ren _ _ (fun x => by simp only [has_ren hr.inj]) q.2
+  unfold joinLeft
+  rw [h1, h2]
+  refine Com.ite Iff.rfl (Com.pure _ ?_) (com_unionCore hr id fe [left] [q])
+  simp only [resRen, ren_append]
 end leaves
 
 end Metastrudel.Frontend.Sparql

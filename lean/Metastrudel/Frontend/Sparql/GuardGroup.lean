@@ -285,6 +285,8 @@ structure GI (w : W) (pre acc : List Goal) (fe : FEnv) : Prop where
   cov : ∀ v b x, List.lookup v fe = some (.var b) → Named w v x →
     (x ∈ gvars acc → Carries w.sig acc b x) ∧ (Carries w.sig acc b x ∨ Carries w.sig pre b x)
 
+theorem GI.nil {w : W} : GI w [] [] [] := ⟨FeOk.nil w, On.nil, On.nil, Vs.nil, Vs.nil, by intro v b x h; simp at h⟩
+
 theorem GI.le {w w' : W} (hw : w.Ok) (hw' : w'.Ok) (h : W.Le w w') {pre acc : List Goal} {fe : FEnv} (g : GI w pre acc fe) :
     GI w' pre acc fe where
   eo := g.eo.le hw hw' h
@@ -332,8 +334,10 @@ theorem callLit_okAfter (p : Id) (as : List DTerm) (B B' : List Nat) (h : Lit.ok
     · cases h
   have call : Lit.okAfter B (.call p as) = some B' → ∀ x ∈ B', x ∈ B ∨ x ∈ as.flatMap DTerm.vars := by
     intro h x hx
-    simp only [Lit.okAfter, Option.some.injEq] at h
-    subst h; exact List.mem_append.mp hx
+    simp only [Lit.okAfter] at h
+    split at h
+    · cases h
+    · cases h; exact List.mem_append.mp hx
   unfold callLit at h
   dsimp only at h
   repeat' split at h
@@ -482,6 +486,8 @@ theorem GI.done {w : W} {pre acc : List Goal} {fe : FEnv} (g : GI w pre acc fe) 
   on := g.on.mono (fun _ _ h => h) (sub_right _ _) fun _ _ => rfl
   vs := g.vs
   cov := fun v b x h1 h2 => (g.cov v b x h1 h2).2.elim (·.mono (fun _ _ h => h) (sub_right _ _)) (·.mono (fun _ _ h => h) (sub_left _ _))
+
+theorem GR.nilOn {w : W} {gs : List Goal} {fe : FEnv} (r : GR w [] gs fe) : On w.sig (kap w fe) gs gs := r.on
 
 theorem Run.envArgs {w : W} (hw : w.Ok) {fe : FEnv} (h : FeOk w fe) :
     Run env w (envArgs fe) fun w1 a => w1 = w ∧ a = (pairs w.s fe).map (·.2) := by

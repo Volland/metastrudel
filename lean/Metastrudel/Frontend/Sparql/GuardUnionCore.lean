@@ -50,7 +50,6 @@ theorem NoMb.of {w : W} {fe feR : FEnv} (hc : ∀ v f, feR.has v = true → List
     (h : Vs w feR Y) : NoMb w fe Y := fun x hx v b n l => by
   have := hc v _ ((h x hx).2 v n) l; simp [tt] at this
 
-theorem GR.nilOn {w : W} {gs : List Goal} {fe : FEnv} (r : GR w [] gs fe) : On w.sig (kap w fe) gs gs := r.on
 
 theorem Fits.head {w : W} (hw : w.Ok) {gs : List Goal} {fe : FEnv} (r : GR w [] gs fe) :
     ClauseG w.sig ((pairs w.s fe).map (·.1)) ((pairs w.s fe).map (·.2)) (orderGoals gs) :=
@@ -58,20 +57,20 @@ theorem Fits.head {w : W} (hw : w.Ok) {gs : List Goal} {fe : FEnv} (r : GR w [] 
 
 /-! ## The clauses of a branch -/
 
-theorem Run.unionClauses {w : W} (hw : w.Ok) {wrap : List Goal → List Goal} {d : Bool} {fe : FEnv} {pre acc : List Goal}
-    {r : List Goal × FEnv} (g : GI w pre acc fe) (gr : GR w [] r.1 r.2) (hwr : ScopeOk w fe wrap) {N : Nat} {flagged : List String} {L : UL}
+theorem Run.unionClauses {w : W} (hw : w.Ok) {wrap : List Goal → List Goal} {d : Bool} {fe : FEnv} {acc : List Goal}
+    {r : List Goal × FEnv} (g : GI w [] acc fe) (gr : GR w [] r.1 r.2) (hwr : ScopeOk w fe wrap) {N : Nat} {flagged : List String} {L : UL}
     (hL : ULOk w N fe flagged L) (hN : ∀ v b, List.lookup v fe = some (.var b) → b < N)
     (hc : ∀ v f, r.2.has v = true → List.lookup v fe = some f → f = tt)
     (hd0 : d = false → ∀ v, fe.has v = true → r.2.has v = true → List.lookup v r.2 = some tt)
     (unf : ∀ e ∈ L, flagged.contains e.1 = false → List.lookup e.1 (fe ++ r.2) = some tt)
     {z0 : List (Pos × QTerm)} (h0 : z0 = if d then pairs w.s fe else []) {hd : List QTerm}
     (ehd : hd = z0.map (·.2) ++ (L.flatMap (hdZ r.2)).map (·.2)) :
-    Run env w (unionClauses wrap d fe pre acc hd r) fun w1 cs => ∀ c ∈ cs, ClauseG w1.sig ((z0 ++ L.flatMap outZ).map (·.1)) c.1 c.2 := by
+    Run env w (unionClauses wrap d fe acc hd r) fun w1 cs => ∀ c ∈ cs, ClauseG w1.sig ((z0 ++ L.flatMap outZ).map (·.1)) c.1 c.2 := by
   have he : Ext fe (fe ++ r.2) := Ext.append _ _
   have hr := gr.eo
   -- the goals of the left side in a body `acc ++ Y`
   have cv : ∀ w1, w1.Ok → W.Le w w1 → ∀ Y, NoMb w1 fe Y → ∀ v b x, List.lookup v fe = some (.var b) → Named w1 v x →
-      (x ∈ gvars (acc ++ Y) → Carries w1.sig (acc ++ Y) b x) ∧ (Carries w1.sig (acc ++ Y) b x ∨ Carries w1.sig pre b x) := by
+      (x ∈ gvars (acc ++ Y) → Carries w1.sig (acc ++ Y) b x) ∧ (Carries w1.sig (acc ++ Y) b x ∨ Carries w1.sig [] b x) := by
     intro w1 h1 le1 Y hY v b x l n
     obtain ⟨c1, c2⟩ := (g.le hw h1 le1).cov v b x l n
     refine ⟨fun m => ?_, c2.imp (·.mono (fun _ _ h => h) (sub_left _ _)) (fun h => h)⟩
@@ -115,9 +114,9 @@ theorem Run.unionClauses {w : W} (hw : w.Ok) {wrap : List Goal → List Goal} {d
     have nW : NoMb w fe (wrap r.1) := NoMb.wrap hw hwr (NoMb.of hc gr.vs)
     cases d with
     | false =>
-      exact branch_clause hw g.eo hr hL hN unf g.onp g.vsp oW (fun e he b _ l => cW _ _ _ l (hL.name e he)) (Or.inl h0) ehd
+      exact branch_clause' hw g.eo hr hL hN unf g.onp g.vsp oW (fun e he b _ l => cW _ _ _ l (hL.name e he)) (Or.inl h0) ehd
     | true =>
-      refine branch_clause hw g.eo hr hL hN unf g.onp g.vsp ?_ (fun e he b _ l => (cW _ _ _ l (hL.name e he)).mono (fun _ _ h => h) (sub_right _ _))
+      refine branch_clause' hw g.eo hr hL hN unf g.onp g.vsp ?_ (fun e he b _ l => (cW _ _ _ l (hL.name e he)).mono (fun _ _ h => h) (sub_right _ _))
         (Or.inr ⟨h0, cv w hw (W.Le.refl w) _ nW⟩) ehd
       exact (g.on.up hw hw (W.Le.refl w) he g.vs (sub_left _ _)).append (oW.mono (fun _ _ h => h) (sub_right _ _) fun _ _ => rfl)
   · -- a clause per way
@@ -208,7 +207,7 @@ theorem Run.unionClauses {w : W} (hw : w.Ok) {wrap : List Goal → List Goal} {d
       obtain ⟨_, _, b, e, k⟩ := inMb p.1 p.2 hp; exact ⟨b, e, k.le hw h3 le03⟩) hps3 hy X
     have nY : NoMb w3 fe (wrap [callDef rj ((subPairs w3.s sub r.2).map (·.2))] ++ gs) :=
       (NoMb.wrap h3 hwr3 (NoMb.of hc vc)).append (NoMb.of hc (wt r.2).2)
-    refine branch_clause h3 g3.eo hr3 hL3 hN unf g3.onp g3.vsp ?_ (fun e he b l0 l => ?_)
+    refine branch_clause' h3 g3.eo hr3 hL3 hN unf g3.onp g3.vsp ?_ (fun e he b l0 l => ?_)
       (Or.inr ⟨by rw [h0, pairs_le le03 g.eo], ?_⟩) ehd
     · have o1 := g3.on.up h3 h3 (W.Le.refl _) he g3.vs (b := X) (by rw [← hX, List.append_assoc]; exact sub_left _ _)
       have := (o1.append (hwr3.on h3 he oc)).append (wt (fe ++ r.2)).1
@@ -282,11 +281,11 @@ structure UP (w0 w : W) (pre : List Goal) (fe : FEnv) (rs : List (List Goal × F
   tot : ∀ r ∈ rs, ∀ v, r.2.has v = true → q.2.has v = true
   back : ∀ v, List.lookup v q.2 = some tt → List.lookup v fe = some tt ∨ ∀ r ∈ rs, List.lookup v r.2 = some tt
 
-theorem unionCore_guard {w0 w : W} (hw : w.Ok) (h00 : w0.s.next ≤ w.s.next) {wrap : List Goal → List Goal} {fe : FEnv} {pre acc : List Goal}
-    {rs : List (List Goal × FEnv)} (g : GI w pre acc fe) (gr : ∀ r ∈ rs, GR w [] r.1 r.2) (hwr : ScopeOk w fe wrap)
+theorem unionCore_guard {w0 w : W} (hw : w.Ok) (h00 : w0.s.next ≤ w.s.next) {wrap : List Goal → List Goal} {fe : FEnv} {acc : List Goal}
+    {rs : List (List Goal × FEnv)} (g : GI w [] acc fe) (gr : ∀ r ∈ rs, GR w [] r.1 r.2) (hwr : ScopeOk w fe wrap)
     {cert scope : List String} (hne : ∀ v ∈ cert, rs ≠ []) (hs : ∀ r ∈ rs, ∀ v, r.2.has v = true → v ∈ scope) (hc : Clear fe scope)
     (hcert : ∀ v ∈ cert, ∀ r ∈ rs, List.lookup v r.2 = some tt) :
-    Run env w (unionCore wrap fe pre acc rs) fun w1 q => UP w0 w1 pre fe rs cert scope q := by
+    Run env w (unionCore wrap fe acc rs) fun w1 q => UP w0 w1 [] fe rs cert scope q := by
   unfold Sparql.unionCore
   dsimp only
   generalize hvs : (rs.flatMap fun r => r.2.map (·.1)).eraseDups = vs

@@ -202,6 +202,11 @@ theorem ClauseOk.of_cover {args : List QTerm} {gs : List Goal} (ha : ∀ t ∈ a
   obtain ⟨B', h3, _, h5⟩ := h.gok [] (by simp)
   exact ⟨as, B', h1, h3, fun v hm => h5 (hv (h2 ▸ hm))⟩
 
+/-- A definition whose goals need nothing from outside. -/
+theorem ClauseOk.alone {gs : List Goal} {args : List QTerm} (ha : ∀ t ∈ args, NoFn t) (h : Cover (goalsBinds []) gs)
+    (hv : tvars args ⊆ goalsBinds [] ++ goalsBinds gs) : ClauseOk (args, orderGoals gs) :=
+  ClauseOk.of_cover ha h hv
+
 /-- Every definition the translator closes is fine: its goals stand alone, or `pre` binds
 what they need from outside. -/
 theorem ClauseOk.closeWith {pre gs : List Goal} {args : List QTerm} (ha : ∀ t ∈ args, NoFn t)

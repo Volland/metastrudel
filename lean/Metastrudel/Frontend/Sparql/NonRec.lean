@@ -183,7 +183,7 @@ theorem nameDefs_nonrecursive (H : Bytes → Bytes) (h : Id) (display : List (Na
 /-- A successful translation is not recursive, so no negation is part of a cycle. -/
 theorem sparql_translate_nonrecursive (H : Bytes → Bytes) (h : Id) (env : Env) (q : Sparql.Query) (c : Compiled)
     (hc : translate H h env q = .ok c) : NonRecursive c.program.clauses := by
-  have key := query_defs_ok (fuelOf q) env q env {} (by intro d hd; simp at hd) ⟨by simp [TableOk], by simp [EnvOk]⟩
+  have key := query_defs_ok (fuelOf q) env q env {} (by intro d hd; simp at hd) ⟨by simp [TableOk], GroupOk.nil _⟩
   unfold translate at hc
   simp only [run_bind, run_get, run_pure] at hc key
   split at hc

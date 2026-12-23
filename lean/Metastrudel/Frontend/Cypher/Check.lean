@@ -95,7 +95,7 @@ def litFault (l : LitForm) (sp : Span) : List FrontendError :=
 /-! ## Phase 4: names -/
 
 def nameFault (env : Env) (i : Ident) : List FrontendError :=
-  match resolveName env.nt i.name with
+  match resolveIri env.nt i.name with
   | .ok _ => []
   | .error f => [{ lang := .cypher, kind := f.kind, span := i.span, subject := some i.name,
                    message := s!"name {i.name}" }]
@@ -103,8 +103,8 @@ def nameFault (env : Env) (i : Ident) : List FrontendError :=
 def leafNameFaults (env : Env) : NameLeaf → List FrontendError
   | .other i => nameFault env i
   | .label i =>
-    match resolveName env.nt i.name with
-    | .ok (x, _) =>
+    match resolveIri env.nt i.name with
+    | .ok x =>
       if env.isValueClass x then
         [{ lang := .cypher, kind := .valueClass, span := i.span, subject := some i.name,
            message := s!"value class {i.name}" }]

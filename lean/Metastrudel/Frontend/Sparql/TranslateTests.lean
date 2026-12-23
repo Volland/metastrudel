@@ -120,6 +120,14 @@ def ordered (c : Compiled) : Bool :=
 #guard (okOf (PFX ++ "ASK { ms:alice a ms:Person FILTER EXISTS { ms:alice ms:age ?a OPTIONAL { ?a ms:unit ?u } } }")).all fun c =>
   let aux := c.program.clauses.filter fun cl => cl.pred != c.entry
   aux.length == 1 && aux.all fun cl => cl.body.length == 1
+
+-- @tg: verifies:: [[openspec:frontends#Existence patterns#Optional inside EXISTS is kept when a later pattern reads it]] {level: unit}
+-- An optional part a later pattern of the EXISTS group reads is kept: without it the program is another one.
+#guard
+  let q := fun opt => PFX ++ "SELECT * WHERE { ?q ms:age ?v FILTER EXISTS { { ?q ms:age ?b } UNION { ?q ms:knows ?y } " ++ opt ++ " ?y ms:age ?b } }"
+  match okOf (q "OPTIONAL { ?y ms:knows ?q }"), okOf (q "") with
+  | some a, some b => a.program.clauses.length > b.program.clauses.length
+  | _, _ => false
 -- and kept when a filter of the group mentions its variable.
 #guard ((okOf (PFX ++ "ASK { ms:alice a ms:Person FILTER EXISTS { ms:alice ms:age ?a OPTIONAL { ?a ms:unit ?u } FILTER(!BOUND(?u)) } }")).map
     fun c => c.program.clauses.length).getD 0 > 2

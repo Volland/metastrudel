@@ -112,6 +112,14 @@ import Metastrudel.Frontend.Sparql.Ref
 import Metastrudel.Frontend.Sparql.RefTests
 import Metastrudel.Frontend.Cypher.RefTests
 import Metastrudel.Frontend.Cypher.Ref
+import Metastrudel.Frontend.Cypher.CoverPath
+import Metastrudel.Frontend.Cypher.CoverQuery
+import Metastrudel.Frontend.Cypher.RenameKey
+import Metastrudel.Frontend.Cypher.Rename
+import Metastrudel.Frontend.Cypher.GuardPath
+import Metastrudel.Frontend.Cypher.GuardClause
+import Metastrudel.Frontend.Cypher.GuardQuery
+import Metastrudel.Frontend.Cypher.GuardTests
 import Metastrudel.Frontend.DiffTests
 import Metastrudel.Frontend.Bridge
 import Metastrudel.Frontend.EvalRef
@@ -158,4 +166,14 @@ import Metastrudel.Cert.Edb
 import Metastrudel.Elpi.LF
 import Metastrudel.Cert.Check
 import Metastrudel.Cert.CheckTests
+import Metastrudel.Datalog.Supported
+import Metastrudel.Datalog.Sat
+import Metastrudel.Datalog.Program
+import Metastrudel.Frontend.Sparql.Sem
+import Metastrudel.Frontend.Sparql.SemName
+import Metastrudel.Frontend.Sparql.SemProgram
+import Metastrudel.Frontend.Sparql.SemDefs
+import Metastrudel.Frontend.Sparql.SemCall
+import Metastrudel.Frontend.Sparql.SemPath
+import Metastrudel.Frontend.Sparql.SemSol
 

@@ -398,7 +398,7 @@ theorem nameDefs_guarded (H : Bytes → Bytes) (h : Id) (display : List (Nat × 
         have exy : x.2 = y.2 := hc x hx y (List.mem_of_getElem? hy) e.symm
         obtain ⟨pd, ids', g1, g2, g3⟩ := named_get H h _ _ j y hy
         rw [Array.getElem?_toList] at g1
-        have g := (hw.defs j pd g1).2
+        have g : ∀ c ∈ pd.clauses, ClauseG w.sig (w.Sg j) c.1 c.2 := fun c hc => ((hw.defs j pd g1).2 c hc).mono W.sigTo_sig
         rw [d.2] at g
         rw [exy, g2] at hab
         exact canonDef_guard near' (by simpa using g3) g ab hab

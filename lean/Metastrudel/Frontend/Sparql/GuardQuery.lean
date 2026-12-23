@@ -124,7 +124,7 @@ theorem entry_clause {w : W} (hw : w.Ok) {goals : List Goal} {fe : FEnv} (g : GR
 
 /-- The definitions a query translates to, its entry last. -/
 def queryDefs (env : Env) (q : Sparql.Query) : List PDef :=
-  ((do let r ← trElts (fuelOf q) [] [] [] q.where_
+  ((do let r ← trElts (fuelOf q) [] [] q.where_
        let a ← entryOf q r.2
        let _ ← newDef [(a.1, orderGoals r.1)] a.1.length
        get : TM TS).run env |>.run {}).1.defs.toList
@@ -139,11 +139,11 @@ theorem start_ok : (W.mk {} (fun _ => .real) (fun _ => [])).Ok :=
 /-- The definitions of a query, guarded, with the entry last. -/
 theorem query_guard (env : Env) (q : Sparql.Query) (ho : AbsOk [] (patG q.where_)) :
     Run env (W.mk {} (fun _ => .real) (fun _ => []))
-      (do let r ← trElts (fuelOf q) [] [] [] q.where_
+      (do let r ← trElts (fuelOf q) [] [] q.where_
           let a ← entryOf q r.2
           let _ ← newDef [(a.1, orderGoals r.1)] a.1.length
           get : TM TS) fun w s => s = w.s ∧ ∃ j, w.s.defs.size = j + 1 ∧ Def w j (entrySig (projected q).length) := by
-  refine Run.bind ((translator_guard env (fuelOf q)).2.2.alone start_ok [] (Nat.le_refl _) ho) fun w1 r h1 _ t => ?_
+  refine Run.bind ((translator_guard env (fuelOf q)).2.2.alone start_ok (Nat.le_refl _) ho) fun w1 r h1 _ t => ?_
   refine Run.bind (Run.entry h1 q r.2) fun w2 a h2 le2 ha => ?_
   refine Run.bind (Q := fun w3 _ => ∃ j, w3.s.defs.size = j + 1 ∧ Def w3 j (entrySig (projected q).length)) ?_
     fun w3 _ h3 _ h => ⟨w3.U, w3.Sg, h3, W.Le.refl _, rfl, h⟩

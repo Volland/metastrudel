@@ -127,11 +127,6 @@ theorem guards_ren (fe : FEnv) (vs : List String) : guards (fe.ren r) (vs.map r)
   congr 1; funext v
   simp only [Function.comp, FEnv.ren, lookup_ren hr]
 
-theorem restrict_ren (fe : FEnv) (vs : List String) : (fe.ren r).restrict (vs.map r) = (fe.restrict vs).ren r := by
-  unfold FEnv.restrict FEnv.ren
-  rw [List.filter_map]; congr 2; funext p
-  exact contains_ren hr vs p.1
-
 theorem pick_ren (fe : FEnv) (vs : List String) : (fe.ren r).pick (vs.map r) = (fe.pick vs).ren r := by
   unfold FEnv.pick FEnv.ren
   rw [List.filterMap_map, List.map_filterMap]
@@ -297,10 +292,9 @@ theorem patG_scope (r : String → String) (g : List Elt) : inScope (patG (renG 
   unfold patG
   rw [h, patFilters_ren, inScope_ren]
 
-theorem ownVars_ren (r : String → String) (g : List Elt) : ownVars (renG r g) = (ownVars g).map r := by
+theorem ownVars_ren (r : String → String) (g : List Elt) : inScope (patSeq .empty (renG r g)) = (inScope (patSeq .empty g)).map r := by
   have h := patSeq_ren r g .empty
   simp only [patRen] at h
-  unfold ownVars
   rw [h, inScope_ren]
 
 theorem keys_ren (r : String → String) (fe : FEnv) : (fe.ren r).map (·.1) = (fe.map (·.1)).map r := by
@@ -346,16 +340,43 @@ theorem patG_certain (g : List Elt) : (patG (renG r g)).certain = (patG g).certa
 
 theorem readsOuter_ren (fe : FEnv) (g : List Elt) : readsOuter (fe.ren r) (renG r g) = readsOuter fe g := by
   unfold readsOuter
-  simp only [sharedVars_ren hr, patG_certain hr, List.any_map]
-  congr 1; funext v; simp only [Function.comp, contains_ren hr]
+  have h : (renG r g).any (fun | .triple _ _ _ | .filter _ => false | _ => true) =
+      g.any fun | .triple _ _ _ | .filter _ => false | _ => true := by
+    rw [renG_map, List.any_map]; congr 1; funext e; cases e <;> rfl
+  have h2 : (sharedVars (fe.ren r) (renG r g)).any (!((patG (renG r g)).certain).contains ·) =
+      (sharedVars fe g).any (!((patG g).certain).contains ·) := by
+    simp only [sharedVars_ren hr, patG_certain hr, List.any_map]
+    congr 1; funext v; simp only [Function.comp, contains_ren hr]
+  exact (congrArg (fun b => b || _) h2).trans (congrArg (fun b => _ || b) h)
 
 theorem maybeBefore_ren (fe : FEnv) (e : Elt) : maybeBefore (fe.ren r) (Elt.ren r e) = (maybeBefore fe e).ren r := by
   unfold maybeBefore
-  have : ownVars [Elt.ren r e] = (ownVars [e]).map r := ownVars_ren r [e]
+  have : inScope (patSeq .empty [Elt.ren r e]) = (inScope (patSeq .empty [e])).map r := ownVars_ren r [e]
   simp only [this]
   unfold FEnv.ren
   rw [List.filter_map]; congr 2; funext p
   simp only [Function.comp, contains_ren hr]
+
+theorem dropFrom_ren (used : List String) : ∀ (g before : List Elt),
+    dropFrom (used.map r) (renG r before) (renG r g) = renG r (dropFrom used before g)
+  | [], _ => rfl
+  | e :: es, before => by
+    have hb : renG r before ++ [Elt.ren r e] = renG r (before ++ [e]) := by simp [renG_map]
+    have h1 := dropFrom_ren used es (before ++ [e])
+    have h2 := dropFrom_ren used es before
+    have k : ∀ gp : List Elt, ((groupVars (renG r gp)).any fun v => (used.map r).contains v ||
+        (groupVars (renG r es)).contains v && !((patG (renG r before)).certain).contains v) =
+        (groupVars gp).any fun v => used.contains v || (groupVars es).contains v && !((patG before).certain).contains v := by
+      intro gp
+      simp only [groupVars_ren hr, patG_certain hr, List.any_map]
+      congr 1; funext v; simp only [Function.comp, contains_ren hr]
+    cases e with
+    | optional gp sp =>
+      simp only [renG, Elt.ren, dropFrom, k gp] at hb ⊢
+      split
+      · rw [hb, h1]; rfl
+      · exact h2
+    | _ => simp only [renG, Elt.ren, dropFrom, ite_true] at hb ⊢; rw [hb, h1]
 
 theorem dropOptionals_ren (g : List Elt) : dropOptionals (renG r g) = renG r (dropOptionals g) := by
   unfold dropOptionals
@@ -371,15 +392,7 @@ theorem dropOptionals_ren (g : List Elt) : dropOptionals (renG r g) = renG r (dr
       | _ =>
         rw [renG, Elt.ren, List.filterMap_cons_none (by rfl), List.filterMap_cons_none (by rfl)]
         exact ih
-  simp only []
-  rw [renG_map r (List.filter _ g)]
-  conv => lhs; arg 2; rw [renG_map]
-  rw [List.filter_map]
-  congr 2; funext e
-  cases e <;> simp only [Function.comp, Elt.ren]
-  simp only [groupVars_ren hr, List.any_map]
-  congr 1; funext v
-  exact (congrArg (fun l : List String => l.contains (r v)) used).trans (contains_ren hr _ _)
+  exact (congrArg (fun l => dropFrom l [] (renG r g)) used).trans (dropFrom_ren hr _ g [])
 end
 
 end Metastrudel.Frontend.Sparql

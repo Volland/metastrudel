@@ -87,6 +87,22 @@ def safeProgram (c : Compiled) : Bool :=
 #guard (okOf "MATCH (a) RETURN a.x AS z ORDER BY z").all fun c =>
   c.shape.columns.map (·.1) == ["z"] && c.modifiers.order == [(0, .asc)]
 
+-- A sort key names a variable or an alias, not a column that happens to be shown under that name.
+-- @tg: verifies:: [[openspec:frontends#Result order]] {level: unit}
+#guard (okOf "MATCH (a)-[:knows]->(`a.age`) RETURN a.age, `a.age` ORDER BY `a.age`").all fun c =>
+  c.modifiers.order == [(1, .asc)]
+#guard (okOf "MATCH (a)-[:knows]->(b) RETURN a.age AS b, b AS c ORDER BY b").all fun c =>
+  c.modifiers.order == [(0, .asc)]
+
+-- A backtick-quoted name never meets the key of an anonymous element or of a property value, and
+-- `*` returns it under its own name.
+#guard (okOf "MATCH (a)-[:knows]->(`a\x01age`) RETURN a.age").map (·.program) ==
+  (okOf "MATCH (a)-[:knows]->(b) RETURN a.age").map (·.program)
+#guard (okOf "MATCH (`_:1.28`)-[:knows]->() RETURN *").map (·.program) ==
+  (okOf "MATCH (a)-[:knows]->() RETURN *").map (·.program)
+#guard (okOf "MATCH (`_:x`)-[:knows]->(`\x02y`) RETURN *").all fun c =>
+  c.shape.columns.map (·.1) == ["_:x", "\x02y"]
+
 -- Renaming every variable consistently does not change the program (D8).
 #guard (okOf "MATCH (a:Person)-[r:knows]->(b) WHERE b.age > 3 RETURN a, b.age").map (·.program) ==
   (okOf "MATCH (x:Person)-[q:knows]->(y) WHERE y.age > 3 RETURN x, y.age").map (·.program)

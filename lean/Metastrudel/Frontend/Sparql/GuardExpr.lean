@@ -24,30 +24,13 @@ theorem Run.atom {w : W} (hw : w.Ok) {fe : FEnv} {k : Nat} {args : List QTerm} (
   · show (w.s.atoms.push _)[w.s.atoms.size]? = _
     rw [Array.getElem?_push_size]
 
-theorem needG_mem {e : Elt} : ∀ {g : List Elt}, e ∈ g → needElt e + 1 ≤ needG g
-  | x :: g, h => by
-    unfold needG
-    rcases List.mem_cons.mp h with rfl | h
-    · exact Nat.le_max_left _ _
-    · exact Nat.le_trans (needG_mem h) (Nat.le_max_right _ _)
-
-theorem needG_pos : ∀ g : List Elt, 1 ≤ needG g
-  | [] => by simp [needG]
-  | e :: g => by unfold needG; exact Nat.le_trans (Nat.le_add_left 1 _) (Nat.le_max_left _ _)
-
-theorem needG_bound {m : Nat} (hm : 1 ≤ m) : ∀ g : List Elt, (∀ e ∈ g, needElt e + 1 ≤ m) → needG g ≤ m
-  | [], _ => by simpa [needG] using hm
-  | e :: g, h => by
-    unfold needG
-    exact Nat.max_le.mpr ⟨h e (by simp), needG_bound hm g fun x hx => h x (List.mem_cons_of_mem _ hx)⟩
-
 theorem needG_drop (g : List Elt) : needG (dropOptionals g) ≤ needG g :=
-  needG_bound (needG_pos g) _ fun _ he => needG_mem (List.mem_filter.mp he).1
+  needG_sub (dropOptionals_drops g).sub
 
 /-- What a filter translated with fuel `n` promises. -/
-def XSpec (env : Env) (n : Nat) : Prop := ∀ (w : W) (fe : FEnv) (pre base : List Goal) (e : Sparql.Expr) (M : List String),
-  w.Ok → needE e ≤ n → GI w pre base fe → FlagsIn fe M → ExOk M e →
-    Run env w (trExpr n fe pre base e) fun w1 φ => φ.atomsAll (AtomG w1 fe)
+def XSpec (env : Env) (n : Nat) : Prop := ∀ (w : W) (fe : FEnv) (base : List Goal) (e : Sparql.Expr) (M : List String),
+  w.Ok → needE e ≤ n → GI w [] base fe → FlagsIn fe M → ExOk M e →
+    Run env w (trExpr n fe base e) fun w1 φ => φ.atomsAll (AtomG w1 fe)
 
 theorem pairs_real {w : W} {fe : FEnv} (hf : FeOk w fe) : ∀ l : FEnv, (∀ p ∈ l, p ∈ fe ∧ p.2 = tt) →
     pairs w.s l = realZs ((pairs w.s l).map (·.2)) ∧ Sure w fe ((pairs w.s l).map (·.2))
@@ -66,10 +49,10 @@ theorem pairs_real {w : W} {fe : FEnv} (hf : FeOk w fe) : ∀ l : FEnv, (∀ p �
       · exact ⟨v, x, rfl, n, hf.self _ h1⟩
       · exact i2 t ht
 
-theorem expr_exists {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv} {pre base : List Goal} {neg : Bool} {g0 : List Elt} {sp : Span}
-    {M : List String} (hn : needG g0 ≤ n) (gi : GI w pre base fe) (hM : FlagsIn fe M)
+theorem expr_exists {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv} {base : List Goal} {neg : Bool} {g0 : List Elt} {sp : Span}
+    {M : List String} (hn : needG g0 ≤ n) (gi : GI w [] base fe) (hM : FlagsIn fe M)
     (ho : (∀ v ∈ (patG g0).allVars, v ∉ M) ∧ AbsOk M (patG g0)) :
-    Run env w (trExpr (n + 1) fe pre base (.exists neg g0 sp)) fun w1 φ => φ.atomsAll (AtomG w1 fe) := by
+    Run env w (trExpr (n + 1) fe base (.exists neg g0 sp)) fun w1 φ => φ.atomsAll (AtomG w1 fe) := by
   have hf := gi.eo
   have tail : ∀ (w1 : W) (k : Nat) (args : List QTerm), w1.Ok → Def w1 k ((realZs args).map (·.1)) → Sure w1 fe args →
       Run env w1 (do let a ← modifyGet fun st : TS => (st.atoms.size, { st with atoms := st.atoms.push (callDef k args) })
@@ -103,20 +86,17 @@ theorem expr_exists {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv}
     rw [← pairs_le le1 hP]
     have fit : Fits w1 fe (pairs w1.s (fe.pick s)) := pairs_fits hP1 fun p hp => (hPe _ _ (hP.self p hp)).1
     refine Run.bind (Run.newDef h1 _ fit.wf _ _ fun c hcm => ?_) fun w2 left h2 le2 dl => ?_
-    · rw [List.mem_singleton] at hcm; subst hcm; exact g1.close h1 fit
+    · rw [List.mem_singleton] at hcm; subst hcm; exact g1.closeNil h1 fit
     have hP2 := hP1.le h1 h2 le2
     rw [← pairs_le le2 hP1] at dl ⊢
-    have fit2 : Fits w2 (fe.pick s) (pairs w2.s (fe.pick s)) := pairs_fits hP2 hP2.self
-    refine Run.bind (ih w2 (fe.pick s) s _ g M h2 hn' hP2 (fit2.on h2 dl _) (fun x hx => fit2.vars h2 x (by rwa [gvars_callDef] at hx))
-      (cov_pairs dl (by rw [flatPos_callDef]; simp)) (fun v b l => by simpa [tt] using (hPe v _ l).2) ho') fun w3 q h3 le3 t => ?_
+    refine Run.bind (ih w2 (fe.pick s) _ g M h2 hn' (GI.left h2 hP2 dl) (fun v b l => by simpa [tt] using (hPe v _ l).2) ho') fun w3 q h3 le3 t => ?_
     obtain ⟨qg, feQ⟩ := q
     dsimp only
     have hP3 := hP2.le h2 h3 le3
-    have gr := t.gr
-    rw [← pairs_le le3 hP2] at gr ⊢
     have d3 := dl.le le3
-    rw [← pairs_le le3 hP2] at d3
+    rw [← pairs_le le3 hP2] at d3 ⊢
     have xQ : Ext (fe.pick s) feQ := fun v f l => by obtain ⟨_, rfl⟩ := hPe v f l; exact t.sure v l
+    have gr := GR.startWith h3 hP3 xQ.keep (fun _ h => xQ.has h) d3 t.gr
     obtain ⟨rz, su⟩ := pairs_real (hf.le hw h3 ((le1.trans le2).trans le3)) (fe.pick s) fun p hp => by
       have := hPe _ _ (hP.self p hp); exact ⟨lookup_mem _ _ _ this.1, this.2⟩
     have fit3 : Fits w3 (fe.pick s) (pairs w3.s (fe.pick s)) := pairs_fits hP3 hP3.self
@@ -141,17 +121,16 @@ theorem expr_exists {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv}
       obtain ⟨v', x', e', n', l'⟩ := this
       rw [e] at e'; cases e'
       exact kap_tt h3 n' (xQ v' _ l')
-    · refine On.order (On.append ((fit3.on h3 d3 []).up h3 h3 (W.Le.refl _) xQ (fun x hx => fit3.vars h3 x (by rwa [gvars_callDef] at hx))
-        (by intro g hg; simp [flatPos] at hg)) gr.on)
+    · exact gr.nilOn.order
   · rename_i hr
     have cT : ∀ v ∈ sharedBound fe g, List.lookup v fe = some tt ∧ v ∈ (patG g).certain := fun v hv => by
       rw [sharedBound_mem] at hv
       have hs : v ∈ sharedVars fe g := sharedVars_mem.mpr ⟨hv.1, scope_groupVars hv.2⟩
       refine ⟨sT v hs, ?_⟩
       unfold readsOuter at hr
-      simp only [Bool.not_eq_true, List.any_eq_false, Bool.not_eq_false', List.contains_iff_mem] at hr
-      simpa using hr v hs
-    refine Run.bind (ih.alone hw [] hn' ho') fun w1 q h1 le1 t => ?_
+      simp only [Bool.not_eq_true, Bool.or_eq_false_iff] at hr
+      simpa using List.any_eq_false.mp hr.1 v hs
+    refine Run.bind (ih.alone hw hn' ho') fun w1 q h1 le1 t => ?_
     obtain ⟨qg, feQ⟩ := q
     dsimp only
     refine Run.bind (Run.valArgs h1 _) fun w2 args h2 le2 ha => ?_
@@ -181,13 +160,13 @@ theorem Run.opOf {w : W} (hw : w.Ok) : ∀ nd : Node, Run env w (opOf nd) fun _ 
   | .lit l _ => by unfold Sparql.opOf; exact Run.pure hw _ trivial
 
 theorem expr_guard {n : Nat} (ih : TSpec env n) (ihx : XSpec env n) : XSpec env (n + 1) := by
-  intro w fe pre base e M hw hn gi hM ho
+  intro w fe base e M hw hn gi hM ho
   have two : ∀ (a b : Sparql.Expr) (f : Frontend.Expr → Frontend.Expr → Frontend.Expr),
       (∀ A x y, x.atomsAll A → y.atomsAll A → (f x y).atomsAll A) → needE a ≤ n → needE b ≤ n → ExOk M a → ExOk M b →
-      Run env w (do let x ← trExpr n fe pre base a; let y ← trExpr n fe pre base b; pure (f x y)) fun w1 φ => φ.atomsAll (AtomG w1 fe) := by
+      Run env w (do let x ← trExpr n fe base a; let y ← trExpr n fe base b; pure (f x y)) fun w1 φ => φ.atomsAll (AtomG w1 fe) := by
     intro a b f hf na nb oa ob
-    refine Run.bind (ihx w fe pre base a M hw na gi hM oa) fun w1 x h1 le1 hx => ?_
-    refine Run.bind (ihx w1 fe pre base b M h1 nb (gi.le hw h1 le1) hM ob) fun w2 y h2 le2 hy => Run.pure h2 _ ?_
+    refine Run.bind (ihx w fe base a M hw na gi hM oa) fun w1 x h1 le1 hx => ?_
+    refine Run.bind (ihx w1 fe base b M h1 nb (gi.le hw h1 le1) hM ob) fun w2 y h2 le2 hy => Run.pure h2 _ ?_
     exact hf _ x y (atomsAll_mono' (fun j => AtomG.le le2) x hx) hy
   cases e with
   | or a b =>
@@ -198,7 +177,7 @@ theorem expr_guard {n : Nat} (ih : TSpec env n) (ihx : XSpec env n) : XSpec env 
     exact two a b .and (fun _ _ _ h1 h2 => ⟨h1, h2⟩) (by omega) (by omega) ho.1 ho.2
   | not e =>
     simp only [needE] at hn; simp only [trExpr]
-    exact Run.bind (ihx w fe pre base e M hw (by omega) gi hM ho) fun _ x h _ hx => Run.pure h _ hx
+    exact Run.bind (ihx w fe base e M hw (by omega) gi hM ho) fun _ x h _ hx => Run.pure h _ hx
   | cmp op a b sp =>
     simp only [trExpr]
     exact Run.bind (Run.opOf hw a) fun _ x h1 _ _ => Run.bind (Run.opOf h1 b) fun _ y h2 _ _ => Run.pure h2 _ trivial

@@ -13,21 +13,6 @@ open Metastrudel.Query (Goal Slot Clause)
 
 variable {env : Env}
 
-theorem lookup_filterKey (q : String → Bool) (v : String) : ∀ fe : FEnv,
-    List.lookup v (fe.filter fun p => q p.1) = if q v = true then List.lookup v fe else none
-  | [] => by simp [List.lookup]
-  | (u, f) :: fe => by
-    have ih := lookup_filterKey q v fe
-    rw [List.filter_cons]
-    by_cases e : v = u
-    · subst e
-      split
-      · simp [List.lookup, *]
-      · rename_i h; dsimp only at h; rw [ih]; simp [h]
-    · split
-      · simp only [List.lookup, beq_false_of_ne e]; exact ih
-      · simp only [List.lookup, beq_false_of_ne e]; exact ih
-
 theorem flag_addCertain {fe : FEnv} {vs : List String} {v : String} {b : Nat}
     (h : List.lookup v (addCertain fe vs) = some (.var b)) : List.lookup v fe = some (.var b) := by
   rw [lookup_addCertain] at h
@@ -63,47 +48,17 @@ theorem scope_within {w : W} {fe : FEnv} {s : Slot} (h : ∀ x ∈ slotVars s, k
   · exact Or.inr ⟨s, rfl, h⟩
   · exact Or.inl ((flatPos_order gs g).mp hg)
 
-/-- A group joined with another one, evaluated alone and put in a scope. -/
-theorem GI.join {w : W} (hw : w.Ok) {pre hd inner : List Goal} {feO feI F : FEnv} {wrap : List Goal → List Goal}
-    (g : GI w pre hd feO) (r : GR w [] inner feI) (o : ScopeOk w feO wrap) (eO : Ext feO F) (eI : Ext feI F) (eo : FeOk w F)
-    (hs : ∀ v b, List.lookup v F = some (.var b) →
-      (List.lookup v feO = some (.var b) ∧ feI.has v = false) ∨ List.lookup v feI = some (.var b)) :
-    GI w pre (hd ++ wrap inner) F := by
-  have le := W.Le.refl w
-  have vW : Vs w F (wrap inner) := fun x hx => by
-    obtain ⟨g', hg, hx⟩ := mem_gvars.mp hx
-    rcases (o inner).2 g' hg with hg | ⟨s, rfl, k⟩
-    · exact (r.vs x (mem_gvars.mpr ⟨g', hg, hx⟩)).ext eI
-    · exact (k x hx).2.ext eO
-  have inW : ∀ y ∈ flatPos inner, y ∈ flatPos (hd ++ wrap inner) := fun y hy => sub_right _ _ y ((o inner).1 y hy)
-  refine ⟨eo, (g.on.up hw hw le eO g.vs (sub_left _ _)).append (o.on hw eO (r.nilOn.up hw hw le eI r.vs inW)),
-    g.onp.up hw hw le eO g.vsp fun _ h => h, Vs.append (fun x hx => (g.vs x hx).ext eO) vW, fun x hx => (g.vsp x hx).ext eO,
-    fun v b x l n => ?_⟩
-  rcases hs v b l with ⟨l', hn⟩ | l'
-  · obtain ⟨c1, c2⟩ := g.cov v b x l' n
-    refine ⟨fun m => ?_, c2.imp (·.mono (fun _ _ h => h) (sub_left _ _)) id⟩
-    rw [gvars_append] at m
-    rcases List.mem_append.mp m with m | m
-    · exact (c1 m).mono (fun _ _ h => h) (sub_left _ _)
-    · obtain ⟨g', hg, hx⟩ := mem_gvars.mp m
-      rcases (o inner).2 g' hg with hg | ⟨s, rfl, k⟩
-      · have := (r.vs x (mem_gvars.mpr ⟨g', hg, hx⟩)).2 v n
-        rw [hn] at this; cases this
-      · have := (k x hx).1; rw [kap_opt hw n l'] at this; cases this
-  · have c : Carries w.sig (hd ++ wrap inner) b x := (r.cov v b x l' n).mono (fun _ _ h => h) (by simpa using inW)
-    exact ⟨fun _ => c, Or.inl c⟩
-
-theorem elt_graph {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) (own : List String) {nd : Node} {g : List Elt} {sp : Span} {mu : List String}
-    (hn : needG g ≤ n) (ho : AbsOk mu (patG g)) {pre acc : List Goal} {fe : FEnv} (gi : GI w pre acc fe)
+theorem elt_graph {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {nd : Node} {g : List Elt} {sp : Span} {mu : List String}
+    (hn : needG g ≤ n) (ho : AbsOk mu (patG g)) {acc : List Goal} {fe : FEnv} (gi : GI w [] acc fe)
     (hc : Clear fe (scopeE (.graph nd g sp))) :
-    Run env w (trElt (n + 1) fe own pre acc (.graph nd g sp)) fun w1 r =>
-      EP w w1 pre fe (certE (.graph nd g sp)) (scopeE (.graph nd g sp)) r := by
+    Run env w (trElt (n + 1) fe acc (.graph nd g sp)) fun w1 r =>
+      EP w w1 [] fe (certE (.graph nd g sp)) (scopeE (.graph nd g sp)) r := by
   have ec : certE (.graph nd g sp) = nodeVars nd ++ (patG g).certain := by simp [certE, patElt, Pat.certain, patG]
   have es : scopeE (.graph nd g sp) = nodeVars nd ++ inScope (patG g) := by simp [scopeE, patElt, inScope, patG]
   rw [es] at hc
   rw [ec, es]
   simp only [trElt]
-  refine Run.bind (Q := fun w1 (q : List Goal × Slot × List String) => q.2.2 = nodeVars nd ∧ GI w1 pre q.1 (addCertain fe q.2.2) ∧
+  refine Run.bind (Q := fun w1 (q : List Goal × Slot × List String) => q.2.2 = nodeVars nd ∧ GI w1 [] q.1 (addCertain fe q.2.2) ∧
     ScopeOk w1 (addCertain fe q.2.2) (fun gs => [.within q.2.1 (orderGoals gs)]) ∧ ∀ v ∈ q.2.2, ∃ x, Named w1 v x) ?_
     fun w1 q h1 le1 hq => ?_
   · cases nd with
@@ -132,7 +87,7 @@ theorem elt_graph {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) (own : List S
   obtain ⟨ee, gO, oO, nx⟩ := hq
   dsimp only at ee gO oO nx ⊢
   subst ee
-  refine Run.bind (ih.alone h1 [] hn ho) fun w2 q h2 le2 t => ?_
+  refine Run.bind (ih.alone h1 hn ho) fun w2 q h2 le2 t => ?_
   obtain ⟨inner, feI⟩ := q
   dsimp only
   have g2 := gO.le h1 h2 le2
@@ -224,7 +179,7 @@ theorem elt_graph {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) (own : List S
       · exact Or.inr (List.mem_append_right _ (sI v (has_iff.mpr ⟨_, l'⟩)))
     · rcases sF v _ l with l' | ⟨_, l'⟩
       · rw [← hO] at l'; rw [flag_addCertain l'] at l0; cases l0
-      · exact Nat.le_trans le1.grows.next (t.lo v b l' rfl)
+      · exact Nat.le_trans le1.grows.next ((t.lo v b l').resolve_left (by simp))
   · refine (unionCore_guard (w0 := w) (cert := (patG g).certain) (scope := nodeVars nd ++ inScope (patG g)) h2 (le1.trans le2).grows.next g2
       (rs := [(inner, feI)]) (by simp; exact t.gr) o2 (by simp) (by simpa using fun v hv => Or.inr (sI v hv)) cO (by simpa using cI)).post
       fun w3 q _ _ u => ⟨u.gi, eO0.trans u.ext, fun v hv => ?_, fun v hv => ?_, fun v b l l0 => ?_⟩

@@ -275,9 +275,9 @@ theorem nodeTerm_guard {w : W} (hw : w.Ok) {fe : FEnv} : ∀ (n : Node), (∀ v 
     exact Run.bind (Run.iriId hw s) fun w1 x h1 _ _ => Run.pure h1 _ ⟨trivial, by simp [nodeVars]⟩
   | .lit l _, _ => by unfold nodeTerm; exact Run.pure hw _ ⟨trivial, by simp [nodeVars]⟩
 
-theorem trElt_triple_guard (n : Nat) (own : List String) (s : Node) (p : Verb) (o : Node) {w : W} (hw : w.Ok)
+theorem trElt_triple_guard (n : Nat) (s : Node) (p : Verb) (o : Node) {w : W} (hw : w.Ok)
     {pre acc : List Goal} {fe : FEnv} (g : GI w pre acc fe) (hc : Clear fe (nodeVars s ++ verbVars p ++ nodeVars o)) :
-    Run env w (trElt (n + 1) fe own pre acc (.triple s p o)) fun w1 r =>
+    Run env w (trElt (n + 1) fe acc (.triple s p o)) fun w1 r =>
       EP w w1 pre fe (nodeVars s ++ verbVars p ++ nodeVars o) (nodeVars s ++ verbVars p ++ nodeVars o) r := by
   have hg : guards fe (nodeVars s ++ verbVars p ++ nodeVars o) = [] := guards_nil hc
   have look : ∀ v ∈ nodeVars s ++ verbVars p ++ nodeVars o,

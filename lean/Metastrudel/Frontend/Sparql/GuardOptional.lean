@@ -244,10 +244,42 @@ theorem newF_nodup (bi : Nat) (feQ : FEnv) : ∀ vs : List String, vs.Nodup → 
 
 /-! ## The optional part -/
 
+theorem flatPos_of_mem {g y : Goal} : ∀ {gs : List Goal}, g ∈ gs → y ∈ flatPos [g] → y ∈ flatPos gs
+  | x :: gs, h, hy => by
+    rw [show x :: gs = [x] ++ gs from rfl]
+    rcases List.mem_cons.mp h with rfl | h
+    · exact sub_left _ _ y hy
+    · exact sub_right _ _ y (flatPos_of_mem h hy)
+
+/-- The rows a group starts from may stand among its goals. -/
+theorem GR.withLeft {w : W} (hw : w.Ok) {feP feQ : FEnv} (hP : FeOk w feP) (hk : Keep feP feQ) (he : ∀ v, feP.has v = true → feQ.has v = true)
+    {left : Nat} (d : Def w left ((pairs w.s feP).map (·.1))) {qg : List Goal}
+    (r : GR w [callDef left ((pairs w.s feP).map (·.2))] qg feQ) : GR w [] (callDef left ((pairs w.s feP).map (·.2)) :: qg) feQ where
+  eo := r.eo
+  on := On.append (x := [_]) (pairs_on hw hP hk d _) r.on
+  vs := Vs.append (a := [_]) (fun x hx => by
+    have := (pairs_fits hP hP.self).vars hw x (by rwa [gvars_callDef] at hx)
+    exact ⟨this.1, fun v n => he v (this.2 v n)⟩) r.vs
+  cov := r.cov
+
+theorem GR.startWith {w : W} (hw : w.Ok) {feP feQ : FEnv} (hP : FeOk w feP) (hk : Keep feP feQ) (he : ∀ v, feP.has v = true → feQ.has v = true)
+    {left : Nat} (d : Def w left ((pairs w.s feP).map (·.1))) {qg : List Goal} (r : GR w [] qg feQ) :
+    GR w [] (startWith (callDef left ((pairs w.s feP).map (·.2))) qg) feQ := by
+  unfold Sparql.startWith
+  split
+  · exact r
+  · exact GR.withLeft hw hP hk he d ⟨r.eo, r.nilOn.mono (fun _ _ h => h) (sub_right [_] qg) fun _ _ => rfl, r.vs,
+      fun v b x h n => (r.cov v b x h n).mono (fun _ _ h => h) (sub_right [_] qg)⟩
+
+theorem mem_startWith (c : Goal) (gs : List Goal) : c ∈ startWith c gs := by
+  unfold startWith; split
+  · rename_i h; simpa using h
+  · simp
+
 theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP feQ : FEnv} {left N : Nat} {newVs scope : List String}
     (g : GI w pre acc fe) (hP : FeOk w feP) (hPe : ∀ v f, List.lookup v feP = some f → List.lookup v fe = some f)
     (d : Def w left ((pairs w.s feP).map (·.1)))
-    (r : GR w [callDef left ((pairs w.s feP).map (·.2))] qg feQ) (hk : Keep feP feQ)
+    (r : GR w [] qg feQ) (hl : callDef left ((pairs w.s feP).map (·.2)) ∈ qg) (hk : Keep feP feQ)
     (hv : newVs.Nodup) (hn : ∀ v ∈ newVs, fe.has v = false) (hs : ∀ v ∈ newVs, v ∈ scope)
     (lo : ∀ v b, List.lookup v fe = some (.var b) → b < N)
     (hi : ∀ v ∈ newVs, ∀ b, List.lookup v feQ = some (.var b) → N ≤ b) (hN : N ≤ w.s.next) {w0 : W} (h0 : w0.s.next ≤ N) :
@@ -265,10 +297,10 @@ theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP 
   have r2 := r.le hw h2 le02
   have fb2 := fb.1.le h1 h2 le2
   have d2 := d.le le02
-  rw [← pairs_le le02 hP] at d2 r2 ⊢
+  rw [← pairs_le le02 hP] at d2 hl ⊢
   have bN : N ≤ bi := Nat.le_trans hN fb.2
   generalize hnZ : newVs.flatMap (newZ w2.s bi feQ) = nZ
-  generalize hsA : (pairs w2.s feP).map (·.2) = sArgs at r2 ⊢
+  generalize hsA : (pairs w2.s feP).map (·.2) = sArgs at r2 hl ⊢
   -- the labels of the new variables are not those of the left side
   have ltP : ∀ v b, List.lookup v feP = some (.var b) → b < N := fun v b h => lo v b (hPe v _ h)
   have ofZ : ∀ z ∈ nZ, ∃ v ∈ newVs, ∃ x, Named w2 v x ∧
@@ -286,11 +318,12 @@ theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP 
       · cases e'; exact ⟨rfl, hi v hv' _ hb, Nat.lt_of_lt_of_le k'.lt fb.2⟩
     · cases e
   -- the body of the part
+  have inQ : ∀ y ∈ flatPos [callDef left sArgs], y ∈ flatPos qg := fun y hy => by
+    rw [flatPos_callDef, List.mem_singleton] at hy; subst hy; exact flatPos_of_mem hl (by rw [flatPos_callDef]; simp)
   have covL : Cov w2 feP [callDef left sArgs] := by rw [← hsA]; exact cov_pairs d2 (by rw [flatPos_callDef]; simp)
-  have onL : ∀ base, On w2.sig (kap w2 feQ) base [callDef left sArgs] := fun base => by rw [← hsA]; exact pairs_on h2 hP2 hk d2 base
-  have onQ : On w2.sig (kap w2 feQ) (callDef left sArgs :: qg) (callDef left sArgs :: qg) := (onL _).append r2.on
-  have covQ : Cov w2 feP (orderGoals (callDef left sArgs :: qg)) := fun v b x h n =>
-    ((covL v b x h n).mono (fun _ _ h => h) (sub_left [_] qg)).order
+  have onQ : On w2.sig (kap w2 feQ) qg qg := r2.nilOn
+  have covQ : Cov w2 feP (orderGoals qg) := fun v b x h n =>
+    ((covL v b x h n).mono (fun _ _ h => h) inQ).order
   have ndP : ∀ extra : List (Pos × QTerm), (∀ l t, (Pos.flag l, t) ∈ extra → N ≤ l) →
       ∀ l t, (Pos.flag l, t) ∈ extra → ∀ v, List.lookup v feP ≠ some (.var l) := fun extra h l t hm v e => by
     have := ltP v l e; have := h l t hm; omega
@@ -299,10 +332,9 @@ theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP 
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; subst hc
     dsimp only
     rw [← hsA]
-    refine ClauseG.of (kap w2 feQ) _ (fun z hz => ?_) (by rw [hsA]; exact onQ.order)
+    refine ClauseG.of (kap w2 feQ) _ (fun z hz => ?_) onQ.order
     have := pairs_head h2 hP2 hk covQ (extra := []) (by simp) z hz
-    rw [List.append_nil] at this
-    rw [hsA]; exact this
+    rwa [List.append_nil] at this
   have le03 := le02.trans le3
   have hP3 := hP2.le h2 h3 le3
   have r3 := r2.le h2 h3 le3
@@ -312,8 +344,7 @@ theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP 
   have dx3 : Def w3 ex ((pairs w3.s feP).map (·.1)) := by rw [ep]; exact dx
   have hsA3 : (pairs w3.s feP).map (·.2) = sArgs := by rw [ep]; exact hsA
   have fb3 := fb2.le h2 h3 le3
-  have onQ3 : On w3.sig (kap w3 feQ) (callDef left sArgs :: qg) (callDef left sArgs :: qg) :=
-    On.append (x := [_]) (by rw [← hsA3]; exact pairs_on h3 hP3 hk dl3 _) r3.on
+  have onQ3 : On w3.sig (kap w3 feQ) qg qg := r3.nilOn
   have covL3 : Cov w3 feP [callDef left sArgs] := by rw [← hsA3]; exact cov_pairs dl3 (by rw [flatPos_callDef]; simp)
   -- the layout, as the Call has it
   let zs : List (Pos × QTerm) := pairs w3.s feP ++ ((.flag bi, .var bi) :: nZ)
@@ -354,7 +385,7 @@ theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP 
       rw [e2]
       refine ClauseG.of' (kap w3 feQ) zs _ (by simp [zs]) (fun z hz => ?_) onQ3.order
       rcases List.mem_append.mp hz with hz | hz
-      · refine pairs_head h3 hP3 hk (fun v b x h n => ((covL3 v b x h n).mono (fun _ _ h => h) (sub_left [_] qg)).order) ?_ z hz
+      · refine pairs_head h3 hP3 hk (fun v b x h n => ((covL3 v b x h n).mono (fun _ _ h => h) inQ).order) ?_ z hz
         have := exN (·.2) tt
         rw [show (nZ.map fun z : Pos × QTerm => (z.1, z.2)) = nZ from List.map_id _] at this
         exact ndP _ this

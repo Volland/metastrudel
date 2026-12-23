@@ -183,8 +183,8 @@ Verification: proof (`firstError_min`, over the phase order); unit.
 - **THEN** the error has kind `unsupported` and construct `GROUP BY`, not kind `syntax`
 
 ### Requirement: IRIs denote Elements
-After prefix expansion, an IRI SHALL denote an Element: `urn:metastrudel:id:H`, with H 32 lowercase hex digits, the Element with id H; `urn:metastrudel:name:N` the Element the M2 resolver gives for N; any other IRI the Element it gives for the full IRI string. An Iri Value SHALL be written only as `"…"^^xsd:anyURI` ([[tg.md/adr/0066-foreign-graph-concepts-map-onto-elements]]).
-Verification: proof (`resolveIri_literalId`); unit.
+After prefix expansion, an IRI SHALL denote an Element: `urn:metastrudel:id:H`, with H 32 lowercase hex digits, the Element with id H; `urn:metastrudel:name:N` the Element the M2 resolver gives for N; any other IRI the Element it gives for the full IRI string. `q.here` names the scope and not an Element, so an IRI or name for it SHALL be rejected with `unknown-name`. An Iri Value SHALL be written only as `"…"^^xsd:anyURI` ([[tg.md/adr/0066-foreign-graph-concepts-map-onto-elements]]).
+Verification: proof (`resolveIri_literalId`, `resolveIri_ne_here`); unit.
 
 #### Scenario: Literal id IRI
 - **GIVEN** alice with id 0x0186b3d2c4e5f6a7b8c9d0e1f2a3b4c5
@@ -345,7 +345,7 @@ Verification: proof (`sparql_translate_sound`); differential.
 
 ### Requirement: Translations are safe Datalog
 Every successful translation SHALL be a non-recursive Datalog-fragment program with stratified negation that is safe in stored order ([[tg.md/adr/0054-datalog-safety-is-judged-left-to-right]]), so that it is routed to the Datalog engine. When a Compiled query is stored, every auxiliary predicate SHALL be homed with the entry predicate.
-Verification: unit (`#guard`s over the golden queries and the accepted corpora); proof (`sparql_translate_fragment`, `sparql_translate_nonrecursive`, `cypher_translate_fragment`). The Cypher proof is open and tracked in `add-query-frontends-proofs`.
+Verification: unit (`#guard`s over the golden queries and the accepted corpora); proof (`sparql_translate_fragment`, `sparql_translate_nonrecursive`, `cypher_translate_fragment`, `cypher_translate_nonrecursive`).
 
 #### Scenario: OPTIONAL with a filter routes to Datalog
 - **WHEN** `SELECT ?x ?a WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a FILTER(?a > 17) } }` is compiled and planned
@@ -353,7 +353,7 @@ Verification: unit (`#guard`s over the golden queries and the accepted corpora);
 
 ### Requirement: Optional patterns compile to presence masks
 SPARQL `OPTIONAL` and Cypher `OPTIONAL MATCH` SHALL translate as [[tg.md/adr/0069-optional-patterns-compile-to-binding-shapes]] defines: a bound flag and a Term per projected variable (the flags of a result row are its presence mask), and `not` of the optional part over its shared variables S where it has no match. A filter inside an optional part SHALL belong to its condition, and S SHALL include the variables of the enclosing pattern that the filter uses, with their flags. Wherever a variable that may be unbound reaches a Match or a Call, the goal SHALL be guarded by its flag `B = true`. No null or unbound marker SHALL be stored or compared as a Value.
-Verification: unit (`#guard`s of `guardedProgram`); proof (`translate_guarded` for SPARQL, for well-designed queries whose definitions have no hash clash; `sparql_translate_sound`, `cypher_translate_sound`); differential. The Cypher case of `translate_guarded` and the two soundness proofs are open and tracked in `add-query-frontends-proofs`.
+Verification: unit (`#guard`s of `guardedProgram`); proof (`translate_guarded` for SPARQL and for Cypher, for well-designed queries whose definitions have no hash clash; `sparql_translate_sound`, `cypher_translate_sound`); differential. The two soundness proofs are open and tracked in `add-query-frontends-proofs`.
 
 #### Scenario: Optional with no match leaves the variable unbound
 - **GIVEN** alice with no age Link and bob with age 30
@@ -401,7 +401,7 @@ Verification: proof (`sparql_translate_sound`, `cypher_translate_sound`); differ
 - **THEN** it returns every Person, whatever Robots exist
 
 ### Requirement: Existence patterns
-`EXISTS { P }` and a positive Cypher path predicate SHALL translate to a Call of an auxiliary predicate over the shared variables. An optional part inside `EXISTS` or `NOT EXISTS` SHALL be dropped when no filter inside that `EXISTS` mentions its variables, since it then never changes whether a match exists; otherwise it SHALL translate as any optional part.
+`EXISTS { P }` and a positive Cypher path predicate SHALL translate to a Call of an auxiliary predicate over the shared variables. An optional part inside `EXISTS` or `NOT EXISTS` SHALL be dropped when no filter inside that `EXISTS` mentions its variables and no later pattern of the group uses a variable of it that may still be unbound there, since it then never changes whether a match exists; otherwise it SHALL translate as any optional part.
 Verification: proof (`sparql_translate_sound`); unit; differential.
 
 #### Scenario: Optional inside EXISTS is dropped
@@ -412,6 +412,11 @@ Verification: proof (`sparql_translate_sound`); unit; differential.
 - **GIVEN** alice with one age Link to an Element a1, and a unit Link from a1
 - **WHEN** `ASK { ms:alice a ms:Person FILTER EXISTS { ms:alice ms:age ?a OPTIONAL { ?a ms:unit ?u } FILTER(!BOUND(?u)) } }` runs
 - **THEN** the answer is false, and the auxiliary predicate keeps the optional part
+
+#### Scenario: Optional inside EXISTS is kept when a later pattern reads it
+- **GIVEN** a group whose `UNION` binds `?y` in one branch only
+- **WHEN** `SELECT * WHERE { ?q ms:age ?v FILTER EXISTS { { ?q ms:age ?b } UNION { ?q ms:knows ?y } OPTIONAL { ?y ms:knows ?q } ?y ms:age ?b } }` runs
+- **THEN** the rows are those of the reference evaluator, and the auxiliary predicate keeps the optional part
 
 ### Requirement: Filters use three-valued logic
 A filter or `WHERE` expression SHALL be evaluated in Kleene logic, a comparison being unknown when a variable in it is unbound (null) or its Values are not comparable, and a row SHALL be kept only when it is true. The translation SHALL build goals T(φ) and F(φ), with no negation, that hold exactly when φ is true and false. `BOUND` and `IS NOT NULL` SHALL be true exactly when the variable is bound.
@@ -589,7 +594,7 @@ Verification: proof (`cypher_translate_sound`); differential (Rust engines again
 
 ### Requirement: Variable names do not change identity
 Consistently renaming the variables of a source query SHALL NOT change the root id of its QueryGraph. Source variable names SHALL be kept only as non-key `q:hints`.
-Verification: unit (`#guard`s over renamed queries); proof (`sparql_translate_rename`, `cypher_translate_rename`, with the M2 α-normal form). The Cypher proof is open and tracked in `add-query-frontends-proofs`.
+Verification: unit (`#guard`s over renamed queries); proof (`sparql_translate_rename`, `cypher_translate_rename`, with the M2 α-normal form).
 
 #### Scenario: Renamed query has the same id
 - **WHEN** `SELECT ?a WHERE { ?a ms:name ?b }` and `SELECT ?x WHERE { ?x ms:name ?y }` are compiled with one home

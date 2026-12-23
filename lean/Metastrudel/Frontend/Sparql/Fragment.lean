@@ -61,12 +61,12 @@ theorem entryOf_ok {goals : List Goal} {fe : FEnv} (q : Sparql.Query) :
 
 /-- Every definition of a translated query, its entry included, is fine. -/
 theorem query_defs_ok (n : Nat) (env : Env) (q : Sparql.Query) :
-    HoareS (fun s => TableOk s ∧ EnvOk s [] (goalsBinds []))
-      (do let r ← trElts n [] [] [] q.where_
+    HoareS (fun s => TableOk s ∧ GroupOk [] s ([], []))
+      (do let r ← trElts n [] [] q.where_
           let a ← entryOf q r.2
           let _ ← newDef [(a.1, orderGoals r.1)] a.1.length
           get : TM TS) (fun s t => t = s) := by
-  refine HoareS.bind ((translator_ok n).2.2 [] [] [] q.where_ (Cover.nil _)) fun r => ?_
+  refine HoareS.bind ((translator_ok n).2.2 [] [] q.where_) fun r => ?_
   refine HoareS.use fun s0 h0 => ?_
   refine HoareS.bind (entryOf_ok q) fun a => ?_
   refine HoareS.bind (HoareS.newDef' (F := fun _ => (∀ t ∈ a.1, NoFn t) ∧ tvars a.1 ⊆ goalsBinds r.1) (fun _ _ _ h => h) _ _
@@ -79,7 +79,7 @@ theorem query_defs_ok (n : Nat) (env : Env) (q : Sparql.Query) :
 in stored order. -/
 theorem sparql_translate_fragment (H : Bytes → Bytes) (h : Id) (env : Env) (q : Sparql.Query) (c : Compiled)
     (hc : translate H h env q = .ok c) : ∀ cl ∈ c.program.clauses, InFragment h cl := by
-  have key := query_defs_ok (fuelOf q) env q env {} (by intro d hd; simp at hd) ⟨by simp [TableOk], by simp [EnvOk]⟩
+  have key := query_defs_ok (fuelOf q) env q env {} (by intro d hd; simp at hd) ⟨by simp [TableOk], GroupOk.nil _⟩
   unfold translate at hc
   simp only [run_bind, run_get, run_pure] at hc key
   split at hc

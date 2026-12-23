@@ -31,16 +31,16 @@ theorem eltOk_of {mu : List String} {l : List Elt} : ∀ {e : Elt}, AbsOk mu (pa
   | .graph _ _ _, h => h.2
   | .triple _ _ _, _ | .filter _, _ => trivial
 
-def ESpec (env : Env) (n : Nat) : Prop := ∀ (w : W) (fe : FEnv) (own : List String) (pre acc : List Goal) (e : Elt) (mu M : List String),
-  w.Ok → needElt e ≤ n → GI w pre acc fe → Clear fe (scopeE e) → FlagsIn fe M → EltOk mu M e →
-    Run env w (trElt n fe own pre acc e) fun w1 r => EP w w1 pre fe (certE e) (scopeE e) r
+def ESpec (env : Env) (n : Nat) : Prop := ∀ (w : W) (fe : FEnv) (acc : List Goal) (e : Elt) (mu M : List String),
+  w.Ok → needElt e ≤ n → GI w [] acc fe → Clear fe (scopeE e) → FlagsIn fe M → EltOk mu M e →
+    Run env w (trElt n fe acc e) fun w1 r => EP w w1 [] fe (certE e) (scopeE e) r
 
 theorem EP.refl {w : W} {pre acc : List Goal} {fe : FEnv} (g : GI w pre acc fe) (x : Sparql.Expr) :
     EP w w pre fe (certE (.filter x)) (scopeE (.filter x)) (acc, fe) :=
   ⟨g, Ext.refl _, by simp [certE, patElt, Pat.certain], fun _ h => Or.inl h, fun _ _ h h' => by rw [h] at h'; cases h'⟩
 
 theorem elt_guard {n : Nat} (ih : TSpec env n) : ESpec env (n + 1) := by
-  intro w fe own pre acc e mu M hw hn gi hc hM ho
+  intro w fe acc e mu M hw hn gi hc hM ho
   cases e with
   | filter x => simp only [trElt]; exact Run.pure hw _ (EP.refl gi x)
   | triple s p o =>
@@ -48,11 +48,11 @@ theorem elt_guard {n : Nat} (ih : TSpec env n) : ESpec env (n + 1) := by
     have ec : certE (.triple s p o) = nodeVars s ++ verbVars p ++ nodeVars o := by simp [certE, patElt, Pat.certain]
     rw [es] at hc
     rw [es, ec]
-    exact trElt_triple_guard n own s p o hw gi hc
-  | union brs => simp only [needElt] at hn; exact elt_union ih hw own (by omega) ho gi hc
-  | optional g sp => simp only [needElt] at hn; exact elt_optional ih hw own (by omega) ho gi hc hM
-  | minus g sp => simp only [needElt] at hn; exact elt_minus ih hw own (by omega) ho gi hM
-  | graph nd g sp => simp only [needElt] at hn; exact elt_graph ih hw own (by omega) ho gi hc
+    exact trElt_triple_guard n s p o hw gi hc
+  | union brs => simp only [needElt] at hn; exact elt_union ih hw (by omega) ho gi hc
+  | optional g sp => simp only [needElt] at hn; exact elt_optional ih hw (by omega) ho gi hc hM
+  | minus g sp => simp only [needElt] at hn; exact elt_minus ih hw (by omega) ho gi hM
+  | graph nd g sp => simp only [needElt] at hn; exact elt_graph ih hw (by omega) ho gi hc
 
 /-! ## One way to bind the maybe-unbound variables -/
 
@@ -111,11 +111,11 @@ structure WR (w : W) (fe : FEnv) (e : Elt) (r : List Goal × FEnv) : Prop where
   cert : ∀ v ∈ certE e, List.lookup v r.2 = some tt
   new : ∀ v, r.2.has v = true → fe.has v = true ∨ v ∈ scopeE e
 
-theorem way_guard {n : Nat} (he : ESpec env n) {w : W} (hw : w.Ok) {fe : FEnv} (hf : FeOk w fe) (own : List String) {e : Elt} {mu M : List String}
+theorem way_guard {n : Nat} (he : ESpec env n) {w : W} (hw : w.Ok) {fe : FEnv} (hf : FeOk w fe) {e : Elt} {mu M : List String}
     (hn : needElt e ≤ n) (hM : FlagsIn fe M) (ho : EltOk mu M e) {aj : Nat} (d : Def w aj ((pairs w.s fe).map (·.1)))
     {ps : List (String × Nat × QTerm)} (hp : FreshOf w (maybeBefore fe e) ps) {y : Way} (hy : WayOk ps y) :
     Run env w (do let a ← envArgsSub y.1 fe
-                  trElt n (wayEnv (maybeBefore fe e) (y.1.map (·.1)) fe) own [] (callDef aj a :: y.2) e)
+                  trElt n (wayEnv (maybeBefore fe e) (y.1.map (·.1)) fe) (callDef aj a :: y.2) e)
       fun w1 r => WR w1 fe e r := by
   obtain ⟨sub, gs⟩ := y
   dsimp only
@@ -222,7 +222,7 @@ theorem way_guard {n : Nat} (he : ESpec env n) {w : W} (hw : w.Ok) {fe : FEnv} (
     obtain ⟨l1, l2, _⟩ := flT v b l
     have c := (sub_carries d1 l1 n l2).mono (fun _ _ h => h) (sub_left _ gs)
     exact ⟨fun _ => c, Or.inl c⟩
-  refine (he w1 T own [] _ e mu M h1 hn gT (fun v hv f l => ?_) (fun v b l => hM v b (flT v b l).1) ho).post fun w2 r _ _ p =>
+  refine (he w1 T _ e mu M h1 hn gT (fun v hv f l => ?_) (fun v b l => hM v b (flT v b l).1) ho).post fun w2 r _ _ p =>
     ⟨p.gi.done, fun v f h l => p.ext v f (keepT v f h l), p.cert, fun v hv => (p.new v hv).imp (fun h => ?_) id⟩
   · rcases fT.flag l with rfl | ⟨b, rfl⟩
     · rfl
@@ -240,23 +240,21 @@ theorem way_guard {n : Nat} (he : ESpec env n) {w : W} (hw : w.Ok) {fe : FEnv} (
 
 /-! ## The loop over the elements -/
 
-/-- A group after the elements `done`: the goals, the environment, and the goals that bind the
-outside variables. -/
-structure EI (w0 w : W) (pre : List Goal) (fe0 : FEnv) (done : List Elt) (q : List Goal × FEnv × List Goal) : Prop where
-  gi : GI w q.2.2 q.1 q.2.1
-  pr : q.2.2 = pre ∨ q.2.2 = []
-  sure : ∀ v, List.lookup v fe0 = some tt → List.lookup v q.2.1 = some tt
-  flg : ∀ v b, List.lookup v fe0 = some (.var b) → v ∉ done.flatMap scopeE → ∃ b', List.lookup v q.2.1 = some (.var b')
-  cert : ∀ v ∈ done.flatMap certE, List.lookup v q.2.1 = some tt
-  new : ∀ v, q.2.1.has v = true → fe0.has v = true ∨ v ∈ done.flatMap scopeE
-  lo : ∀ v b, List.lookup v q.2.1 = some (.var b) → List.lookup v fe0 = none → w0.s.next ≤ b
+/-- A group after the elements `done`: the goals and the environment. -/
+structure EI (w0 w : W) (fe0 : FEnv) (done : List Elt) (q : List Goal × FEnv) : Prop where
+  gi : GI w [] q.1 q.2
+  sure : ∀ v, List.lookup v fe0 = some tt → List.lookup v q.2 = some tt
+  flg : ∀ v b, List.lookup v fe0 = some (.var b) → v ∉ done.flatMap scopeE → ∃ b', List.lookup v q.2 = some (.var b')
+  cert : ∀ v ∈ done.flatMap certE, List.lookup v q.2 = some tt
+  new : ∀ v, q.2.has v = true → fe0.has v = true ∨ v ∈ done.flatMap scopeE
+  lo : ∀ v b, List.lookup v q.2 = some (.var b) → List.lookup v fe0 = some (.var b) ∨ w0.s.next ≤ b
 
 theorem mem_snoc {f : Elt → List String} {l : List Elt} {e : Elt} {v : String} :
     v ∈ (l ++ [e]).flatMap f ↔ v ∈ l.flatMap f ∨ v ∈ f e := by simp [List.flatMap_append]
 
-theorem EI.flags {w0 w : W} {pre : List Goal} {fe0 : FEnv} {done : List Elt} {q : List Goal × FEnv × List Goal} (h : EI w0 w pre fe0 done q)
+theorem EI.flags {w0 w : W} {fe0 : FEnv} {done : List Elt} {q : List Goal × FEnv} (h : EI w0 w fe0 done q)
     {mu : List String} (hf0 : ∀ v f, List.lookup v fe0 = some f → f = tt ∨ ∃ b, f = .var b) (h0 : FlagsIn fe0 mu) :
-    FlagsIn q.2.1 (maybeSeq mu done) := fun v b l => by
+    FlagsIn q.2 (maybeSeq mu done) := fun v b l => by
   rw [mem_maybeSeq]
   refine ⟨?_, fun hc => by have := h.cert v hc; rw [l] at this; simp [tt] at this⟩
   rcases h.new v (has_iff.mpr ⟨_, l⟩) with hh | hh
@@ -266,11 +264,10 @@ theorem EI.flags {w0 w : W} {pre : List Goal} {fe0 : FEnv} {done : List Elt} {q 
     · exact Or.inl (h0 v b' l0)
   · exact Or.inr hh
 
-theorem EI.step {w0 w w' : W} (h0 : w0.s.next ≤ w.s.next) {pre : List Goal} {fe0 : FEnv} {done : List Elt} {acc pr : List Goal} {fe : FEnv}
-    (h : EI w0 w pre fe0 done (acc, fe, pr)) {e : Elt} {r : List Goal × FEnv} (p : EP w w' pr fe (certE e) (scopeE e) r) :
-    EI w0 w' pre fe0 (done ++ [e]) (r.1, r.2, pr) where
+theorem EI.step {w0 w w' : W} (h0 : w0.s.next ≤ w.s.next) {fe0 : FEnv} {done : List Elt} {acc : List Goal} {fe : FEnv}
+    (h : EI w0 w fe0 done (acc, fe)) {e : Elt} {r : List Goal × FEnv} (p : EP w w' [] fe (certE e) (scopeE e) r) :
+    EI w0 w' fe0 (done ++ [e]) r where
   gi := p.gi
-  pr := h.pr
   sure v l := p.ext v _ (h.sure v l)
   flg v b l hn := by
     rw [mem_snoc] at hn
@@ -285,19 +282,18 @@ theorem EI.step {w0 w w' : W} (h0 : w0.s.next ≤ w.s.next) {pre : List Goal} {f
     rcases p.new v hv with hv | hv
     · exact (h.new v hv).imp id Or.inl
     · exact Or.inr (Or.inr hv)
-  lo v b l l0 := by
+  lo v b l := by
     cases e : List.lookup v fe with
-    | none => exact Nat.le_trans h0 (p.fl v b l e)
-    | some f => have := p.ext v f e; dsimp only at l; rw [l] at this; cases this; exact h.lo v b e l0
+    | none => exact Or.inr (Nat.le_trans h0 (p.fl v b l e))
+    | some f => have := p.ext v f e; rw [l] at this; cases this; exact h.lo v b e
 
-theorem EI.ways {w0 w w' : W} (h0 : w0.s.next ≤ w.s.next) {pre : List Goal} {fe0 : FEnv} {done : List Elt} {acc pr : List Goal} {fe : FEnv}
-    (h : EI w0 w pre fe0 done (acc, fe, pr)) {e : Elt} {rs : List (List Goal × FEnv)} (hne : rs ≠ [])
+theorem EI.ways {w0 w w' : W} (h0 : w0.s.next ≤ w.s.next) {fe0 : FEnv} {done : List Elt} {acc : List Goal} {fe : FEnv}
+    (h : EI w0 w fe0 done (acc, fe)) {e : Elt} {rs : List (List Goal × FEnv)} (hne : rs ≠ [])
     (hr : ∀ r ∈ rs, ∃ w1, WR w1 fe e r) {cert scope : List String} {q : List Goal × FEnv}
     (hc : ∀ v, v ∈ certE e ∨ List.lookup v fe = some tt → v ∈ cert) (hs : ∀ v ∈ scope, fe.has v = true ∨ v ∈ scopeE e)
     (u : UP w w' [] [] rs cert scope q) :
-    EI w0 w' pre fe0 (done ++ [e]) (q.1, q.2, []) where
+    EI w0 w' fe0 (done ++ [e]) q where
   gi := u.gi
-  pr := Or.inr rfl
   sure v l := u.cert v (hc v (Or.inr (h.sure v l)))
   flg v b l hn := by
     rw [mem_snoc] at hn
@@ -326,9 +322,7 @@ theorem EI.ways {w0 w w' : W} (h0 : w0.s.next ≤ w.s.next) {pre : List Goal} {f
     · rcases hs v hv with hv | hv
       · exact (h.new v hv).imp id Or.inl
       · exact Or.inr (Or.inr hv)
-  lo v b l _ := Nat.le_trans h0 (u.fl v b l rfl)
-
-theorem GI.nil {w : W} : GI w [] [] [] := ⟨FeOk.nil w, On.nil, On.nil, Vs.nil, Vs.nil, by intro v b x h; simp at h⟩
+  lo v b l := Or.inr (Nat.le_trans h0 (u.fl v b l rfl))
 
 theorem GR.finish {w : W} {pre pr gs : List Goal} {fe : FEnv} (h : GR w pr gs fe) (hp : pr = pre ∨ pr = []) : GR w pre (orderGoals gs) fe := by
   have sub : ∀ g ∈ flatPos (pr ++ gs), g ∈ flatPos (pre ++ orderGoals gs) := fun g hg => by
@@ -344,50 +338,45 @@ theorem GR.finish {w : W} {pre pr gs : List Goal} {fe : FEnv} (h : GR w pr gs fe
   exact mem_gvars.mpr ⟨g, (flatPos_order gs g).mp hg, hx⟩
 
 theorem elts_guard {n : Nat} (he : ESpec env n) (hx : XSpec env n) : TSpec env (n + 1) := by
-  intro w fe0 own pre es mu hw hn hf0 ho0 hv0 hc0 hm0 hab
+  intro w fe0 acc0 es mu hw hn g0 hm0 hab
+  have hf0 := g0.eo
   obtain ⟨okE, okX⟩ := group_ok hab
   have ne : ∀ e ∈ es, needElt e ≤ n := fun e h => by have := needG_mem h; omega
   have fl0 : ∀ v f, List.lookup v fe0 = some f → f = tt ∨ ∃ b, f = .var b := fun v f l => hf0.flag l
   simp only [trElts]
-  refine Run.bind (Q := fun w1 q => EI w w1 pre fe0 es q) ?_ fun w1 q h1 le1 I => ?_
-  · have start : EI w w pre fe0 [] ([], fe0, pre) := by
-      refine ⟨⟨hf0, On.nil, ho0, Vs.nil, hv0, fun v b x l n => ⟨fun h => by simp [gvars, flatPos] at h, Or.inr (hc0 v b x l n)⟩⟩,
-        Or.inl rfl, fun _ l => l, fun v b l _ => ⟨b, l⟩, by simp, fun v h => Or.inl h, fun v b l l0 => ?_⟩
-      dsimp only at l; rw [l0] at l; cases l
-    refine (Run.forIn _ (fun (d : List (Elt × Nat)) w1 (q : List Goal × FEnv × List Goal) => EI w w1 pre fe0 (d.map (·.1)) q)
-      es.zipIdx [] w _ hw start ?_).post fun w1 q _ _ I => by simpa using I
-    rintro w1 d ⟨e, i⟩ ⟨acc, fe, pr⟩ h1 le1 hd I
+  refine Run.bind (Q := fun w1 q => EI w w1 fe0 es q) ?_ fun w1 q h1 le1 I => ?_
+  · have start : EI w w fe0 [] (acc0, fe0) :=
+      ⟨g0, fun _ l => l, fun v b l _ => ⟨b, l⟩, by simp, fun v h => Or.inl h, fun v b l => Or.inl l⟩
+    refine Run.forIn _ (fun d w1 (q : List Goal × FEnv) => EI w w1 fe0 d q)
+      es [] w _ hw start ?_
+    rintro w1 done e ⟨acc, fe⟩ h1 le1 hd I
     obtain ⟨tl, hd⟩ := hd
-    have hes : es = d.map (·.1) ++ e :: tl.map (·.1) := by
-      have := congrArg (List.map (·.1)) hd
-      simpa using this
+    have hes : es = done ++ e :: tl := by rw [show es = [] ++ es from rfl, hd]
     have heM : e ∈ es := by rw [hes]; simp
     have hM := I.flags fl0 hm0
     have oE := eltOk_of (okE _ _ _ hes)
     have hf := I.gi.eo
     dsimp only at hM hf
-    simp only [List.map_append, List.map_cons, List.map_nil]
-    generalize List.map (·.1) d = done at *
     have main : Run env w1
         (if List.isEmpty (maybeBefore fe e) = true then do
-            let x ← trElt n fe (own ++ ownVars (List.take i es)) pr acc e
-            pure (ForInStep.yield (x.fst, x.snd, pr))
+            let x ← trElt n fe acc e
+            pure (ForInStep.yield (x.fst, x.snd))
           else do
             let args ← envArgs fe
-            let aj ← newDef [(args, orderGoals (closeWith pr args acc))] args.length
+            let aj ← newDef [(args, orderGoals acc)] args.length
             let ps ← withFresh (maybeBefore fe e)
             let rs ← List.mapM (fun (c : List (String × Nat) × List Goal) => do
                 let a ← envArgsSub c.1 fe
                 trElt n ((fe.filter fun p => !(c.1.map (·.1)).contains p.1).map fun p =>
                     if (maybeBefore fe e).has p.1 = true then (p.1, tt) else p)
-                  ((own ++ ownVars (List.take i es)).filter fun x => !(c.1.map (·.1)).contains x) [] (callDef aj a :: c.2) e)
+                  (callDef aj a :: c.2) e)
               (presence ps)
-            let x ← unionCore id [] [] [] rs
-            pure (ForInStep.yield (x.fst, x.snd, [])) : TM (ForInStep (List Goal × FEnv × List Goal)))
-        (fun w2 r => ∃ b', r = .yield b' ∧ EI w w2 pre fe0 (done ++ [e]) b') := by
+            let x ← unionCore id [] [] rs
+            pure (ForInStep.yield (x.fst, x.snd)) : TM (ForInStep (List Goal × FEnv)))
+        (fun w2 r => ∃ b', r = .yield b' ∧ EI w w2 fe0 (done ++ [e]) b') := by
       split
       · rename_i hem
-        refine Run.bind (he w1 fe _ pr acc e mu _ h1 (ne e heM) I.gi (fun v hv f l => ?_) hM oE) fun w2 r h2 _ p =>
+        refine Run.bind (he w1 fe acc e mu _ h1 (ne e heM) I.gi (fun v hv f l => ?_) hM oE) fun w2 r h2 _ p =>
           Run.pure h2 _ ⟨_, rfl, I.step le1.grows.next p⟩
         rcases hf.flag l with rfl | ⟨b, rfl⟩
         · rfl
@@ -397,14 +386,14 @@ theorem elts_guard {n : Nat} (he : ESpec env n) (hx : XSpec env n) : TSpec env (
         obtain ⟨rfl, rfl⟩ := q0
         have fit : Fits w0 fe (pairs w0.s fe) := pairs_fits hf hf.self
         refine Run.bind (Run.newDef h1 _ fit.wf _ _ fun c hc => ?_) fun w2 aj h2 le2 da => ?_
-        · rw [List.mem_singleton] at hc; subst hc; exact I.gi.close h1 fit
+        · rw [List.mem_singleton] at hc; subst hc; exact I.gi.closeNil h1 fit
         refine Run.bind (Run.withFresh h2 _) fun w3 ps h3 le3 hps => ?_
         refine Run.bind (Run.mapM (env := env) _ (fun d w4 (rs : List (List Goal × FEnv)) => W.Le w3 w4 ∧ (d ≠ [] → rs ≠ []) ∧ ∀ r ∈ rs, WR w4 fe e r)
           (presence ps) [] w3 [] h3 ⟨W.Le.refl _, by simp, by simp⟩ fun w4 d y rs h4 le4 hy hi => ?_) fun w4 rs h4 le4 hrs => ?_
         · have le04 := (le2.trans le3).trans le4
           have d4 := (da.le (le3.trans le4))
           rw [← pairs_le le04 hf] at d4
-          refine (way_guard he h4 (hf.le h1 h4 le04) _ (ne e heM) hM oE d4 (hps.le h3 h4 le4) (presence_way ps y hy)).post
+          refine (way_guard he h4 (hf.le h1 h4 le04) (ne e heM) hM oE d4 (hps.le h3 h4 le4) (presence_way ps y hy)).post
             fun w5 r h5 le5 k => ⟨le4.trans le5, by simp, fun r' hr' => ?_⟩
           rcases List.mem_append.mp hr' with hr' | hr'
           · have k' := hi.2.2 r' hr'; exact ⟨k'.gr.le h4 h5 le5, k'.keep, k'.cert, k'.new⟩
@@ -413,7 +402,7 @@ theorem elts_guard {n : Nat} (he : ESpec env n) (hx : XSpec env n) : TSpec env (
           simp only [List.nil_append] at r1 r2
           have rne := r1 (presence_ne ps)
           have le14 := (le2.trans le3).trans le4
-          refine Run.bind (unionCore_guard (w0 := w0) (wrap := id) (fe := []) (pre := []) (acc := [])
+          refine Run.bind (unionCore_guard (w0 := w0) (wrap := id) (fe := []) (acc := [])
             (cert := certE e ++ (fe.filter (·.2 == tt)).map (·.1)) (scope := fe.map (·.1) ++ scopeE e) h4 le14.grows.next GI.nil
             (fun r hr => (r2 r hr).gr) ScopeOk.id (fun _ _ => rne) (fun r hr v hv => ?_) (by intro v _ f l; simp at l)
             fun v hv r hr => ?_) fun w5 q h5 _ u => Run.pure h5 _ ⟨_, rfl, I.ways le1.grows.next rne (fun r hr => ⟨_, r2 r hr⟩)
@@ -443,7 +432,7 @@ theorem elts_guard {n : Nat} (he : ESpec env n) (hx : XSpec env n) : TSpec env (
     | optional g sp => exact main
     | minus g sp => exact main
     | graph nd g sp => exact main
-  · obtain ⟨acc, fe, pr⟩ := q
+  · obtain ⟨acc, fe⟩ := q
     dsimp only
     have hM := I.flags fl0 hm0
     have gi := I.gi
@@ -456,7 +445,7 @@ theorem elts_guard {n : Nat} (he : ESpec env n) (hx : XSpec env n) : TSpec env (
       | filter x =>
         have nx := ne _ heM
         simp only [needElt] at nx
-        refine Run.bind (hx w2 fe pr acc x _ h2 (by omega) (gi.le h1 h2 le2) hM (okX x heM)) fun w3 y h3 le3 hy =>
+        refine Run.bind (hx w2 fe acc x _ h2 (by omega) (gi.le h1 h2 le2) hM (okX x heM)) fun w3 y h3 le3 hy =>
           Run.pure h3 _ ⟨_, rfl, fun z hz => ?_⟩
         cases φ with
         | none => cases hz; exact hy
@@ -467,12 +456,12 @@ theorem elts_guard {n : Nat} (he : ESpec env n) (hx : XSpec env n) : TSpec env (
       | minus g sp => exact Run.pure h2 _ ⟨_, rfl, hφ⟩
       | graph nd g sp => exact Run.pure h2 _ ⟨_, rfl, hφ⟩
     · refine Run.bind (finishFilter_guard h2 (gi.le h1 h2 le2) φ hφ) fun w3 gs h3 le3 r => Run.pure h3 _ ?_
-      exact ⟨r.finish I.pr, I.sure, I.flg, I.cert, I.new, I.lo⟩
+      exact ⟨r.finish (Or.inl rfl), I.sure, I.flg, I.cert, I.new, I.lo⟩
 
 /-- Every filter, element and group the translator makes is guarded, given fuel for its depth. -/
 theorem translator_guard (env : Env) : ∀ n, XSpec env n ∧ ESpec env n ∧ TSpec env n
   | 0 => by
-    refine ⟨fun w fe pre base e M _ hn => ?_, fun w fe own pre acc e mu M _ hn => ?_, fun w fe own pre es mu _ hn => ?_⟩
+    refine ⟨fun w fe base e M _ hn => ?_, fun w fe acc e mu M _ hn => ?_, fun w fe acc es mu _ hn => ?_⟩
     · cases e <;> simp [needE] at hn
     · cases e <;> simp [needElt] at hn
     · have := needG_pos es; omega

@@ -49,15 +49,20 @@ def joinNul (xs : List String) : String := nul.intercalate xs
 
 /-! ## Names -/
 
+/-- The name to look up for an IRI: none for a literal id. -/
+def lookupName (s : String) : Option String :=
+  match literalId? s with
+  | some _ => none
+  | none => some (iriName s)
+
 def sparqlNames (q : Sparql.Query) : List String :=
   ((Sparql.leavesG q.where_).filterMap fun
-    | .node (.iri s _) | .cls (.iri s _) | .pathIri s _ =>
-      (match literalId? s with | some _ => none | none => some (iriName s))
+    | .node (.iri s _) | .cls (.iri s _) | .pathIri s _ => lookupName s
     | _ => none).eraseDups
 
 def cypherNames (q : Cypher.Query) : List String :=
-  ((Cypher.queryNames q).map fun
-    | .label i | .other i => i.name).eraseDups
+  ((Cypher.queryNames q).filterMap fun
+    | .label i | .other i => lookupName i.name).eraseDups
 
 /-- The names a query uses, or its first fault of phase 1 or 2 (a later phase does not need
 the names to be known). -/

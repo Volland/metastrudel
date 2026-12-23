@@ -1,3 +1,4 @@
+import Metastrudel.Eval
 import Metastrudel.PresentProof
 import Metastrudel.Frontend.Common
 
@@ -371,23 +372,28 @@ def NameFault.kind : NameFault → ErrorKind
   | .unknown => .unknownName
   | .ambiguous => .ambiguousName
 
+/-- `q.here` stands for the scope a goal is read in, not for an Element: as a constant of a
+query it would mean something else in each scope. So no name and no literal id denotes it. -/
+def denotes {α} (id : α → Id) (x : α) : Except NameFault α :=
+  if id x = Eval.Builtin.here then .error .unknown else .ok x
+
 -- @tg: implements:: [[openspec:frontends#Names resolve to one Element]]
 /-- The M2 resolver (interface A3): a shipped name, else the table built from the
 `q:Name` atoms of the home library; several distinct targets are ambiguous.
 Returns the target and its declared type. -/
 def resolveName (nt : Query.NameTable) (n : String) : Except NameFault (Id × Id) :=
   match List.lookup n Query.shippedNames with
-  | some x => .ok (x, Query.shippedType x)
+  | some x => denotes (·.1) (x, Query.shippedType x)
   | none =>
     match (nt.filter (·.1 == n)).map (·.2) with
     | [] => .error .unknown
-    | (x, t) :: rest => if rest.all (·.1 == x) then .ok (x, t) else .error .ambiguous
+    | (x, t) :: rest => if rest.all (·.1 == x) then denotes (·.1) (x, t) else .error .ambiguous
 
 -- @tg: implements:: [[openspec:frontends#IRIs denote Elements]]
 /-- The Element an IRI (after prefix expansion) or a Cypher name denotes. -/
 def resolveIri (nt : Query.NameTable) (iri : String) : Except NameFault Id :=
   match literalId? iri with
-  | some x => .ok x
+  | some x => denotes id x
   | none => (resolveName nt (iriName iri)).map (·.1)
 
 /-- The literal id IRI of an id. -/
@@ -399,14 +405,39 @@ theorem isPrefixOf_append {α} [BEq α] [LawfulBEq α] : ∀ (p s : List α), p.
 
 -- @tg: verifies:: [[openspec:frontends#IRIs denote Elements]] {level: proof}
 /-- A literal id IRI denotes the Element with that id, whatever the name table:
-the resolver is not consulted. -/
-theorem resolveIri_literalId (nt : Query.NameTable) (x : Id) (hx : x.raw < 2 ^ 128) :
+the resolver is not consulted. The one exception is `q.here`, which is no Element. -/
+theorem resolveIri_literalId (nt : Query.NameTable) (x : Id) (hx : x.raw < 2 ^ 128) (hh : x ≠ Eval.Builtin.here) :
     resolveIri nt (idIri x) = .ok x := by
   have h : literalId? (idIri x) = some x := by
     simp only [literalId?, idIri, String.toList_append, isPrefixOf_append, ite_true,
       List.drop_left, String.ofList_toList]
     exact Query.PresentProof.parseRefText_idHex x hx
-  simp [resolveIri, h]
+  simp [resolveIri, h, denotes, hh]
+
+theorem denotes_ok {α} {id : α → Id} {x y : α} (h : denotes id x = .ok y) : y = x ∧ id y ≠ Eval.Builtin.here := by
+  unfold denotes at h; split at h
+  · cases h
+  · cases h; exact ⟨rfl, ‹_›⟩
+
+theorem resolveName_ne_here {nt : Query.NameTable} {n : String} {r : Id × Id} (h : resolveName nt n = .ok r) :
+    r.1 ≠ Eval.Builtin.here := by
+  unfold resolveName at h; split at h
+  · exact (denotes_ok h).2
+  · split at h
+    · cases h
+    · split at h
+      · exact (denotes_ok h).2
+      · cases h
+
+-- @tg: verifies:: [[openspec:frontends#IRIs denote Elements]] {level: proof}
+/-- What an IRI denotes is never the scope word `q.here`. -/
+theorem resolveIri_ne_here {nt : Query.NameTable} {s : String} {x : Id} (h : resolveIri nt s = .ok x) :
+    x ≠ Eval.Builtin.here := by
+  unfold resolveIri at h; split at h
+  · exact (denotes_ok h).2
+  · cases hr : resolveName nt (iriName s) with
+    | error e => simp [hr, Except.map] at h
+    | ok r => simp only [hr, Except.map, Except.ok.injEq] at h; exact h ▸ resolveName_ne_here hr
 
 /-! ## Examples -/
 

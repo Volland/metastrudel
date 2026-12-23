@@ -13,8 +13,8 @@ or a supertype of `t` (the recorded deviation `subtype-predicate`).
 
 * A variable predicate matches Link triples only, binding the declared type.
 * `a C` matches the typing triples of the projection.
-* A path is expanded into patterns: `p/q` joins on a fresh variable, `^p` swaps its
-  ends, `p|q` is a union.
+* A path is the bag of pairs it connects (`pathPairs`): `p/q` joins on the node in the
+  middle, `^p` swaps its ends, `p|q` is a union.
 * `GRAPH c` reads the named graph of a member Context only.
 -/
 namespace Metastrudel.Frontend.Sparql.Ref
@@ -47,15 +47,6 @@ def minusS (A B : List Sol) : List Sol :=
 
 /-! ## Basic graph patterns -/
 
-/-- What a pattern's predicate position is. -/
-inductive PredPat
-  | const (q : Id)
-  | var (v : String)
-  | typ
-  deriving Repr, Inhabited
-
-abbrev PTriple := Node × PredPat × Node
-
 def litTerm (l : LitForm) : Option Term :=
   match sparqlLiteral l with
   | .ok v => some (.val v)
@@ -77,44 +68,32 @@ def unify (c : Ctx) (μ : Sol) (n : Node) (t : Term) : Option Sol :=
     | some u => if u == t then some μ else none
     | none => none
 
-/-- Match one triple pattern against one triple of the graph. -/
-def matchTriple (c : Ctx) (pt : PTriple) (μ : Sol) (t : Triple) : Option Sol := do
-  let μ1 ← unify c μ pt.1 (.ref t.s)
-  let μ2 ← match pt.2.1, t.p with
-    | .const q, .link ty => if (c.supers ty).contains q then some μ1 else none
-    | .var v, .link ty => unify c μ1 (.var v default) (.ref ty)
-    | .typ, .typ => some μ1
-    | _, _ => none
-  unify c μ2 pt.2.2 t.o
-
-def evalBGP (c : Ctx) (g : List Triple) (pts : List PTriple) : List Sol :=
-  pts.foldl (fun acc pt => acc.flatMap fun μ => g.filterMap (matchTriple c pt μ)) [[]]
-
-/-- A path between two nodes as alternatives, each a conjunction of triple patterns. The
-join variables of a sequence are named by the position of the path and a counter `k`, so
-two paths never share one. -/
-def expandPath (c : Ctx) : Path → Node → Node → Nat → List (List PTriple) × Nat
-  | .iri s _, a, b, k =>
+/-- The pairs a path connects, one for each way to walk it: a sequence joins on the node in
+the middle, `^p` swaps the ends and `p|q` has the pairs of both. The middle node has no name,
+so it cannot meet a variable of the query or of another path. -/
+def pathPairs (c : Ctx) (g : List Triple) : Path → List (Term × Term)
+  | .iri s _ =>
     match resolveIri c.nt s with
-    | .ok x => ([[(a, .const x, b)]], k)
-    | .error _ => ([], k)
-  | .inv p, a, b, k => expandPath c p b a k
-  | .seq p q, a, b, k =>
-    let sp := nodeSpan a
-    let z : Node := .var s!"_:p{sp.start.line}.{sp.start.col}#{k}" default
-    let (ap, k1) := expandPath c p a z (k + 1)
-    let (aq, k2) := expandPath c q z b k1
-    (ap.flatMap fun x => aq.map fun y => x ++ y, k2)
-  | .alt p q, a, b, k =>
-    let (ap, k1) := expandPath c p a b k
-    let (aq, k2) := expandPath c q a b k1
-    (ap ++ aq, k2)
+    | .ok q => g.filterMap fun t => match t.p with
+        | .link ty => if (c.supers ty).contains q then some (.ref t.s, t.o) else none
+        | .typ => none
+    | .error _ => []
+  | .inv p => (pathPairs c g p).map fun (x, y) => (y, x)
+  | .seq p q => (pathPairs c g p).flatMap fun (x, z) =>
+      (pathPairs c g q).filterMap fun (z', y) => if z == z' then some (x, y) else none
+  | .alt p q => pathPairs c g p ++ pathPairs c g q
 
-/-- The alternatives of a triple pattern's verb. -/
-def verbAlts (c : Ctx) (s : Node) : Verb → Node → List (List PTriple)
-  | .a _, o => [[(s, .typ, o)]]
-  | .var v sp, o => [[(s, .var v, o)]]
-  | .path p, o => (expandPath c p s o 0).1
+/-- The solutions that extend `μ` by a triple pattern. -/
+def evalTriple (c : Ctx) (g : List Triple) (μ : Sol) (s : Node) (vb : Verb) (o : Node) : List Sol :=
+  match vb with
+  | .a _ => g.filterMap fun t => match t.p with
+      | .typ => (unify c μ s (.ref t.s)).bind fun μ1 => unify c μ1 o t.o
+      | .link _ => none
+  | .var v _ => g.filterMap fun t => match t.p with
+      | .link ty => (unify c μ s (.ref t.s)).bind fun μ1 =>
+          (unify c μ1 (.var v default) (.ref ty)).bind fun μ2 => unify c μ2 o t.o
+      | .typ => none
+  | .path p => (pathPairs c g p).filterMap fun (x, y) => (unify c μ s x).bind fun μ1 => unify c μ1 o y
 
 /-- The Term a node denotes under `μ`, if it is bound. -/
 def nodeVal (c : Ctx) (μ : Sol) : Node → Option Term
@@ -156,10 +135,7 @@ def evalElt : Nat → Ctx → List Triple → List Sol → Elt → List Sol
   | 0, _, _, _, _ => []
   | n + 1, c, g, G, e =>
     match e with
-    | .triple s v o =>
-      let alts := verbAlts c s v o
-      G.flatMap fun μ => alts.flatMap fun pts =>
-        pts.foldl (fun acc pt => acc.flatMap fun μ' => g.filterMap (matchTriple c pt μ')) [μ]
+    | .triple s v o => G.flatMap fun μ => evalTriple c g μ s v o
     | .union gs => joinS G (evalGroups n c g gs)
     | .optional gp _ =>
       let inner := evalElts n c g [[]] gp

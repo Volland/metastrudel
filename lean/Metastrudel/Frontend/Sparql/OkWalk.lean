@@ -25,8 +25,10 @@ theorem walk_ok (outer : List Nat) : ∀ (l : Lit) (B B' : List Nat),
     simp only [Lit.okAfter, Option.some.injEq] at h
     subst h; exact walk_pos outer B _ trivial
   | .call p as, B, B', h => by
-    simp only [Lit.okAfter, Option.some.injEq] at h
-    subst h; exact walk_pos outer B (.call p as) trivial
+    simp only [Lit.okAfter] at h
+    split at h
+    · cases h
+    · cases h; exact walk_pos outer B (.call p as) trivial
   | .cmp op x y, B, B', h => by
     simp only [Lit.okAfter] at h
     split at h

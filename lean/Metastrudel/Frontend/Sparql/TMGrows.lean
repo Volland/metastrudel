@@ -282,24 +282,31 @@ theorem pres_unionHead (feR : FEnv) (flagged newVs : List String) (sArgs : List 
   presR
 
 theorem pres_unionClauses (wrap : List Metastrudel.Query.Goal → List Metastrudel.Query.Goal) (d : Bool) (fe : FEnv)
-    (pre acc : List Metastrudel.Query.Goal) (hd : List QTerm) (r : List Metastrudel.Query.Goal × FEnv) :
-    Preserves (unionClauses wrap d fe pre acc hd r) := by
+    (acc : List Metastrudel.Query.Goal) (hd : List QTerm) (r : List Metastrudel.Query.Goal × FEnv) :
+    Preserves (unionClauses wrap d fe acc hd r) := by
   unfold unionClauses
   presR
 
 theorem pres_unionCore (wrap : List Metastrudel.Query.Goal → List Metastrudel.Query.Goal) (fe : FEnv)
-    (pre acc : List Metastrudel.Query.Goal) (rs : List (List Metastrudel.Query.Goal × FEnv)) :
-    Preserves (unionCore wrap fe pre acc rs) := by
+    (acc : List Metastrudel.Query.Goal) (rs : List (List Metastrudel.Query.Goal × FEnv)) :
+    Preserves (unionCore wrap fe acc rs) := by
   unfold Metastrudel.Frontend.Sparql.unionCore
   repeat' (first
     | with_reducible exact Preserves.pure _
     | with_reducible exact pres_envArgs _ | with_reducible exact pres_unionArgs _ _ _ _
-    | with_reducible exact pres_unionHead _ _ _ _ | with_reducible exact pres_unionClauses _ _ _ _ _ _ _
+    | with_reducible exact pres_unionHead _ _ _ _ | with_reducible exact pres_unionClauses _ _ _ _ _ _
     | with_reducible exact Preserves.newDef _ _
     | with_reducible refine Preserves.forIn _ (fun _ _ => ?_) _ _
     | with_reducible refine Preserves.bind ?_ (fun _ => ?_)
     | dsimp only
     | split)
+
+theorem pres_joinLeft (fe : FEnv) (left : Metastrudel.Query.Goal) (r : List Metastrudel.Query.Goal × FEnv) :
+    Preserves (joinLeft fe left r) := by
+  unfold joinLeft
+  split
+  · exact Preserves.pure _
+  · exact pres_unionCore _ _ _ _
 
 theorem Preserves.modifyGet {α : Type} (f : TS → α × TS) (hf : ∀ s, Grows s (f s).2) :
     Preserves (modifyGet f : TM α) := fun _ s => hf s
@@ -310,11 +317,11 @@ macro "pres2" : tactic => `(tactic| repeat' (first
   | with_reducible exact pres_varOf _ | with_reducible exact pres_iriId _ | with_reducible exact pres_nodeTerm _ | with_reducible exact pres_valArgs _
   | with_reducible exact pres_trPath _ _ _ | with_reducible exact pres_envArgs _ | with_reducible exact pres_envArgsOf _ _
   | with_reducible exact pres_opOf _ | with_reducible exact pres_kform _ _ _ | with_reducible exact pres_finishFilter _ _ _ _
-  | with_reducible exact pres_optionalCore _ _ _ _ _ _ _ | with_reducible exact pres_unionCore _ _ _ _ _
+  | with_reducible exact pres_optionalCore _ _ _ _ _ _ _ | with_reducible exact pres_unionCore _ _ _ _ | with_reducible exact pres_joinLeft _ _ _
   | with_reducible exact pres_envArgsSub _ _ | with_reducible exact pres_withFresh _
   | with_reducible exact Preserves.fresh | with_reducible exact Preserves.get | with_reducible exact Preserves.read
   | with_reducible exact Preserves.newDef _ _
-  | with_reducible exact hx _ _ _ _ | with_reducible exact he _ _ _ _ _ | with_reducible exact hs _ _ _ _
+  | with_reducible exact hx _ _ _ | with_reducible exact he _ _ _ | with_reducible exact hs _ _ _
   | with_reducible refine Preserves.modifyGet _ (fun s => ?_)
   | exact ⟨List.prefix_refl _, Nat.le_refl _, by rw [Array.toList_push]; exact List.prefix_append _ _, List.prefix_refl _, id⟩
   | with_reducible refine Preserves.forIn _ (fun _ _ => ?_) _ _
@@ -324,19 +331,19 @@ macro "pres2" : tactic => `(tactic| repeat' (first
   | split))
 
 theorem pres_translator (n : Nat) :
-    (∀ fe pre base e, Preserves (trExpr n fe pre base e)) ∧
-    (∀ fe own pre acc e, Preserves (trElt n fe own pre acc e)) ∧
-    (∀ fe own pre es, Preserves (trElts n fe own pre es)) := by
+    (∀ fe base e, Preserves (trExpr n fe base e)) ∧
+    (∀ fe acc e, Preserves (trElt n fe acc e)) ∧
+    (∀ fe acc es, Preserves (trElts n fe acc es)) := by
   induction n with
   | zero =>
-    refine ⟨fun fe pre base e => ?_, fun fe own pre acc e => ?_, fun fe own pre es => ?_⟩ <;>
+    refine ⟨fun fe base e => ?_, fun fe acc e => ?_, fun fe acc es => ?_⟩ <;>
       first
       | (rw [trExpr]; exact Preserves.pure _)
       | (rw [trElt]; exact Preserves.pure _)
       | (rw [trElts]; exact Preserves.pure _)
   | succ n ih =>
     obtain ⟨hx, he, hs⟩ := ih
-    refine ⟨fun fe pre base e => ?_, fun fe own pre acc e => ?_, fun fe own pre es => ?_⟩
+    refine ⟨fun fe base e => ?_, fun fe acc e => ?_, fun fe acc es => ?_⟩
     · cases e <;> simp only [trExpr] <;> pres2
     · cases e <;> simp only [trElt] <;> pres2
     · simp only [trElts]
