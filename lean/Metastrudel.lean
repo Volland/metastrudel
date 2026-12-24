@@ -185,4 +185,5 @@ import Metastrudel.Frontend.Sparql.SemUnion
 import Metastrudel.Frontend.Sparql.Low
 import Metastrudel.Frontend.Sparql.SemSep
 import Metastrudel.Frontend.Sparql.SemElt
+import Metastrudel.Frontend.Sparql.SemMinus
 

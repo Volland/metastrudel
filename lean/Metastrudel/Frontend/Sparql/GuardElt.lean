@@ -209,28 +209,90 @@ theorem sharedVars_mem {fe : FEnv} {g : List Elt} {v : String} : v ∈ sharedVar
 theorem RealIn.order {S : Sigs} {κ : Nat → VKind} {gs : List Goal} {x : Nat} (r : RealIn S κ gs x) : RealIn S κ (orderGoals gs) x :=
   r.mono (fun _ _ h => h) (fun g hg => (flatPos_order gs g).mpr hg) rfl
 
-theorem elt_minus {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List Elt} {sp : Span} {M : List String}
-    (hn : needG g ≤ n) (ho : (∀ v ∈ (patG g).allVars, v ∉ M) ∧ AbsOk M (patG g)) {acc : List Goal} {fe : FEnv} (gi : GI w [] acc fe)
+/-- The variables a way of `MINUS` compares: shared, in the group, and bound in this way. -/
+def minusVars (s : List String) (feQ : FEnv) (y : Way) : List String := s.filter fun v => feQ.has v && (List.lookup v y.1).isNone
+
+/-- The definition of a way of `MINUS`. -/
+structure MinusDef (w : W) (s : List String) (qg : List Goal) (feQ : FEnv) (y : Way) (j : Nat) (args : List QTerm) : Prop where
+  args_ : args = (minusVars s feQ y).map fun v => .var (valOf w.s v)
+  named : ∀ v ∈ minusVars s feQ y, ∃ x, Named w v x
+  def_ : ∃ n, w.s.defs[j]? = some ⟨[(args, orderGoals (qg ++ y.2))], n⟩
+  ne : minusVars s feQ y ≠ []
+
+theorem MinusDef.le {w w' : W} (h : W.Le w w') {s : List String} {qg : List Goal} {feQ : FEnv} {y : Way} {j : Nat} {args : List QTerm}
+    (m : MinusDef w s qg feQ y j args) : MinusDef w' s qg feQ y j args where
+  args_ := m.args_.trans (List.map_congr_left fun v hv => by obtain ⟨x, n⟩ := m.named v hv; rw [n.val, (n.le h).val])
+  named := fun v hv => by obtain ⟨x, n⟩ := m.named v hv; exact ⟨x, n.le h⟩
+  ne := m.ne
+  def_ := by
+    obtain ⟨n, e⟩ := m.def_
+    obtain ⟨l, hl⟩ := h.grows.defs
+    refine ⟨n, ?_⟩
+    rw [← Array.getElem?_toList] at e ⊢
+    rw [← hl, List.getElem?_append_left (List.getElem?_eq_some_iff.mp e).1]; exact e
+
+/-- The goals `nots` of the ways `d`. -/
+def MinusAre (w : W) (s : List String) (qg : List Goal) (feQ : FEnv) (d : List Way) (nots : List (List Goal)) : Prop :=
+  (∀ y ∈ d, minusVars s feQ y ≠ [] → ∃ j args, MinusDef w s qg feQ y j args ∧ [Goal.not [Sparql.callDef j args]] ∈ nots) ∧
+  ∀ gs ∈ nots, gs = [] ∨ ∃ y ∈ d, ∃ j args, MinusDef w s qg feQ y j args ∧ gs = [Goal.not [Sparql.callDef j args]]
+
+theorem MinusAre.le {w w' : W} (h : W.Le w w') {s : List String} {qg : List Goal} {feQ : FEnv} {d : List Way} {nots : List (List Goal)}
+    (m : MinusAre w s qg feQ d nots) : MinusAre w' s qg feQ d nots :=
+  ⟨fun y hy k => by obtain ⟨j, a, h1, h2⟩ := m.1 y hy k; exact ⟨j, a, h1.le h, h2⟩, fun gs hg => (m.2 gs hg).imp id fun ⟨y, hy, j, a, h1, h2⟩ => ⟨y, hy, j, a, h1.le h, h2⟩⟩
+
+theorem MinusAre.snoc {w : W} {s : List String} {qg : List Goal} {feQ : FEnv} {d : List Way} {nots : List (List Goal)}
+    (m : MinusAre w s qg feQ d nots) {y : Way} {gs : List Goal}
+    (h : (minusVars s feQ y = [] ∧ gs = []) ∨ ∃ j args, MinusDef w s qg feQ y j args ∧ gs = [Goal.not [Sparql.callDef j args]]) :
+    MinusAre w s qg feQ (d ++ [y]) (nots ++ [gs]) := by
+  constructor
+  · intro z hz k
+    rcases List.mem_append.mp hz with hz | hz
+    · obtain ⟨j, a, h1, h2⟩ := m.1 z hz k; exact ⟨j, a, h1, List.mem_append_left _ h2⟩
+    · rw [List.mem_singleton] at hz; subst hz
+      rcases h with ⟨h, _⟩ | ⟨j, a, h1, rfl⟩
+      · exact absurd h k
+      · exact ⟨j, a, h1, by simp⟩
+  · intro g hg
+    rcases List.mem_append.mp hg with hg | hg
+    · exact (m.2 g hg).imp id fun ⟨z, hz, k⟩ => ⟨z, List.mem_append_left _ hz, k⟩
+    · rw [List.mem_singleton] at hg; subst hg
+      exact h.imp And.right fun ⟨j, a, k⟩ => ⟨y, by simp, j, a, k⟩
+
+/-- What `MINUS` adds to the goals of a group: nothing when no variable is shared, and otherwise a
+negated Call for each way. `X` is what is known of the group's own goals. -/
+def MinusShape (X : W → W → List Goal × FEnv → Prop) (w : W) (fe : FEnv) (g : List Elt) (acc : List Goal) (w4 : W) (r : List Goal × FEnv) : Prop :=
+  (sharedBound fe g = [] ∧ r = (acc, fe)) ∨
+  ∃ (w1 w2 : W) (q : List Goal × FEnv) (ps : List (String × Nat × QTerm)) (nots : List (List Goal)),
+    W.Le w w1 ∧ w2.Ok ∧ W.Le w1 w2 ∧ W.Le w2 w4 ∧ X w1 w2 q ∧ GR w2 [] q.1 q.2 ∧
+    ps.map (fun p => (p.1, p.2.2)) = (q.2.filter fun p => (sharedBound fe g).contains p.1 && !(p.2 == tt)) ∧
+    MinusAre w4 (sharedBound fe g) q.1 q.2 (presence ps) nots ∧ r = (acc ++ nots.flatten, fe)
+
+theorem elt_minus_shape {n : Nat} {w : W} (hw : w.Ok) {g : List Elt} {sp : Span} {M : List String}
+    {X : W → W → List Goal × FEnv → Prop}
+    (ih : ∀ w1 : W, w1.Ok → W.Le w w1 → Run env w1 (trElts n [] [] g) fun w2 r => TP w1 w2 [] (g.flatMap certE) (g.flatMap scopeE) r ∧ X w1 w2 r)
+    (ho : ∀ v ∈ (patG g).allVars, v ∉ M) {acc : List Goal} {fe : FEnv} (gi : GI w [] acc fe)
     (hM : FlagsIn fe M) :
-    Run env w (trElt (n + 1) fe acc (.minus g sp)) fun w1 r => EP w w1 [] fe (certE (.minus g sp)) (scopeE (.minus g sp)) r := by
+    Run env w (trElt (n + 1) fe acc (.minus g sp)) fun w1 r => EP w w1 [] fe (certE (.minus g sp)) (scopeE (.minus g sp)) r ∧ MinusShape X w fe g acc w1 r := by
   have hf := gi.eo
   have ec : certE (.minus g sp) = [] := by simp [certE, patElt, Pat.certain]
   rw [ec]
   have triv : ∀ w1 acc', GI w1 [] acc' fe → EP w w1 [] fe [] (scopeE (.minus g sp)) (acc', fe) := fun w1 acc' h =>
     ⟨h, Ext.refl _, by simp, fun v h => Or.inl h, fun v b h h' => by rw [h] at h'; cases h'⟩
   simp only [trElt]
+  unfold MinusShape
   generalize hs : sharedBound (fe) g = s
   have sT : ∀ v ∈ s, List.lookup v fe = some tt := fun v hv => by
     rw [← hs, sharedBound_mem] at hv
     obtain ⟨f, l⟩ := has_iff.mp hv.1
     rcases hf.flag l with rfl | ⟨b, rfl⟩
     · exact l
-    · exact absurd (hM v b l) (ho.1 v (groupVars_all (scope_groupVars hv.2)))
+    · exact absurd (hM v b l) (ho v (groupVars_all (scope_groupVars hv.2)))
   split
-  · exact Run.pure hw _ (triv w acc gi)
+  · rename_i he; exact Run.pure hw _ ⟨triv w acc gi, Or.inl ⟨List.isEmpty_iff.mp he, rfl⟩⟩
   refine Run.bind (Run.valArgs hw s) fun w1 _ h1 le1 _ => ?_
-  refine Run.bind (ih.alone h1 hn ho.2) fun w2 q h2 le2 t => ?_
+  refine Run.bind (ih w1 h1 le1) fun w2 q h2 le2 tx => ?_
   obtain ⟨qg, feQ⟩ := q
+  obtain ⟨t, hX⟩ := tx
   dsimp only
   generalize hmb : (feQ.filter fun p => s.contains p.1 && !(p.2 == tt)) = mb
   have hQ := t.gr.eo
@@ -239,9 +301,9 @@ theorem elt_minus {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List Elt
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hp
     obtain ⟨_, b, _, e, k⟩ := hQ.not_tt (hQ.self p hp.1) hp.2.2; exact ⟨b, e, k⟩
   refine Run.bind (Run.withFresh h2 mb) fun w3 ps h3 le3 hps => ?_
-  refine Run.bind (Run.mapM (env := env) _ (fun _ w4 (nots : List (List Goal)) => w4.Ok ∧ W.Le w3 w4 ∧ ∀ gs ∈ nots, RG w4 fe gs)
-    (presence ps) [] w3 [] h3 ⟨h3, W.Le.refl _, by simp⟩ (fun w4 d y bs h4 le4 hy hi => ?_))
-    fun w4 ns h4 le4 hns => Run.pure h4 _ (triv w4 _ ?_)
+  refine Run.bind (Run.mapM (env := env) _ (fun d w4 (nots : List (List Goal)) => w4.Ok ∧ W.Le w3 w4 ∧ (∀ gs ∈ nots, RG w4 fe gs) ∧ MinusAre w4 s qg feQ d nots)
+    (presence ps) [] w3 [] h3 ⟨h3, W.Le.refl _, by simp, by simp [MinusAre]⟩ (fun w4 d y bs h4 le4 hy hi => ?_))
+    fun w4 ns h4 le4 hns => Run.pure h4 _ ⟨triv w4 _ ?_, Or.inr ⟨w1, w2, (qg, feQ), ps, ns, le1, h2, le2, le3.trans le4, hX, t.gr, by rw [hps.ent, hmb], by simpa using hns.2.2.2, rfl⟩⟩
   rotate_left
   · have le04 := ((le1.trans le2).trans le3).trans le4
     refine (gi.le hw h4 le04).add h4 (Ext.refl _) (hf.le hw h4 le04) (fun _ _ h => h) ?_
@@ -250,17 +312,22 @@ theorem elt_minus {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List Elt
       induction l with
       | nil => intro _; exact RG.nil
       | cons x l ihl => intro h; rw [List.flatten_cons]; exact (h x (by simp)).append (ihl fun y hy => h y (List.mem_cons_of_mem _ hy))
-    exact this ns fun gs hgs => hns.2.2 gs (by simpa using hgs)
+    exact this ns fun gs hgs => hns.2.2.1 gs (by simpa using hgs)
   have hy := presence_way ps y hy
   obtain ⟨sub, gs⟩ := y
   dsimp only
   refine Run.bind (Run.valArgs h4 _) fun w5 args h5 le5 ha => ?_
-  have old : ∀ gs' ∈ bs, RG w5 fe gs' := fun gs' h => (hi.2.2 gs' h).le h4 h5 le5
+  have old : ∀ gs' ∈ bs, RG w5 fe gs' := fun gs' h => (hi.2.2.1 gs' h).le h4 h5 le5
+  have are5 := hi.2.2.2.le le5
   split
-  · refine Run.pure h5 _ ⟨h5, le4.trans le5, fun gs' h => ?_⟩
+  · rename_i emp
+    refine Run.pure h5 _ ⟨h5, le4.trans le5, fun gs' h => ?_, are5.snoc (Or.inl ⟨?_, rfl⟩)⟩
+    rotate_left
+    · rw [ha.1] at emp; simpa [minusVars] using emp
     rcases List.mem_append.mp h with h | h
     · exact old gs' h
     · rw [List.mem_singleton] at h; subst h; exact RG.nil
+  rename_i hne
   have le25 := (le3.trans le4).trans le5
   have q5 := t.gr.le h2 h5 le25
   have hp5 := (hps.le h3 h5 (le4.trans le5))
@@ -272,7 +339,8 @@ theorem elt_minus {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List Elt
     obtain ⟨h1, h2⟩ := List.mem_filter.mp hv
     simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h2
     exact ⟨v, x, by rw [n.val], n, h1, h2.1, h2.2⟩
-  refine Run.bind (Run.newDef h5 _ (realZs_wf args) _ _ fun c hcm => ?_) fun w6 j h6 le6 dj => Run.pure h6 _ ⟨h6, (le4.trans le5).trans le6, fun gs' h => ?_⟩
+  refine Run.bind (Run.newDefIs h5 _ (realZs_wf args) _ _ fun c hcm => ?_) fun w6 j h6 le6 dj => Run.pure h6 _ ⟨h6, (le4.trans le5).trans le6, fun gs' h => ?_,
+    (are5.le le6).snoc (Or.inr ⟨j, args, ⟨?_, fun v hv => ?_, ⟨_, dj.2⟩, ?_⟩, rfl⟩)⟩
   · rw [List.mem_singleton] at hcm; subst hcm
     refine ClauseG.real (kap w5 feQ) (fun u hu => ?_) ?_
     · obtain ⟨v, x, rfl, n, _, h2, h3⟩ := ofA u hu
@@ -291,9 +359,19 @@ theorem elt_minus {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List Elt
   · rcases List.mem_append.mp h with h | h
     · exact (old gs' h).le h5 h6 le6
     · rw [List.mem_singleton] at h; subst h
-      refine RG.not dj fun u hu => ?_
+      refine RG.not dj.1 fun u hu => ?_
       obtain ⟨v, x, rfl, n, h1, _⟩ := ofA u hu
       exact RT.named h6 (n.le le6) (sT v h1)
+  · rw [ha.1]
+    exact List.map_congr_left fun v hv => by obtain ⟨x, n⟩ := ha.2 v hv; rw [n.val, (n.le le6).val]
+  · obtain ⟨x, n⟩ := ha.2 v hv; exact ⟨x, n.le le6⟩
+  · intro e; exact hne (by rw [ha.1]; simpa [minusVars] using e)
+
+theorem elt_minus {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List Elt} {sp : Span} {M : List String}
+    (hn : needG g ≤ n) (ho : (∀ v ∈ (patG g).allVars, v ∉ M) ∧ AbsOk M (patG g)) {acc : List Goal} {fe : FEnv} (gi : GI w [] acc fe)
+    (hM : FlagsIn fe M) :
+    Run env w (trElt (n + 1) fe acc (.minus g sp)) fun w1 r => EP w w1 [] fe (certE (.minus g sp)) (scopeE (.minus g sp)) r :=
+  (elt_minus_shape (X := fun _ _ _ => True) hw (fun _ h1 _ => (ih.alone h1 hn ho.2).post fun _ _ _ _ t => ⟨t, trivial⟩) ho.1 gi hM).post fun _ _ _ _ h => h.1
 
 /-! ## `OPTIONAL` -/
 
