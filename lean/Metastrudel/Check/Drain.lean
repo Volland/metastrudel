@@ -1,4 +1,4 @@
-import Metastrudel.Check.LedgerFrames
+import Metastrudel.Check.LedgerTyping
 
 /-!
 # The offline checker's drain

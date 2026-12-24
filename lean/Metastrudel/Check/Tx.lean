@@ -1,4 +1,4 @@
-import Metastrudel.Check.LedgerFrames
+import Metastrudel.Check.LedgerTyping
 import Metastrudel.Check.External
 import Metastrudel.Check.Frame
 import Metastrudel.FastCheck
@@ -259,16 +259,6 @@ theorem obligations_affected {c : Cand} (hk : Rules.all c = []) (hwf : WF c.H c.
     (hm : ∃ H g d clock, c = mkCand H g d (txTime g clock)) (hG : TypedWF holdsAll c.G)
     {o : Obligation} (ho : o ∈ liveObligations c.post) (hnd : o ∉ deferred c)
     (hfr : frame c.g o = frame c.post o) : o ∈ liveObligations c.g := by
-  sorry
-
--- @tg: verifies:: [[openspec:certified-checking#Ledger commits keep Verdicts current]] {level: proof}
-/-- Tracked open proof (task 1.3), with `ledger_commit_keeps_frames`: a Ledger commit keeps the graph
-typed-well-formed, adds no live obligation, and leaves the Frame of each unchanged. -/
-theorem ledger_step {H : Bytes → Bytes} {g g' : Graph} {d : Delta} {clock : Timestamp} {r : CommitResult}
-    (hr : Reachable H g) (hw : WF H g) (hi : LedgerIsolated g)
-    (hs : LedgerShaped g) (hT : TypedWF holdsAll g.liveSet)
-    (hd : LedgerDelta g d) (hc : commit H g d clock = .ok (g', r)) :
-    TypedWF holdsAll g'.liveSet ∧ ∀ o ∈ liveObligations g', o ∈ liveObligations g ∧ frame g' o = frame g o := by
   sorry
 
 theorem base_obligations : liveObligations base = [] := by decide +kernel

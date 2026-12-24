@@ -1773,6 +1773,8 @@ A Ledger delta asserts only Verdict Atoms and a Verdict's own Links, on a subjec
 
 A stored rule decodes the same before and after a Ledger commit although the decoder's fuel is the number of live Elements: `Check/DecodeSame.lean` proves that this fuel is always enough.
 
+Typing does not read the Ledger: every typing function gives the same list on a live set as on that set without its Ledger-homed Elements (`Check/LedgerTyping.lean`), so a Ledger commit keeps the graph typed-well-formed and its obligations the same (`ledger_step`). A new typing rule that reads all live Elements needs a lemma there.
+
 - motivated_by:: [[adr/0061-offline-verdicts-are-data]]
 
 The composed `txCheck` of task 1.3 supplies the hypothesis that its guard clears `ledgerWrite`.

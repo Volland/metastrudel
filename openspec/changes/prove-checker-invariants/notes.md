@@ -18,3 +18,7 @@ Two more hypotheses were needed, and both hold where the theorem is used.
 - **The Context and the predicate of the obligation are live and outside the Ledger.** The statement ranged over any obligation, also one that names the id this commit gives to a new Verdict. A stored obligation names live Elements. In exchange, the hypothesis that no rule home is the Ledger is gone: it is now proved.
 
 The decoder of stored rules takes its fuel from the number of live Elements, which a Ledger commit changes. `Check/DecodeSame.lean` proves that this fuel is always enough (`fuel_enough`), so the number has no effect. No decoder code changed.
+
+## Task 2.3: `ledger_step` (2026-12-24)
+
+Proved in `Check/LedgerTyping.lean` by one idea: every typing function gives the same list on a live set as on that set without its Ledger-homed Elements, and a Ledger commit leaves the second as it is. So the typing violations and the live obligations are the same before and after. The proof does not use `tyD`.
