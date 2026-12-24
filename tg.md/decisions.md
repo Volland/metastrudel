@@ -1767,9 +1767,11 @@ A Verdict is current when the digest of its obligation's Frame at the last commi
 
 `ledger_isolated` proves that no live Link outside chk:Ledger names a Ledger-homed Element, for graphs reached by client commits that clear `ledgerWrite` and by Ledger commits.
 
-`Check/LedgerIsolation.lean` states the client rule `ledgerWrite` and the Ledger delta `LedgerDelta`. The proof (`iso_post`) uses the commit's membership lemma `mem_P'` and the referential integrity `RI`. A Ledger delta must assert fresh ids, because an old Link could otherwise name a retracted id that a new Ledger Element reuses. `ledger_commit_keeps_frames` is a tracked open proof, with hypotheses that the Context and the rule-base homes are not the Ledger.
+`Check/LedgerIsolation.lean` states the client rule `ledgerWrite` and the Ledger delta `LedgerDelta`. The proof (`iso_post`) uses the commit's membership lemma `mem_P'` and the referential integrity `RI`. A Ledger delta must assert fresh ids, because an old Link could otherwise name a retracted id that a new Ledger Element reuses. `ledger_commit_keeps_frames` is proved (`Check/LedgerFrames.lean`, 2026-12-24) for an obligation whose Context and predicate are live and outside the Ledger, as those of a stored obligation are.
 
-A Ledger delta asserts only Verdict Atoms and a Verdict's own Links, on a subject homed in the Ledger (`ledgerShape`, 2026-12-24). The home alone is not enough: a Type homed in the Ledger is in the Schema Layer, and a Ledger-homed Link can be a Membership in, or a Link on, a client Context, so each changes a judging view there. The guard rule `ledger-scope` rejects them in Lean and in Rust (`Check/LedgerCommitTests.lean` pins the cases). The other choice, to state the theorem only for the delta of `drain`, would leave the rule unenforced for any other writer.
+A Ledger delta asserts only Verdict Atoms and a Verdict's own Links, on a subject homed in the Ledger (`ledgerShape`, 2026-12-24). The home alone is not enough: a Type homed in the Ledger is in the Schema Layer, and a Ledger-homed Link can be a Membership in, or a Link on, a client Context, so each changes a judging view there. The guard rule `ledger-scope` rejects them in Lean and in Rust (`Check/LedgerCommitTests.lean` pins the cases). The other choice, to state the theorem only for the delta of `drain`, would leave the rule unenforced for any other writer. Because of that rule and `ledgerWrite`, every live Ledger-homed Element has this form (`ledger_shaped`), so a retract cannot remove a Type or a Membership either.
+
+A stored rule decodes the same before and after a Ledger commit although the decoder's fuel is the number of live Elements: `Check/DecodeSame.lean` proves that this fuel is always enough.
 
 - motivated_by:: [[adr/0061-offline-verdicts-are-data]]
 
@@ -1779,7 +1781,7 @@ The composed `txCheck` of task 1.3 supplies the hypothesis that its guard clears
 
 `drain J g t` is one Ledger delta: it retracts each live Verdict Atom that is not kept and asserts one new Verdict per pending obligation, judged by `J` in the judging view of `g`.
 
-`Check/Drain.lean` keeps a Verdict that is complete (`VerdictComplete`), current, offline, for a live obligation and the first of its obligation; every other Verdict Atom, orphans and duplicates included, is retracted and its Links cascade. `drain_quiescent` is a tracked open proof that rests on `ledger_commit_keeps_frames`. The `#guard`s run a drain through a stand-in `applyDelta` on hand-built graphs.
+`Check/Drain.lean` keeps a Verdict that is complete (`VerdictComplete`), current, offline, for a live obligation and the first of its obligation; every other Verdict Atom, orphans and duplicates included, is retracted and its Links cascade. `drain_quiescent` is a tracked open proof that uses `ledger_commit_keeps_frames`. The `#guard`s run a drain through a stand-in `applyDelta` on hand-built graphs.
 
 - motivated_by:: [[adr/0061-offline-verdicts-are-data]]
 

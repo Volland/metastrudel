@@ -62,6 +62,13 @@ def drained : Cand := mkCand blake3 g0 (drainLike) (txTime g0 500)
 where drainLike : Delta := [atom 80010 L0 Chk.Verdict.raw, link 80011 L0 Chk.context.raw 80010 (ref team42)]
 #guard Rules.all drained == [] && ledgerScope drained == [] && frame drained.g ob == frame drained.post ob
 
+/-- A graph no Checker of this change reaches: a Type is homed in the Ledger. -/
+def gT : Graph := (run (setup ++ [([atom 80001 L0 2], 500)])).1
+def retractType : Cand := mkCand blake3 gT [retract 80001] (txTime gT 600)
+-- a legal Ledger retract of it changes a Frame: why the theorems assume `LedgerShaped`
+#guard Rules.all retractType == [] && ledgerScope retractType == [] &&
+  frame retractType.g ob != frame retractType.post ob
+
 /-! ## An obligation of a Context that is not affected -/
 
 /-- The mode Link of the `external` Link is replaced: `offline 100` becomes `commit 1000`. -/

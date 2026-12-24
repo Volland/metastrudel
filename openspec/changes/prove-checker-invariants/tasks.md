@@ -7,7 +7,7 @@
 ## 2. Ledger commits
 
 - [x] 2.1 Extend `ledgerScope` and `LedgerDelta` as in design D2, in Lean and in `guard.rs`. Verify with `#guard`s for the three counterexamples, a Rust test for each, and the checker differential tests. _Done (2026-12-24): `ledgerShape` in Lean and Rust; the Rust tests of `metastrudel-tx` pass, and the 1,000-case differential agrees with 87 `ledger-scope` rejections._
-- [ ] 2.2 Prove `ledger_commit_keeps_frames`. Verify `lake build` and lower `lean/.sorry-baseline`.
+- [x] 2.2 Prove `ledger_commit_keeps_frames`. Verify `lake build` and lower `lean/.sorry-baseline`. _Done (2026-12-24): `Check/LedgerFrames.lean` and `Check/DecodeSame.lean`; baseline 4; axioms `propext`, `Classical.choice`, `Quot.sound`._
 - [ ] 2.3 Prove `ledger_step`. Verify as in 2.2.
 - [ ] 2.4 Prove `drain_quiescent`. Verify as in 2.2.
 

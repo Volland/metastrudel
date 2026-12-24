@@ -1,4 +1,4 @@
-import Metastrudel.Check.LedgerIsolation
+import Metastrudel.Check.LedgerFrames
 
 /-!
 # The offline checker's drain
@@ -90,7 +90,7 @@ the live obligations, are the same after the commit), the retracts of `drain` (w
 Verdict that is not kept) and the asserts of `drain` (one fresh, complete, current Verdict per
 pending obligation, with ids distinct by `verdictId`). -/
 theorem drain_quiescent {H : Bytes → Bytes} {g g' : Graph} {J : Judge Frame} {t : Timestamp}
-    {r : CommitResult} (hr : Reachable H g) (hi : LedgerIsolated g)
+    {r : CommitResult} (hr : Reachable H g) (hi : LedgerIsolated g) (hs : LedgerShaped g)
     (hd : LedgerDelta g (drain J g t))
     (hc : commit H g (drain J g t) t = .ok (g', r)) :
     pending g' = [] ∧

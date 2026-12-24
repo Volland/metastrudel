@@ -1,4 +1,4 @@
-import Metastrudel.Check.LedgerIsolation
+import Metastrudel.Check.LedgerFrames
 import Metastrudel.Check.External
 import Metastrudel.Check.Frame
 import Metastrudel.FastCheck
@@ -265,7 +265,8 @@ theorem obligations_affected {c : Cand} (hk : Rules.all c = []) (hwf : WF c.H c.
 /-- Tracked open proof (task 1.3), with `ledger_commit_keeps_frames`: a Ledger commit keeps the graph
 typed-well-formed, adds no live obligation, and leaves the Frame of each unchanged. -/
 theorem ledger_step {H : Bytes → Bytes} {g g' : Graph} {d : Delta} {clock : Timestamp} {r : CommitResult}
-    (hr : Reachable H g) (hw : WF H g) (hi : LedgerIsolated g) (hT : TypedWF holdsAll g.liveSet)
+    (hr : Reachable H g) (hw : WF H g) (hi : LedgerIsolated g)
+    (hs : LedgerShaped g) (hT : TypedWF holdsAll g.liveSet)
     (hd : LedgerDelta g d) (hc : commit H g d clock = .ok (g', r)) :
     TypedWF holdsAll g'.liveSet ∧ ∀ o ∈ liveObligations g', o ∈ liveObligations g ∧ frame g' o = frame g o := by
   sorry
@@ -331,7 +332,8 @@ theorem txCheck_invariant {H : Bytes → Bytes} {J : Judge Frame} {loads : Optio
     exact chk_step hR (reachable_inv hR).1 ih.1 ih.2 hc
   | @ledger g g' d clock r hg hd hc ih =>
     have hR := (ReachableChk.toTx hg).reachable
-    obtain ⟨hT, hl⟩ := ledger_step hR (reachable_inv hR).1 (ledger_isolated (ReachableChk.toTx hg)) ih.1 hd hc
+    obtain ⟨hT, hl⟩ := ledger_step hR (reachable_inv hR).1 (ledger_isolated (ReachableChk.toTx hg))
+      (ledger_shaped (ReachableChk.toTx hg)) ih.1 hd hc
     refine ⟨hT, fun o ho hco => ?_⟩
     obtain ⟨hol, hfr⟩ := hl o ho
     simpa [judgeOn, hfr] using ih.2 o hol hco

@@ -165,6 +165,8 @@ import Metastrudel.Check.External
 import Metastrudel.Check.Frame
 import Metastrudel.Check.Ledger
 import Metastrudel.Check.LedgerIsolation
+import Metastrudel.Check.DecodeSame
+import Metastrudel.Check.LedgerFrames
 import Metastrudel.Check.Drain
 import Metastrudel.Check.Cover
 import Metastrudel.Check.Tx

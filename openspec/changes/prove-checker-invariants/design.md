@@ -8,6 +8,8 @@ Each open statement is first run as a check over generated graphs and commits. A
 
 An Atom of type `chk:Verdict`, or a Link of one of the Verdict Link types whose subject is homed in `chk:Ledger`, asserted in the same commit or live before it. That is what `verdictOps` writes. The other choice, to state the theorem only for the delta of `drain`, would leave the requirement unenforced for any other writer.
 
+The invariant that goes with it, `LedgerShaped` (every live Ledger-homed Element has that form), is proved for reachable graphs and is a hypothesis of the three Ledger theorems, since a retract can also change a Frame (`notes.md`, task 2.2).
+
 ## D3. Order
 
 `ledger_commit_keeps_frames` comes before `ledger_step` and `drain_quiescent`, which use it. `tyD` comes before `obligations_affected`, which needs its analogue in the other direction. The two groups do not depend on each other.

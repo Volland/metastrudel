@@ -172,17 +172,119 @@ theorem ledger_isolated {H : Bytes → Bytes} {g : Graph} (h : ReachableTx H g) 
     exact isolated_commit hg.reachable ih hcm (.inl (safe_of_ledgerWrite (hchk _ hz)))
   | ledger hg hd hc ih => exact isolated_commit hg.reachable ih hc (safe_of_ledgerDelta hd)
 
--- @tg: verifies:: [[openspec:certified-checking#Ledger commits keep Verdicts current]] {level: proof}
-/-- A Ledger commit leaves the Frame of every obligation unchanged, for an obligation whose Context
-and rule-base homes are not the Ledger. Tracked open proof (task 3.2): the proof needs that
-Ledger-homed Elements are Data-layer, Members only of `chk:Ledger`, and not Links on a Context;
-that a Ledger retract cascades only within the Ledger (by `LedgerIsolated`); and that a Ledger
-commit does not add a predicate or clause homed in the Ledger to a rule base. -/
-theorem ledger_commit_keeps_frames {H : Bytes → Bytes} {g g' : Graph} {d : Delta} {clock : Timestamp}
-    {r : CommitResult} (hr : Reachable H g) (hi : LedgerIsolated g) (hd : LedgerDelta g d)
-    (hc : commit H g d clock = .ok (g', r)) (o : Obligation) (hctx : o.ctx ≠ ledger)
-    (hrh : ledger ∉ ruleHomes g o.pred) : frame g' o = frame g o := by
-  sorry
+/-! ## The Ledger holds only Verdicts -/
+
+/-- Every live Element homed in the Ledger is a Verdict Atom or a Verdict's own Link on a subject
+homed there. `Reachable` alone does not give this (a client Checker could be anything), and
+without it a Ledger commit could retract, say, a Type homed in the Ledger, which changes the
+Schema Layer of every judging view (`LedgerCommitTests`). -/
+def LedgerShaped (g : Graph) : Prop :=
+  ∀ e ∈ g.liveSet, e.home = ledger → ledgerShape (homedLedger g.liveSet) e.type e.link = true
+
+theorem base_shaped : LedgerShaped base := by
+  have h : ∀ e ∈ base, e.home ≠ ledger := by decide +kernel
+  exact fun e he hh => absurd hh (h e (List.mem_filter.1 he).1)
+
+theorem homedLedger_iff {S : List Element} {x : Id} :
+    homedLedger S x = true ↔ ∃ e ∈ S, e.id = x ∧ e.home = ledger := by
+  simp [homedLedger, List.any_eq_true]
+
+theorem ledgerShape_iff {f : Id → Bool} {ty : Id} {lk : Option (Id × Term)} :
+    ledgerShape f ty lk = true ↔
+      (lk = none ∧ ty = Chk.Verdict) ∨ ∃ s o, lk = some (s, o) ∧ ty ∈ verdictLinkTypes ∧ f s = true := by
+  unfold ledgerShape
+  rcases lk with _ | ⟨s, o⟩ <;> simp
+
+/-- One kernel-clean commit keeps the shape when its Ledger-homed asserts have it. -/
+theorem shaped_post {c : Cand} (k : CommitWf.K c) (hs : LedgerShaped c.g)
+    (hN : ∀ e ∈ c.N, e.home = ledger → ledgerShape (homedLedger c.P) e.type e.link = true) :
+    LedgerShaped c.post := by
+  intro e he hh
+  have he' : e ∈ c.P := he
+  change ledgerShape (homedLedger c.P) e.type e.link = true
+  rcases (CI.mem_P' k).1 he' with ⟨heG, hC⟩ | ⟨heN, -⟩
+  · rcases ledgerShape_iff.1 (hs e heG hh) with h | ⟨s, o, hl, ht, hf⟩
+    · exact ledgerShape_iff.2 (.inl h)
+    · obtain ⟨e', he'G, hid, hh'⟩ := homedLedger_iff.1 hf
+      have hsC := (k.cas e heG hC s o hl).1
+      exact ledgerShape_iff.2 (.inr ⟨s, o, hl, ht,
+        homedLedger_iff.2 ⟨e', (CI.mem_P' k).2 (.inl ⟨he'G, hid ▸ hsC⟩), hid, hh'⟩⟩)
+  · exact hN e heN hh
+
+/-- The subject of an asserted Link is live after the commit. -/
+theorem N_subject {c : Cand} (k : CommitWf.K c) {e : Element} (he : e ∈ c.N) {s : Id} {o : Term}
+    (hl : e.link = some (s, o)) : ∃ e' ∈ c.P, e'.id = s := by
+  have h := (List.mem_filter.1 (k.nN e he)).2
+  simp only [Bool.and_eq_true, List.isEmpty_iff] at h
+  have hG := h.2
+  unfold Rules.danglingOf at hG
+  rw [hl] at hG
+  have hh : PS.has c.P s = true := by
+    cases o <;> simp only [List.append_eq_nil_iff, List.filter_eq_nil_iff] at hG <;>
+      simpa using hG.1 s (by simp)
+  simpa [PS.has, List.any_eq_true] using hh
+
+theorem mkCand_N_full {H : Bytes → Bytes} {g : Graph} {d : Delta} {t : Timestamp} {e : Element}
+    (h : e ∈ (mkCand H g d t).N) :
+    ∃ n, Op.assert n ∈ d.normalize ∧ e.id = n.id ∧ e.home = n.home ∧ e.type = n.type ∧ e.link = n.link := by
+  simp only [mkCand, List.mem_eraseDups, List.mem_filter, List.mem_map, List.mem_filterMap] at h
+  obtain ⟨⟨n0, ⟨op, hop, hn⟩, rfl⟩, -⟩ := h
+  cases op with
+  | assert n' =>
+    simp only [Option.some.injEq] at hn; cases hn
+    exact ⟨_, hop, rfl, rfl, rfl, rfl⟩
+  | retract _ => simp at hn
+
+/-- The asserts of a Ledger commit have the shape in the graph after it. -/
+theorem N_shape_of_ledgerDelta {H : Bytes → Bytes} {g : Graph} {d : Delta} {t : Timestamp}
+    (h : LedgerDelta g d) (k : CommitWf.K (mkCand H g d t)) :
+    ∀ e ∈ (mkCand H g d t).N,
+      ledgerShape (homedLedger (mkCand H g d t).P) e.type e.link = true := by
+  intro e he
+  obtain ⟨n, hn, -, -, hty, hlk⟩ := mkCand_N_full he
+  have hs := (h _ hn).2.2
+  rw [← hty, ← hlk] at hs
+  rcases ledgerShape_iff.1 hs with hs | ⟨s, o, hl, ht, hf⟩
+  · exact ledgerShape_iff.2 (.inl hs)
+  refine ledgerShape_iff.2 (.inr ⟨s, o, hl, ht, homedLedger_iff.2 ?_⟩)
+  obtain ⟨e', he', hid⟩ := N_subject k he hl
+  refine ⟨e', he', hid, ?_⟩
+  rcases (CI.mem_P' k).1 he' with ⟨heG, -⟩ | ⟨heN, -⟩
+  · simp only [Bool.or_eq_true, List.any_eq_true] at hf
+    rcases hf with hf | ⟨op, hop, hm⟩
+    · obtain ⟨e2, he2, hid2, hh2⟩ := homedLedger_iff.1 hf
+      have : e' = e2 := k.uniq heG he2 (hid.trans hid2.symm)
+      exact this ▸ hh2
+    · cases op with
+      | retract _ => simp at hm
+      | assert m =>
+        simp only [Bool.and_eq_true, beq_iff_eq] at hm
+        exact absurd (hid.trans hm.1.symm) ((h _ hop).2.1 e' (List.mem_filter.1 heG).1)
+  · obtain ⟨n', hn', -, hh', -⟩ := mkCand_N_full heN
+    exact hh'.trans (h _ hn').1
+
+/-- A Ledger commit keeps the shape. -/
+theorem shaped_ledger_commit {H : Bytes → Bytes} {g g' : Graph} {d : Delta} {clock : Timestamp}
+    {r : CommitResult} (hw : WF H g) (hs : LedgerShaped g) (hd : LedgerDelta g d)
+    (hc : commit H g d clock = .ok (g', r)) : LedgerShaped g' := by
+  rcases CommitWf.commit_ok_cases hc with rfl | ⟨hA, rfl⟩
+  · exact hs
+  · have k := commit_K hw hA
+    exact shaped_post k hs fun e he _ => N_shape_of_ledgerDelta hd k e he
+
+-- @tg: verifies:: [[openspec:certified-checking#The Ledger is written only by the offline checker]] {level: proof}
+/-- In every graph reached by client commits that `ledgerWrite` clears and by Ledger commits, the
+Ledger holds only Verdicts and their own Links. -/
+theorem ledger_shaped {H : Bytes → Bytes} {g : Graph} (h : ReachableTx H g) : LedgerShaped g := by
+  induction h with
+  | init => exact base_shaped
+  | client chk hg hchk hc ih =>
+    obtain ⟨-, hz, hcm, -⟩ := commitChecked_ok hc
+    rcases CommitWf.commit_ok_cases hcm with rfl | ⟨hA, rfl⟩
+    · exact ih
+    · exact shaped_post (commit_K (reachable_inv hg.reachable).1 hA) ih fun e he hh =>
+        absurd hh (safe_of_ledgerWrite (hchk _ hz) e he).1
+  | ledger hg hd hc ih => exact shaped_ledger_commit (reachable_inv hg.reachable).1 ih hd hc
 
 end Check
 end Metastrudel

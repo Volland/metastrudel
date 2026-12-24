@@ -9,3 +9,12 @@ Random commits over the checker-vector fixtures, compiled Lean, nine runs of 45 
 - `tyD`: no counterexample in 48,614 checks.
 - `ledger_step`: no counterexample in 55 Ledger commits, all made by `drain`.
 - `drain_quiescent`: no counterexample in 55 drains (31 offline obligations).
+
+## Task 2.2: `ledger_commit_keeps_frames` (2026-12-24)
+
+Two more hypotheses were needed, and both hold where the theorem is used.
+
+- **The Ledger holds only Verdicts and their Links** (`LedgerShaped`). Task 2.1 limits the asserts of a Ledger commit; a retract could still remove a Type homed in the Ledger, which is in every Frame (`retractType` in `Check/LedgerCommitTests.lean`). No such Type can be there: `ledger_shaped` proves it for every graph reached by checked client commits and Ledger commits.
+- **The Context and the predicate of the obligation are live and outside the Ledger.** The statement ranged over any obligation, also one that names the id this commit gives to a new Verdict. A stored obligation names live Elements. In exchange, the hypothesis that no rule home is the Ledger is gone: it is now proved.
+
+The decoder of stored rules takes its fuel from the number of live Elements, which a Ledger commit changes. `Check/DecodeSame.lean` proves that this fuel is always enough (`fuel_enough`), so the number has no effect. No decoder code changed.
