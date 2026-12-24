@@ -1039,16 +1039,203 @@ theorem ctxHyp'
   (K.tabHyp hm).ctxHyp (K.hMem' hm) (K.hMemT' hm) (K.hDesc' hm hM hMP) (K.hLe' hm hM hMP)
     hTyD hTyV (K.hLtP' hm hM hMP) (K.hLb' hm hM hMP)
 
-/-- Typing an untouched Element by a type a rule names does not change outside the affected set.
-Tracked open proof (task 1.5): the Element's `refines` chain and the External predicates on it are
-read by `refinedEl`, so the proof needs the analogue of `spine` and `tyV` for Elements: the declared
-type `t0` of `x` is not in `Δ↓` (else every type above a source of `t0` is in `U`), so the chain of
-`t0`, its `refines` Links and its predicate Links are the same in `c.G` and `c.P`, and the types
-reached from it by `sub_of` and Bindings agree up to `D`. -/
+omit K hm hM hMP in
+theorem countP_lt {α : Type} {p q : α → Bool} : ∀ {l : List α}, (∀ a, p a = true → q a = true) →
+    (∃ a ∈ l, q a = true ∧ p a = false) → l.countP p < l.countP q
+  | [], _, h => by obtain ⟨_, h, _⟩ := h; cases h
+  | b :: l, hi, h => by
+    have hle : l.countP p ≤ l.countP q := List.countP_mono_left fun a _ => hi a
+    rw [List.countP_cons, List.countP_cons]
+    obtain ⟨a, ha, hq, hp⟩ := h
+    rcases List.mem_cons.1 ha with rfl | ha
+    · simp [hq, hp]; omega
+    · have := countP_lt hi ⟨a, ha, hq, hp⟩
+      cases hb : p b
+      · simp; omega
+      · simp [hi b hb]; omega
+
+omit K hm hM hMP in
+/-- Induction along `refines`: a well-formed chain has no cycle. -/
+theorem refines_ind {S : List Element} (hR : Refinement S) {motive : Id → Prop}
+    (h : ∀ y, (∀ b ∈ bases S y, motive b) → motive y) (y : Id) : motive y := by
+  classical
+  generalize hn : (refSubjects S).countP (fun r => decide (reachesRefines S y r)) = n
+  induction n using Nat.strongRecOn generalizing y with
+  | _ n ih =>
+    refine h y fun b hb => ih _ ?_ b rfl
+    rw [← hn]
+    have hy : y ∈ refSubjects S := refines_mem_refSubjects (mem_bases.1 hb)
+    refine countP_lt (fun a ha => ?_) ⟨y, hy, decide_eq_true (.refl : Reach (refinesEdges S) y y), ?_⟩
+    · simp only [decide_eq_true_eq] at ha ⊢
+      exact Reach.trans (.step .refl (mem_bases.1 hb)) ha
+    · simpa using (hR.1 y hy).2.2 b hb
+
+omit K hm hM hMP in
+theorem reach_agree {S S' : List Element} {y z : Id}
+    (h : ∀ z, reachesRefines S y z → ∀ b, b ∈ bases S z ↔ b ∈ bases S' z) :
+    reachesRefines S y z ↔ reachesRefines S' y z := by
+  constructor
+  · intro hz
+    induction hz with
+    | refl => exact .refl
+    | @step z' w hz' he ih => exact .step ih (mem_bases.1 ((h z' hz' w).1 (mem_bases.2 he)))
+  · intro hz
+    induction hz with
+    | refl => exact .refl
+    | @step z' w hz' he ih => exact .step ih (mem_bases.1 ((h z' ih w).2 (mem_bases.2 he)))
+
+omit K hm hM hMP in
+/-- A typing of an Element: a type on the chain of its declared type, then `sub_of` Links and Bindings. -/
+theorem spineEl {ext : ExtJudge} {S : List Element} {M k x T : Id} (h : Typed ext S M k (.ref x) T) :
+    ∃ e r, PS.find S x = some e ∧ reachesRefines S e.type r ∧ Reach (typeEdges S M) r T ∧
+      ((r = e.type ∧ refinedAtomB S e.type = false) ∨ refinedAtomB S r = true ∨ refinedAtomB S e.type = true) := by
+  generalize ht : Term.ref x = t at h
+  induction h with
+  | @declared y e hf hr => cases ht; exact ⟨e, _, hf, .refl, .refl, .inl ⟨rfl, hr⟩⟩
+  | @baseEl y b e hf hr hb _ => cases ht; exact ⟨e, _, hf, hb, .refl, .inr (.inr hr)⟩
+  | @refinedEl y r e hf hr ha _ _ _ => cases ht; exact ⟨e, _, hf, hr, .refl, .inr (.inl ha)⟩
+  | sub _ he ih =>
+    obtain ⟨e, r, h1, h2, h3, h4⟩ := ih ht
+    exact ⟨e, r, h1, h2, .step h3 (List.mem_append_left _ he), h4⟩
+  | bound _ hb ih =>
+    obtain ⟨e, r, h1, h2, h3, h4⟩ := ih ht
+    exact ⟨e, r, h1, h2, .step h3 (List.mem_append_right _ (mem_bindEdges.2 hb)), h4⟩
+  | prim => cases ht
+  | refined => cases ht
+
+omit K hm hM hMP in
+/-- With every External predicate held, an Element of a refined atom type has every type of its chain. -/
+theorem chain_typed {G S : List Element} (hR : Refinement G) {M k x : Id} {e : Element}
+    (hf : PS.find S x = some e)
+    (ha : ∀ z, reachesRefines G e.type z → ∀ b, b ∈ bases G z ↔ b ∈ bases S z)
+    (hat : refinedAtomB G e.type = true) (y : Id) :
+    reachesRefines G e.type y → Typed holdsAll S M k (.ref x) y := by
+  refine refines_ind hR (motive := fun y => reachesRefines G e.type y → Typed holdsAll S M k (.ref x) y) (fun y ih hy => ?_) y
+  have hyS := (reach_agree ha).1 hy
+  have hb0 : bases S y = [] ↔ bases G y = [] := by
+    simp only [List.eq_nil_iff_forall_not_mem]
+    exact forall_congr' fun b => not_congr (ha y hy b).symm
+  by_cases h0 : bases G y = []
+  · exact .baseEl hf (refinedAtomB_congr ha ▸ hat) hyS (hb0.2 h0)
+  · have hyA : refinedAtomB G y = true := by
+      obtain ⟨q, hq, hnp⟩ := refinedAtomB_iff.1 hat
+      obtain ⟨q', hq'⟩ := isTerm_of_subject hR h0
+      have : q' = q := hq.2.2.2 q' (Reach.trans hy hq'.2.1) hq'.2.2.1
+      exact refinedAtomB_iff.2 ⟨q', hq', this ▸ hnp⟩
+    refine .refinedEl hf hyS ?_ (fun b hb => ?_) (fun _ _ => rfl)
+    · rw [← refinedAtomB_congr (fun z hz => ha z (Reach.trans hy hz))]; exact hyA
+    · have hb := (ha y hy b).2 hb
+      exact ih b hb (.step hy (mem_bases.1 hb))
+
+omit K hm hM hMP in
+/-- No touched `refines` or predicate Link hangs on the chain of a type that is not in `Δ↓`. -/
+theorem chain_un {A : List Element} {x0 y : Id} (hx0 : x0 ∉ deltaDown c A) (hxy : Reach (refinesEdges A) x0 y) :
+    ∀ t ∈ touchedOf c, (t.type = P.refines ∨ isPredLinkType t.type = true) → t.subject? ≠ some y := by
+  intro t ht hty hs
+  have hy5 : y ∈ delta5 c := by
+    by_cases hsr : t.type = P.sub_of ∨ t.type = P.refines
+    · simp only [Element.subject?, Option.map_eq_some_iff] at hs
+      obtain ⟨⟨a, o⟩, hl, rfl⟩ := hs
+      refine List.mem_flatMap.2 ⟨t, ht, ?_⟩
+      have : (t.type == P.sub_of || t.type == P.refines) = true := by
+        rcases hsr with h | h <;> simp [h]
+      simp only [this, ite_true, hl]
+      cases o <;> simp
+    · exact mem_delta5_pred ht (hty.resolve_left fun h => hsr (.inr h)) hs
+  refine hx0 ?_
+  unfold deltaDown
+  refine reachFrom_complete _ _ (Nat.le_refl _) hy5 (reach_rev (Reach.mono (fun p hp => ?_) hxy))
+  exact List.mem_append_left _ hp
+
+omit K hm hM hMP in
+/-- The chain of a type that is not in `Δ↓` has the same `refines` Links before and after. -/
+theorem chain_bases {A B : List Element} (F : Frame A B (touchedOf c)) {x0 y : Id} (hx0 : x0 ∉ deltaDown c A)
+    (hxy : Reach (refinesEdges A) x0 y) (b : Id) : b ∈ bases A y ↔ b ∈ bases B y := by
+  have hun := chain_un hx0 hxy
+  have one : ∀ {A' B' : List Element}, Frame A' B' (touchedOf c) → b ∈ bases A' y → b ∈ bases B' y := by
+    intro A' B' F' hb'
+    rw [mem_bases, refinesEdges_eq] at hb' ⊢
+    obtain ⟨e, he, hf⟩ := List.mem_filterMap.1 hb'
+    obtain ⟨hty, hl⟩ := ordFn_some (.inr hf)
+    rcases F'.gp e he with hp | ht
+    · exact List.mem_filterMap.2 ⟨e, hp, hf⟩
+    · exact absurd (by simp [Element.subject?, hl]) (hun e ht (.inl (hty.resolve_left (by
+        intro h'; simp (config := {decide := true}) [refinesFn, h'] at hf))))
+  exact ⟨one F, one F.symm⟩
+
+omit hM hMP in
+/-- A type from which a path of `refines`, then of `sub_of` and Bindings, reaches a name is not in `Δ↓`. -/
+theorem not_down {A : List Element} (hA : A = c.G ∨ A = c.P) (hMA : m ∈ closedContexts A) {t0 r D : Id}
+    (h1 : Reach (refinesEdges A) t0 r) (h2 : Reach (typeEdges A m) r D) (hn : D ∈ contextNames A m) :
+    t0 ∉ deltaDown c A := by
+  intro hd
+  have h1' : Reach (ordEdges A) t0 r := Reach.mono (fun p hp => List.mem_append_right _ hp) h1
+  rcases reach_first_new (es := PS.subOfEdges A) h2 with h | ⟨a, p, h3, h4, h5, -⟩
+  · exact K.up5d hm hA hMA hd (Reach.trans h1' (sub_ord h)) hn
+  · rcases List.mem_append.1 h3 with h3 | h3
+    · exact h4 h3
+    · obtain ⟨_, ha⟩ := bindEdge_allowed h3
+      exact K.up5d hm hA hMA hd (Reach.trans h1' (sub_ord h5)) (names_allowed ha)
+
+/-- Typing an untouched Element by a type a rule names does not change outside the affected set. The
+Element's typing starts on the `refines` chain of its declared type and goes on by `sub_of` and
+Bindings (`spineEl`). That chain is untouched, since a type on it reaches the name (`not_down`,
+`chain_bases`), and so is the rest of the path (`hU'`). -/
 theorem tyD (hR : RefinementsOk c.G) {x k D : Id} (hx : ¬ TId (touchedOf c) x)
     (hD : (∃ r ∈ (table c.G m).rules, namedType r = some D) ∨ ∃ mc ∈ (table c.G m).memberCards, mc.type = D) :
     Typed holdsAll c.G m k (.ref x) D ↔ Typed holdsAll c.P m k (.ref x) D := by
-  sorry
+  have hU := K.hU' hm hM hMP D hD
+  have hnG : D ∈ contextNames c.G m := by
+    rcases hD with ⟨r, hr, hD⟩ | ⟨mc, hmc, rfl⟩
+    · exact names_rule_named hr hD
+    · exact names_card hmc
+  have hnP : D ∈ contextNames c.P m := by
+    rcases hD with ⟨r, hr, hD⟩ | ⟨mc, hmc, rfl⟩
+    · exact names_rule_named ((K.tabHyp hm).table_rules.1 hr) hD
+    · exact names_card ((K.tabHyp hm).table_cards.1 hmc)
+  -- a type of the chain that reaches `D` types `x` on the other side, and still reaches `D`
+  have path : ∀ {A B : List Element}, Frame A B (touchedOf c) →
+      (∀ q, q ∈ bindEdges A m ↔ q ∈ bindEdges B m) →
+      (∀ t ∈ touchedOf c, ∀ u v, subOfFn t = some (u, v) → ¬ Reach (typeEdges B m) v D) →
+      ∀ {r}, Reach (typeEdges A m) r D → Reach (typeEdges B m) r D := by
+    intro A B F hb hU r hr
+    refine reach_transfer (fun p hp hn w hw => ?_) hr
+    rcases List.mem_append.1 hp with hp | hp
+    · rw [subOfEdges_eq] at hp
+      rcases F.filterMap_sub (fP := subOfFn) (fun _ _ _ => rfl) hp with h' | ⟨t, ht, -, hf⟩
+      · exact absurd (List.mem_append_left _ h') hn
+      · subst hw; exact hU t ht p.1 p.2 hf
+    · exact absurd (List.mem_append_right _ ((hb p).1 hp)) hn
+  have seed : ∀ {S : List Element} {e : Element} {r : Id}, PS.find S x = some e →
+      (∀ z, reachesRefines c.G e.type z → ∀ b, b ∈ bases c.G z ↔ b ∈ bases S z) → reachesRefines c.G e.type r →
+      ((r = e.type ∧ refinedAtomB c.G e.type = false) ∨ refinedAtomB c.G r = true ∨ refinedAtomB c.G e.type = true) →
+      Typed holdsAll S m k (.ref x) r := by
+    intro S e r hf ha hr h
+    by_cases hat : refinedAtomB c.G e.type = true
+    · exact chain_typed hR.1 hf ha hat r hr
+    · rcases h with ⟨rfl, h0⟩ | h | h
+      · exact .declared hf (refinedAtomB_congr ha ▸ h0)
+      · obtain ⟨q, hq, hnp⟩ := refinedAtomB_iff.1 h
+        rcases Reach.head hr with heq | ⟨y, hy, -⟩
+        · rw [heq] at hat; exact absurd h hat
+        · have hne := bases_ne_nil.2 ⟨y, hy⟩
+          exact absurd (refinedAtomB_iff.2 ⟨q, isTerm_of_reaches hr hne hq (isTerm_of_subject hR.1 hne), hnp⟩) hat
+      · exact absurd h hat
+  constructor
+  · intro h
+    obtain ⟨e, r, hf, hr, hrD, hc⟩ := spineEl h
+    have hnd := K.not_down hm (.inl rfl) hM hr hrD hnG
+    exact typed_reach (path K.frame (fun _ => (K.tabHyp hm).bindEdges_iff) (fun t ht u v h => (hU t ht u v h).2) hrD)
+      (seed (K.frame.find_eq hx ▸ hf) (fun z hz => chain_bases K.frame hnd hz) hr hc)
+  · intro h
+    obtain ⟨e, r, hf, hr, hrD, hc⟩ := spineEl h
+    have hnd := K.not_down hm (.inr rfl) hMP hr hrD hnP
+    have hag : ∀ z, reachesRefines c.P e.type z → ∀ b, b ∈ bases c.P z ↔ b ∈ bases c.G z :=
+      fun z hz => chain_bases K.frame.symm hnd hz
+    refine typed_reach (path K.frame.symm (fun _ => (K.tabHyp hm).bindEdges_iff.symm) (fun t ht u v h => (hU t ht u v h).1) hrD)
+      (seed (K.frame.find_eq hx ▸ hf) (fun _ _ _ => Iff.rfl) ((reach_agree hag).1 hr) ?_)
+    rw [← refinedAtomB_congr hag, ← refinedAtomB_congr (fun z hz => hag z (Reach.trans hr hz))]
+    exact hc
 
 theorem tyV (hR : RefinementsOk c.G)
     {v : Value} {k D : Id} (hD : ∃ r ∈ (table c.G m).rules, rangeOf r = some D)

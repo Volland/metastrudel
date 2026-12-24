@@ -13,7 +13,7 @@
 
 ## 3. Affected Contexts
 
-- [ ] 3.1 Prove `tyD`. Verify as in 2.2.
+- [x] 3.1 Prove `tyD`. Verify as in 2.2. _Done (2026-12-24): `FastCheck.lean`; baseline 1; the same three axioms._
 - [ ] 3.2 Prove `obligations_affected`. Verify as in 2.2, with `#print axioms` of the commit-mode guarantee showing no `sorryAx`.
 
 ## 4. Verification
