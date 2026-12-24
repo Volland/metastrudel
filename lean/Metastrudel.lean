@@ -182,4 +182,7 @@ import Metastrudel.Frontend.Sparql.SemFilter
 import Metastrudel.Frontend.Sparql.SemJoin
 import Metastrudel.Frontend.Sparql.SemClause
 import Metastrudel.Frontend.Sparql.SemUnion
+import Metastrudel.Frontend.Sparql.Low
+import Metastrudel.Frontend.Sparql.SemSep
+import Metastrudel.Frontend.Sparql.SemElt
 
