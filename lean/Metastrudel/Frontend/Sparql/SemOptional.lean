@@ -42,17 +42,19 @@ structure Match (newVs : List String) (a q m : Sol) : Prop where
   new : ∀ v ∈ newVs, at_ m v = at_ q v
   old : ∀ v, v ∉ newVs → at_ m v = at_ a v
 
-/-- **The Call of an optional part** gives each solution its matches `T a`, or itself. -/
-theorem optional_rows (hD : DefEq V D F) (hs : isContextB V s = true) {w0 w w4 : W} (hw0 : w0.Ok) (hw : w.Ok) (hw4 : w4.Ok) (le0 : W.Le w0 w) (le : W.Le w w4)
-    {acc qg : List Goal} {fe feP feQ : FEnv} {newVs : List String} {N left : Nat} (gi : GI w0 [] acc fe) (hN : w0.s.next ≤ N) (hNw : N ≤ w.s.next)
+/-- **The Call of an optional part** gives each solution its matches `T a`, or itself. The part's goals
+have the solutions `Q`; the rows on the left may be more than those of `G`. -/
+theorem optional_rows' (hD : DefEq V D F) (hs : isContextB V s = true) {w0 w w4 : W} (hw0 : w0.Ok) (hw : w.Ok) (hw4 : w4.Ok) (le0 : W.Le w0 w) (le : W.Le w w4)
+    {acc qg : List Goal} {fe feP feQ : FEnv} {newVs : List String} {N left : Nat} (hu : ∀ x, Uses w0 acc fe x → VarIn w0 fe x) (hN : w0.s.next ≤ N) (hNw : N ≤ w.s.next)
     (hP : FeOk w feP) (hPe : ∀ v f, List.lookup v feP = some f → List.lookup v fe = some f)
     (hPQ : ∀ v f, List.lookup v feP = some f → List.lookup v feQ = some f) (hQ : FeOk w feQ)
     (nd : newVs.Nodup) (hn : ∀ v ∈ newVs, fe.has v = false) (hi : ∀ v ∈ newVs, ∀ b, List.lookup v feQ = some (.var b) → N ≤ b)
-    {G Q : List Sol} (g : GS V D s w0 acc fe G) (gq : GS V D s w qg feQ Q)
-    (hl : ∀ ρ, ∀ args : List QTerm, (∀ t ∈ args, Arg t) → (GSat V D s ρ (callDef left args) ↔ ∃ a ∈ G, args.map (tval ρ) = rowOf feP a))
+    {G : List Sol} {Q : Sol → Prop} (g : GS V D s w0 acc fe G)
+    (gqs : ∀ ρ, GSatL V D s ρ qg → ∃ q, Q q ∧ Rep w feQ ρ q) (gqc : ∀ q, Q q → ∃ ρ, GSatL V D s ρ qg ∧ Rep w feQ ρ q)
+    (hl : ∀ ρ, ∀ args : List QTerm, (∀ t ∈ args, Arg t) → (∃ a ∈ G, args.map (tval ρ) = rowOf feP a) → GSat V D s ρ (callDef left args))
     {T : Sol → List Sol} (hT : ∀ a ∈ G, ∀ m ∈ T a, Fun m)
-    (h1 : ∀ a ∈ G, ∀ q ∈ Q, (∀ v, feP.has v = true → at_ q v = at_ a v) → ∃ m ∈ T a, Match newVs a q m)
-    (h2 : ∀ a ∈ G, ∀ m ∈ T a, ∃ q ∈ Q, (∀ v, feP.has v = true → at_ q v = at_ a v) ∧ Match newVs a q m)
+    (h1 : ∀ a ∈ G, ∀ q, Q q → (∀ v, feP.has v = true → at_ q v = at_ a v) → ∃ m ∈ T a, Match newVs a q m)
+    (h2 : ∀ a ∈ G, ∀ m ∈ T a, ∃ q, Q q ∧ (∀ v, feP.has v = true → at_ q v = at_ a v) ∧ Match newVs a q m)
     {r : List Goal × FEnv} (sh : OptShape w w4 fe feQ acc qg ((pairs w.s feP).map (·.2)) left newVs r) (hF : w4.s.defs.toList <+: F) :
     GS V D s w4 r.1 r.2 (G.flatMap fun a => if (T a).isEmpty then [a] else T a) := by
   classical
@@ -145,13 +147,13 @@ theorem optional_rows (hD : DefEq V D F) (hs : isContextB V s = true) {w0 w w4 :
     simp only [List.mem_singleton, exists_eq_left]
     constructor
     · rintro ⟨ρ', k1, k2⟩
-      obtain ⟨q, hq, r⟩ := gq.sound ρ' ((gsatL_order _).mp k1)
+      obtain ⟨q, hq, r⟩ := gqs ρ' ((gsatL_order _).mp k1)
       obtain ⟨m, hm, _⟩ := h1 a ha q hq (agree r ha ((rowQ r).symm.trans (k2.trans er)))
       exact List.ne_nil_of_mem hm
     · intro hne
       obtain ⟨m, hm⟩ := List.exists_mem_of_ne_nil _ hne
       obtain ⟨q, hq, ag, _⟩ := h2 a ha m hm
-      obtain ⟨ρ', k1, r⟩ := gq.compl q hq
+      obtain ⟨ρ', k1, r⟩ := gqc q hq
       exact ⟨ρ', (gsatL_order _).mpr k1, (rowQ r).trans ((rowOf_congr ag).trans er.symm)⟩
   -- the Call
   have callArg : ∀ t ∈ sArgs ++ [.var bi] ++ nZ, Arg t := fun t ht => by
@@ -199,7 +201,7 @@ theorem optional_rows (hD : DefEq V D F) (hs : isContextB V s = true) {w0 w w4 :
   · rw [gsatL_append] at hρ
     obtain ⟨a, ha, r⟩ := g.sound ρ hρ.1
     rcases (call ρ).mp hρ.2.1 with ⟨ρ', k1, k2, k3, k4⟩ | ⟨ρ', k1, k2, k3, k4, k5⟩
-    · obtain ⟨q, hq, r'⟩ := gq.sound ρ' k1
+    · obtain ⟨q, hq, r'⟩ := gqs ρ' k1
       obtain ⟨m, hm, mt⟩ := h1 a ha q hq (agree r' ha ((rowQ r').symm.trans (k2.trans (rowA r))))
       have ne : (T a).isEmpty = false := by cases e : T a with | nil => rw [e] at hm; simp at hm | cons _ _ => rfl
       refine ⟨m, List.mem_flatMap.mpr ⟨a, ha, by rw [ne]; exact hm⟩, rep r mt.old (fun v hv h => by rw [mt.new v hv]; exact r'.out v h) fun v hv f l x n => ?_⟩
@@ -226,7 +228,7 @@ theorem optional_rows (hD : DefEq V D F) (hs : isContextB V s = true) {w0 w w4 :
     let σ (b : Term) (τ : Nat → Term) : Nat → Term := fun y => if y = bi then b else if (.var y : QTerm) ∈ nZ then τ y else ρ y
     have old : ∀ (b : Term) (τ : Nat → Term) y, Uses w0 acc fe y → σ b τ y = ρ y := by
       intro b τ y hy
-      have vy := gi.uses hw0 hy
+      have vy := hu y hy
       have y1 : y ≠ bi := fun e => by have := vy.1; have := le0.grows.next; omega
       have y2 : (.var y : QTerm) ∉ nZ := fun h => by
         obtain ⟨v, hv, ⟨x, n, e, _⟩ | ⟨b, l, e⟩⟩ := zOf _ h
@@ -256,7 +258,7 @@ theorem optional_rows (hD : DefEq V D F) (hs : isContextB V s = true) {w0 w w4 :
       have allF : ∀ t ∈ nZ, tval (σ (.val (.bool false)) fun _ => .val (.bool false)) t = .val (.bool false) := fun t ht => by
         rw [List.map_inj_left.mp (new _ _) t ht]
         obtain ⟨_, _, ⟨_, _, rfl, _⟩ | ⟨_, _, rfl⟩⟩ := zOf t ht <;> rfl
-      refine ⟨σ (.val (.bool false)) fun _ => .val (.bool false), (gsatL_append _ _).mpr ⟨ks _ _, (call _).mpr (Or.inr ⟨_, (hl _ _ sA).mpr ⟨m, ha, rowA r'⟩, fun h => (exI ha (rowA r')).mp h e, rfl, bv (.val (.bool false)) (fun _ => .val (.bool false)), allF⟩), trivial⟩,
+      refine ⟨σ (.val (.bool false)) fun _ => .val (.bool false), (gsatL_append _ _).mpr ⟨ks _ _, (call _).mpr (Or.inr ⟨_, hl _ _ sA ⟨m, ha, rowA r'⟩, fun h => (exI ha (rowA r')).mp h e, rfl, bv (.val (.bool false)) (fun _ => .val (.bool false)), allF⟩), trivial⟩,
         rep r' (fun _ _ => rfl) (fun v hv _ => r.out v (hn v hv)) fun v hv f l x n => ?_⟩
       have h0 := r.out v (hn v hv)
       obtain ⟨z1, z2⟩ := zIn v hv f l x n
@@ -267,7 +269,7 @@ theorem optional_rows (hD : DefEq V D F) (hs : isContextB V s = true) {w0 w w4 :
     · have ne : (T a).isEmpty = false := by cases h : T a with | nil => exact absurd h e | cons _ _ => rfl
       rw [ne] at hm
       obtain ⟨q, hq, ag, mt⟩ := h2 a ha m hm
-      obtain ⟨τ, k1, rq⟩ := gq.compl q hq
+      obtain ⟨τ, k1, rq⟩ := gqc q hq
       have r' := rs (.val (.bool true)) τ
       refine ⟨_, (gsatL_append _ _).mpr ⟨ks _ _, (call _).mpr (Or.inl ⟨τ, k1, (rowQ rq).trans ((rowOf_congr ag).trans (rowA r').symm), bv _ _, (new _ _).symm⟩), trivial⟩,
         rep r' mt.old (fun v hv h => by rw [mt.new v hv]; exact rq.out v h) fun v hv f l x n => ?_⟩
@@ -284,6 +286,21 @@ theorem optional_rows (hD : DefEq V D F) (hs : isContextB V s = true) {w0 w w4 :
     split at hm
     · rw [List.mem_singleton] at hm; subst hm; exact g.func _ ha
     · exact hT a ha m hm
+
+/-- **The Call of an optional part** gives each solution its matches `T a`, or itself. -/
+theorem optional_rows (hD : DefEq V D F) (hs : isContextB V s = true) {w0 w w4 : W} (hw0 : w0.Ok) (hw : w.Ok) (hw4 : w4.Ok) (le0 : W.Le w0 w) (le : W.Le w w4)
+    {acc qg : List Goal} {fe feP feQ : FEnv} {newVs : List String} {N left : Nat} (gi : GI w0 [] acc fe) (hN : w0.s.next ≤ N) (hNw : N ≤ w.s.next)
+    (hP : FeOk w feP) (hPe : ∀ v f, List.lookup v feP = some f → List.lookup v fe = some f)
+    (hPQ : ∀ v f, List.lookup v feP = some f → List.lookup v feQ = some f) (hQ : FeOk w feQ)
+    (nd : newVs.Nodup) (hn : ∀ v ∈ newVs, fe.has v = false) (hi : ∀ v ∈ newVs, ∀ b, List.lookup v feQ = some (.var b) → N ≤ b)
+    {G Q : List Sol} (g : GS V D s w0 acc fe G) (gq : GS V D s w qg feQ Q)
+    (hl : ∀ ρ, ∀ args : List QTerm, (∀ t ∈ args, Arg t) → (GSat V D s ρ (callDef left args) ↔ ∃ a ∈ G, args.map (tval ρ) = rowOf feP a))
+    {T : Sol → List Sol} (hT : ∀ a ∈ G, ∀ m ∈ T a, Fun m)
+    (h1 : ∀ a ∈ G, ∀ q ∈ Q, (∀ v, feP.has v = true → at_ q v = at_ a v) → ∃ m ∈ T a, Match newVs a q m)
+    (h2 : ∀ a ∈ G, ∀ m ∈ T a, ∃ q ∈ Q, (∀ v, feP.has v = true → at_ q v = at_ a v) ∧ Match newVs a q m)
+    {r : List Goal × FEnv} (sh : OptShape w w4 fe feQ acc qg ((pairs w.s feP).map (·.2)) left newVs r) (hF : w4.s.defs.toList <+: F) :
+    GS V D s w4 r.1 r.2 (G.flatMap fun a => if (T a).isEmpty then [a] else T a) :=
+  optional_rows' (Q := (· ∈ Q)) hD hs hw0 hw hw4 le0 le (fun _ h => gi.uses hw0 h) hN hNw hP hPe hPQ hQ nd hn hi g gq.sound gq.compl (fun ρ args ha h => (hl ρ args ha).mpr h) hT h1 h2 sh hF
 end
 
 end Metastrudel.Frontend.Sparql

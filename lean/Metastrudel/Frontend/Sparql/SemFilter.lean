@@ -247,13 +247,15 @@ theorem GS.keep {w w1 : W} (le : W.Le w w1) {acc gs : List Goal} {fe : FEnv} {G 
     exact ⟨ρ, (gsatL_append _ _).mpr ⟨h1, (hq μ hm ρ r).mpr k⟩, r.le le⟩
   func := fun μ hm => h.func μ (List.mem_filter.mp hm).1
 
-/-- **A group's filter** keeps the solutions it is true of. -/
-theorem finishFilter_sem (hD : DefEq V D F) (hf : ∀ s ts, ¬ D Eval.Builtin.fail s ts) (hs : isContextB V sc = true) {w : W} (hw : w.Ok)
-    {acc : List Goal} {fe : FEnv} (gi : GI w [] acc fe) {G : List Sol} (h : w.s.defs.toList <+: F → GS V D sc w acc fe G)
+/-- **A group's filter** keeps the solutions it is true of, after goals `pre` that read the
+group's variables only. -/
+theorem finishFilter_semP (hD : DefEq V D F) (hf : ∀ s ts, ¬ D Eval.Builtin.fail s ts) (hs : isContextB V sc = true) {w : W} (hw : w.Ok)
+    {pre acc : List Goal} {fe : FEnv} (gi : GI w pre acc fe)
+    (hpre : ∀ ρ ρ', ((pairs w.s fe).map (·.2)).map (tval ρ) = ((pairs w.s fe).map (·.2)).map (tval ρ') → GSatL V D sc ρ pre → GSatL V D sc ρ' pre) {G : List Sol} (h : w.s.defs.toList <+: F → GS V D sc w (pre ++ acc) fe G)
     {σ : Sol → Nat → Bool} (φ : Option Frontend.Expr)
     (ha : ∀ e, φ = some e → e.atomsAll (AtomG w fe) ∧ e.opsOk ∧ (w.s.defs.toList <+: F → e.atomsAll (AtomS V D sc w fe G σ))) :
-    Run env w (finishFilter [] acc fe φ) fun w1 gs => GR w1 [] gs fe ∧
-      (w1.s.defs.toList <+: F → GS V D sc w1 gs fe (match φ with | none => G | some e => G.filter (keepS w σ e))) := by
+    Run env w (finishFilter pre acc fe φ) fun w1 gs => GR w1 pre gs fe ∧
+      (w1.s.defs.toList <+: F → GS V D sc w1 (pre ++ gs) fe (match φ with | none => G | some e => G.filter (keepS w σ e))) := by
   refine (Run.exact (finishFilter_guard hw gi φ fun e he => (ha e he).1)).post fun w1 gs h1 le q => ?_
   obtain ⟨gr, q⟩ := q
   refine ⟨gr, fun hF => ?_⟩
@@ -276,42 +278,71 @@ theorem finishFilter_sem (hD : DefEq V D F) (hf : ∀ s ts, ¬ D Eval.Builtin.fa
         obtain ⟨U, Sg, _, _, e1, e2⟩ := Run.envArgs (env := env) hw he
         have e1 := congrArg W.s e1
         exact Prod.ext e2 e1
-      simp only [run_bind, ea, run_pure, closeWith_nil] at q
-      have hj : ∀ F', (((newDef [((pairs w.s fe).map (·.2), orderGoals acc)] ((pairs w.s fe).map (·.2)).length).run env).run w.s).2.defs.toList <+: F' →
-          F'[w.s.defs.size]? = some ⟨[((pairs w.s fe).map (·.2), orderGoals acc)], ((pairs w.s fe).map (·.2)).length⟩ := fun F' h => defs_at rfl h
-      have hb : ((newDef [((pairs w.s fe).map (·.2), orderGoals acc)] ((pairs w.s fe).map (·.2)).length).run env).run w.s =
-          (w.s.defs.size, { w.s with defs := w.s.defs.push ⟨[((pairs w.s fe).map (·.2), orderGoals acc)], ((pairs w.s fe).map (·.2)).length⟩ }) := rfl
+      simp only [run_bind, ea, run_pure] at q
+      have hj : ∀ F', (((newDef [((pairs w.s fe).map (·.2), orderGoals (closeWith pre ((pairs w.s fe).map (·.2)) acc))] ((pairs w.s fe).map (·.2)).length).run env).run w.s).2.defs.toList <+: F' →
+          F'[w.s.defs.size]? = some ⟨[((pairs w.s fe).map (·.2), orderGoals (closeWith pre ((pairs w.s fe).map (·.2)) acc))], ((pairs w.s fe).map (·.2)).length⟩ := fun F' h => defs_at rfl h
+      have hb : ((newDef [((pairs w.s fe).map (·.2), orderGoals (closeWith pre ((pairs w.s fe).map (·.2)) acc))] ((pairs w.s fe).map (·.2)).length).run env).run w.s =
+          (w.s.defs.size, { w.s with defs := w.s.defs.push ⟨[((pairs w.s fe).map (·.2), orderGoals (closeWith pre ((pairs w.s fe).map (·.2)) acc))], ((pairs w.s fe).map (·.2)).length⟩ }) := rfl
       rw [hb] at q hj
       dsimp only at q hj
       have g := (pres_kform fe (some (w.s.defs.size, (pairs w.s fe).map (·.2))) (Frontend.T e) env
-        { w.s with defs := w.s.defs.push ⟨[((pairs w.s fe).map (·.2), orderGoals acc)], ((pairs w.s fe).map (·.2)).length⟩ }).defs
+        { w.s with defs := w.s.defs.push ⟨[((pairs w.s fe).map (·.2), orderGoals (closeWith pre ((pairs w.s fe).map (·.2)) acc))], ((pairs w.s fe).map (·.2)).length⟩ }).defs
       have hj := fun hF' => hj F (g.trans hF')
-      have cl : ∀ hF', ∀ ρ, GSat V D sc ρ (callDef w.s.defs.size ((pairs w.s fe).map (·.2))) ↔
-          ∃ μ ∈ G, ((pairs w.s fe).map (·.2)).map (tval ρ) = rowOf fe μ := fun hF' ρ =>
-        close_sat hD hs he (fun _ _ h => h) h (hj hF') (pairs_arg he)
+      have cl : ∀ hF', ∀ ρ, (∃ μ ∈ G, ((pairs w.s fe).map (·.2)).map (tval ρ) = rowOf fe μ) → GSat V D sc ρ (callDef w.s.defs.size ((pairs w.s fe).map (·.2))) :=
+        fun hF' ρ ⟨μ, hm, e⟩ => by
+          rw [callDef_sat hD hs (hj hF') (pairs_arg he) (by simpa using pairs_arg he)]
+          obtain ⟨ρ', h1, r⟩ := h.compl μ hm
+          refine ⟨_, List.mem_singleton.mpr rfl, ρ', (gsatL_order _).mpr ?_, (rep_row he r).trans e.symm⟩
+          rcases closeWith_or pre ((pairs w.s fe).map (·.2)) acc with ⟨_, e⟩ | e <;> rw [e]
+          · exact ((gsatL_append _ _).mp h1).2
+          · exact h1
+      have cl' : ∀ hF', ∀ ρ, GSatL V D sc ρ pre → GSat V D sc ρ (callDef w.s.defs.size ((pairs w.s fe).map (·.2))) →
+          ∃ μ ∈ G, ((pairs w.s fe).map (·.2)).map (tval ρ) = rowOf fe μ := fun hF' ρ hp hb => by
+        rw [callDef_sat hD hs (hj hF') (pairs_arg he) (by simpa using pairs_arg he)] at hb
+        simp only [List.mem_singleton, exists_eq_left] at hb
+        obtain ⟨ρ', h1, e⟩ := hb
+        have h1 := (gsatL_order _).mp h1
+        have h2 : GSatL V D sc ρ' (pre ++ acc) := by
+          rcases closeWith_or pre ((pairs w.s fe).map (·.2)) acc with ⟨_, e'⟩ | e' <;> rw [e'] at h1
+          · exact (gsatL_append _ _).mpr ⟨hpre ρ ρ' e.symm hp, h1⟩
+          · exact h1
+        obtain ⟨μ, hm, r⟩ := h.sound ρ' h2
+        exact ⟨μ, hm, e.symm.trans (rep_row he r)⟩
       have ks := fun (hF' : (((kform fe (some (w.s.defs.size, (pairs w.s fe).map (·.2))) (Frontend.T e)).run env).run
-          { w.s with defs := w.s.defs.push ⟨[((pairs w.s fe).map (·.2), orderGoals acc)], ((pairs w.s fe).map (·.2)).length⟩ }).2.defs.toList <+: F) =>
+          { w.s with defs := w.s.defs.push ⟨[((pairs w.s fe).map (·.2), orderGoals (closeWith pre ((pairs w.s fe).map (·.2)) acc))], ((pairs w.s fe).map (·.2)).length⟩ }).2.defs.toList <+: F) =>
         (KSem.of (env := env) (σ := σ) hD hf hs hw he (G := G) (bd := some (w.s.defs.size, (pairs w.s fe).map (·.2)))
         (fun bj l hbl => by
           cases hbl
-          exact ⟨rfl, fun μ hm ρ r => (cl hF' ρ).mpr ⟨μ, hm, rep_row he r⟩⟩) (Frontend.T e) oT (by simp) at'
-          { w.s with defs := w.s.defs.push ⟨[((pairs w.s fe).map (·.2), orderGoals acc)], ((pairs w.s fe).map (·.2)).length⟩ } rfl rfl).2 hF'
+          exact ⟨rfl, fun μ hm ρ r => cl hF' ρ ⟨μ, hm, rep_row he r⟩⟩) (Frontend.T e) oT (by simp) at'
+          { w.s with defs := w.s.defs.push ⟨[((pairs w.s fe).map (·.2), orderGoals (closeWith pre ((pairs w.s fe).map (·.2)) acc))], ((pairs w.s fe).map (·.2)).length⟩ } rfl rfl).2 hF'
       generalize ((kform fe (some (w.s.defs.size, (pairs w.s fe).map (·.2))) (Frontend.T e)).run env).run _ = r at *
       obtain ⟨rfl, e2⟩ := Prod.mk.inj q
       rw [← e2] at hF
-      refine GS.keep (acc := [_]) le ⟨fun ρ hρ => ?_, fun μ hm => ?_, h.func⟩ fun μ hm ρ r => (ks hF μ hm ρ r).trans keepS_iff
-      · obtain ⟨μ, hm, e⟩ := (cl hF ρ).mp hρ.1
+      rw [show ∀ (b : Goal) k, pre ++ b :: k = (pre ++ [b]) ++ k from fun _ _ => by simp]
+      refine GS.keep le ⟨fun ρ hρ => ?_, fun μ hm => ?_, h.func⟩ fun μ hm ρ r => (ks hF μ hm ρ r).trans keepS_iff
+      · rw [gsatL_append] at hρ
+        obtain ⟨μ, hm, e⟩ := cl' hF ρ hρ.1 hρ.2.1
         exact ⟨μ, hm, row_rep he (fun v hv => h.out hm hv) (h.certain hm) e⟩
-      · obtain ⟨ρ, _, r⟩ := h.compl μ hm
-        exact ⟨ρ, ⟨(cl hF ρ).mpr ⟨μ, hm, rep_row he r⟩, trivial⟩, r⟩
+      · obtain ⟨ρ, h1, r⟩ := h.compl μ hm
+        exact ⟨ρ, (gsatL_append _ _).mpr ⟨((gsatL_append _ _).mp h1).1, cl hF ρ ⟨μ, hm, rep_row he r⟩, trivial⟩, r⟩
     · rename_i hn
       simp only [run_bind, run_pure] at q
       have ks := KSem.of (env := env) (σ := σ) hD hf hs hw he (G := G) (bd := none) (by intro _ _ h; cases h) (Frontend.T e) oT (fun _ => by simpa using hn) at' w.s rfl rfl
       generalize ((kform fe none (Frontend.T e)).run env).run w.s = r at *
       obtain ⟨rfl, e2⟩ := Prod.mk.inj q
       rw [← e2] at hF
+      rw [← List.append_assoc]
       exact GS.keep le h fun μ hm ρ r => (ks.2 hF μ hm ρ r).trans keepS_iff
 
+
+/-- **A group's filter** keeps the solutions it is true of. -/
+theorem finishFilter_sem (hD : DefEq V D F) (hf : ∀ s ts, ¬ D Eval.Builtin.fail s ts) (hs : isContextB V sc = true) {w : W} (hw : w.Ok)
+    {acc : List Goal} {fe : FEnv} (gi : GI w [] acc fe) {G : List Sol} (h : w.s.defs.toList <+: F → GS V D sc w acc fe G)
+    {σ : Sol → Nat → Bool} (φ : Option Frontend.Expr)
+    (ha : ∀ e, φ = some e → e.atomsAll (AtomG w fe) ∧ e.opsOk ∧ (w.s.defs.toList <+: F → e.atomsAll (AtomS V D sc w fe G σ))) :
+    Run env w (finishFilter [] acc fe φ) fun w1 gs => GR w1 [] gs fe ∧
+      (w1.s.defs.toList <+: F → GS V D sc w1 gs fe (match φ with | none => G | some e => G.filter (keepS w σ e))) :=
+  finishFilter_semP hD hf hs hw gi (fun _ _ _ _ => trivial) h φ ha
 end
 
 end Metastrudel.Frontend.Sparql

@@ -120,6 +120,15 @@ import Metastrudel.Frontend.Cypher.GuardPath
 import Metastrudel.Frontend.Cypher.GuardClause
 import Metastrudel.Frontend.Cypher.GuardQuery
 import Metastrudel.Frontend.Cypher.GuardTests
+import Metastrudel.Frontend.Cypher.SemPath
+import Metastrudel.Frontend.Cypher.SemRef
+import Metastrudel.Frontend.Cypher.SemAccess
+import Metastrudel.Frontend.Cypher.SemMatch
+import Metastrudel.Frontend.Cypher.SemOptional
+import Metastrudel.Frontend.Cypher.SemKeys
+import Metastrudel.Frontend.Cypher.SemQuery
+import Metastrudel.Frontend.Cypher.SemOrder
+import Metastrudel.Frontend.Cypher.SemTests
 import Metastrudel.Frontend.DiffTests
 import Metastrudel.Frontend.Bridge
 import Metastrudel.Frontend.EvalRef

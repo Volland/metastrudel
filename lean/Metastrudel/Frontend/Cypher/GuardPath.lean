@@ -176,19 +176,39 @@ theorem on_link {S : Sigs} {κ : Nat → VKind} {base : List Goal} (p : Id) {x y
   simp [slotsVars, slotOf, slotVars] at hz
   rcases hz with rfl | rfl <;> assumption
 
-theorem access_guard {w : W} (hw : w.Ok) {pre acc : List Goal} {fe : FEnv} (g : GI w pre acc fe) (v k : String) :
-    Run env w (access fe pre acc v k) fun w1 q => AP w1 pre fe q := by
+/-- The id a name stands for. -/
+def idN (env : Sparql.Env) (s : String) : Id := match resolveIri env.nt s with | .ok x => x | .error _ => 0
+
+theorem nameId_eq (s : String) (st : TS) : ((nameId s).run env).run st = (idN env s, st) := by
+  unfold nameId idN
+  show (((match resolveIri env.nt s with | .ok x => pure x | .error _ => pure 0 : TM Id).run env).run st) = _
+  split <;> rfl
+
+/-- What a property access writes: nothing, or an optional part over the rows of its variable. -/
+def AccShape (env : Sparql.Env) (w w1 : W) (pre acc : List Goal) (fe : FEnv) (v k : String) (q : List Goal × FEnv) : Prop :=
+  (q = (acc, fe) ∧ (fe.has (propKey v k) = true ∨ fe.has v = false)) ∨
+  (fe.has (propKey v k) = false ∧ ∃ (w5 : W) (f : QTerm) (xv xk left n : Nat), w5.Ok ∧ W.Le w w5 ∧ W.Le w5 w1 ∧ List.lookup v fe = some f ∧
+    Named w5 v xv ∧ Named w5 (propKey v k) xk ∧
+    w5.s.defs[left]? = some ⟨[((pairs w5.s (fe.pick [v])).map (·.2), orderGoals (closeWith pre ((pairs w5.s (fe.pick [v])).map (·.2)) acc))], n⟩ ∧
+    OptShape w5 w1 fe (fe.pick [v] ++ [(propKey v k, tt)]) acc
+      (callDef left ((pairs w5.s (fe.pick [v])).map (·.2)) :: (guards fe [v] ++ [linkGoal (idN env k) (.var xv) (.var xk), .call Eval.Builtin.le [.var xk, .var xk]]))
+      ((pairs w5.s (fe.pick [v])).map (·.2)) left [propKey v k] q)
+
+theorem access_shape {w : W} (hw : w.Ok) {pre acc : List Goal} {fe : FEnv} (g : GI w pre acc fe) (v k : String) :
+    Run env w (access fe pre acc v k) fun w1 q => AP w1 pre fe q ∧ AccShape env w w1 pre acc fe v k q := by
   unfold access
   dsimp only
   split
-  · exact Run.pure hw _ (AP.refl g)
+  · rename_i hc
+    exact Run.pure hw _ ⟨AP.refl g, Or.inl ⟨rfl, by simpa using hc⟩⟩
   rename_i hc
   simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, Bool.not_eq_false'] at hc
   obtain ⟨hp, hv⟩ := hc
   obtain ⟨f, lf⟩ := has_iff.mp hv
   refine Run.bind (Run.varOf hw v) fun w1 xv h1 le1 nv => ?_
   refine Run.bind (Run.varOf h1 _) fun w2 xk h2 le2 nk => ?_
-  refine Run.bind (Run.nameId h2 k) fun w3 kid h3 le3 _ => ?_
+  refine Run.bind (Run.same h2 (nameId_eq k w2.s)) fun w3 kid h3 le3 ek => ?_
+  obtain ⟨_, rfl⟩ := ek
   have le03 := (le1.trans le2).trans le3
   have g3 := g.le hw h3 le03
   have hf3 := g3.eo
@@ -206,10 +226,10 @@ theorem access_guard {w : W} (hw : w.Ok) {pre acc : List Goal} {fe : FEnv} (g : 
   have g4 := g3.le h3 h4 le4
   rw [← pairs_le le4 hP]
   have fit : Fits w4 fe (pairs w4.s (fe.pick [v])) := pairs_fits hP4 fun p hp => hPe _ _ (hP4.self p hp)
-  refine Run.bind (Run.newDef h4 _ fit.wf _ _ fun c hcm => ?_) fun w5 left h5 le5 dl => ?_
+  refine Run.bind (Run.newDefIs h4 _ fit.wf _ _ fun c hcm => ?_) fun w5 left h5 le5 ⟨dl, dis⟩ => ?_
   · rw [List.mem_singleton] at hcm; subst hcm; exact g4.close h4 fit
   have hP5 := hP4.le h4 h5 le5
-  rw [← pairs_le le5 hP4] at dl ⊢
+  rw [← pairs_le le5 hP4] at dl dis ⊢
   have le35 := le4.trans le5
   have g5 := g4.le h4 h5 le5
   have nv5 := nv.le ((le2.trans le3).trans le35)
@@ -235,10 +255,11 @@ theorem access_guard {w : W} (hw : w.Ok) {pre acc : List Goal} {fe : FEnv} (g : 
     | none => rw [e] at l; simp [List.lookup, tt] at l; split at l <;> simp at l
   have rk : RT w5 (fe.pick [v] ++ [(propKey v k, tt)]) (.var xk) := RT.named h5 nk5 lk
   have vv : VarIn w5 (fe.pick [v] ++ [(propKey v k, tt)]) xv := VarIn.named h5 nv5 (has_iff.mpr ⟨_, xQ _ _ lP⟩)
-  refine (optionalCore_guard (N := w5.s.next) (w0 := w5) (scope := [propKey v k]) h5 g5 hP5 hPe dl
+  refine (optionalCore_shape (N := w5.s.next) (w0 := w5) (scope := [propKey v k]) h5 g5 hP5 hPe dl
     (GR.withLeft h5 hP5 xQ.keep (fun _ h => xQ.has h) dl ⟨hQ, ?_, ?_, fun u b x l n => covP _ u b x (back u b l) n⟩) (by simp) xQ.keep
     (by simp) (by simpa using hp) (fun _ h => h) (fun u b l => ?_) (fun u hu b l => ?_) (Nat.le_refl _) (Nat.le_refl _)).post
-    fun w6 q _ _ e => ⟨e.gi, e.ext, fun u hu => (e.new u hu).imp id fun h => by rw [List.mem_singleton] at h; subst h; exact propKey_isProp v k⟩
+    fun w6 q _ le6 ⟨e, sh⟩ => ⟨⟨e.gi, e.ext, fun u hu => (e.new u hu).imp id fun h => by rw [List.mem_singleton] at h; subst h; exact propKey_isProp v k⟩,
+      Or.inr ⟨hp, w5, f, xv, xk, left, _, h5, le03.trans le35, le6, lf, nv5, nk5, dis, sh⟩⟩
   · -- the goals of the part
     have cmpk : On w5.sig (kap w5 (fe.pick [v] ++ [(propKey v k, tt)])) [] [.call Eval.Builtin.le [.var xk, .var xk]] :=
       (RG.builtin (by decide) (by simpa using rk)).on
@@ -247,14 +268,14 @@ theorem access_guard {w : W} (hw : w.Ok) {pre acc : List Goal} {fe : FEnv} (g : 
     rcases hf3.flag lf with rfl | ⟨b, rfl⟩
     · have eg : guards fe [v] = [] := guards_nil (by simp [lf])
       rw [eg, List.nil_append]
-      exact On.append (x := [_]) (on_link kid (Or.inl (kap_tt h5 nv5 (xQ _ _ lP))) (Or.inl rk.1)) (up cmpk)
+      exact On.append (x := [_]) (on_link (idN env k) (Or.inl (kap_tt h5 nv5 (xQ _ _ lP))) (Or.inl rk.1)) (up cmpk)
     · have eg : guards fe [v] = [.call Eval.Builtin.eq [.var b, tt]] := by
         simp [guards, List.eraseDups_cons, lf, tt]
       rw [eg]
       obtain ⟨_, _, e | ⟨b', e, kb⟩⟩ := hQ.look (xQ _ _ lP)
       · simp [tt] at e
       cases e
-      refine On.append ?_ (On.append (x := [_]) (on_link kid (Or.inr ⟨kap_opt h5 nv5 (xQ _ _ lP), b, ?_, covP _ v b xv lP nv5⟩) (Or.inl rk.1)) (up cmpk))
+      refine On.append ?_ (On.append (x := [_]) (on_link (idN env k) (Or.inr ⟨kap_opt h5 nv5 (xQ _ _ lP), b, ?_, covP _ v b xv lP nv5⟩) (Or.inl rk.1)) (up cmpk))
       · refine on_call ?_
         unfold CallG
         rw [if_pos (by decide)]
@@ -283,6 +304,10 @@ theorem access_guard {w : W} (hw : w.Ok) {pre acc : List Goal} {fe : FEnv} (g : 
     · simp [tt] at e
     · cases e; exact kb.lt
   · rw [List.mem_singleton] at hu; subst hu; rw [lk] at l; simp [tt] at l
+
+theorem access_guard {w : W} (hw : w.Ok) {pre acc : List Goal} {fe : FEnv} (g : GI w pre acc fe) (v k : String) :
+    Run env w (access fe pre acc v k) fun w1 q => AP w1 pre fe q :=
+  (access_shape hw g v k).post fun _ _ _ _ h => h.1
 
 theorem accessAll_guard {w : W} (hw : w.Ok) {pre acc : List Goal} {fe : FEnv} (g : GI w pre acc fe) (as : List (String × String)) :
     Run env w (accessAll fe pre acc as) fun w1 q => AP w1 pre fe q := by

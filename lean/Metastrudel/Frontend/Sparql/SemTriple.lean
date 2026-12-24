@@ -232,13 +232,15 @@ theorem named_ext {w : W} (hw : w.Ok) (ρ : Nat → Term) (μ : Sol) (vs : List 
       · rfl
     · rfl
 
-/-- **Adding goals that mean a triple pattern** to a group extends its solutions by the pattern. -/
-theorem GS.triple {w w' : W} (hw : w.Ok) (hw' : w'.Ok) (le : W.Le w w') {acc gs : List Goal} {fe : FEnv} {G : List Sol}
-    (h : GS V D sc w acc fe G) (hf : FeOk w fe) {pre : List Goal} (gi : GI w pre acc fe) {s o : Node} {vb : Verb} {N : Nat} (hN : w.s.next ≤ N)
-    (hc : Clear fe (nodeVars s ++ verbVars vb ++ nodeVars o)) (hn : ∀ v ∈ nodeVars s ++ verbVars vb ++ nodeVars o, ∃ x, Named w' v x)
-    {g : List Triple} (m : GoalsMean V D sc c g N w' s vb o gs) :
-    GS V D sc w' (acc ++ gs) (addCertain fe (nodeVars s ++ verbVars vb ++ nodeVars o)) (G.flatMap fun μ => evalTriple c g μ s vb o) := by
-  generalize hvs : nodeVars s ++ verbVars vb ++ nodeVars o = vs at *
+/-- **Adding goals that mean `P`** to a group whose solutions `G'` extends by `P`: `P` speaks of the
+variables `vs`, which are bound in every new solution. -/
+theorem GS.extend {w w' : W} (hw : w.Ok) (hw' : w'.Ok) (le : W.Le w w') {acc gs : List Goal} {fe : FEnv} {G G' : List Sol}
+    (h : GS V D sc w acc fe G) (hf : FeOk w fe) (hu : ∀ x ∈ goalsV acc, VarIn w fe x) {vs : List String} {N : Nat} (hN : w.s.next ≤ N)
+    (hc : Clear fe vs) (hn : ∀ v ∈ vs, ∃ x, Named w' v x) {P : Sol → Prop}
+    (m : ∀ (ρ : Nat → Term) (ν : Sol), Reads w' ρ ν vs → ((∃ ρ', (∀ x, x < N ∨ (∃ v, Named w' v x) → ρ' x = ρ x) ∧ GSatL V D sc ρ' gs) ↔ P ν))
+    (h1 : ∀ μ ∈ G, ∀ ν, SolLe μ ν → P ν → ∃ μ' ∈ G', SolLe μ' ν ∧ Extends μ μ' vs ∧ ∀ v ∈ vs, ∃ t, at_ μ' v = some t)
+    (h2 : ∀ μ' ∈ G', ∃ μ ∈ G, Extends μ μ' vs ∧ (∀ v ∈ vs, ∃ t, at_ μ' v = some t) ∧ P μ') :
+    GS V D sc w' (acc ++ gs) (addCertain fe vs) G' := by
   have look : ∀ v f, List.lookup v (addCertain fe vs) = some f → (List.lookup v fe = some f) ∨ (f = tt ∧ v ∈ vs ∧ List.lookup v fe = none) := by
     intro v f l
     rw [lookup_addCertain] at l
@@ -277,17 +279,14 @@ theorem GS.triple {w w' : W} (hw : w.Ok) (hw' : w'.Ok) (le : W.Le w w') {acc gs 
           | false => rw [r.out v hh] at e; cases e
         have := (r.le le).val hh n
         rw [this]; simp [hold, e]
-    have th := (m ρ ν (by rw [hvs]; exact rd)).mp ⟨ρ, fun _ _ => rfl, hρ.2⟩
-    obtain ⟨μ', hm, hle⟩ := evalTriple_complete (μ := μ) (fun v u hu => by rw [atν, hu]; rfl) th
-    obtain ⟨ex, th'⟩ := evalTriple_sound hm
-    rw [hvs] at ex
-    have bd := th'.bound; rw [hvs] at bd
+    have th := (m ρ ν rd).mp ⟨ρ, fun _ _ => rfl, hρ.2⟩
+    obtain ⟨μ', hm, hle, ex, bd⟩ := h1 μ hμ ν (fun v u hu => by rw [atν, hu]; rfl) th
     have atμ' : ∀ v ∈ vs, ∀ x, Named w' v x → at_ μ' v = some (ρ x) := fun v hv x n => by
       obtain ⟨t, ht⟩ := bd v hv
       have := hle v t ht; rw [rd v hv x n] at this; rw [ht, this]
-    refine ⟨μ', List.mem_flatMap.mpr ⟨μ, hμ, hm⟩, fun v hv => ?_, fun v f l => ?_⟩
-    · obtain ⟨h1, h2⟩ := hout v hv
-      rw [ex.same v h2]; exact r.out v h1
+    refine ⟨μ', hm, fun v hv => ?_, fun v f l => ?_⟩
+    · obtain ⟨o1, o2⟩ := hout v hv
+      rw [ex.same v o2]; exact r.out v o1
     · by_cases hv : v ∈ vs
       · obtain ⟨x, n⟩ := hn v hv
         have a := atμ' v hv x n
@@ -295,21 +294,18 @@ theorem GS.triple {w w' : W} (hw : w.Ok) (hw' : w'.Ok) (le : W.Le w w') {acc gs 
         rcases look v f l with l' | ⟨rfl, _, _⟩
         · rw [hc v hv f l']; exact mark_tt.mpr ⟨_, a⟩
         · exact mark_tt.mpr ⟨_, a⟩
-      · rcases look v f l with l' | ⟨_, h2, _⟩
+      · rcases look v f l with l' | ⟨_, o2, _⟩
         · obtain ⟨x, n, k1, k2⟩ := (r.le le).ent v f l'
           have := ex.same v hv
           exact ⟨x, n, by rw [k1]; simp only [hold, this], by rw [k2]; simp only [mark, this]⟩
-        · exact absurd h2 hv
-  · obtain ⟨μ, hμ, hm⟩ := List.mem_flatMap.mp hm
-    obtain ⟨ex, th⟩ := evalTriple_sound hm
-    rw [hvs] at ex
-    have bd := th.bound; rw [hvs] at bd
+        · exact absurd o2 hv
+  · obtain ⟨μ, hμ, ex, bd, th⟩ := h2 μ' hm
     obtain ⟨ρ0, h0, r0⟩ := h.compl μ hμ
     obtain ⟨ρ1, e1, e2⟩ := named_ext hw' ρ0 μ' vs
     have rd : Reads w' ρ1 μ' vs := fun v hv x n => by
       obtain ⟨t, ht⟩ := bd v hv
       rw [e1 v hv x n, ht]; simp [hold, ht]
-    obtain ⟨ρ2, e3, h2⟩ := (m ρ1 μ' (by rw [hvs]; exact rd)).mpr th
+    obtain ⟨ρ2, e3, g2⟩ := (m ρ1 μ' rd).mpr th
     have old : ∀ x, VarIn w fe x → ρ2 x = ρ0 x := fun x hx => by
       rw [e3 x (Or.inl (Nat.lt_of_lt_of_le hx.1 hN))]
       by_cases k : ∃ v ∈ vs, Named w' v x
@@ -321,9 +317,9 @@ theorem GS.triple {w w' : W} (hw : w.Ok) (hw' : w'.Ok) (le : W.Le w w') {acc gs 
       · exact e2 x fun v hv n => k ⟨v, hv, n⟩
     refine ⟨ρ2, ?_, fun v hv => ?_, fun v f l => ?_⟩
     · rw [gsatL_append]
-      exact ⟨(gsatL_congr acc sc fun x hx => old x (gi.vs x (on_goalsV gi.on x hx))).mpr h0, h2⟩
-    · obtain ⟨h1, h2⟩ := hout v hv
-      rw [ex.same v h2]; exact r0.out v h1
+      exact ⟨(gsatL_congr acc sc fun x hx => old x (hu x hx)).mpr h0, g2⟩
+    · obtain ⟨o1, o2⟩ := hout v hv
+      rw [ex.same v o2]; exact r0.out v o1
     · by_cases hv : v ∈ vs
       · obtain ⟨x, n⟩ := hn v hv
         have a := rd v hv x n
@@ -331,7 +327,7 @@ theorem GS.triple {w w' : W} (hw : w.Ok) (hw' : w'.Ok) (le : W.Le w w') {acc gs 
         rcases look v f l with l' | ⟨rfl, _, _⟩
         · rw [hc v hv f l']; exact mark_tt.mpr ⟨_, a⟩
         · exact mark_tt.mpr ⟨_, a⟩
-      · rcases look v f l with l' | ⟨_, h2, _⟩
+      · rcases look v f l with l' | ⟨_, o2, _⟩
         · have hh := has_iff.mpr ⟨f, l'⟩
           obtain ⟨x, n, k1, k2⟩ := r0.ent v f l'
           have := ex.same v hv
@@ -342,9 +338,22 @@ theorem GS.triple {w w' : W} (hw : w.Ok) (hw' : w'.Ok) (le : W.Le w w') {acc gs 
           · obtain ⟨_, _, e | ⟨b', e, k⟩⟩ := hf.look l'
             · simp [tt] at e
             · cases e; exact old b (VarIn.fr hw k)
-        · exact absurd h2 hv
+        · exact absurd o2 hv
+  · obtain ⟨μ, hμ, ex, _⟩ := h2 μ' hm
+    exact ex.func (h.func μ hμ)
+/-- **Adding goals that mean a triple pattern** to a group extends its solutions by the pattern. -/
+theorem GS.triple {w w' : W} (hw : w.Ok) (hw' : w'.Ok) (le : W.Le w w') {acc gs : List Goal} {fe : FEnv} {G : List Sol}
+    (h : GS V D sc w acc fe G) (hf : FeOk w fe) {pre : List Goal} (gi : GI w pre acc fe) {s o : Node} {vb : Verb} {N : Nat} (hN : w.s.next ≤ N)
+    (hc : Clear fe (nodeVars s ++ verbVars vb ++ nodeVars o)) (hn : ∀ v ∈ nodeVars s ++ verbVars vb ++ nodeVars o, ∃ x, Named w' v x)
+    {g : List Triple} (m : GoalsMean V D sc c g N w' s vb o gs) :
+    GS V D sc w' (acc ++ gs) (addCertain fe (nodeVars s ++ verbVars vb ++ nodeVars o)) (G.flatMap fun μ => evalTriple c g μ s vb o) := by
+  refine h.extend hw hw' le hf (fun x hx => gi.vs x (on_goalsV gi.on x hx)) hN hc hn m (fun μ hμ ν hle th => ?_) fun μ' hm => ?_
+  · obtain ⟨μ', hm, hle⟩ := evalTriple_complete hle th
+    obtain ⟨ex, th'⟩ := evalTriple_sound hm
+    exact ⟨μ', List.mem_flatMap.mpr ⟨μ, hμ, hm⟩, hle, ex, th'.bound⟩
   · obtain ⟨μ, hμ, hm⟩ := List.mem_flatMap.mp hm
-    exact (evalTriple_sound hm).1.func (h.func μ hμ)
+    obtain ⟨ex, th⟩ := evalTriple_sound hm
+    exact ⟨μ, hμ, ex, th.bound, th⟩
 end
 
 end Metastrudel.Frontend.Sparql

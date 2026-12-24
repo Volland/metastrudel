@@ -1669,6 +1669,8 @@ Variables, anonymous elements and property values are known by keys that never m
 
 The Cypher theorems of add-query-frontends-proofs 2.1 are proved (2026-12-23). `cypher_translate_fragment` and `cypher_translate_nonrecursive` (`Cypher/CoverQuery.lean`) hold for every AST. `cypher_translate_rename` (`Cypher/Rename.lean`) holds for any injective renaming of variables and aliases, because `keyMap_exists` turns it into an injective map of the keys; only column names change, as a property column is named after its variable. The Cypher `translate_guarded` (`Cypher/GuardQuery.lean`) reuses the layouts of the SPARQL proof. It asks for a well-designed query, anonymous elements at places of their own, equally many columns in each part of a `UNION`, and no hash clash. The parser and the checker give the first three.
 
+Semantic preservation is proved for Cypher too (add-query-frontends-proofs 4.2, 2026-12-24). `cypher_translate_sound` (`Cypher/SemQuery.lean`) says that the translated program and the reference evaluator have the same set of rows, and `cypher_translate_ordered` (`Cypher/SemOrder.lean`) that the sequences agree with `ORDER BY`. It also asks that names resolve and that each property the query reads has at most one Value on an element. `Cypher/SemTests.lean` checks the hypotheses on names on the corpora.
+
 ## Translations are checked against the reference evaluators inside Lean
 
 `Frontend/DiffTests.lean` runs a translated program through the M4 Datalog semantics over a view and compares its rows, as sets, with the reference evaluator (add-query-frontends 5.2, 5.3).

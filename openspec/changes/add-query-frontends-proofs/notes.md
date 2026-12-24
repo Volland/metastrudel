@@ -82,3 +82,22 @@ There is no Mathlib here, so the equality of sets is stated as equal membership:
 ## The reference ran out of fuel on long groups (2026-12-24)
 
 `Sparql.Ref` had a fixed fuel of 4096, and a group uses one unit per element. A group of more than 4096 patterns fits in 64 KiB of source, and the reference then returned no rows. `evalFuel` now takes the query and is at least what it needs (`evL`). The translator was not affected. `DiffTests` has a group of 5000 patterns. This settles the choice left open above: the theorem needs no hypothesis about fuel.
+
+## Hypotheses of `cypher_translate_sound` (2026-12-24)
+
+As for SPARQL, the equality of sets is stated as equal membership, and `cypher_translate_ordered` gives equal sequences for `ORDER BY`. The hypotheses:
+
+- `PartOk`, `SameWidth` and `NoClash`, as for the Cypher `translate_guarded`.
+- `SingleNm`: labels, types, property names and literals resolve, each label is among `labels`, a property is read only of a variable that is bound by then, and `RETURN` has no literal. The parser and the checker reject other queries; that they do is not itself proved.
+- `SingleProps`: a property the query reads has at most one Value on an element of the scope. The requirement asks this of every property, so the theorem asks less.
+- For the sequences, `ValuesOk`, as for SPARQL.
+
+`ContextsTyped` is not needed, because Cypher has no `GRAPH`.
+
+`Cypher/SemTests.lean` has a computable test that implies `SingleNm` (`singleNm_of`). The golden queries and the accepted corpus pass it, and the queries of `DiffTests` pass it and the test for single Values. A last fuzz of the translator against the reference (3,071 accepted queries) found no difference.
+
+## The proof of 4.2 (2026-12-24)
+
+- A Cypher row may carry more columns than the reference's, because one access to `v.k` stays in the environment for later uses. So the invariant (`CS`) compares the non-null values of the variables and says separately what a property column holds (`RowOk`).
+- `OPTIONAL MATCH` is translated from a row cut down to the variables the part shares. That is right because the rows a clause adds depend only on the values of its own variables (`kept_move`).
+- `optional_rows` of the SPARQL proof is used again, in a more general form (`optional_rows'`).
