@@ -131,6 +131,8 @@ import Metastrudel.Frontend.Cypher.SemOrder
 import Metastrudel.Frontend.Cypher.SemTests
 import Metastrudel.Frontend.DiffTests
 import Metastrudel.Frontend.Bridge
+import Metastrudel.Frontend.Sparql.DecompileTests
+import Metastrudel.Frontend.Cypher.DecompileTests
 import Metastrudel.Frontend.EvalRef
 
 

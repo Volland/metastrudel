@@ -325,7 +325,7 @@ def modifiers (s : Single) (cols : List Col) : Modifiers :=
 
 /-- The columns and the modifiers of a query: those of its first part. -/
 def firstPart : List Single → List (List QTerm × List Goal × List Col × List Nat) → List (Name × Nat) × Modifiers
-  | p :: _, (_, _, cols, xs) :: _ => ((cols.map (·.name)).zip xs, modifiers p cols)
+  | p :: _, (_, _, cols, _) :: _ => ((cols.map (·.name)).zipIdx, modifiers p cols)
   | _, _ => ([], {})
 
 /-- The parts of a query: a clause of the entry per part, with the columns and the modifiers of

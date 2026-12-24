@@ -9,7 +9,7 @@ The proofs are not a formality: preparing the first one (2026-12-23) showed that
 ## What Changes
 
 - **Safe Datalog**: `sparql_translate_fragment`, `sparql_translate_rename`, `translate_guarded` and their Cypher twins.
-- **Printing back**: `lift` for the whole image of both translators, with `sparql_lift_translate` and `cypher_lift_translate`. The requirement moves here from `add-query-frontends`, because it does not hold yet.
+- **Printing back**: `lift` for both translators, checked by compiling what it reads. A rendered text is proved to compile to the same query (`renderFor_compile`); a query with no text found is refused. That every translated query prints back, the first aim, is not proved and was dropped (see `notes.md`).
 - **Semantic preservation**: `sparql_translate_sound` and `cypher_translate_sound`.
 
 Code changes only for `lift`, and where a proof shows a translator to be wrong.
@@ -17,7 +17,7 @@ Code changes only for `lift`, and where a proof shows a translator to be wrong.
 ## Capabilities
 
 ### Modified Capabilities
-- `frontends`: adds the requirement Printing back. The other proofs add `verifies:: … {level: proof}` annotations to requirements that exist.
+- `frontends`: adds the requirements Printing back and A query with no text found is refused. The other proofs add `verifies:: … {level: proof}` annotations to requirements that exist.
 
 ## Impact
 

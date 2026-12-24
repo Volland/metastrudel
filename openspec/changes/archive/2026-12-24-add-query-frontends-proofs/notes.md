@@ -101,3 +101,32 @@ As for SPARQL, the equality of sets is stated as equal membership, and `cypher_t
 - A Cypher row may carry more columns than the reference's, because one access to `v.k` stays in the environment for later uses. So the invariant (`CS`) compares the non-null values of the variables and says separately what a property column holds (`RowOk`).
 - `OPTIONAL MATCH` is translated from a row cut down to the variables the part shares. That is right because the rows a clause adds depend only on the values of its own variables (`kept_move`).
 - `optional_rows` of the SPARQL proof is used again, in a more general form (`optional_rows'`).
+
+## Printing back, stage 2 (2026-12-24)
+
+What holds, for both languages:
+
+- `renderFor` returns a text only if that text compiles to the very same Compiled query (program, root id, shape, modifiers, locals). `renderFor_compile` proves it, with no `sorry`. So a rendered text is never wrong.
+- `Sparql/Decompile.lean` and `Cypher/Decompile.lean` read a program back definition by definition, and check the result by compiling it (`liftFor`, `liftFor_sound`). The check makes the guesses of the reader harmless.
+- Elements are printed by their symbol when there is one, otherwise by their id IRI.
+- Every accepted query of the corpora and of `DiffTests` renders (`DecompileTests.lean` of each language).
+
+What does not hold: `sparql_lift_translate` and `cypher_lift_translate` in the form of design D9, that every translated query reads back. It is false for the reader as it is. On random queries, measured on 2026-12-24:
+
+| Queries | Read back |
+|---|---|
+| SPARQL, three generators (flat, nested groups, paths) | 737 of 738 |
+| SPARQL, `EXISTS`, `UNION` and `OPTIONAL` nested in each other | 54 of 61 |
+| Cypher | 1021 of 1029 |
+
+The SPARQL misses looked at have a group with two unions that share a variable the first may leave unbound, for example `FILTER EXISTS { { ?w :friend ?z } UNION { ?y :friend ?w } { ?z :friend ?w } UNION { ?w :friend ?w } }`. The Cypher misses looked at put a condition on the wrong one of two `MATCH` clauses; the others are not analysed. Such a query is refused with `not-expressible` and no construct. So the requirement was narrowed (below).
+
+Decisions of this stage:
+
+- **A column is stored by its position.** `ResultShape.columns` held the translator's variable counter, which text with no trace in the program also moves (a filter that is always true, a branch written twice). Two texts with one program then had two shapes, and no reader could know the number. Nothing read it: rows, rendering and Rust go by position.
+- **A render request carries the home.** Definition ids are hashes that include the home, so the check needs it. `render_compiled` has a new parameter `home`, and the `render` request starts with `[ids [lang, home]]`.
+- **Value classes are not needed to render.** They only make the checker refuse a query, and a query that was compiled had passed.
+
+## The requirement Printing back is narrower than D9 (2026-12-24)
+
+It used to say that a front-end renders every query in the image of its translation. It now says that a rendered text compiles to the same query, and a second requirement says that a query with no text found is refused with `not-expressible` and no construct. The user agreed to this. The reasons: a wrong text is impossible either way, the corpora all render, and the full promise needs a complete reader and a proof estimated at several thousand lines. `sparql_lift_translate` and `cypher_lift_translate` can be a change of their own if the refused queries matter.

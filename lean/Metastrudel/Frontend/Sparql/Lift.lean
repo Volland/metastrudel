@@ -16,12 +16,60 @@ namespace Metastrudel.Frontend.Sparql
 
 open Metastrudel.Query (Slot MatchPat Goal Clause)
 
-/-- A Value as the literal that denotes it, for the Values the SPARQL subset writes. -/
+/-- `n` in at least `k` digits. -/
+def digitsPad (k n : Nat) : String := let t := toString n; "".pushn '0' (k - t.length) ++ t
+
+/-- The proleptic Gregorian date of a day counted from 1970-01-01, the inverse of `daysFromCivil`. -/
+def civilOfDays (d : Int) : Int × Nat × Nat :=
+  let z := d + 719468
+  let era := z / 146097
+  let doe := z - era * 146097
+  let yoe := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+  let doy := doe - (365 * yoe + yoe / 4 - yoe / 100)
+  let mp := (5 * doy + 2) / 153
+  let m := if mp < 10 then mp + 3 else mp - 9
+  (yoe + era * 400 + (if m ≤ 2 then 1 else 0), m.toNat, (doy - (153 * mp + 2) / 5 + 1).toNat)
+
+/-- Microseconds since the epoch as an xsd:dateTime in UTC. -/
+def dateTimeText (t : Int) : String :=
+  let us := t % 86400000000
+  let (y, m, d) := civilOfDays (t / 86400000000)
+  let s := (us / 1000000).toNat
+  let f := (us % 1000000).toNat
+  (if y < 0 then "-" else "") ++ digitsPad 4 y.natAbs ++ "-" ++ digitsPad 2 m ++ "-" ++ digitsPad 2 d ++ "T" ++
+    digitsPad 2 (s / 3600) ++ ":" ++ digitsPad 2 (s / 60 % 60) ++ ":" ++ digitsPad 2 (s % 60) ++
+    (if f == 0 then "" else "." ++ digitsPad 6 f) ++ "Z"
+
+/-- Microseconds as an xsd:dayTimeDuration in seconds. -/
+def durationText (t : Int) : String :=
+  let f := t.natAbs % 1000000
+  (if t < 0 then "-" else "") ++ "PT" ++ toString (t.natAbs / 1000000) ++ (if f == 0 then "" else "." ++ digitsPad 6 f) ++ "S"
+
+/-- `m / 10^s` as an xsd:decimal. -/
+def decimalText (m : Int) (s : Nat) : String :=
+  let t := digitsPad (s + 1) m.natAbs
+  (if m < 0 then "-" else "") ++ (t.take (t.length - s)).toString ++ "." ++ (if s == 0 then "0" else (t.drop (t.length - s)).toString)
+
+def base64Char (n : Nat) : Char :=
+  ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toList)[n]?.getD 'A'
+
+def base64Text : List UInt8 → List Char
+  | [] => []
+  | [a] => [base64Char (a.toNat / 4), base64Char (a.toNat % 4 * 16), '=', '=']
+  | [a, b] => [base64Char (a.toNat / 4), base64Char (a.toNat % 4 * 16 + b.toNat / 16), base64Char (b.toNat % 16 * 4), '=']
+  | a :: b :: c :: r => base64Char (a.toNat / 4) :: base64Char (a.toNat % 4 * 16 + b.toNat / 16) ::
+      base64Char (b.toNat % 16 * 4 + c.toNat / 64) :: base64Char (c.toNat % 64) :: base64Text r
+
+/-- A Value as a literal that denotes it. -/
 def liftValue : Value → Option LitForm
   | .bool b => some (.bool b)
   | .int i => some (.integer (toString i))
   | .str u => (String.fromUTF8? ⟨u.toArray⟩).map .string
-  | _ => none
+  | .dec m s => some (.typed (decimalText m s) (xsd "decimal"))
+  | .time t => some (.typed (dateTimeText t) (xsd "dateTime"))
+  | .duration t => some (.typed (durationText t) (xsd "dayTimeDuration"))
+  | .bytes b => some (.typed (String.ofList (base64Text b)) (xsd "base64Binary"))
+  | .iri u => (String.fromUTF8? ⟨u.toArray⟩).map fun t => .typed t (xsd "anyURI")
 
 /-- Datalog variable ↦ the source name of its column. -/
 abbrev LiftNames := List (Nat × String)

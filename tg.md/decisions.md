@@ -1536,16 +1536,16 @@ Bag semantics with stored modifiers: needs a second query semantics beside M3's 
 
 ## Printing back recognises the translation's image
 
-`lift` reads a Compiled query back into a normalised source query exactly when it is in the image of `translate`, and fails with `not-expressible` and the first construct it cannot read otherwise (add-query-frontends D9).
+A Compiled query is rendered by reading its program back into a source query and compiling that again: a text is returned only if it gives the same Compiled query. Otherwise rendering fails with `not-expressible` (add-query-frontends D9).
 
 - motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {weight: primary, note: "the stored form stays the DSL; printing back is a view of it"}
 - motivated_by:: [[tg.md/adr/0041-surface-names-resolve-through-q-name-atoms]] {weight: secondary, note: "render prints names from q:Name atoms"}
 
-`sparql_lift_translate` and its Cypher twin state that program, shape and modifiers all come back. A program outside the image names `recursion`, `pi`, `hypothetical`, `cut` or `non-flag-entry`. The requirement "Printing back" states it.
+`renderFor_compile` (`lean/Metastrudel/Frontend/Bridge.lean`) proves that program, shape and modifiers all come back for every text that is returned. That a text is found for every translated query is not proved, and does not hold for some queries, such as SPARQL ones with nested unions; those are refused with no construct named. The corpora are covered. The check needs the home, because definition ids are hashes that include it, so a render request carries it. A column is stored by its position, because the variable number it held before also depended on text that leaves no trace in the program. A program outside the image names `recursion`, `pi`, `hypothetical`, `cut` or `non-flag-entry`. The requirements "Printing back" and "A query with no text found is refused" state it.
 
 <option id="lift-image" outcome="chosen">
 
-Recognise exactly the shapes D5 produces and rebuild a normalised source AST.
+Recognise the shapes D5 produces, rebuild a normalised source AST, and accept it only if it compiles to the same query.
 
 </option>
 
@@ -1706,7 +1706,7 @@ The calls from Rust to the Lean front-end send and receive the payloads of the c
 - motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {weight: primary, note: "Lean holds the whole front-end; Rust marshals"}
 - motivated_by:: [[decisions#Lean holds the whole front-end]] {weight: secondary}
 
-`names` takes `[ids [lang], text src]` and returns the names the query uses, so Rust can look up their `q:Name` atoms in the view. `compile` takes `[ids [lang], id home, nameTable, ids valueClasses, text src]` and returns `[program, locals, id entry, ids layout, text columns]`, where the layout ids carry the shape's variable indices and the request modifiers and the columns are NUL-separated names. A fault in phase 1 to 5 is status 5 with `[ids numbers, text strings]`, the kind and construct being their index in `ErrorKind.all` and `Construct.all`. Reusing `ids` and `text` keeps the ABI version at 1 and the wire decoders of both sides unchanged.
+`names` takes `[ids [lang], text src]` and returns the names the query uses, so Rust can look up their `q:Name` atoms in the view. `compile` takes `[ids [lang], id home, nameTable, ids valueClasses, text src]` and returns `[program, locals, id entry, ids layout, text columns]`, where the layout ids carry the positions of the columns and the request modifiers and the columns are NUL-separated names. `render` takes `[ids [lang, home], nameTable]` followed by the payloads of a `compile` response, and returns the text. A fault in phase 1 to 5 is status 5 with `[ids numbers, text strings]`, the kind and construct being their index in `ErrorKind.all` and `Construct.all`. Reusing `ids` and `text` keeps the ABI version at 1 and the wire decoders of both sides unchanged.
 
 The error strings are NUL-separated like the columns, so the Lean side shows a NUL inside one as `␀` (U+2400): source text echoed into a message, such as an unexpected character, would otherwise shift the fields and reach Rust as `Codec(Internal)`. Fuzzing of the two parsers found this (add-query-frontends 7.5).
 

@@ -715,13 +715,13 @@ def nameDefs (H : Bytes → Bytes) (h : Id) (display : List (Nat × String)) (de
     if ids.contains pid then (cls, ids.push pid, ls)
     else (cls ++ auxClauses H h canon d.arity, ids.push pid, ls ++ [.pred (auxName H canon) d.arity])
 
-/-- The result shape, modifiers and entry arguments of a query's projection. -/
+/-- The entry arguments of a query's projection, and its columns, each with its position. -/
 def entryOf (q : Sparql.Query) (fe : FEnv) : TM (List QTerm × List (Name × Nat)) := do
   let mut args : List QTerm := []
   let mut cols : List (Name × Nat) := []
   for v in projected q do
     let x ← varOf v
-    cols := cols ++ [(v, x)]
+    cols := cols ++ [(v, cols.length)]
     match List.lookup v fe with
     | some f => args := args ++ [f, .var x]
     | none => args := args ++ [ff, ff]

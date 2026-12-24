@@ -197,14 +197,14 @@ def frontendCompileReq (b : Bytes) : Bytes :=
       | .error e => frontendErr e
   | _ => malformedReq
 
-/-- `[ids [lang], nameTable nt, program q, locals ls, id entry, ids layout, text columns]` →
+/-- `[ids [lang, home], nameTable nt, program q, locals ls, id entry, ids layout, text columns]` →
 `[text rendered]`; outside the translation's image is status 5 (`not-expressible`). -/
 def frontendRenderReq (b : Bytes) : Bytes :=
   match decodeRequest b with
-  | some (.ids [lId] :: .nameTable nt :: rest) =>
+  | some (.ids [lId, home] :: .nameTable nt :: rest) =>
     match Frontend.Bridge.langOf lId.raw, Frontend.Bridge.compiledOfPayloads rest with
     | some lang, some c =>
-      match Frontend.Bridge.renderFor lang nt c with
+      match Frontend.Bridge.renderFor lang blake3 home nt c with
       | .ok txt => respond .ok [.text txt]
       | .error e => frontendErr e
     | _, _ => malformedReq
@@ -591,7 +591,7 @@ def ownersL' : List Local := [ownersL, ownerL]
   let recQ : Program := ⟨[.mk reachP [.var 0] [.call reachP [.var 0]]]⟩
   let c : Frontend.Compiled :=
     { program := recQ, entry := reachP, shape := ⟨[("x", 0)], .cypher⟩, modifiers := {}, locals := [] }
-  let out := frontendRenderReq (req ([.ids [⟨1⟩], .nameTable []] ++ Frontend.Bridge.compiledPayloads c))
+  let out := frontendRenderReq (req ([.ids [⟨1⟩, lib], .nameTable []] ++ Frontend.Bridge.compiledPayloads c))
   statusOf out == some 5 &&
   match decodeRequest out.tail with
   | some ps =>

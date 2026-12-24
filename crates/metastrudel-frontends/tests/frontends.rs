@@ -5,7 +5,7 @@ use metastrudel_core::identity::{blake3, content_id, key_link_id, KeyEntry};
 use metastrudel_core::kernel::Op;
 use metastrudel_core::prelude;
 use metastrudel_core::query::engine::Outcome;
-use metastrudel_core::query::{Clause, Frontend, Goal, NameEntry, Program, Term as QTerm};
+use metastrudel_core::query::{Clause, Frontend, Goal, NameEntry, Program, QueryGraph, Term as QTerm};
 use metastrudel_core::store::{NoopChecker, OpenStore, Store, StoreError, WriteTx};
 use metastrudel_core::types::{AsOf, Dec, Id, NewElement, Term as ElTerm, Value};
 use metastrudel_core::vocab::{Q_LIBRARY, Q_NAME};
@@ -207,7 +207,7 @@ fn all_fourteen_error_kinds_are_produced() {
         shape: ResultShape { columns: vec![("x".into(), 0)], lang: Lang::Cypher },
         modifiers: Modifiers::default(),
     };
-    let e = match cy.render_compiled(&rec, &[]) {
+    let e = match cy.render_compiled(&rec, lib, &[]) {
         Err(CompileError::Frontend(e)) => e,
         other => panic!("expected not-expressible FrontendError, got {other:?}"),
     };
@@ -827,4 +827,51 @@ fn renamed_variables_give_the_same_root_id() {
         root("SELECT ?a WHERE { ?a ms:name ?b }"),
         root("SELECT ?a WHERE { ?a ms:knows ?b }")
     );
+}
+
+// @tg: verifies:: [[openspec:frontends#Printing back#Round trip through text]] {level: unit}
+#[test]
+fn rendered_text_compiles_to_the_same_query() {
+    let (store, lib) = fixture_store();
+    let view = store.view(AsOf::Now).unwrap();
+    let names = metastrudel_codec::names(&view, lib).unwrap();
+    let sp = SparqlFrontend::new().unwrap();
+    let cy = CypherFrontend::new().unwrap();
+    for src in [
+        "SELECT ?x WHERE { ?x a ms:Person ; ms:name ?n }",
+        "SELECT ?x ?n WHERE { ?x a ms:Person OPTIONAL { ?x ms:name ?n } FILTER(!BOUND(?n) || ?n = \"a\") } ORDER BY ?n LIMIT 3",
+        "SELECT ?x WHERE { { ?x ms:knows/ms:knows ?y } UNION { ?x ms:name ?y } FILTER NOT EXISTS { ?y ms:knows ?x } }",
+    ] {
+        let c = sp.compile_request(src, lib, &view).unwrap();
+        let text = sp.render_compiled(&c, lib, &names).unwrap();
+        assert!(!text.contains("urn:metastrudel:id:"), "{text}");
+        assert_eq!(sp.compile_request(&text, lib, &view).unwrap(), c, "{text}");
+        assert_eq!(sp.store_compiled(&c, lib).unwrap().0, sp.store_compiled(&sp.compile_request(&text, lib, &view).unwrap(), lib).unwrap().0);
+    }
+    for src in [
+        "MATCH (p:Person) WHERE p.name = 'a' OR NOT (p)-[:knows]->() RETURN p, p.name ORDER BY p.name DESC SKIP 1",
+        "MATCH (a:Person)-[r:knows]-(b) OPTIONAL MATCH (b)-[:knows]->(c) RETURN a, r, c",
+    ] {
+        let c = cy.compile_request(src, lib, &view).unwrap();
+        let text = cy.render_compiled(&c, lib, &names).unwrap();
+        assert!(!text.contains("urn:metastrudel:id:"), "{text}");
+        assert_eq!(cy.compile_request(&text, lib, &view).unwrap(), c, "{text}");
+    }
+}
+
+// @tg: verifies:: [[openspec:frontends#Printing back]] {level: unit}
+#[test]
+fn a_stored_query_renders_to_text_with_the_same_root() {
+    let (store, lib) = fixture_store();
+    let view = store.view(AsOf::Now).unwrap();
+    let names = metastrudel_codec::names(&view, lib).unwrap();
+    let sp = SparqlFrontend::new().unwrap();
+    let src = "SELECT ?x WHERE { ?x a ms:Person ; ms:name ?n }";
+    let (root, els, _) = Frontend::compile(&sp, src, &names, lib).unwrap();
+    // stored in the library, then read back from the store
+    commit_ops(&store, els.into_iter().map(Op::Assert).collect());
+    let view = store.view(AsOf::Now).unwrap();
+    let graph = metastrudel_codec::load(&view, root).unwrap().unwrap();
+    let text = Frontend::render(&sp, &graph, &names).unwrap();
+    assert_eq!(Frontend::compile(&sp, &text, &names, lib).unwrap().0, root, "{text}");
 }

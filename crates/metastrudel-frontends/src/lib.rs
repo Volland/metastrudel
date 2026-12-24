@@ -121,12 +121,15 @@ impl InnerFrontend {
     }
 
     // @tg: implements:: [[openspec:frontends#Rendering outside the image]]
+    // @tg: implements:: [[openspec:frontends#Printing back]]
+    /// A text of the language that compiles in `home` to this very query.
     fn render_compiled(
         &self,
         compiled: &Compiled,
+        home: Id,
         names: &[NameEntry],
     ) -> Result<String, CompileError> {
-        ffi::render(self.pool, self.lang, names, compiled)
+        ffi::render(self.pool, self.lang, home, names, compiled)
     }
 
     fn trait_parse(
@@ -178,7 +181,7 @@ impl InnerFrontend {
             shape,
             modifiers: Modifiers::default(),
         };
-        self.render_compiled(&compiled, names)
+        self.render_compiled(&compiled, q.home, names)
             .map_err(to_codec_failure)
     }
 }
@@ -239,9 +242,10 @@ impl SparqlFrontend {
     pub fn render_compiled(
         &self,
         compiled: &Compiled,
+        home: Id,
         names: &[NameEntry],
     ) -> Result<String, CompileError> {
-        self.0.render_compiled(compiled, names)
+        self.0.render_compiled(compiled, home, names)
     }
 }
 
@@ -312,9 +316,10 @@ impl CypherFrontend {
     pub fn render_compiled(
         &self,
         compiled: &Compiled,
+        home: Id,
         names: &[NameEntry],
     ) -> Result<String, CompileError> {
-        self.0.render_compiled(compiled, names)
+        self.0.render_compiled(compiled, home, names)
     }
 }
 

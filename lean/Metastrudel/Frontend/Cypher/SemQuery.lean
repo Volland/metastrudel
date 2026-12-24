@@ -306,7 +306,7 @@ theorem cypher_translate_sound (H : Bytes → Bytes) (h : Id) (env : Sparql.Env)
         have k := (d1 _ (List.mem_cons_self ..)).2.xs
         have k' := wd _ (List.mem_cons_self ..)
         dsimp only at k k'
-        simp only [firstPart, List.length_zip, List.length_map]; omega
+        simp only [firstPart, List.length_zipIdx, List.length_map]; omega
     have hj : st.defs.size < defs.size := by rw [← hdefs, Array.size_push]; omega
     have sz : defs.size = st.defs.size + 1 := by rw [← hdefs, Array.size_push]
     have hent := nameDefs_entry H h display defs sz

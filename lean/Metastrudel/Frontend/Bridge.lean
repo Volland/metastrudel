@@ -1,7 +1,8 @@
 import Metastrudel.Wire
 import Metastrudel.Frontend.Sparql.Translate
-import Metastrudel.Frontend.Sparql.Lift
-import Metastrudel.Frontend.Cypher.Translate
+import Metastrudel.Frontend.Sparql.Decompile
+import Metastrudel.Frontend.Sparql.Symbols
+import Metastrudel.Frontend.Cypher.Decompile
 
 /-!
 # The front-end bridge: what crosses the C ABI
@@ -15,7 +16,7 @@ kind is added.
 * `print`: `[ids [lang], text src]` → `[text printed]`, the source parsed and printed back (design D9).
 * `compile`: `[ids [lang], id home, nameTable nt, ids valueClasses, text src]` →
   `[program, locals, id entry, ids layout, text columns]`.
-* `render`: `[ids [lang], nameTable nt, program q, locals ls, id entry, ids layout, text columns]` →
+* `render`: `[ids [lang, home], nameTable nt, program q, locals ls, id entry, ids layout, text columns]` →
   `[text rendered]` (or status 5 `not-expressible` when outside the translation's image).
 * `assemble`: `[ids [lang, n], clauses [⟨0, answerTerms, []⟩]]` →
   `[clauses [⟨0, rowTerms, []⟩]]`, where each `rowTerm` is `.const i` for `some (.ref i)`,
@@ -313,10 +314,22 @@ def notExpressibleReason (q : Query.Program) (entry : Id) (shape : ResultShape) 
       some .nonFlagEntry
     else none
 
-/-- Render a Compiled query back to `lang` (design D9). Rejects programs outside the
-translation's image with `not-expressible` and the first construct; lifting for programs
-inside the image plugs in here with tasks 3.4 and 4.4. -/
-def renderFor (lang : Lang) (_nt : Query.NameTable) (c : Compiled) : Except FrontendError String :=
+/-- The texts a Compiled query may have in `lang`, best first: names by symbol, then by id IRI. -/
+def textsOf (lang : Lang) (H : Bytes → Bytes) (home : Id) (env : Sparql.Env) (c : Compiled) : List String :=
+  match lang with
+  | .sparql => match Sparql.Decompile.liftFor H home env c with
+    | some q => [Sparql.print (Sparql.named env.nt q), Sparql.print q]
+    | none => []
+  | .cypher => [Cypher.Decompile.symbol env.nt, idIri].filterMap fun sym =>
+    (Cypher.Decompile.liftFor H home env sym c).map Cypher.print
+
+-- @tg: implements:: [[openspec:frontends#Printing back]]
+-- @tg: implements:: [[openspec:frontends#A query with no text found is refused]]
+/-- Render a Compiled query back to `lang` (design D9): a text that compiles to that very query.
+Rejects programs outside the translation's image with `not-expressible` and the first construct,
+and, with no construct, a query none of the readings gives back. -/
+def renderFor (lang : Lang) (H : Bytes → Bytes) (home : Id) (nt : Query.NameTable) (c : Compiled) :
+    Except FrontendError String :=
   let sp : Span := ⟨⟨1, 1⟩, ⟨1, 1⟩⟩
   let langName := match lang with | .sparql => "SPARQL" | .cypher => "Cypher"
   match notExpressibleReason c.program c.entry c.shape with
@@ -324,10 +337,29 @@ def renderFor (lang : Lang) (_nt : Query.NameTable) (c : Compiled) : Except Fron
     .error { lang, kind := .notExpressible, construct := some con, span := sp,
              message := s!"not expressible in {langName}: {con.name}" }
   | none =>
-    match lang, Sparql.lift c with
-    | .sparql, some q => .ok (Sparql.print q)
-    | _, _ =>
+    let env : Sparql.Env := { nt }
+    match (textsOf lang H home env c).find? fun t =>
+        match compileFor lang env H home t with | .ok c' => decide (c' = c) | .error _ => false with
+    | some t => .ok t
+    | none =>
       .error { lang, kind := .notExpressible, construct := none, span := sp,
-               message := s!"rendering {langName} requires Lift (tasks 3.4 / 4.4)" }
+               message := s!"no {langName} text was found that compiles to this query" }
+
+-- @tg: verifies:: [[openspec:frontends#Printing back]] {level: proof}
+-- @tg: verifies:: [[openspec:frontends#A query with no text found is refused]] {level: proof}
+/-- Whatever is rendered compiles to the same Compiled query: the same program, so the same
+root id, the same shape and the same modifiers. -/
+theorem renderFor_compile {lang : Lang} {H : Bytes → Bytes} {home : Id} {nt : Query.NameTable} {c : Compiled}
+    {t : String} (h : renderFor lang H home nt c = .ok t) : compileFor lang { nt } H home t = .ok c := by
+  simp only [renderFor] at h
+  split at h
+  · cases h
+  · split at h
+    · rename_i hf; cases h
+      have := List.find?_some hf
+      split at this
+      · rename_i c' e; rw [e, of_decide_eq_true this]
+      · cases this
+    · cases h
 
 end Metastrudel.Frontend.Bridge

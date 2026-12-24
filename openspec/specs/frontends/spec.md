@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the optional SPARQL and Cypher front-ends: which subset of each language is accepted, how its constructs map onto Elements, Contexts and scopes, how a query is translated into a Metastrudel DSL program, run without being stored, and stored as the `q:` metagraph on request, what the translated query means, and how results, errors and printing back work. Front-ends are read-only translators ([[tg.md/adr/0065-query-front-ends-are-translators]]); the stored form and the query semantics are those of the DSL. Foreign construct names (named graph, triple pattern, node label, relationship, property, null) name source syntax only, never Metastrudel concepts. Where a Verification line cites `sparql_translate_sound` or `cypher_translate_sound`, the evidence is the differential test alone while that theorem holds a tracked `sorry`, and the theorem then carries no `verifies::` annotation.
+Defines the optional SPARQL and Cypher front-ends: which subset of each language is accepted, how its constructs map onto Elements, Contexts and scopes, how a query is translated into a Metastrudel DSL program, run without being stored, and stored as the `q:` metagraph on request, what the translated query means, and how results, errors and printing back work. Front-ends are read-only translators ([[tg.md/adr/0065-query-front-ends-are-translators]]); the stored form and the query semantics are those of the DSL. Foreign construct names (named graph, triple pattern, node label, relationship, property, null) name source syntax only, never Metastrudel concepts.
 
 ## Requirements
 
@@ -353,7 +353,7 @@ Verification: unit (`#guard`s over the golden queries and the accepted corpora);
 
 ### Requirement: Optional patterns compile to presence masks
 SPARQL `OPTIONAL` and Cypher `OPTIONAL MATCH` SHALL translate as [[tg.md/adr/0069-optional-patterns-compile-to-binding-shapes]] defines: a bound flag and a Term per projected variable (the flags of a result row are its presence mask), and `not` of the optional part over its shared variables S where it has no match. A filter inside an optional part SHALL belong to its condition, and S SHALL include the variables of the enclosing pattern that the filter uses, with their flags. Wherever a variable that may be unbound reaches a Match or a Call, the goal SHALL be guarded by its flag `B = true`. No null or unbound marker SHALL be stored or compared as a Value.
-Verification: unit (`#guard`s of `guardedProgram`); proof (`translate_guarded` for SPARQL and for Cypher, for well-designed queries whose definitions have no hash clash; `sparql_translate_sound`, `cypher_translate_sound`); differential. The two soundness proofs are open and tracked in `add-query-frontends-proofs`.
+Verification: unit (`#guard`s of `guardedProgram`); proof (`translate_guarded` for SPARQL and for Cypher, for well-designed queries whose definitions have no hash clash; `sparql_translate_sound`, `cypher_translate_sound`); differential.
 
 #### Scenario: Optional with no match leaves the variable unbound
 - **GIVEN** alice with no age Link and bob with age 30
@@ -447,7 +447,7 @@ Verification: proof (`kleene_sound`, with the comparison table); differential.
 
 ### Requirement: Answers are sets
 The rows of a front-end query SHALL be a set: plain `SELECT`, `RETURN` and `UNION ALL` SHALL give the same rows as `SELECT DISTINCT`, `RETURN DISTINCT` and `UNION` ([[tg.md/adr/0067-front-end-answers-are-sets]]). Two rows SHALL be equal when they bind the same columns to the same Terms.
-Verification: proof (`sparql_translate_sound` and `cypher_translate_sound`, which compare row sets as `Finset`s); differential.
+Verification: proof (`sparql_translate_sound` and `cypher_translate_sound`, which compare rows by membership); differential.
 
 #### Scenario: Duplicate witnesses give one row
 - **GIVEN** alice owns two laptops
@@ -645,3 +645,20 @@ Verification: integration.
 #### Scenario: TCK manifest is enforced
 - **WHEN** the Cypher conformance job runs
 - **THEN** every scenario classified `pass` passes, and no scenario classified `deviation` or `excluded` passes
+
+### Requirement: Printing back
+A text a front-end renders from a Compiled query, or from a decoded stored query, SHALL compile to the same Compiled query: the same program, so the same root id, the same result shape and the same request modifiers. An Element reference SHALL be printed by the symbol of a `q:Name` atom that targets it when there is one, and as its `urn:metastrudel:id:` IRI otherwise.
+Verification: proof (`renderFor_compile`); unit (every accepted query of the corpora renders).
+
+#### Scenario: Round trip through text
+- **WHEN** `SELECT ?x WHERE { ?x a ms:Person ; ms:name ?n }` is compiled, rendered to SPARQL and compiled again
+- **THEN** both compiles give the same root id
+
+### Requirement: A query with no text found is refused
+When a front-end finds no text that compiles to a Compiled query, although the query is a translation, rendering SHALL fail with kind `not-expressible` and no construct. It SHALL NOT return a text of another query.
+Verification: proof (`renderFor_compile`); unit.
+
+#### Scenario: Nested unions that do not read back
+- **GIVEN** a SPARQL query with an `EXISTS` group of two unions, where the second uses a variable the first may leave unbound
+- **WHEN** it is compiled and no reading of its program compiles to it again
+- **THEN** rendering fails with kind `not-expressible` and names no construct

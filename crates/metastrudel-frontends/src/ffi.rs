@@ -208,15 +208,17 @@ pub fn compile(
     decode_compiled(ps).ok_or(CompileError::Codec(CodecFailure::Internal))
 }
 
-/// Render `compiled` back to `lang` using `name_table`.
+/// Render `compiled` back to `lang` using `name_table`. The ids of the definitions depend on
+/// `home`, and Lean returns a text only if it compiles to the same ids.
 pub fn render(
     pool: &'static Pool,
     lang: Lang,
+    home: Id,
     name_table: &[NameEntry],
     compiled: &Compiled,
 ) -> Result<String, CompileError> {
     let mut req = vec![
-        Payload::Ids(vec![Id(lang.tag() as u128)]),
+        Payload::Ids(vec![Id(lang.tag() as u128), home]),
         Payload::NameTable(name_table.to_vec()),
     ];
     req.extend(encode_compiled(compiled));

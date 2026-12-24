@@ -243,8 +243,8 @@ structure RunError where
 /-- A source variable name, without its `?`, `$` or backticks. -/
 abbrev Name := String
 
-/-- The result shape: the projected columns, each a column name and the index
-of its source variable, in projection order, and the language (which fixes null
+/-- The result shape: the projected columns, each a column name and its
+position, in projection order, and the language (which fixes null
 placement in `resultOrder`). -/
 structure ResultShape where
   columns : List (Name × Nat)

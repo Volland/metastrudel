@@ -469,24 +469,8 @@ theorem run_parts (hr : ∀ a b, r a = r b → a = b) (env : Env) : ∀ (ps : Li
     obtain ⟨g1, _, _, g4⟩ := run_parts hr env ps x.2
     refine ⟨?_, ?_, ?_, g4⟩
     · simp only [List.map_cons, g1, h.args, h.goals]
-    · simp only [firstPart, h.vars]
-      have l := h.cols
-      generalize x.1.2.2.2 = xs
-      have key : ∀ (as bs : List String) (xs : List Nat), as.length = bs.length → (as.zip xs).map (·.2) = (bs.zip xs).map (·.2) := by
-        intro as
-        induction as with
-        | nil => intro bs xs h; cases bs with
-          | nil => rfl
-          | cons _ _ => simp at h
-        | cons a as ih =>
-          intro bs xs h
-          cases bs with
-          | nil => simp at h
-          | cons b bs =>
-            cases xs with
-            | nil => rfl
-            | cons x xs => simp only [List.zip_cons_cons, List.map_cons, ih bs xs (by simpa using h)]
-      exact key _ _ _ (by simpa using l)
+    · simp only [firstPart]
+      rw [List.zipIdx_map_snd, List.zipIdx_map_snd, List.length_map, List.length_map, h.cols]
     · exact h.mods
 end
 
