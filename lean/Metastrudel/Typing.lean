@@ -199,12 +199,20 @@ def parseMode (v : Value) : Option ExtMode :=
     else none
   | _ => none
 
-/-- The mode of the External predicate Link `x`: the first present Link on it
-whose object parses as a mode, else `commit 0` (ADR 0064's `modeOf`). -/
+/-- `chk:mode`, the link type of a mode Link (`Chk.mode`). -/
+def modeLinkType : Id := 40974
+
+/-- The mode a Link's object states, if it parses. -/
+def modeAt (o : Option Term) : Option ExtMode := match o with | some (.val v) => parseMode v | _ => none
+
+-- @tg: implements:: [[openspec:certified-checking#The mode Link alone states the mode]]
+/-- The mode of the External predicate Link `x`: the object of the one present `chk:mode` Link on
+it; `commit 0` when there is none, more than one, or it does not parse (ADR 0064's `modeOf`). No
+other Link on `x` counts, and the order of the present set does not matter. -/
 def modeOf (S : List Element) (x : Id) : ExtMode :=
-  (S.findSome? fun e => if e.subject? == some x then
-    match e.object? with | some (.val v) => parseMode v | _ => none
-  else none).getD (.commit 0)
+  match S.filter fun e => e.type == modeLinkType && e.subject? == some x with
+  | [e] => (modeAt e.object?).getD (.commit 0)
+  | _ => .commit 0
 
 /-- The predicate a present Link states on `r`. -/
 def predOf (S : List Element) (r : Id) (e : Element) : Option Pred :=
@@ -2358,7 +2366,7 @@ def extView : Option (List Element) :=
   (live [[atom emailT lib 2, link 72621 lib 13 emailT (ref 24), link 72623 team 15 email (ref emailT), conf42],
          [link emailLink team42 email alice (str "x")]]).map fun S =>
     S ++ [mkEl validEmail lib 2 none, mkEl 73201 lib extLinkType.raw (some (⟨emailT⟩, .ref ⟨validEmail⟩)),
-          mkEl 73202 lib name (some (⟨73201⟩, str "commit 100"))]
+          mkEl 73202 lib modeLinkType.raw (some (⟨73201⟩, str "commit 100"))]
 
 -- @tg: verifies:: [[openspec:typing#External refinements without an ElpiChecker#External predicate is deferred, not judged]] {level: unit}
 #guard extView.map (fun S =>
@@ -2376,9 +2384,9 @@ def extView2 : Option (List Element) :=
           atom 72630 lib 2, link 72631 lib 13 72630 (ref 24)],
          [link emailLink team42 email alice (str "x")]]).map fun S =>
     S ++ [mkEl validEmail lib 2 none, mkEl 73201 lib extLinkType.raw (some (⟨emailT⟩, .ref ⟨validEmail⟩)),
-          mkEl 73202 lib name (some (⟨73201⟩, str "commit 100")),
+          mkEl 73202 lib modeLinkType.raw (some (⟨73201⟩, str "commit 100")),
           mkEl 73203 lib 2 none, mkEl 73204 lib extLinkType.raw (some (⟨72630⟩, .ref ⟨73203⟩)),
-          mkEl 73205 lib name (some (⟨73204⟩, str "commit 100"))]
+          mkEl 73205 lib modeLinkType.raw (some (⟨73204⟩, str "commit 100"))]
 
 #guard extView2.map (fun S =>
   (allTypingViolations holdsAll S, contextObligations S ⟨team42⟩)) ==
@@ -2393,7 +2401,7 @@ def auditedView : Option (List Element) :=
   (live [[atom 72700 lib 2, atom 72701 lib 2, link 72704 lib 13 72700 (ref 72701), link 72708 lib 12 72701 (ref person), conf42],
          [atom 72703 lib 72700, link 72705 lib 11 team42 (ref 72703)]]).map fun S =>
     S ++ [mkEl 72702 lib 2 none, mkEl 72706 lib extLinkType.raw (some (⟨72700⟩, .ref ⟨72702⟩)),
-          mkEl 72707 lib name (some (⟨72706⟩, str "offline 1000000"))]
+          mkEl 72707 lib modeLinkType.raw (some (⟨72706⟩, str "offline 1000000"))]
 
 -- @tg: verifies:: [[openspec:certified-checking#Element refinements#External predicate on an atom type]] {level: unit}
 -- @tg: verifies:: [[openspec:typing#Refined types classify values#Element of a refined atom type is allowed]] {level: unit}

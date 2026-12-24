@@ -172,6 +172,7 @@ fn a_pass_leaves_one_current_verdict_for_every_offline_obligation() {
 
 /// A current Verdict with two Links of one kind does not settle its obligation: one pass replaces it.
 // @tg: verifies:: [[openspec:certified-checking#Offline checker drains to quiescence]] {level: integration}
+// @tg: verifies:: [[openspec:certified-checking#Verdict currency#A current but incomplete Verdict settles nothing]] {level: integration}
 #[test]
 fn a_current_but_incomplete_verdict_is_judged_again_in_one_pass() {
     let (store, clock) = mem();
@@ -189,7 +190,11 @@ fn a_current_but_incomplete_verdict_is_judged_again_in_one_pass() {
     });
     let guard = TxChecker::without_reasoner(Writer::Ledger, Arc::new(LeanCodec::new().unwrap()));
     commit(&*store, &clock, &vec![second], 11_000, &guard);
-    assert_eq!(pending_count(&*store), 1, "the doubled Verdict settles nothing");
+    assert_eq!(
+        pending_count(&*store),
+        1,
+        "the doubled Verdict settles nothing"
+    );
     clock.set(12_000);
     let rep = checker(&store, 16).pass().unwrap();
     assert_eq!((rep.recorded, rep.commits), (1, 1), "{rep:?}");

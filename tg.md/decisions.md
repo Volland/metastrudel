@@ -1841,7 +1841,7 @@ An Element of declared type R has Obligations for R and for every refined atom t
 
 The composed Checker runs the tx guard, the FastChecker and the ElpiChecker in order and returns the first non-empty result; it is sound for every affected Context and not complete.
 
-`deferred_cover` shows that a Context judged clean under `holdsAll` is clean under any judgment that holds its deferred obligations, so `txCheck_sound` follows from `fastcheck_sound` and `elpiViolations_nil_iff`. The cover needs the Context's refinements to be well formed and no bound Parameter to be a refined atom type, and it needs `termObligations` to list the predicates of every refined type on a source's chain. Two proofs of the store invariant are tracked open: `obligations_affected` and `ledger_step` in `Check/Tx.lean`.
+`deferred_cover` shows that a Context judged clean under `holdsAll` is clean under any judgment that holds its deferred obligations, so `txCheck_sound` follows from `fastcheck_sound` and `elpiViolations_nil_iff`. The cover needs the Context's refinements to be well formed and no bound Parameter to be a refined atom type, and it needs `termObligations` to list the predicates of every refined type on a source's chain. The store invariant `txCheck_invariant` is proved without `sorry` (2026-12-24).
 
 - motivated_by:: [[decisions#An Element of a refined atom type has its base, and the type when its predicates hold]]
 
@@ -2125,8 +2125,17 @@ Ask lean-elpi's LF checker to reject negation. The shipped LF check does not do 
 
 `obligations_affected` assumes that the Frame of the obligation is the same before and after the commit; without that hypothesis it is false.
 
-Replacing the `chk:mode` Link of an `external` Link (`offline` to `commit`) gives a new obligation in a Context that is not in `affected c`, so `deferred` does not hold it. The composed Checker still judges it: the mode Link is in the Frame, the Frame changes, and `commitObligations` adds every live commit-mode obligation whose Frame changed. `chk_step` uses the lemma only in the case where the Frame is unchanged. `Check/LedgerCommitTests.lean` pins the example. The lemma is a tracked open proof (change prove-checker-invariants); widening the affected set was rejected, because the FastChecker would re-type Contexts whose typing did not change.
+Replacing the `chk:mode` Link of an `external` Link (`offline` to `commit`) gives a new obligation in a Context that is not in `affected c`, so `deferred` does not hold it. The composed Checker still judges it: the mode Link is in the Frame, the Frame changes, and `commitObligations` adds every live commit-mode obligation whose Frame changed. `chk_step` uses the lemma only in the case where the Frame is unchanged. `Check/LedgerCommitTests.lean` pins the example. The lemma is proved (`Check/ObligationsKept.lean`, 2026-12-24): a Frame holds the whole Schema Layer, so an equal Frame means that typing in an unaffected Context reads the same Links. Widening the affected set was rejected, because the FastChecker would re-type Contexts whose typing did not change.
 
+- motivated_by:: [[adr/0083-commit-mode-guarantee-covers-changed-frames]]
+
+## The mode of an External predicate is read from its one chk:mode Link
+
+`modeOf` reads only the `chk:mode` Link on an `external` Link; with none, several or an unparsable one the mode is `commit 0`, which fails closed.
+
+It once read the first Link whose text parses. Then a `chk:note` could become the mode when the mode Link was asserted again unchanged: the Frame stayed equal, so no judge saw the new commit-mode obligation (found by the proof of `obligations_affected`, 2026-12-24). A mode must be a function of the Frame, so it cannot depend on the order of the live set.
+
+- motivated_by:: [[adr/0064-external-predicates-are-prelude-links]]
 - motivated_by:: [[adr/0083-commit-mode-guarantee-covers-changed-frames]]
 
 ## The offline drain loop is model-checked in TLA+, with a rejected Ledger commit rebuilt

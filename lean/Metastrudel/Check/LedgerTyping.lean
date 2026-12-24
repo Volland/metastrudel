@@ -352,29 +352,17 @@ theorem Side.typeReach_rs (A : Side S) : typeReach S = typeReach (Rs S) := by
 
 /-! ## Predicates and type sets -/
 
-theorem Side.modeOf_rs (A : Side S) {x : Id} (hx : homedLedger S x = false) : Typing.modeOf S x = Typing.modeOf (Rs S) x := by
-  have key : ∀ (l : List Element) (f : Element → Option ExtMode), (∀ e ∈ l, e.home = ledger → f e = none) →
-      l.findSome? f = (l.filter cl).findSome? f := by
-    intro l f
-    induction l with
-    | nil => intro _; rfl
-    | cons a l ih =>
-      intro h
-      have ih := ih fun e he => h e (List.mem_cons_of_mem _ he)
-      by_cases hh : a.home = ledger
-      · have hc : ¬ cl a = true := by simp [cl, hh]
-        rw [List.filter_cons_of_neg hc, List.findSome?_cons, h a List.mem_cons_self hh, ih]
-      · have hc : cl a = true := by simpa [cl] using hh
-        rw [List.filter_cons_of_pos hc, List.findSome?_cons, List.findSome?_cons, ih]
-  unfold Typing.modeOf
-  rw [key S _ fun e he hh => ?_]
-  have : (e.subject? == some x) = false := by
-    rw [beq_eq_false_iff_ne]; intro hs
-    rcases ledgerShape_iff.1 (A.sh e he hh) with ⟨hl, -⟩ | ⟨y, o, hl, -, hy⟩
-    · simp [Element.subject?, hl] at hs
-    · simp only [Element.subject?, hl, Option.map_some, Option.some.injEq] at hs
-      rw [hs, hx] at hy; cases hy
-  simp [this]
+theorem Side.modeOf_rs (A : Side S) (x : Id) : Typing.modeOf S x = Typing.modeOf (Rs S) x := by
+  have : S.filter (fun e => e.type == modeLinkType && e.subject? == some x) =
+      (Rs S).filter fun e => e.type == modeLinkType && e.subject? == some x := by
+    unfold Rs
+    rw [List.filter_filter]
+    refine List.filter_congr fun e he => ?_
+    by_cases hh : e.home = ledger
+    · have := A.ne he hh (t := modeLinkType) (by decide)
+      simp [cl, hh, this]
+    · simp [cl, hh]
+  unfold Typing.modeOf; rw [this]
 
 theorem Side.preds_rs (A : Side S) : preds S = preds (Rs S) := funext fun r =>
   A.filterMap_eq
@@ -392,7 +380,7 @@ theorem Side.preds_rs (A : Side S) : preds S = preds (Rs S) := funext fun r =>
         · simp [h1, h2, h3, h4, h5]
       · simp [h6]
       · rfl)
-    fun e he hh => by unfold predOf; rw [A.modeOf_rs (A.client he hh)]
+    fun e _ _ => by unfold predOf; rw [A.modeOf_rs]
 
 theorem Side.elObl_rs (A : Side S) : elementObligations S = elementObligations (Rs S) := by
   funext M x r; unfold elementObligations; rw [A.preds_rs]

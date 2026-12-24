@@ -502,7 +502,7 @@ fn external_predicate_is_deferred_not_judged() {
     s.extend([
         el(VALID_EMAIL, 2, None),
         el(73201, 34, Some((EMAIL_T, r(VALID_EMAIL)))),
-        el(73202, NAME, Some((73201, str("commit 100")))),
+        el(73202, 40974, Some((73201, str("commit 100")))),
     ]);
     let mut c = kernel::mk_cand(blake3, &[], &[], 0);
     c.n = s.clone();
@@ -576,10 +576,10 @@ fn unnamed_refinement_meets_no_obligation() {
     s.extend([
         el(VALID_EMAIL, 2, None),
         el(73201, 34, Some((EMAIL_T, r(VALID_EMAIL)))),
-        el(73202, NAME, Some((73201, str("commit 100")))),
+        el(73202, 40974, Some((73201, str("commit 100")))),
         el(VALID_CODE, 2, None),
         el(73204, 34, Some((CODE_T, r(VALID_CODE)))),
-        el(73205, NAME, Some((73204, str("commit 100")))),
+        el(73205, 40974, Some((73204, str("commit 100")))),
     ]);
     let mut c = kernel::mk_cand(blake3, &[], &[], 0);
     c.n = s.clone();

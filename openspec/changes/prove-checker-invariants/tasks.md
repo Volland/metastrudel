@@ -14,8 +14,8 @@
 ## 3. Affected Contexts
 
 - [x] 3.1 Prove `tyD`. Verify as in 2.2. _Done (2026-12-24): `FastCheck.lean`; baseline 1; the same three axioms._
-- [ ] 3.2 Prove `obligations_affected`. Verify as in 2.2, with `#print axioms` of the commit-mode guarantee showing no `sorryAx`.
+- [x] 3.2 Read the mode only from the `chk:mode` Link, in Lean and in Rust (design D6), and prove `obligations_affected`. Verify as in 2.2, with `#print axioms` of the commit-mode guarantee showing no `sorryAx`, and with a `#guard` and a Rust test for the mode. _Done (2026-12-24): `Check/ObligationsKept.lean`; baseline 0; `txCheck_invariant` rests on the three standard axioms._
 
 ## 4. Verification
 
-- [ ] 4.1 Run `lake build`, `scripts/sorry-count.sh`, `cargo test --workspace --all-features`, `openspec validate prove-checker-invariants --strict`, `tg check`, `tg ontology check` and `tg trace certified-checking --gaps`.
+- [ ] 4.1 Run `lake build Metastrudel ImportCheck metastrudel-ref`, `scripts/sorry-count.sh`, `cargo test --workspace --all-features`, `openspec validate prove-checker-invariants --strict`, `tg check`, `tg ontology check` and `tg trace certified-checking --gaps`.

@@ -11,7 +11,7 @@
 use crate::sig::{binding_of, bindings, conformances, find, reach_from, sub_of_edges, Ps};
 use metastrudel_core::pattern;
 use metastrudel_core::prelude as p;
-use metastrudel_core::{Element, Id, Term, Value};
+use metastrudel_core::{vocab, Element, Id, Term, Value};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -136,21 +136,18 @@ pub enum Pred {
     External(Id, ExtMode),
 }
 
-/// `modeOf`: the first present Link on `x` whose object parses as a mode, else `commit 0`.
+/// `modeOf`: the object of the one present `chk:mode` Link on `x`; `commit 0` when there is none,
+/// more than one, or it does not parse. No other Link on `x` counts.
+// @tg: implements:: [[openspec:certified-checking#The mode Link alone states the mode]]
 pub fn mode_of(s: &Ps, x: Id) -> ExtMode {
-    s.elems()
+    let mut links = s
+        .elems()
         .iter()
-        .find_map(|e| {
-            if e.subject() == Some(x) {
-                match e.object() {
-                    Some(Term::Val(v)) => parse_mode(v),
-                    _ => None,
-                }
-            } else {
-                None
-            }
-        })
-        .unwrap_or(ExtMode::Commit(0))
+        .filter(|e| e.ty == vocab::CHK_MODE && e.subject() == Some(x));
+    match (links.next().map(|e| e.object()), links.next()) {
+        (Some(Some(Term::Val(v))), None) => parse_mode(v).unwrap_or(ExtMode::Commit(0)),
+        _ => ExtMode::Commit(0),
+    }
 }
 
 /// `predOf`: the predicate a present Link states on `r`.

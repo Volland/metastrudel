@@ -154,3 +154,38 @@ fn modes_parse_naturals_only() {
     assert_eq!(m("offline -1"), None);
     assert_eq!(m("later 5"), None);
 }
+
+/// `modeOf` reads the one `chk:mode` Link: no other Link counts, whatever its text and place, and
+/// none or two of them give `commit 0`.
+// @tg: verifies:: [[openspec:certified-checking#The mode Link alone states the mode]] {level: unit}
+#[test]
+fn only_the_chk_mode_link_states_the_mode() {
+    use metastrudel_core::kernel::Present;
+    use metastrudel_core::vocab::{CHK_MODE, CHK_NOTE};
+    use metastrudel_types::sig::Ps;
+    use metastrudel_types::typed::mode_of;
+    let ext = Id(90_001);
+    let on = |id: u128, ty: Id, text: &str| Element {
+        id: Id(id),
+        home: Id(1),
+        ty,
+        link: Some((ext, str(text))),
+        valid: Interval::ALWAYS,
+        tx: metastrudel_core::prelude::PRELUDE_TX,
+    };
+    let mode = |els: Vec<Element>| mode_of(&Ps::new(&Present::new(els)), ext);
+    let real = on(90_002, CHK_MODE, "offline 100");
+    let note = on(90_003, CHK_NOTE, "commit 1000");
+    let second = on(90_004, CHK_MODE, "commit 5");
+    assert_eq!(
+        mode(vec![real.clone(), note.clone()]),
+        ExtMode::Offline(100)
+    );
+    assert_eq!(
+        mode(vec![note.clone(), real.clone()]),
+        ExtMode::Offline(100)
+    );
+    assert_eq!(mode(vec![note]), ExtMode::Commit(0));
+    assert_eq!(mode(vec![real, second]), ExtMode::Commit(0));
+    assert_eq!(mode(vec![on(90_002, CHK_MODE, "fast")]), ExtMode::Commit(0));
+}

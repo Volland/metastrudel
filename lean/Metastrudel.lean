@@ -168,6 +168,7 @@ import Metastrudel.Check.LedgerIsolation
 import Metastrudel.Check.DecodeSame
 import Metastrudel.Check.LedgerFrames
 import Metastrudel.Check.LedgerTyping
+import Metastrudel.Check.ObligationsKept
 import Metastrudel.Check.Drain
 import Metastrudel.Check.DrainProof
 import Metastrudel.Check.Cover

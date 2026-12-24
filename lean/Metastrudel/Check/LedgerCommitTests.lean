@@ -81,6 +81,27 @@ def obC : Obligation := { ob with mode := .commit 1000 }
 -- its Frame changes, so the ElpiChecker judges it
 #guard frame swap.g obC != frame swap.post obC && (commitObligations swap).contains obC
 
+/-! ## Only the `chk:mode` Link states the mode
+
+The mode was once read from the first Link on the `external` Link whose text parses. Then a
+`chk:note` with the text "commit 1000" became the mode when the mode Link was retracted and asserted
+again unchanged, with an equal Frame, so no judge saw the new commit-mode obligation. -/
+
+def note : Delta := [link 80051 1 Chk.note.raw extL (str "commit 1000")]
+def gN : Graph := (run (setup ++ [(note, 500)])).1
+def again : Cand := mkCand blake3 gN
+  (retract modeL :: (gN.liveSet.filter (·.id.raw == modeL)).map fun e => .assert ⟨e.id, e.home, e.type, e.link, some e.valid⟩)
+  (txTime gN 600)
+
+#guard Chk.mode == modeLinkType
+-- the note is live and the mode Link is written again, with an equal Frame
+#guard gN.liveSet.any (·.id.raw == 80051) && again.N.map (·.id.raw) == [modeL] && Rules.all again == []
+#guard frame again.g ob == frame again.post ob
+-- @tg: verifies:: [[openspec:certified-checking#The mode Link alone states the mode#A note that reads like a mode]] {level: unit}
+#guard liveObligations gN == [ob] && liveObligations again.post == [ob]
+-- two mode Links state no mode: `commit 0`, which fails closed
+#guard Typing.modeOf (gN.liveSet ++ [⟨⟨80052⟩, ⟨1⟩, Chk.mode, some (⟨extL⟩, str "commit 5"), Interval.always, frameTx⟩]) ⟨extL⟩ == .commit 0
+
 end LedgerCommitTests
 end Check
 end Metastrudel

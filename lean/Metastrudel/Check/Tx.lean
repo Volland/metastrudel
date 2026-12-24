@@ -1,4 +1,5 @@
 import Metastrudel.Check.LedgerTyping
+import Metastrudel.Check.ObligationsKept
 import Metastrudel.Check.External
 import Metastrudel.Check.Frame
 import Metastrudel.FastCheck
@@ -248,18 +249,24 @@ theorem ReachableChk.toTx {H : Bytes → Bytes} {J : Judge Frame} {loads : Optio
   | ledger _ hd hc ih => exact .ledger ih hd hc
 
 -- @tg: verifies:: [[openspec:certified-checking#Commit-mode guarantee is a store invariant]] {level: proof}
-/-- Tracked open proof: an obligation that is live after a commit, is not deferred and has the same
-Frame before and after was live before, when the Context is typed-well-formed before. The Frame
-hypothesis is needed: replacing the `chk:mode` Link of an `external` Link gives an obligation of a
-Context that is not affected (`LedgerCommitTests`); its Frame changes, so `commitObligations` has
-it. The proof needs, for an unaffected Context, that the obligation set (the type sets of
-`valTypes` and `elemTypes` under `holdsAll`, the predicates and the Members) is the same before
-and after: the analogue of `tyV` and `tyD` in the other direction. -/
-theorem obligations_affected {c : Cand} (hk : Rules.all c = []) (hwf : WF c.H c.g) (hc : c.Shaped)
-    (hm : ∃ H g d clock, c = mkCand H g d (txTime g clock)) (hG : TypedWF holdsAll c.G)
+/-- An obligation that is live after a commit, is not deferred and has the same Frame before and after
+was live before. The Frame hypothesis is needed: replacing the `chk:mode` Link of an `external` Link
+gives an obligation of a Context that is not affected (`LedgerCommitTests`); its Frame changes, so
+`commitObligations` has it. With an equal Frame the commit left the Schema Layer as it was, and an
+unaffected Context keeps its Members, rules and Bindings (`OK.kept`). `hP` holds for a well-formed
+graph (`OK.relLayer_of_wf`). -/
+theorem obligations_affected {c : Cand} (hk : Rules.all c = []) (hwf : WF c.H c.g)
+    (hm : ∃ H g d clock, c = mkCand H g d (txTime g clock)) (hP : OK.RelLayer c.P)
     {o : Obligation} (ho : o ∈ liveObligations c.post) (hnd : o ∉ deferred c)
     (hfr : frame c.g o = frame c.post o) : o ∈ liveObligations c.g := by
-  sorry
+  have K := Proper.of_mk hk hwf hm
+  obtain ⟨M, hcl, ho⟩ := LF.mem_liveObligations.1 ho
+  have hna : M ∉ affected c := fun h => hnd (mem_deferred h hcl ho)
+  refine LF.mem_liveObligations.2 ⟨M, ?_, OK.kept K hna (OK.relLayer_of_wf hwf) hP hfr ho⟩
+  unfold closedB at hcl ⊢
+  rw [Bool.not_eq_true', List.isEmpty_eq_false_iff] at hcl ⊢
+  obtain ⟨p, hp⟩ := List.exists_mem_of_ne_nil _ hcl
+  exact List.ne_nil_of_mem ((K.conf_iff hna).2 hp)
 
 theorem base_obligations : liveObligations base = [] := by decide +kernel
 
@@ -285,6 +292,9 @@ theorem chk_step {H : Bytes → Bytes} {J : Judge Frame} {loads : Option (Id →
     rw [hlive]
     exact (fastcheck_preserves_typedwf hk (hcd ▸ hw) hshaped hmk hTG).1 hf
   have hpost : g'.liveSet = c.post.liveSet := hlive
+  have hRel : OK.RelLayer c.P := by
+    have := OK.relLayer_of_wf (commit_preserves_wf hR hw hcm)
+    rwa [hlive] at this
   have hlo : liveObligations g' = liveObligations c.post := by
     unfold liveObligations; rw [hpost]
   have hfr : ∀ o, frame g' o = frame c.post o := fun o => by unfold frame ruleHomes; rw [hpost]
@@ -294,7 +304,7 @@ theorem chk_step {H : Bytes → Bytes} {J : Judge Frame} {loads : Option (Id →
   · have := hhold o (mem_commitObligations_deferred hd) hco
     simpa [judgeOn, hfr] using this
   · by_cases hfc : frame c.g o = frame c.post o
-    · have hold := obligations_affected hk (hcd ▸ hw) hshaped hmk hTG ho hd hfc
+    · have hold := obligations_affected hk (hcd ▸ hw) hmk hRel ho hd hfc
       have hGg : c.g = g := by rw [← hcd]; rfl
       rw [hGg] at hold hfc
       have h0 := ihO o hold hco

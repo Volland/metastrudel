@@ -21,3 +21,7 @@ The invariant that goes with it, `LedgerShaped` (every live Ledger-homed Element
 ## D5. An incomplete Verdict settles nothing
 
 `drain` keeps only complete Verdicts, so `pending` must ask for the same; otherwise a drain retracts a Verdict it does not replace. The other choice, to keep an incomplete Verdict, would leave a Verdict with two outcomes or two step counts in the Ledger.
+
+## D6. The mode is the object of the one `chk:mode` Link
+
+`modeOf` took the first Link whose text parses, so its answer depended on another Link's text and on the order of the live set, which a Frame does not hold. Reading only the `chk:mode` Link, and `commit 0` when there is not exactly one, makes the mode a function of the Frame. Taking the Link with the least id would also be a function of the Frame, but would still let a note state a mode.

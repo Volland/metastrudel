@@ -45,3 +45,14 @@ Verification: proof (`current_check_iff`, `current_sound`, `drain_quiescent`); u
 - **GIVEN** a current Verdict for an obligation in team42
 - **WHEN** a Ledger commit asserts a second `chk:steps` Link on that Verdict, so its Link set is not complete (each required Link type once, `chk:certificate` and `chk:note` at most once)
 - **THEN** the obligation is pending, and one drain replaces the Verdict and leaves nothing pending
+
+## ADDED Requirements
+
+### Requirement: The mode Link alone states the mode
+The mode of an External predicate SHALL be the object of the one live `chk:mode` Link on its `external` Link, and `commit 0` when there is none, more than one, or it does not parse. No other Link, and no order of the live Links, SHALL affect it.
+Verification: proof (`obligations_affected`); unit.
+
+#### Scenario: A note that reads like a mode
+- **GIVEN** an `external` Link with a `chk:mode` Link "offline 100" and a `chk:note` Link "commit 1000"
+- **WHEN** a commit retracts the `chk:mode` Link and asserts it again unchanged
+- **THEN** the obligations on that predicate still have mode `offline 100`

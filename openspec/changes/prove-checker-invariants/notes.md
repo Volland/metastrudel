@@ -34,3 +34,13 @@ The proof (`Check/DrainProof.lean`) needs no further hypothesis. It shows that a
 Proved as stated, by the plan in its docstring. One simplification: the lemma judges External predicates with `holdsAll`, so an Element of a refined atom type has every type of its chain (`chain_typed`), and only the chain and one path to the name have to be compared.
 
 The certificate tests of `metastrudel-tx` read the compiled Lean files, so they fail (`status 4`) while `lake build` rewrites them. Do not run the two at the same time.
+
+## Task 3.2: `obligations_affected` (2026-12-24)
+
+**A soundness hole, found while planning the proof.** `modeOf` read the first Link on the `external` Link whose text parses as a mode. Take an `external` Link with mode `offline 100` and a `chk:note` with the text "commit 1000". A commit that retracts the mode Link and asserts it again with the same id, content and valid interval leaves the Frame equal but moves the Link behind the note. The obligation became `commit 1000`; it was neither deferred nor in `commitObligations`, and the composed Checker accepted the commit with a judge that refuses everything. Rust read the mode the same way. Fixed in `modeOf` and `mode_of` (design D6), pinned in `Check/LedgerCommitTests.lean` and by `only_the_chk_mode_link_states_the_mode`. Three hand-built test views used an ordinary attribute as the mode Link; they now use `chk:mode`.
+
+The proof is simpler than the docstring planned. A Frame holds the whole Schema Layer, so an equal Frame means that no `sub_of`, `refines`, predicate or mode Link changed, and typing in an unaffected Context reads nothing else that can change. `tyD` is not needed for it. The lemma no longer assumes `TypedWF`; it assumes that those Links are in the Schema Layer after the commit, which `relLayer_of_wf` proves for every well-formed graph.
+
+## The differential tests need a fresh reference executable (2026-12-24)
+
+`lake build` does not build `metastrudel-ref`, and the differential tests of `crates/metastrudel-ref-bridge` and `metastrudel-tx` call that file whatever its age. The 1,000-case checker differential first run for task 2.4 compared the new Rust code with an executable from before the change, so it proved nothing about it. The final run of task 4.1 builds the executable first. All 513 vectors that `metastrudel-ref gen` writes (without the random ones) are byte for byte the stored ones after both fixes.

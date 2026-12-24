@@ -8,7 +8,7 @@ This repository is the reference implementation described in Part Four of the bo
 
 ## Status
 
-Research software under active development. The book was run against commit `224ced1`. Some Lean proofs are still open: the build counts the `sorry` placeholders against `lean/.sorry-baseline` and fails if the count grows (14 at `224ced1`). Appendix C of the book lists them.
+Research software under active development. The book was run against commit `224ced1`. No Lean proof is open: the build counts the `sorry` placeholders against `lean/.sorry-baseline`, now 0, and fails if the count grows. There were 14 at `224ced1`; Appendix C of the book lists those.
 
 ## Build the reference executable
 
