@@ -104,29 +104,30 @@ fn a_solve_is_cancelled_from_a_second_thread() {
     let view = view_of(&f);
     let reasoner = ElpiReasoner::on(pool4()).with_slice(1_000);
     let cancel = CancelToken::new();
-    let token = cancel.clone();
-    let canceller = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(150));
-        token.cancel();
+    let budget = steps(1_000_000_000);
+    let (s, cancelled_at) = thread::scope(|sc| {
+        // cancel once the solve has stepped, not after a fixed time: the other tests share the
+        // pool, and this solve may first wait for a worker (the limit only ends a stuck test)
+        let canceller = sc.spawn(|| {
+            let limit = Instant::now() + Duration::from_secs(60);
+            while budget.steps_used() == 0 && Instant::now() < limit {
+                thread::sleep(Duration::from_millis(1));
+            }
+            let at = Instant::now();
+            cancel.cancel();
+            at
+        });
+        let s = reasoner
+            .solve(&f.rb, &f.goal, Scope::All, &view, &budget, &cancel)
+            .expect("a solve");
+        (s, canceller.join().unwrap())
     });
-    let t0 = Instant::now();
-    let s = reasoner
-        .solve(
-            &f.rb,
-            &f.goal,
-            Scope::All,
-            &view,
-            &steps(1_000_000_000),
-            &cancel,
-        )
-        .expect("a solve");
-    canceller.join().unwrap();
+    let took = cancelled_at.elapsed();
     assert_eq!(s.outcome, Outcome::Cancelled);
     assert!(s.steps_used > 0, "it ran before it was cancelled");
     assert!(
-        t0.elapsed() < Duration::from_secs(10),
-        "cancellation is prompt: {:?}",
-        t0.elapsed()
+        took < Duration::from_secs(10),
+        "cancellation is prompt: {took:?}"
     );
 }
 
@@ -268,23 +269,28 @@ fn a_deadline_ends_a_running_solve() {
     let f = fixture(SPIN, "p0");
     let view = view_of(&f);
     let reasoner = ElpiReasoner::on(pool4()).with_slice(1_000);
-    let budget = BudgetMeter::new(Budget {
-        steps: 1_000_000_000,
-        deadline: Some(Instant::now() + Duration::from_millis(200)),
-        ..Budget::default()
+    // a deadline may pass while the solve still waits for a worker (the tests share the pool):
+    // then a longer one is tried, until one ends a solve that was running
+    let ran = [200u64, 1_000, 5_000, 25_000].into_iter().any(|ms| {
+        let budget = BudgetMeter::new(Budget {
+            steps: 1_000_000_000,
+            deadline: Some(Instant::now() + Duration::from_millis(ms)),
+            ..Budget::default()
+        });
+        let s = reasoner
+            .solve(
+                &f.rb,
+                &f.goal,
+                Scope::All,
+                &view,
+                &budget,
+                &CancelToken::new(),
+            )
+            .expect("a solve");
+        assert_eq!(s.outcome, Outcome::Exhausted);
+        s.steps_used > 0
     });
-    let s = reasoner
-        .solve(
-            &f.rb,
-            &f.goal,
-            Scope::All,
-            &view,
-            &budget,
-            &CancelToken::new(),
-        )
-        .expect("a solve");
-    assert_eq!(s.outcome, Outcome::Exhausted);
-    assert!(s.steps_used > 0);
+    assert!(ran, "a deadline ended a running solve");
 }
 
 /// A view that misbehaves on its n-th scan: it panics, or answers a store fault.
