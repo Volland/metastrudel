@@ -188,7 +188,7 @@ fn live_obligations_agree_with_the_reference() {
 use metastrudel_core::query::{
     Clause, Codec, CodecFailure, Hints, Local, NameEntry, Program, QueryGraph,
 };
-use metastrudel_core::{prelude as p, vocab, Element, Id, NewElement, Op};
+use metastrudel_core::{prelude as p, vocab, Element, Id, NewElement, Op, Term};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The Lean codec, counting the rule-base reads (`clauses_of`) the checkers make: the ElpiChecker's
@@ -336,6 +336,64 @@ fn a_ledger_commit_may_only_write_the_ledger() {
         h.commit_with(&inside, 30, &ledger).is_ok(),
         "the offline checker writes the Ledger"
     );
+}
+
+// @tg: verifies:: [[openspec:certified-checking#Ledger commits keep Verdicts current#A Ledger commit cannot reach into another Context]] {level: unit}
+#[test]
+fn a_ledger_commit_cannot_reach_into_another_context() {
+    let codec = Arc::new(LeanCodec::new().expect("the Lean pool starts"));
+    let h = Harness::new(&|clock| MemStore::new(clock));
+    let ledger = TxChecker::without_reasoner(Writer::Ledger, codec.clone());
+    let client = TxChecker::without_reasoner(Writer::Client, codec);
+    let (rel, team42, alice) = (90_010, 90_011, 90_012);
+    let setup = vec![
+        atom(rel, p::ROOT, p::LINK_TYPE),
+        atom(team42, p::ROOT, p::CONTEXT),
+        atom(alice, p::ROOT, p::NODE),
+    ];
+    assert!(h.commit_with(&setup, 10, &client).is_ok());
+    let link = |id: u128, ty: Id, s: u128, o: Term| {
+        Op::Assert(NewElement {
+            id: Id(id),
+            home: vocab::CHK_LEDGER,
+            ty,
+            link: Some((Id(s), o)),
+            valid: None,
+        })
+    };
+    // each is homed in chk:Ledger, passes the kernel, and would change a judging view of team42
+    let cases = [
+        ("a Type", atom(90_020, vocab::CHK_LEDGER, p::TYPE)),
+        (
+            "a Link on team42",
+            link(90_020, Id(rel), team42, Term::Ref(Id(alice))),
+        ),
+        (
+            "a Membership in team42",
+            link(90_020, p::MEMBERSHIP, team42, Term::Ref(Id(alice))),
+        ),
+        (
+            "a Verdict Link on team42",
+            link(90_020, vocab::CHK_CONTEXT, team42, Term::Ref(Id(team42))),
+        ),
+    ];
+    for (i, (what, op)) in cases.into_iter().enumerate() {
+        let Err(vs) = h.commit_with(&vec![op], 20 + i as i64, &ledger) else {
+            panic!("{what} was accepted")
+        };
+        assert_eq!(
+            vs.iter().map(|v| v.rule.name()).collect::<Vec<_>>(),
+            vec!["ledger-scope"],
+            "{what}"
+        );
+        assert_eq!(vs[0].elements, vec![Id(90_020)], "{what}");
+    }
+    // a Verdict and its own Link, asserted together, are a legal Ledger commit
+    let verdict = vec![
+        atom(90_030, vocab::CHK_LEDGER, vocab::CHK_VERDICT),
+        link(90_031, vocab::CHK_CONTEXT, 90_030, Term::Ref(Id(team42))),
+    ];
+    assert!(h.commit_with(&verdict, 40, &ledger).is_ok());
 }
 
 /* ---------- the Ledger: history vectors with drain, pending and verdicts ---------- */

@@ -54,7 +54,7 @@ What becomes easier, harder or riskier because of this decision.
 
 <consequence kind="good">
 
-Currency has one decidable definition, which Lean states and Rust matches. Ledger commits provably leave every other Context's judging view unchanged, so recording Verdicts never re-triggers them.
+Currency has one decidable definition, which Lean states and Rust matches. Ledger commits leave every other Context's judging view unchanged, so recording Verdicts never re-triggers them. (2026-12-24: this needs the `ledger-scope` rule to limit Ledger commits to Verdict Atoms and their own Links; the proof, `ledger_commit_keeps_frames`, is still open.)
 
 </consequence>
 

@@ -34,11 +34,30 @@ def ledgerWrite (c : Cand) : List Violation :=
 def LedgerIsolated (g : Graph) : Prop :=
   ∀ l ∈ g.liveSet, l.home ≠ ledger → ∀ x ∈ l.krefs, homedLedger g.liveSet x = false
 
-/-- A Ledger commit: every assert is homed in `chk:Ledger` with an id no version of `g` has, and
-every retract is of a live Element homed there. -/
+/-- The link types of a Verdict's own Links: the `chk:` link types without `chk:mode` and
+`chk:lfSource`, whose subjects are not Verdicts. -/
+def verdictLinkTypes : List Id :=
+  [Chk.carrier, Chk.subject, Chk.context, Chk.refined, Chk.predicate, Chk.judgedAt, Chk.outcome,
+   Chk.steps, Chk.stepLimit, Chk.engine, Chk.certificate, Chk.note, Chk.frameDigest]
+
+/-- What a Ledger commit may assert, by type: an Atom of type `chk:Verdict`, or a Verdict's own
+Link on a subject for which `onLedger` holds. Any other Element homed in the Ledger could change a
+judging view: a Type is in the Schema Layer, and a Link can be a Membership in, or a Link on, a
+client Context. -/
+def ledgerShape (onLedger : Id → Bool) (type : Id) (link : Option (Id × Term)) : Bool :=
+  match link with
+  | none => type == Chk.Verdict
+  | some (s, _) => verdictLinkTypes.contains type && onLedger s
+
+/-- A Ledger commit: every assert is homed in `chk:Ledger` with an id no version of `g` has, and is
+a Verdict Atom or a Verdict's own Link whose subject is homed there (live in `g`, or asserted by
+the same delta); every retract is of a live Element homed there. -/
 def LedgerDelta (g : Graph) (d : Delta) : Prop :=
   ∀ op ∈ d.normalize, match op with
-    | .assert n => n.home = ledger ∧ ∀ v ∈ g, v.id ≠ n.id
+    | .assert n => n.home = ledger ∧ (∀ v ∈ g, v.id ≠ n.id) ∧
+        ledgerShape (fun s => homedLedger g.liveSet s || d.normalize.any fun
+          | .assert m => m.id == s && m.home == ledger
+          | .retract _ => false) n.type n.link = true
     | .retract r => ∃ e ∈ g.liveSet, e.id = r ∧ e.home = ledger
 
 theorem homedLedger_false {S : List Element} (h : ∀ e ∈ S, e.home ≠ ledger) (x : Id) :
@@ -123,7 +142,7 @@ theorem safe_of_ledgerDelta {H : Bytes → Bytes} {g : Graph} {d : Delta} {t : T
   obtain ⟨n, hn, hid, hh⟩ := mkCand_N_src he
   have := h _ hn
   simp only at this
-  exact ⟨hh.trans this.1, fun v hv => hid ▸ this.2 v hv⟩
+  exact ⟨hh.trans this.1, fun v hv => hid ▸ this.2.1 v hv⟩
 
 /-- The graphs a store reaches with a Checker that rejects what `ledgerWrite` rejects for client
 commits, and Ledger commits for the offline checker. -/

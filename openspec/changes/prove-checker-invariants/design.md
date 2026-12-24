@@ -1,0 +1,17 @@
+# Design
+
+## D1. Test each statement before proving it
+
+Each open statement is first run as a check over generated graphs and commits. A statement that fails is corrected, with the counterexample kept as a `#guard`. Two failed (`ledger_commit_keeps_frames`, `obligations_affected`); the results are in `notes.md`.
+
+## D2. What a Ledger commit may assert
+
+An Atom of type `chk:Verdict`, or a Link of one of the Verdict Link types whose subject is homed in `chk:Ledger`, asserted in the same commit or live before it. That is what `verdictOps` writes. The other choice, to state the theorem only for the delta of `drain`, would leave the requirement unenforced for any other writer.
+
+## D3. Order
+
+`ledger_commit_keeps_frames` comes before `ledger_step` and `drain_quiescent`, which use it. `tyD` comes before `obligations_affected`, which needs its analogue in the other direction. The two groups do not depend on each other.
+
+## D4. `obligations_affected` assumes an unchanged Frame
+
+`chk_step` uses the lemma only where the Frame of the obligation is the same before and after; the other case is covered by the second part of `commitObligations`. Widening the affected set instead would make the FastChecker re-type Contexts whose typing did not change.

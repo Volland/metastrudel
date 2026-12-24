@@ -1769,6 +1769,8 @@ A Verdict is current when the digest of its obligation's Frame at the last commi
 
 `Check/LedgerIsolation.lean` states the client rule `ledgerWrite` and the Ledger delta `LedgerDelta`. The proof (`iso_post`) uses the commit's membership lemma `mem_P'` and the referential integrity `RI`. A Ledger delta must assert fresh ids, because an old Link could otherwise name a retracted id that a new Ledger Element reuses. `ledger_commit_keeps_frames` is a tracked open proof, with hypotheses that the Context and the rule-base homes are not the Ledger.
 
+A Ledger delta asserts only Verdict Atoms and a Verdict's own Links, on a subject homed in the Ledger (`ledgerShape`, 2026-12-24). The home alone is not enough: a Type homed in the Ledger is in the Schema Layer, and a Ledger-homed Link can be a Membership in, or a Link on, a client Context, so each changes a judging view there. The guard rule `ledger-scope` rejects them in Lean and in Rust (`Check/LedgerCommitTests.lean` pins the cases). The other choice, to state the theorem only for the delta of `drain`, would leave the rule unenforced for any other writer.
+
 - motivated_by:: [[adr/0061-offline-verdicts-are-data]]
 
 The composed `txCheck` of task 1.3 supplies the hypothesis that its guard clears `ledgerWrite`.
@@ -2005,7 +2007,7 @@ Judge only obligations on carriers the delta touches. A predicate that reads oth
 
 `txCheck guard fast elpi` returns the first non-empty violation set and does not run later parts, so a commit that fails cheaply never pays for a solve (add-certified-checking D5).
 
-The guard holds the writer rule (a client may not touch the Ledger; a Ledger commit may not leave it), the `external` shape rule and the predicate-loads rule. The Element case of a refined atom type is added to M1's `Typed` judgment: an Element of such a type has it when every Obligation of its `external` Links holds, and the Obligation's carrier is the Element itself, which keeps `typed_carrier_irrel`. `txCheck_nil_iff` says the composition is empty exactly when all three parts are.
+The guard holds the writer rule (a client may not touch the Ledger; a Ledger commit may not leave it, and asserts there only Verdict Atoms and their own Links), the `external` shape rule and the predicate-loads rule. The Element case of a refined atom type is added to M1's `Typed` judgment: an Element of such a type has it when every Obligation of its `external` Links holds, and the Obligation's carrier is the Element itself, which keeps `typed_carrier_irrel`. `txCheck_nil_iff` says the composition is empty exactly when all three parts are.
 
 <option id="first-nonempty" outcome="chosen">
 
@@ -2114,6 +2116,14 @@ Ask lean-elpi's LF checker to reject negation. The shipped LF check does not do 
 
 - motivated_by:: [[tg.md/adr/0063-certificates-state-derivability-from-listed-facts]] {weight: primary}
 - motivated_by:: [[decisions#A checking predicate's LF source is stored on its own Atom]] {weight: secondary}
+
+## An obligation outside the affected Contexts is judged because its Frame changed
+
+`obligations_affected` assumes that the Frame of the obligation is the same before and after the commit; without that hypothesis it is false.
+
+Replacing the `chk:mode` Link of an `external` Link (`offline` to `commit`) gives a new obligation in a Context that is not in `affected c`, so `deferred` does not hold it. The composed Checker still judges it: the mode Link is in the Frame, the Frame changes, and `commitObligations` adds every live commit-mode obligation whose Frame changed. `chk_step` uses the lemma only in the case where the Frame is unchanged. `Check/LedgerCommitTests.lean` pins the example. The lemma is a tracked open proof (change prove-checker-invariants); widening the affected set was rejected, because the FastChecker would re-type Contexts whose typing did not change.
+
+- motivated_by:: [[adr/0083-commit-mode-guarantee-covers-changed-frames]]
 
 ## The offline drain loop is model-checked in TLA+, with a rejected Ledger commit rebuilt
 

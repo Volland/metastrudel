@@ -1,0 +1,11 @@
+# Notes
+
+## Task 1.1: the statements, tested before proving (2026-12-24)
+
+Random commits over the checker-vector fixtures, compiled Lean, nine runs of 45 seconds. The samples for obligations are small, so these are evidence, not a substitute for the proofs.
+
+- `ledger_commit_keeps_frames`: **false**. A Ledger-homed Type, a Ledger-homed Link on another Context and a Ledger-homed Membership in another Context each pass the kernel and change a Frame. Correction: design D2.
+- `obligations_affected`: **false as stated**. In a graph with an `external` Link that has no mode, a commit that adds only its `chk:mode` Link creates an obligation outside the affected Contexts. The same happens when a commit replaces the mode of an `external` Link (`offline` to `commit`), which a store can do. The composed Checker still judges the obligation, because its Frame changed: with a judge that always fails, all 16 commits tried were rejected, wherever the mode Link was homed (12 by the judge, 4 earlier by `allowed-type` or `ledger-write`), and the obligation was in `commitObligations` in all 16. Correction: the lemma also assumes that the Frame of the obligation is the same before and after, which `chk_step` has at the point of use. Six runs of the corrected statement: 28 obligations checked, none wrong.
+- `tyD`: no counterexample in 48,614 checks.
+- `ledger_step`: no counterexample in 55 Ledger commits, all made by `drain`.
+- `drain_quiescent`: no counterexample in 55 drains (31 offline obligations).

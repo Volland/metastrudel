@@ -7,7 +7,11 @@ use metastrudel_core::query::Codec;
 use metastrudel_core::reason::rulebase::{rule_base, CollectFailure};
 use metastrudel_core::reason::Goal;
 use metastrudel_core::store::CheckError;
-use metastrudel_core::vocab::{CHK_LEDGER, CHK_LF_SOURCE, CHK_MODE};
+use metastrudel_core::vocab::{
+    CHK_CARRIER, CHK_CERTIFICATE, CHK_CONTEXT, CHK_ENGINE, CHK_FRAME_DIGEST, CHK_JUDGED_AT,
+    CHK_LEDGER, CHK_LF_SOURCE, CHK_MODE, CHK_NOTE, CHK_OUTCOME, CHK_PREDICATE, CHK_REFINED,
+    CHK_STEPS, CHK_STEP_LIMIT, CHK_SUBJECT, CHK_VERDICT,
+};
 use metastrudel_core::{AsOf, Element, Id, Term, Value};
 use metastrudel_types::typed::EXT_LINK_TYPE;
 
@@ -66,13 +70,40 @@ pub fn ledger_write(c: &Cand) -> Vec<Violation> {
     v
 }
 
-/// `ledgerScope`: a Ledger commit asserts only Elements homed in `chk:Ledger` and retracts only
-/// Elements homed there.
+/// The link types of a Verdict's own Links (`verdictLinkTypes`).
+const VERDICT_LINK_TYPES: [Id; 13] = [
+    CHK_CARRIER,
+    CHK_SUBJECT,
+    CHK_CONTEXT,
+    CHK_REFINED,
+    CHK_PREDICATE,
+    CHK_JUDGED_AT,
+    CHK_OUTCOME,
+    CHK_STEPS,
+    CHK_STEP_LIMIT,
+    CHK_ENGINE,
+    CHK_CERTIFICATE,
+    CHK_NOTE,
+    CHK_FRAME_DIGEST,
+];
+
+/// `ledgerShape`: a Verdict Atom, or a Verdict's own Link on a subject homed in the Ledger. Any
+/// other Element homed there could change the judging view of another Context.
+fn ledger_shape(s: &Present, e: &Element) -> bool {
+    match &e.link {
+        None => e.ty == CHK_VERDICT,
+        Some((x, _)) => VERDICT_LINK_TYPES.contains(&e.ty) && homed_ledger(s, *x),
+    }
+}
+
+/// `ledgerScope`: a Ledger commit asserts only Verdict Atoms and a Verdict's own Links, homed in
+/// `chk:Ledger` with a subject homed there, and retracts only Elements homed there.
+// @tg: implements:: [[openspec:certified-checking#Ledger commits keep Verdicts current]]
 // @tg: implements:: [[openspec:certified-checking#The Ledger is written only by the offline checker]]
 pub fn ledger_scope(c: &Cand) -> Vec<Violation> {
     let mut v: Vec<Violation> =
         c.n.iter()
-            .filter(|e| e.home != CHK_LEDGER)
+            .filter(|e| e.home != CHK_LEDGER || !ledger_shape(&c.pp, e))
             .map(|e| viol(TxRuleId::LedgerScope, vec![e.id]))
             .collect();
     v.extend(

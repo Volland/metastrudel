@@ -1,0 +1,21 @@
+# Tasks
+
+## 1. Test the statements
+
+- [x] 1.1 Run `tyD`, `obligations_affected`, `ledger_step` and `drain_quiescent` as checks over generated graphs and commits (design D1). Record the result for each in `notes.md`; keep a counterexample as a `#guard` and correct the statement. _Done (2026-12-24): two statements were false; `Check/LedgerCommitTests.lean` pins the counterexamples._
+
+## 2. Ledger commits
+
+- [x] 2.1 Extend `ledgerScope` and `LedgerDelta` as in design D2, in Lean and in `guard.rs`. Verify with `#guard`s for the three counterexamples, a Rust test for each, and the checker differential tests. _Done (2026-12-24): `ledgerShape` in Lean and Rust; the Rust tests of `metastrudel-tx` pass, and the 1,000-case differential agrees with 87 `ledger-scope` rejections._
+- [ ] 2.2 Prove `ledger_commit_keeps_frames`. Verify `lake build` and lower `lean/.sorry-baseline`.
+- [ ] 2.3 Prove `ledger_step`. Verify as in 2.2.
+- [ ] 2.4 Prove `drain_quiescent`. Verify as in 2.2.
+
+## 3. Affected Contexts
+
+- [ ] 3.1 Prove `tyD`. Verify as in 2.2.
+- [ ] 3.2 Prove `obligations_affected`. Verify as in 2.2, with `#print axioms` of the commit-mode guarantee showing no `sorryAx`.
+
+## 4. Verification
+
+- [ ] 4.1 Run `lake build`, `scripts/sorry-count.sh`, `cargo test --workspace --all-features`, `openspec validate prove-checker-invariants --strict`, `tg check`, `tg ontology check` and `tg trace certified-checking --gaps`.

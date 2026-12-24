@@ -26,9 +26,11 @@ inductive Writer
 /-- The violation of an operation outside the Ledger in a Ledger commit. -/
 def scopeViolation (id : Id) : Violation := ⟨txSource, .tx .ledgerScope, [id], none⟩
 
-/-- A Ledger commit asserts only Elements homed in `chk:Ledger` and retracts only Elements homed there. -/
+-- @tg: implements:: [[openspec:certified-checking#Ledger commits keep Verdicts current]]
+/-- A Ledger commit asserts only Verdict Atoms and a Verdict's own Links, homed in `chk:Ledger` with
+a subject homed there, and retracts only Elements homed there. -/
 def ledgerScope (c : Cand) : List Violation :=
-  (c.N.filter fun e => e.home != ledger).map (scopeViolation ·.id) ++
+  (c.N.filter fun e => e.home != ledger || !ledgerShape (homedLedger c.P) e.type e.link).map (scopeViolation ·.id) ++
   (c.R.filter fun r => !(c.G.any fun e => e.id == r && e.home == ledger)).map scopeViolation
 
 /-- The `external-shape` violations of the touched `external` Links. -/
@@ -246,15 +248,17 @@ theorem ReachableChk.toTx {H : Bytes → Bytes} {J : Judge Frame} {loads : Optio
   | ledger _ hd hc ih => exact .ledger ih hd hc
 
 -- @tg: verifies:: [[openspec:certified-checking#Commit-mode guarantee is a store invariant]] {level: proof}
-/-- Tracked open proof (task 1.3): an obligation that is live after a commit and is not deferred
-was live before, when the Context is typed-well-formed before. It needs, for an unaffected Context,
-that the obligation set (the type sets of `valTypes` and `elemTypes` under `holdsAll`, the
-predicates and the Members) is the same before and after: the analogue of `tyV` and `tyD` in the
-other direction. -/
+/-- Tracked open proof: an obligation that is live after a commit, is not deferred and has the same
+Frame before and after was live before, when the Context is typed-well-formed before. The Frame
+hypothesis is needed: replacing the `chk:mode` Link of an `external` Link gives an obligation of a
+Context that is not affected (`LedgerCommitTests`); its Frame changes, so `commitObligations` has
+it. The proof needs, for an unaffected Context, that the obligation set (the type sets of
+`valTypes` and `elemTypes` under `holdsAll`, the predicates and the Members) is the same before
+and after: the analogue of `tyV` and `tyD` in the other direction. -/
 theorem obligations_affected {c : Cand} (hk : Rules.all c = []) (hwf : WF c.H c.g) (hc : c.Shaped)
     (hm : ∃ H g d clock, c = mkCand H g d (txTime g clock)) (hG : TypedWF holdsAll c.G)
-    {o : Obligation} (ho : o ∈ liveObligations c.post) (hnd : o ∉ deferred c) :
-    o ∈ liveObligations c.g := by
+    {o : Obligation} (ho : o ∈ liveObligations c.post) (hnd : o ∉ deferred c)
+    (hfr : frame c.g o = frame c.post o) : o ∈ liveObligations c.g := by
   sorry
 
 -- @tg: verifies:: [[openspec:certified-checking#Ledger commits keep Verdicts current]] {level: proof}
@@ -299,7 +303,7 @@ theorem chk_step {H : Bytes → Bytes} {J : Judge Frame} {loads : Option (Id →
   · have := hhold o (mem_commitObligations_deferred hd) hco
     simpa [judgeOn, hfr] using this
   · by_cases hfc : frame c.g o = frame c.post o
-    · have hold := obligations_affected hk (hcd ▸ hw) hshaped hmk hTG ho hd
+    · have hold := obligations_affected hk (hcd ▸ hw) hshaped hmk hTG ho hd hfc
       have hGg : c.g = g := by rw [← hcd]; rfl
       rw [hGg] at hold hfc
       have h0 := ihO o hold hco

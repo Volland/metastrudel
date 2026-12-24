@@ -18,7 +18,7 @@ use common::{normalised, Config, Runner};
 use metastrudel_codec::LeanCodec;
 use metastrudel_core::check::Obligation;
 use metastrudel_core::kernel::{Op, Present};
-use metastrudel_core::vocab::{CHK_LEDGER, CHK_MODE, CHK_VERDICT};
+use metastrudel_core::vocab::{CHK_LEDGER, CHK_MODE, CHK_NOTE, CHK_VERDICT};
 use metastrudel_core::{prelude as p, Id, NewElement, Term, Value};
 use metastrudel_ref_bridge::gen::Choices;
 use metastrudel_store_conformance::vectors::{id_j, parse_element, parse_id, request_j, Request};
@@ -322,7 +322,23 @@ impl Gen<'_> {
                     .filter(|e| e.ty == CHK_VERDICT)
                     .map(|e| e.id)
                     .collect();
-                let d = if self.c.chance(50) || vs.is_empty() {
+                let ctxs: Vec<Id> = live
+                    .elems
+                    .iter()
+                    .filter(|e| e.ty == p::CONTEXT && e.is_atom() && e.id != CHK_LEDGER)
+                    .map(|e| e.id)
+                    .collect();
+                // homed in the Ledger, but not a Verdict: a Type, or a Verdict's Link on, or a
+                // Membership in, a client Context
+                let d = if self.c.chance(50) && !ctxs.is_empty() {
+                    let m = self.pick(&ctxs)?;
+                    let (ty, link) = match self.c.next(3) {
+                        0 => (p::TYPE, None),
+                        1 => (CHK_NOTE, Some((m, Term::Val(Value::Int(1))))),
+                        _ => (p::MEMBERSHIP, Some((m, Term::Ref(m)))),
+                    };
+                    vec![assert_el(self.fresh(), CHK_LEDGER, ty, link)]
+                } else if self.c.chance(50) || vs.is_empty() {
                     vec![assert_el(self.fresh(), p::ROOT, p::TYPE, None)]
                 } else {
                     vec![Op::Retract(self.pick(&vs)?)]

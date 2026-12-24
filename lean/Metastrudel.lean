@@ -168,6 +168,7 @@ import Metastrudel.Check.LedgerIsolation
 import Metastrudel.Check.Drain
 import Metastrudel.Check.Cover
 import Metastrudel.Check.Tx
+import Metastrudel.Check.LedgerCommitTests
 import Metastrudel.Check.RefJudge
 import Metastrudel.Check.RefJudgeExport
 import Metastrudel.Check.RefServe
