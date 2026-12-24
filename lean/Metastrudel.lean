@@ -176,4 +176,10 @@ import Metastrudel.Frontend.Sparql.SemDefs
 import Metastrudel.Frontend.Sparql.SemCall
 import Metastrudel.Frontend.Sparql.SemPath
 import Metastrudel.Frontend.Sparql.SemSol
+import Metastrudel.Frontend.Sparql.SemRep
+import Metastrudel.Frontend.Sparql.SemTriple
+import Metastrudel.Frontend.Sparql.SemFilter
+import Metastrudel.Frontend.Sparql.SemJoin
+import Metastrudel.Frontend.Sparql.SemClause
+import Metastrudel.Frontend.Sparql.SemUnion
 

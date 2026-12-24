@@ -59,4 +59,12 @@ All three are in commit `0153fde`.
 
 ## A timing-dependent test outside this change (2026-12-23)
 
-In the full run for task 2.1, `a_solve_is_cancelled_from_a_second_thread` (`metastrudel-reason-elpi`, `concurrency.rs`) failed once: it cancels after a fixed 150 ms, and with the machine busy the solve had not taken a step by then. The suite passed 20 of 20 reruns. This change does not touch that crate, and the test is unchanged. Waiting for the first step instead of a fixed time would remove the race.
+`a_solve_is_cancelled_from_a_second_thread` (`metastrudel-reason-elpi`, `concurrency.rs`) failed in the full runs for task 2.1 and for the third stage of 4.1. The tests of that file share a pool with three offline workers, and two of them fill it with long solves, so a solve could wait in the queue past the fixed 150 ms after which it was cancelled. `a_deadline_ends_a_running_solve` had the same race with its 200 ms deadline. Under CPU load 15 of 25 runs of the suite failed. The cancel test now waits for the first step, and the deadline test tries a longer deadline when a shorter one passed in the queue; both still require a solve that was running. After the fix 0 of 60 runs failed under the same load. The engine is unchanged.
+
+## Part B of 4.1: rows are functions of solutions (2026-12-23)
+
+- `Rep w fe ρ μ` fixes a valuation's columns from the solution: a bound variable's column holds its value, an unbound one's holds the filler, and the flag says which. So a definition's rows determine the solutions, and valuations of two groups can be glued on the variables they share.
+- `GS` compares by membership, not by list order or count. The theorem is about sets of rows, so nothing is lost.
+- The guard lemma of `unionCore` now also returns the shape of what it builds (`UShape`, `ClausesAre`). The semantic proof starts from that shape instead of running the translator a second time.
+- `UShape.sem` takes `Sep` as a hypothesis: goals translated apart use in common only source variables both sides have. The translator meets it because it numbers new variables upwards, but that still has to be proved as an invariant.
+- `Ref` evaluates with a fixed fuel (`evalFuel := 4096`), used up per list element too, so no theorem can hold for every query as it stands. The theorem will need either a hypothesis that the fuel suffices or a reference that computes its fuel from the query, as the translator does.

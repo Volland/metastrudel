@@ -55,6 +55,119 @@ theorem Fits.head {w : W} (hw : w.Ok) {gs : List Goal} {fe : FEnv} (r : GR w [] 
     ClauseG w.sig ((pairs w.s fe).map (·.1)) ((pairs w.s fe).map (·.2)) (orderGoals gs) :=
   ClauseG.head hw (pairs_fits r.eo r.eo.self) r.nilOn.order fun v b x h1 h2 _ => (r.cov v b x h1 h2).order
 
+/-! ## The shape of what is built
+
+The semantic proofs (`SemUnion.lean`) start from these: what the clauses are, not only that they
+are guarded. -/
+
+inductive All2 {α β : Type} (R : α → β → Prop) : List α → List β → Prop
+  | nil : All2 R [] []
+  | snoc {as bs a b} : All2 R as bs → R a b → All2 R (as ++ [a]) (bs ++ [b])
+
+theorem All2.imp {α β : Type} {R S : α → β → Prop} (h : ∀ a b, R a b → S a b) {as : List α} {bs : List β} (r : All2 R as bs) : All2 S as bs := by
+  induction r with
+  | nil => exact .nil
+  | snoc _ k ih => exact .snoc ih (h _ _ k)
+
+theorem All2.impMem {α β : Type} {R S : α → β → Prop} {as : List α} {bs : List β} (h : ∀ a b, a ∈ as → R a b → S a b) (r : All2 R as bs) : All2 S as bs := by
+  induction r with
+  | nil => exact .nil
+  | snoc _ k ih => exact .snoc (ih fun a b ha => h a b (List.mem_append_left _ ha)) (h _ _ (by simp) k)
+
+theorem All2.right {α β : Type} {R : α → β → Prop} {as : List α} {bs : List β} (r : All2 R as bs) : ∀ b ∈ bs, ∃ a ∈ as, R a b := by
+  induction r with
+  | nil => intro b h; simp at h
+  | snoc _ k ih =>
+    intro b h
+    rcases List.mem_append.mp h with h | h
+    · obtain ⟨a, ha, k⟩ := ih b h; exact ⟨a, List.mem_append_left _ ha, k⟩
+    · rw [List.mem_singleton] at h; subst h; exact ⟨_, by simp, k⟩
+
+theorem All2.snoc_inv {α β : Type} {R : α → β → Prop} {as : List α} {a : α} {l : List β} (r : All2 R (as ++ [a]) l) :
+    ∃ bs b, l = bs ++ [b] ∧ All2 R as bs ∧ R a b := by
+  generalize h : as ++ [a] = l' at r
+  cases r with
+  | nil => simp at h
+  | snoc r k =>
+    obtain ⟨rfl, e⟩ := List.append_inj' h rfl
+    cases e
+    exact ⟨_, _, rfl, r, k⟩
+
+theorem All2.zip {α β γ : Type} {R : α → β → Prop} {T : α → γ → Prop} {as : List α} {bs : List β} (r : All2 R as bs) :
+    ∀ {cs : List γ}, All2 T as cs → All2 (fun b c => ∃ a ∈ as, R a b ∧ T a c) bs cs := by
+  induction r with
+  | nil =>
+    intro cs h
+    generalize e : ([] : List α) = l at h
+    cases h with
+    | nil => exact .nil
+    | snoc _ _ => simp at e
+  | snoc _ k ih =>
+    intro cs h
+    obtain ⟨cs', c, rfl, h, k'⟩ := h.snoc_inv
+    exact .snoc ((ih h).imp fun _ _ ⟨a, ha, q⟩ => ⟨a, List.mem_append_left _ ha, q⟩) ⟨_, by simp, k, k'⟩
+
+theorem defs_le {w w' : W} (h : W.Le w w') {j : Nat} {d : PDef} (hj : w.s.defs[j]? = some d) : w'.s.defs[j]? = some d := by
+  rw [← Array.getElem?_toList] at hj ⊢
+  obtain ⟨t, e⟩ := h.grows.defs
+  rw [← e, List.getElem?_append_left (List.getElem?_eq_some_iff.mp hj).1]; exact hj
+
+theorem Run.newDefIs {w : W} (hw : w.Ok) (σ : Sig) (hσ : σ.Wf) (cs : List (List QTerm × List Goal)) (n : Nat)
+    (h : ∀ c ∈ cs, ClauseG w.sig σ c.1 c.2) : Run env w (Sparql.newDef cs n) fun w1 j => Def w1 j σ ∧ w1.s.defs[j]? = some ⟨cs, n⟩ := by
+  obtain ⟨U, Sg, h1, h2, h3⟩ := Run.newDef (env := env) hw σ hσ cs n h
+  exact ⟨U, Sg, h1, h2, h3, by show (w.s.defs.push ⟨cs, n⟩)[w.s.defs.size]? = _; simp⟩
+
+theorem Run.withFreshNew {w : W} (hw : w.Ok) (fe : FEnv) : Run env w (Sparql.withFresh fe) fun w1 ps => FreshOf w1 fe ps ∧ ∀ p ∈ ps, w.s.next ≤ p.2.1 := by
+  unfold Sparql.withFresh
+  have := Run.mapM (env := env) (fun (p : String × QTerm) => (do return (p.1, (← Sparql.fresh), p.2) : TM (String × Nat × QTerm)))
+    (fun d w1 ps => w1.Ok ∧ FreshOf w1 d ps ∧ ∀ p ∈ ps, w.s.next ≤ p.2.1) fe [] w [] hw ⟨hw, ⟨by simp, by simp⟩, by simp⟩ (by
+      intro w1 d a bs h1 le1 _ hi
+      refine Run.bind (Run.fresh h1 .opt) fun w2 x h2 le2 fx => Run.pure h2 _ ⟨h2, ⟨?_, fun p hp => ?_⟩, fun p hp => ?_⟩
+      · simp [hi.2.1.ent]
+      · rcases List.mem_append.mp hp with hp | hp
+        · exact (hi.2.1.le h1 h2 le2).fr p hp
+        · simp at hp; subst hp; exact fx.1
+      · rcases List.mem_append.mp hp with hp | hp
+        · exact hi.2.2 p hp
+        · simp at hp; subst hp; exact Nat.le_trans le1.grows.next fx.2)
+  exact this.post fun w1 a _ _ h => by simpa using h.2
+
+theorem subPairs_le {w w' : W} (h : W.Le w w') {fe : FEnv} (hf : FeOk w fe) (sub : List (String × Nat)) : subPairs w'.s sub fe = subPairs w.s sub fe := by
+  unfold subPairs
+  have : ∀ l : FEnv, (∀ p ∈ l, p ∈ fe) → l.flatMap (subOf w'.s sub) = l.flatMap (subOf w.s sub) := by
+    intro l
+    induction l with
+    | nil => intro _; rfl
+    | cons p l ih =>
+      intro hl
+      rw [List.flatMap_cons, List.flatMap_cons, ih fun q hq => hl q (List.mem_cons_of_mem _ hq)]
+      obtain ⟨x, n, _⟩ := hf.ent p (hl p (by simp))
+      simp only [subOf, n.val, (n.le h).val]
+  exact this fe fun _ h => h
+
+/-- The variables of the left side a branch may leave unbound. -/
+def maybeOf (d : Bool) (fe feR : FEnv) : FEnv := if d = true then feR.filter (fun p => fe.has p.1 && !(p.2 == tt)) else []
+
+/-- The clauses of a branch: one, or one per way. -/
+def ClausesAre (N : Nat) (w1 : W) (wrap : List Goal → List Goal) (d : Bool) (fe : FEnv) (acc : List Goal) (hd : List QTerm) (r : List Goal × FEnv)
+    (cs : List (List QTerm × List Goal)) : Prop :=
+  (maybeOf d fe r.2 = [] ∧ cs = [(hd, orderGoals (if d then acc ++ wrap r.1 else wrap r.1))]) ∨
+  (d = true ∧ ∃ rj n ps, FreshOf w1 (maybeOf d fe r.2) ps ∧ (∀ p ∈ ps, N ≤ p.2.1) ∧
+    w1.s.defs[rj]? = some ⟨[((pairs w1.s r.2).map (·.2), orderGoals r.1)], n⟩ ∧
+    cs = (presence ps).map fun y => (hd, orderGoals (acc ++ wrap [callDef rj ((subPairs w1.s y.1 r.2).map (·.2))] ++ y.2)))
+
+theorem ClausesAre.le {N : Nat} {w w' : W} (hw : w.Ok) (hw' : w'.Ok) (h : W.Le w w') {wrap : List Goal → List Goal} {d : Bool} {fe : FEnv} {acc : List Goal}
+    {hd : List QTerm} {r : List Goal × FEnv} (hr : FeOk w r.2) {cs : List (List QTerm × List Goal)} (c : ClausesAre N w wrap d fe acc hd r cs) :
+    ClausesAre N w' wrap d fe acc hd r cs := by
+  refine c.imp id fun ⟨e, rj, n, ps, h1, h2, h3, h4⟩ => ⟨e, rj, n, ps, h1.le hw hw' h, h2, ?_, ?_⟩
+  · rw [pairs_le h hr]; exact defs_le h h3
+  · simp only [subPairs_le h hr]; exact h4
+
+theorem ClausesAre.low {N N' : Nat} (hN : N ≤ N') {w : W} {wrap : List Goal → List Goal} {d : Bool} {fe : FEnv} {acc : List Goal}
+    {hd : List QTerm} {r : List Goal × FEnv} {cs : List (List QTerm × List Goal)} (c : ClausesAre N' w wrap d fe acc hd r cs) :
+    ClausesAre N w wrap d fe acc hd r cs :=
+  c.imp id fun ⟨e, rj, n, ps, h1, h2, h3⟩ => ⟨e, rj, n, ps, h1, fun p hp => Nat.le_trans hN (h2 p hp), h3⟩
+
 /-! ## The clauses of a branch -/
 
 theorem Run.unionClauses {w : W} (hw : w.Ok) {wrap : List Goal → List Goal} {d : Bool} {fe : FEnv} {acc : List Goal}
@@ -65,7 +178,8 @@ theorem Run.unionClauses {w : W} (hw : w.Ok) {wrap : List Goal → List Goal} {d
     (unf : ∀ e ∈ L, flagged.contains e.1 = false → List.lookup e.1 (fe ++ r.2) = some tt)
     {z0 : List (Pos × QTerm)} (h0 : z0 = if d then pairs w.s fe else []) {hd : List QTerm}
     (ehd : hd = z0.map (·.2) ++ (L.flatMap (hdZ r.2)).map (·.2)) :
-    Run env w (unionClauses wrap d fe acc hd r) fun w1 cs => ∀ c ∈ cs, ClauseG w1.sig ((z0 ++ L.flatMap outZ).map (·.1)) c.1 c.2 := by
+    Run env w (unionClauses wrap d fe acc hd r) fun w1 cs => (∀ c ∈ cs, ClauseG w1.sig ((z0 ++ L.flatMap outZ).map (·.1)) c.1 c.2) ∧
+      ClausesAre w.s.next w1 wrap d fe acc hd r cs := by
   have he : Ext fe (fe ++ r.2) := Ext.append _ _
   have hr := gr.eo
   -- the goals of the left side in a body `acc ++ Y`
@@ -84,7 +198,7 @@ theorem Run.unionClauses {w : W} (hw : w.Ok) {wrap : List Goal → List Goal} {d
   by_cases hm : mb.isEmpty = true
   · -- one clause
     rw [if_pos hm]
-    refine Run.pure hw _ fun c hcm => ?_
+    refine Run.pure hw _ ⟨fun c hcm => ?_, Or.inl ⟨by unfold maybeOf; rw [hmb]; exact List.isEmpty_iff.mp hm, rfl⟩⟩
     rw [List.mem_singleton] at hcm; subst hcm
     dsimp only
     have agree : Ext r.2 (fe ++ r.2) := by
@@ -136,19 +250,32 @@ theorem Run.unionClauses {w : W} (hw : w.Ok) {wrap : List Goal → List Goal} {d
       exact ⟨l, h.2.1, b, e, k⟩
     refine Run.bind (Run.envArgs hw hr) fun w0 l _ _ q0 => ?_
     obtain ⟨rfl, rfl⟩ := q0
-    refine Run.bind (Run.newDef hw _ (pairs_fits hr hr.self).wf _ _ fun c hcm => ?_) fun w1 rj h1 le1 dj => ?_
+    refine Run.bind (Run.newDefIs hw _ (pairs_fits hr hr.self).wf _ _ fun c hcm => ?_) fun w1 rj h1 le1 dj' => ?_
     · rw [List.mem_singleton] at hcm; subst hcm; exact Fits.head hw gr
-    refine Run.bind (Run.withFresh h1 mb) fun w2 ps h2 le2 hps => ?_
+    obtain ⟨dj, dj'⟩ := dj'
+    refine Run.bind (Run.withFreshNew h1 mb) fun w2 ps h2 le2 hps' => ?_
+    obtain ⟨hps, hnew⟩ := hps'
     have le02 := le1.trans le2
-    refine (Run.mapM _ (fun _ w3 cs => ∀ c ∈ cs, ClauseG w3.sig ((z0 ++ L.flatMap outZ).map (·.1)) c.1 c.2) _ [] w2 [] h2 (by simp) ?_).post
-      fun w3 cs _ _ h => by simpa using h
-    intro w3 dn y bs h3 le3 hy hi
+    refine (Run.mapM _ (fun dn w3 cs => (∀ c ∈ cs, ClauseG w3.sig ((z0 ++ L.flatMap outZ).map (·.1)) c.1 c.2) ∧
+      cs = dn.map fun y => (hd, orderGoals (acc ++ wrap [callDef rj ((subPairs w0.s y.1 r.2).map (·.2))] ++ y.2))) _ [] w2 [] h2 (by simp) ?_).post
+      fun w3 cs h3 le3 h => ?_
+    rotate_left
+    · simp only [List.nil_append] at h
+      have le03 := le02.trans le3
+      refine ⟨h.1, Or.inr ⟨rfl, rj, ((pairs w0.s r.2).map (·.2)).length, ps, ?_, fun p hp => Nat.le_trans le1.grows.next (hnew p hp), ?_, ?_⟩⟩
+      · unfold maybeOf; rw [if_pos rfl, hmb]; exact hps.le h2 h3 le3
+      · rw [pairs_le le03 hr]; exact defs_le (le2.trans le3) dj'
+      · simp only [subPairs_le le03 hr]; exact h.2
+    intro w3 dn y bs h3 le3 hy hi'
+    obtain ⟨hi, hbs⟩ := hi'
     have le03 := le02.trans le3
     have hy := presence_way ps y hy
     have hps3 := hps.le h2 h3 le3
     have hr3 := hr.le hw h3 le03
     obtain ⟨sub, gs⟩ := y
-    refine Run.bind (Run.envArgsSub h3 sub hr3) fun w4 args h4 le4 ea => Run.pure h4 _ fun c hcm => ?_
+    refine Run.bind (Run.envArgsSub h3 sub hr3) fun w4 args h4 le4 ea => Run.pure h4 _ ⟨fun c hcm => ?_, ?_⟩
+    rotate_left
+    · rw [hbs, ea, subPairs_le le03 hr]; simp
     rcases List.mem_append.mp hcm with hcm | hcm
     · exact (hi c hcm).mono le4.sig
     rw [List.mem_singleton] at hcm; subst hcm
@@ -275,17 +402,37 @@ theorem of_mem_outF {fe : FEnv} {L : UL} {p : String × QTerm} (h : p ∈ L.flat
     refine ⟨e, he, by simpa using hh, ?_⟩
     simpa using h
 
+/-- The environment of the variables of a union. -/
+def ulEnv (L : UL) : FEnv := L.map fun e => (e.1, flagT e.2.2)
+
+/-- What a union builds. `d`: the left side `acc` is in every clause. -/
+structure UShape (w w4 : W) (wrap : List Goal → List Goal) (fe : FEnv) (acc : List Goal) (rs : List (List Goal × FEnv)) (d : Bool) (L : UL)
+    (flagged : List String) (cls : List (List QTerm × List Goal)) (j n : Nat) (q : List Goal × FEnv) : Prop where
+  ul : ULOk w4 w.s.next fe flagged L
+  nd : (L.map (·.1)).Nodup
+  def_ : w4.s.defs[j]? = some ⟨cls, n⟩
+  cls : ∃ css, cls = css.flatten ∧ All2 (fun r cs => ClausesAre w.s.next w4 wrap d fe acc
+    ((if d then pairs w4.s fe else []).map (·.2) ++ (L.flatMap (hdZ r.2)).map (·.2)) r cs) rs css
+  goals : q.1 = (if d then [] else acc) ++ [callDef j ((if d then pairs w4.s fe else []).map (·.2) ++ (L.flatMap outZ).map (·.2))]
+  env : q.2 = fe ++ L.flatMap (outF fe)
+  off : d = true → ∀ e ∈ L, fe.has e.1 = false
+  all : ∀ r ∈ rs, ∀ v, r.2.has v = true → (d = true ∧ fe.has v = true) ∨ ∃ e ∈ L, e.1 = v
+  from_ : ∀ e ∈ L, ∃ r ∈ rs, r.2.has e.1 = true
+  unf : ∀ e ∈ L, e.2.2 = none → ∀ r ∈ rs, List.lookup e.1 r.2 = some tt
+  sure : d = false → ∀ e ∈ L, fe.has e.1 = true → e.2.2 = none
+
 /-- What a union promises: an element's promise, and which variables may be unbound after it. -/
 structure UP (w0 w : W) (pre : List Goal) (fe : FEnv) (rs : List (List Goal × FEnv)) (cert scope : List String) (q : List Goal × FEnv) :
     Prop extends EP w0 w pre fe cert scope q where
   tot : ∀ r ∈ rs, ∀ v, r.2.has v = true → q.2.has v = true
   back : ∀ v, List.lookup v q.2 = some tt → List.lookup v fe = some tt ∨ ∀ r ∈ rs, List.lookup v r.2 = some tt
 
-theorem unionCore_guard {w0 w : W} (hw : w.Ok) (h00 : w0.s.next ≤ w.s.next) {wrap : List Goal → List Goal} {fe : FEnv} {acc : List Goal}
+theorem unionCore_shape {w0 w : W} (hw : w.Ok) (h00 : w0.s.next ≤ w.s.next) {wrap : List Goal → List Goal} {fe : FEnv} {acc : List Goal}
     {rs : List (List Goal × FEnv)} (g : GI w [] acc fe) (gr : ∀ r ∈ rs, GR w [] r.1 r.2) (hwr : ScopeOk w fe wrap)
     {cert scope : List String} (hne : ∀ v ∈ cert, rs ≠ []) (hs : ∀ r ∈ rs, ∀ v, r.2.has v = true → v ∈ scope) (hc : Clear fe scope)
     (hcert : ∀ v ∈ cert, ∀ r ∈ rs, List.lookup v r.2 = some tt) :
-    Run env w (unionCore wrap fe acc rs) fun w1 q => UP w0 w1 [] fe rs cert scope q := by
+    Run env w (unionCore wrap fe acc rs) fun w1 q => UP w0 w1 [] fe rs cert scope q ∧
+      ∃ d L flagged cls j n, UShape w w1 wrap fe acc rs d L flagged cls j n q := by
   unfold Sparql.unionCore
   dsimp only
   generalize hvs : (rs.flatMap fun r => r.2.map (·.1)).eraseDups = vs
@@ -347,9 +494,14 @@ theorem unionCore_guard {w0 w : W} (hw : w.Ok) (h00 : w0.s.next ≤ w.s.next) {w
     · cases e; exact k.lt
   have inL : ∀ e ∈ L, e.1 ∈ newVs := fun e he => by rw [← hLn]; exact List.mem_map.mpr ⟨e, he, rfl⟩
   have z0le : ∀ w3, W.Le w1 w3 → z0 = if d then pairs w3.s fe else [] := fun w3 le => by rw [← hz0, pairs_le le hf]
-  refine Run.bind (Q := fun w3 (cls : List (List QTerm × List Goal)) => ∀ c ∈ cls, ClauseG w3.sig ((z0 ++ L.flatMap outZ).map (·.1)) c.1 c.2) ?_ fun w3 cls h3 le3 hcls => ?_
-  · refine Run.forIn _ (fun _ w3 (cls : List (List QTerm × List Goal)) => ∀ c ∈ cls, ClauseG w3.sig ((z0 ++ L.flatMap outZ).map (·.1)) c.1 c.2) rs [] w2 [] h2 (by simp) ?_
-    intro w3 dn r cls h3 le3 hdn hi
+  refine Run.bind (Q := fun w3 (cls : List (List QTerm × List Goal)) => (∀ c ∈ cls, ClauseG w3.sig ((z0 ++ L.flatMap outZ).map (·.1)) c.1 c.2) ∧
+    ∃ css, cls = css.flatten ∧ All2 (fun r cs => ClausesAre w1.s.next w3 wrap d fe acc (z0.map (·.2) ++ (L.flatMap (hdZ r.2)).map (·.2)) r cs) rs css) ?_ fun w3 cls h3 le3 hcls' => ?_
+  · refine Run.forIn _ (fun dn w3 (cls : List (List QTerm × List Goal)) => (∀ c ∈ cls, ClauseG w3.sig ((z0 ++ L.flatMap outZ).map (·.1)) c.1 c.2) ∧
+      ∃ css, cls = css.flatten ∧ All2 (fun r cs => ClausesAre w1.s.next w3 wrap d fe acc (z0.map (·.2) ++ (L.flatMap (hdZ r.2)).map (·.2)) r cs) dn css) rs [] w2 [] h2
+      ⟨by simp, [], rfl, .nil⟩ ?_
+    intro w3 dn r cls h3 le3 hdn hi'
+    obtain ⟨hi, css, ecss, hcss⟩ := hi'
+    have dnIn : ∀ r' ∈ dn, r' ∈ rs := fun r' h => by obtain ⟨tl, e⟩ := hdn; rw [show rs = [] ++ rs from rfl, e]; simp [h]
     have hr : r ∈ rs := by obtain ⟨tl, h⟩ := hdn; rw [show rs = [] ++ rs from rfl, h]; simp
     rw [← hLn]
     refine Run.bind (Run.unionHead h3 r.2 (hL.le h2 h3 le3) _) fun w4 hd' h4 le4 ehd => ?_
@@ -357,7 +509,7 @@ theorem unionCore_guard {w0 w : W} (hw : w.Ok) (h00 : w0.s.next ≤ w.s.next) {w
     refine Run.bind (Run.unionClauses h4 (g.le hw h4 le14) ((gr r hr).le hw h4 le14) (hwr.le hw h4 le14)
       ((hL.le h2 h3 le3).le h3 h4 le4) hN (fun v f h l => cl v ((inVs v).mpr ⟨r, hr, h⟩) f l)
       (fun e v h h' => (unfl v ((inVs v).mpr ⟨r, hr, h'⟩)).mp (noD e v ((inVs v).mpr ⟨r, hr, h'⟩) h) r hr)
-      (fun e he hu => ?_) (z0le w4 le14) ehd) fun w5 cs h5 le5 hcs => Run.pure h5 _ ⟨_, rfl, fun c hcm => ?_⟩
+      (fun e he hu => ?_) (z0le w4 le14) ehd) fun w5 cs h5 le5 hcs' => Run.pure h5 _ ⟨_, rfl, fun c hcm => ?_, css ++ [cs], ?_, ?_⟩
     · have hv := nvSub _ (inL e he)
       rw [lookup_append']
       cases l : List.lookup e.1 fe with
@@ -365,7 +517,14 @@ theorem unionCore_guard {w0 w : W} (hw : w.Ok) (h00 : w0.s.next ≤ w.s.next) {w
       | none => exact (unfl _ hv).mp hu r hr
     · rcases List.mem_append.mp hcm with h | h
       · exact (hi c h).mono (le4.trans le5).sig
-      · exact hcs c h
+      · exact hcs'.1 c h
+    · rw [ecss]; simp
+    · refine .snoc ?_ ?_
+      · refine All2.impMem (fun r' cs' hr' k => k.le h3 h5 (le4.trans le5) ((gr r' (dnIn r' hr')).eo.le hw h3 (le2.trans le3))) hcss
+      · have := hcs'.2
+        rw [ehd] at this
+        exact ClausesAre.low le14.grows.next this
+  obtain ⟨hcls, hcss⟩ := hcls'
   -- the environment after the Call
   have hL3 := hL.le h2 h3 le3
   have le13 := le2.trans le3
@@ -432,7 +591,8 @@ theorem unionCore_guard {w0 w : W} (hw : w.Ok) (h00 : w0.s.next ≤ w.s.next) {w
         · exact ⟨rfl, (hL3.flg e he b ho).2.1.le h3 h4 le4⟩
         · exact ⟨hm, e.1, e.2.1, rfl, n, lk⟩
   rw [← List.map_append]
-  refine Run.bind (Run.newDef h3 _ (fit w3 h3 (W.Le.refl _)).wf _ _ hcls) fun w4 j h4 le4 dj => Run.pure h4 _ ?_
+  refine Run.bind (Run.newDefIs h3 _ (fit w3 h3 (W.Le.refl _)).wf _ _ hcls) fun w4 j h4 le4 dj' => Run.pure h4 _ ?_
+  obtain ⟨dj, dj'⟩ := dj'
   have le14 := le13.trans le4
   have g4 := g.le hw h4 le14
   have ft := fit w4 h4 le4
@@ -448,6 +608,41 @@ theorem unionCore_guard {w0 w : W} (hw : w.Ok) (h00 : w0.s.next ≤ w.s.next) {w
     rcases outOf v _ l with l | ⟨_, e, he, rfl, _⟩
     · exact Or.inl l
     · exact Or.inr ⟨e.2.1, (hL3.name e he).le le4, inZ e he⟩
+  have z0' := z0le w4 le14
+  refine ⟨?_, d, L, flagged, cls, j, _, {
+    ul := hL3.le h3 h4 le4
+    nd := by rw [hLn]; exact nvNd
+    def_ := dj'
+    cls := by
+      obtain ⟨css, e, h⟩ := hcss
+      refine ⟨css, e, ?_⟩
+      rw [← z0']
+      exact All2.impMem (fun r cs hr k => k.le h3 h4 le4 ((gr r hr).eo.le hw h3 le13)) h
+    goals := by rw [← z0', List.map_append]
+    env := rfl
+    off := fun e x hx => by
+      have := inL x hx
+      rw [← hnv, e, if_pos rfl] at this
+      simpa using (List.mem_filter.mp this).2
+    all := fun r hr v h => by
+      have hv := (inVs v).mpr ⟨r, hr, h⟩
+      by_cases hn : v ∈ newVs
+      · rw [← hLn] at hn; exact Or.inr (List.mem_map.mp hn)
+      · left
+        rw [← hnv] at hn
+        split at hn
+        · rename_i e
+          refine ⟨e, ?_⟩
+          cases h' : fe.has v with
+          | true => rfl
+          | false => exact absurd (List.mem_filter.mpr ⟨hv, by simp [h']⟩) hn
+        · exact absurd hv hn
+    from_ := fun e he => (inVs _).mp (nvSub _ (inL e he))
+    unf := fun e he ho => (unfl _ (nvSub _ (inL e he))).mp (hL.unf e he ho)
+    sure := fun e x hx h => by
+      cases ho : x.2.2 with
+      | none => rfl
+      | some b => have := hsf x hx b ho; rw [h] at this; cases this }⟩
   exact {
     gi := by
       cases hd' : d with
@@ -515,5 +710,12 @@ theorem unionCore_guard {w0 w : W} (hw : w.Ok) (h00 : w0.s.next ≤ w.s.next) {w
       · cases ho : e.2.2 with
         | none => exact Or.inr ((unfl _ (nvSub _ (inL e he'))).mp (hL.unf e he' ho))
         | some b => rw [ho] at h; simp [tt, flagT] at h }
+
+theorem unionCore_guard {w0 w : W} (hw : w.Ok) (h00 : w0.s.next ≤ w.s.next) {wrap : List Goal → List Goal} {fe : FEnv} {acc : List Goal}
+    {rs : List (List Goal × FEnv)} (g : GI w [] acc fe) (gr : ∀ r ∈ rs, GR w [] r.1 r.2) (hwr : ScopeOk w fe wrap)
+    {cert scope : List String} (hne : ∀ v ∈ cert, rs ≠ []) (hs : ∀ r ∈ rs, ∀ v, r.2.has v = true → v ∈ scope) (hc : Clear fe scope)
+    (hcert : ∀ v ∈ cert, ∀ r ∈ rs, List.lookup v r.2 = some tt) :
+    Run env w (unionCore wrap fe acc rs) fun w1 q => UP w0 w1 [] fe rs cert scope q :=
+  (unionCore_shape hw h00 g gr hwr hne hs hc hcert).post fun _ _ _ _ h => h.1
 
 end Metastrudel.Frontend.Sparql
