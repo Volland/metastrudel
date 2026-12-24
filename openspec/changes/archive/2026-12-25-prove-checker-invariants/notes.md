@@ -44,3 +44,7 @@ The proof is simpler than the docstring planned. A Frame holds the whole Schema 
 ## The differential tests need a fresh reference executable (2026-12-24)
 
 `lake build` does not build `metastrudel-ref`, and the differential tests of `crates/metastrudel-ref-bridge` and `metastrudel-tx` call that file whatever its age. The 1,000-case checker differential first run for task 2.4 compared the new Rust code with an executable from before the change, so it proved nothing about it. The final run of task 4.1 builds the executable first. All 513 vectors that `metastrudel-ref gen` writes (without the random ones) are byte for byte the stored ones after both fixes.
+
+## Task 4.1: final run (2026-12-25)
+
+Full suite with a freshly built reference executable: 104 jobs, 526 tests passed, 0 failed, 5 ignored; `sorry` count 0 (baseline 0). After that run only `@tg:` comments changed; Lean was built again and the Rust workspace checked. `tg trace certified-checking --gaps`: 49 of 49 requirements implemented, verified and documented.

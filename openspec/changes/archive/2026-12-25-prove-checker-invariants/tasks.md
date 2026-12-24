@@ -18,4 +18,4 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run `lake build Metastrudel ImportCheck metastrudel-ref`, `scripts/sorry-count.sh`, `cargo test --workspace --all-features`, `openspec validate prove-checker-invariants --strict`, `tg check`, `tg ontology check` and `tg trace certified-checking --gaps`.
+- [x] 4.1 Run `lake build Metastrudel ImportCheck metastrudel-ref`, `scripts/sorry-count.sh`, `cargo test --workspace --all-features`, `openspec validate prove-checker-invariants --strict`, `tg check`, `tg ontology check` and `tg trace certified-checking --gaps`.
