@@ -182,6 +182,33 @@ theorem current_compact {g : Graph} {h : Timestamp} {v : Verdict} :
   simp only [Current, frame_congr_live (liveSet_compact h g)]
 
 
+/-! ## Complete Verdicts -/
+
+/-- The Link types a Verdict carries exactly once. -/
+def requiredLinks : List Id :=
+  [Chk.carrier, Chk.subject, Chk.context, Chk.refined, Chk.predicate, Chk.judgedAt, Chk.outcome,
+   Chk.steps, Chk.stepLimit, Chk.engine, Chk.frameDigest]
+
+/-- The Link types a Verdict carries at most once. -/
+def optionalLinks : List Id := [Chk.certificate, Chk.note]
+
+/-- The live Links of type `t` from `x` homed in the Ledger. -/
+def ledgerLinks (L : List Element) (x t : Id) : Nat :=
+  (L.filter fun e => e.type == t && e.subject? == some x && e.home == ledger).length
+
+/-- The Link set of "Verdict records": one Link of each required kind and at most one of each
+optional kind, all homed in the Ledger. -/
+def VerdictComplete (g : Graph) (v : Verdict) : Prop :=
+  (∀ t ∈ requiredLinks, ledgerLinks g.liveSet v.id t = 1) ∧
+  (∀ t ∈ optionalLinks, ledgerLinks g.liveSet v.id t ≤ 1)
+
+def completeB (g : Graph) (v : Verdict) : Bool :=
+  requiredLinks.all (fun t => ledgerLinks g.liveSet v.id t == 1) &&
+  optionalLinks.all (fun t => decide (ledgerLinks g.liveSet v.id t ≤ 1))
+
+theorem completeB_iff {g : Graph} {v : Verdict} : completeB g v = true ↔ VerdictComplete g v := by
+  simp [completeB, VerdictComplete]
+
 /-! ## Pending obligations -/
 
 /-- The obligations of the live closed Contexts of `g`, without duplicates. -/
@@ -191,10 +218,12 @@ def liveObligations (g : Graph) : List Obligation :=
 
 def isOffline (o : Obligation) : Bool := match o.mode with | .offline _ => true | .commit _ => false
 
-/-- A live offline obligation with no current Verdict. -/
+/-- A live offline obligation with no current, complete Verdict. A current Verdict that is not complete
+(two Links of one kind) does not settle its obligation: the drain retracts it, so it must also judge
+the obligation again. -/
 def pending (g : Graph) : List Obligation :=
   (liveObligations g).filter fun o =>
-    isOffline o && !(liveVerdicts g).any fun v => v.ob == o && current.check g v
+    isOffline o && !(liveVerdicts g).any fun v => v.ob == o && completeB g v && current.check g v
 
 /-! ## Scenarios -/
 

@@ -14,31 +14,6 @@ namespace Check
 
 open Typing
 
-/-- The Link types a Verdict carries exactly once. -/
-def requiredLinks : List Id :=
-  [Chk.carrier, Chk.subject, Chk.context, Chk.refined, Chk.predicate, Chk.judgedAt, Chk.outcome,
-   Chk.steps, Chk.stepLimit, Chk.engine, Chk.frameDigest]
-
-/-- The Link types a Verdict carries at most once. -/
-def optionalLinks : List Id := [Chk.certificate, Chk.note]
-
-/-- The live Links of type `t` from `x` homed in the Ledger. -/
-def ledgerLinks (L : List Element) (x t : Id) : Nat :=
-  (L.filter fun e => e.type == t && e.subject? == some x && e.home == ledger).length
-
-/-- The Link set of "Verdict records": one Link of each required kind and at most one of each
-optional kind, all homed in the Ledger. -/
-def VerdictComplete (g : Graph) (v : Verdict) : Prop :=
-  (∀ t ∈ requiredLinks, ledgerLinks g.liveSet v.id t = 1) ∧
-  (∀ t ∈ optionalLinks, ledgerLinks g.liveSet v.id t ≤ 1)
-
-def completeB (g : Graph) (v : Verdict) : Bool :=
-  requiredLinks.all (fun t => ledgerLinks g.liveSet v.id t == 1) &&
-  optionalLinks.all (fun t => decide (ledgerLinks g.liveSet v.id t ≤ 1))
-
-theorem completeB_iff {g : Graph} {v : Verdict} : completeB g v = true ↔ VerdictComplete g v := by
-  simp [completeB, VerdictComplete]
-
 /-- The Verdicts the drain keeps: live, complete, current, for a live offline obligation, and the
 first such Verdict of that obligation. -/
 def keptVerdicts (g : Graph) : List Verdict :=
@@ -82,23 +57,6 @@ def drain (J : Judge Frame) (g : Graph) (t : Timestamp) : Delta :=
   atoms.map (fun e => Op.retract e.id) ++
     (pending g).flatMap fun o => verdictOps g (newVerdict J g t o)
 
--- @tg: verifies:: [[openspec:certified-checking#Offline checker drains to quiescence]] {level: proof}
-/-- After a drain commit, no obligation is pending, every live Verdict has a live obligation and a
-complete Link set, and every live offline obligation has exactly one live Verdict. Tracked open
-proof (task 3.3): it follows from `ledger_commit_keeps_frames` (the Frames, hence the digests and
-the live obligations, are the same after the commit), the retracts of `drain` (which remove every
-Verdict that is not kept) and the asserts of `drain` (one fresh, complete, current Verdict per
-pending obligation, with ids distinct by `verdictId`). -/
-theorem drain_quiescent {H : Bytes → Bytes} {g g' : Graph} {J : Judge Frame} {t : Timestamp}
-    {r : CommitResult} (hr : Reachable H g) (hi : LedgerIsolated g) (hs : LedgerShaped g)
-    (hd : LedgerDelta g (drain J g t))
-    (hc : commit H g (drain J g t) t = .ok (g', r)) :
-    pending g' = [] ∧
-    (∀ v ∈ liveVerdicts g', v.ob ∈ liveObligations g' ∧ VerdictComplete g' v) ∧
-    ∀ o ∈ liveObligations g', isOffline o = true → ∃ v, v ∈ liveVerdicts g' ∧ v.ob = o ∧
-      ∀ v' ∈ liveVerdicts g', v'.ob = o → v' = v := by
-  sorry
-
 /-! ## Scenarios -/
 
 namespace DrainTests
@@ -130,6 +88,13 @@ def drained : Graph := applyDelta stale (drain (fun _ _ => .fails) stale 30)
 
 -- draining a quiescent Ledger changes nothing
 #guard drain holdsJ drained 40 == []
+
+-- a current Verdict with a second `chk:steps` Link: its obligation is pending, and one drain replaces it
+def doubled : Graph := drained ++ (liveVerdicts drained).map fun v =>
+  ⟨⟨95555⟩, ledger, Chk.steps, some (v.id, .val (.int 0)), ⟨Timestamp.min, none⟩, ⟨0, none⟩⟩
+#guard (liveVerdicts doubled).all (current.check doubled) && pending doubled == [ob]
+#guard pending (applyDelta doubled (drain holdsJ doubled 40)) == []
+#guard (liveVerdicts (applyDelta doubled (drain holdsJ doubled 40))).length == 1
 
 -- an orphan: the Context's conforms_to Link is retracted, so the obligation is no longer live
 def orphaned : Graph := withVerdict.filter fun e => e.type != P.conforms_to

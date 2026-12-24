@@ -22,3 +22,9 @@ The decoder of stored rules takes its fuel from the number of live Elements, whi
 ## Task 2.3: `ledger_step` (2026-12-24)
 
 Proved in `Check/LedgerTyping.lean` by one idea: every typing function gives the same list on a live set as on that set without its Ledger-homed Elements, and a Ledger commit leaves the second as it is. So the typing violations and the live obligations are the same before and after. The proof does not use `tyD`.
+
+## Task 2.4: `drain_quiescent` (2026-12-24)
+
+**False as stated, because of a defect in the checker.** A current Verdict with a second `chk:steps` Link was retracted by `drain` (it is incomplete) while its obligation did not count as pending (it had a current Verdict). After one drain the obligation was pending without a Verdict. The 55 drains of task 1.1 had no such Verdict. The guard allows that Link, so a Ledger writer other than the offline checker could cause it; the next drain repaired it. Fixed in `pending` (Lean) and `pending_in` (Rust), pinned by the `doubled` guards in `Check/Drain.lean` and by `a_current_but_incomplete_verdict_is_judged_again_in_one_pass` in `tests/offline.rs`.
+
+The proof (`Check/DrainProof.lean`) needs no further hypothesis. It shows that a new Verdict reads back exactly as written, that a kept one reads as before (its required Links name nothing in the Ledger, so no cascade reaches them), and that there are no others.

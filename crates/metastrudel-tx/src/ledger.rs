@@ -350,7 +350,8 @@ pub fn complete(live: &Present, v: &Verdict) -> bool {
         && OPTIONAL.iter().all(|t| ledger_links(live, v.id, *t) <= 1)
 }
 
-/// `pending`: the live offline obligations with no current Verdict.
+/// `pending`: the live offline obligations with no current, complete Verdict. A current Verdict that is
+/// not complete does not settle its obligation: the drain retracts it, so it is judged again.
 // @tg: implements:: [[openspec:certified-checking#Pending obligations are recomputed]]
 pub fn pending(
     live: &Present,
@@ -366,7 +367,7 @@ fn pending_in(live: &Present, d: &Digests) -> Result<Vec<Obligation>, CheckError
     for o in live_obligations(live).into_iter().filter(is_offline) {
         let mut has = false;
         for v in verdicts.iter().filter(|v| v.ob == o) {
-            if d.current(v)? {
+            if complete(live, v) && d.current(v)? {
                 has = true;
                 break;
             }

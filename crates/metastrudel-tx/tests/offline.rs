@@ -8,7 +8,7 @@ use metastrudel_core::identity::blake3;
 use metastrudel_core::kernel::{self, view, Delta, Op, Present};
 use metastrudel_core::store::durable::OpenOptions;
 use metastrudel_core::store::{CheckError, Checker, Clock, Store, WriteTx};
-use metastrudel_core::{prelude as p, AsOf, Id, NewElement, ReadView, ScanPattern, Term};
+use metastrudel_core::{prelude as p, vocab, AsOf, Id, NewElement, ReadView, ScanPattern, Term};
 use metastrudel_reason_elpi::checker::ElpiChecker;
 use metastrudel_store_conformance::suite::ScriptedClock;
 use metastrudel_store_conformance::vectors::parse_request;
@@ -168,6 +168,33 @@ fn a_pass_leaves_one_current_verdict_for_every_offline_obligation() {
     // a second pass has nothing to judge
     let again = checker(&store, 2).pass().unwrap();
     assert_eq!((again.judged, again.commits), (0, 0));
+}
+
+/// A current Verdict with two Links of one kind does not settle its obligation: one pass replaces it.
+// @tg: verifies:: [[openspec:certified-checking#Offline checker drains to quiescence]] {level: integration}
+#[test]
+fn a_current_but_incomplete_verdict_is_judged_again_in_one_pass() {
+    let (store, clock) = mem();
+    load(&*store, &clock, 3);
+    clock.set(10_000);
+    checker(&store, 16).pass().unwrap();
+    assert_eq!(pending_count(&*store), 0);
+    let v = live_verdicts(&live(&*store)).remove(0);
+    let second = Op::Assert(NewElement {
+        id: Id(95_555),
+        home: vocab::CHK_LEDGER,
+        ty: vocab::CHK_STEPS,
+        link: Some((v.id, Term::Val(Value::Int(0)))),
+        valid: None,
+    });
+    let guard = TxChecker::without_reasoner(Writer::Ledger, Arc::new(LeanCodec::new().unwrap()));
+    commit(&*store, &clock, &vec![second], 11_000, &guard);
+    assert_eq!(pending_count(&*store), 1, "the doubled Verdict settles nothing");
+    clock.set(12_000);
+    let rep = checker(&store, 16).pass().unwrap();
+    assert_eq!((rep.recorded, rep.commits), (1, 1), "{rep:?}");
+    assert_eq!(pending_count(&*store), 0, "one pass is enough");
+    assert_eq!(ledger(&*store).len(), 5);
 }
 
 // @tg: verifies:: [[openspec:certified-checking#Pending obligations are recomputed#Restart mid-drain]] {level: integration}

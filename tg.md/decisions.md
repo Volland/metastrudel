@@ -1761,7 +1761,7 @@ A Verdict is current when the digest of its obligation's Frame at the last commi
 - motivated_by:: [[adr/0070-verdict-currency-by-frame-digest]]
 - motivated_by:: [[adr/0061-offline-verdicts-are-data]]
 
-`pending` ranges over the obligations M1's `contextObligations` finds; task 1.5 adds the Element obligations to them.
+`pending` ranges over the obligations M1's `contextObligations` finds; task 1.5 adds the Element obligations to them. Only a Verdict that is current and complete settles its obligation (2026-12-24): `drain` retracts an incomplete one, so without that condition one drain left its obligation without a Verdict.
 
 ## The Ledger stays isolated through the client rule and fresh Ledger asserts
 
@@ -1783,7 +1783,7 @@ The composed `txCheck` of task 1.3 supplies the hypothesis that its guard clears
 
 `drain J g t` is one Ledger delta: it retracts each live Verdict Atom that is not kept and asserts one new Verdict per pending obligation, judged by `J` in the judging view of `g`.
 
-`Check/Drain.lean` keeps a Verdict that is complete (`VerdictComplete`), current, offline, for a live obligation and the first of its obligation; every other Verdict Atom, orphans and duplicates included, is retracted and its Links cascade. `drain_quiescent` is a tracked open proof that uses `ledger_commit_keeps_frames`. The `#guard`s run a drain through a stand-in `applyDelta` on hand-built graphs.
+`Check/Drain.lean` keeps a Verdict that is complete (`VerdictComplete`), current, offline, for a live obligation and the first of its obligation; every other Verdict Atom, orphans and duplicates included, is retracted and its Links cascade. `drain_quiescent` is proved (`Check/DrainProof.lean`, 2026-12-24): after one drain commit nothing is pending, every live Verdict is complete and has a live obligation, and each offline obligation has exactly one Verdict. The `#guard`s run a drain through a stand-in `applyDelta` on hand-built graphs.
 
 - motivated_by:: [[adr/0061-offline-verdicts-are-data]]
 

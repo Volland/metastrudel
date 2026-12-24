@@ -17,3 +17,7 @@ The invariant that goes with it, `LedgerShaped` (every live Ledger-homed Element
 ## D4. `obligations_affected` assumes an unchanged Frame
 
 `chk_step` uses the lemma only where the Frame of the obligation is the same before and after; the other case is covered by the second part of `commitObligations`. Widening the affected set instead would make the FastChecker re-type Contexts whose typing did not change.
+
+## D5. An incomplete Verdict settles nothing
+
+`drain` keeps only complete Verdicts, so `pending` must ask for the same; otherwise a drain retracts a Verdict it does not replace. The other choice, to keep an incomplete Verdict, would leave a Verdict with two outcomes or two step counts in the Ledger.
