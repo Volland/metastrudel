@@ -47,7 +47,7 @@ Fuzzing against the reference had missed this, because no generated group starte
 
 Part A (naming) is proved: `query_model` (`SemDefs.lean`). The program of a well-designed query without a hash clash is stratified, has a perfect model, and the model satisfies the equation of every definition the translator wrote (`DefEq`). It also needed `of` to be judged unsafe when one of its variables is unbound, as the engine evaluates it.
 
-Part B is open: whatever satisfies these equations gives the rows of the reference, one lemma per operator. Expected hypotheses besides those of `translate_guarded`: names resolve, and no `GRAPH` inside a `GRAPH` (the recorded deviation of ADR 0046).
+Part B (done 2026-12-24, see the last section): whatever satisfies these equations gives the rows of the reference, one lemma per operator. Expected hypotheses besides those of `translate_guarded`: names resolve, and no `GRAPH` inside a `GRAPH` (the recorded deviation of ADR 0046).
 
 ## Three more errors found while stating 4.1 (2026-12-23)
 
@@ -69,3 +69,16 @@ All three are in commit `0153fde`.
 - `UShape.sem` takes `Sep` as a hypothesis: goals translated apart use in common only source variables both sides have. The translator meets it because it numbers new variables upwards: `translator_low` proves this by induction on the fuel, over states only (2026-12-24).
 - `Ref` evaluates with a fixed fuel (`evalFuel := 4096`), used up per list element too, so no theorem can hold for every query as it stands. The theorem will need either a hypothesis that the fuel suffices or a reference that computes its fuel from the query, as the translator does. The lemmas ask for the fuel `evL` of a group (`SemElt.lean`), so either choice stays open.
 - An element's meaning (`ES`) is stated for every scope at once, because `GRAPH ?g` evaluates the same goals in many. No `GRAPH` may stand inside another (`NmElt`), as in ADR 0046.
+
+## Hypotheses of `sparql_translate_sound` (2026-12-24)
+
+There is no Mathlib here, so the equality of sets is stated as equal membership: a row is among the decoded answers of the translated program (`compiledRows`) exactly when it is a row of `Sparql.Ref`. `sparql_translate_ordered` gives equal sequences for `ORDER BY`. The hypotheses:
+
+- `WellDesigned` and `NoClash`, as for `translate_guarded`.
+- `NmG`: names and literals resolve, a class pattern names an IRI among `classes`, and no `GRAPH` stands inside a `GRAPH`. The checker and the parser reject the first two kinds of query; that they do is not itself proved, so the theorem takes a query and not a source text. Nested `GRAPH` is accepted and gives other rows than the reference: the recorded deviation `nested-graph` (ADR 0046).
+- `ContextsTyped`: every member Context of the scope has the derived type `meta.context`. `GRAPH ?g` finds Contexts by that type, and the reference by `isContext`. They can differ for one kind of view: a Context whose declared type is a refined atom type. There the theorem says nothing, although the requirement speaks of every well-formed view.
+- For the sequences, `ValuesOk`: the Values of the view are inside the kernel bounds, where `resultOrder` is a strict total order.
+
+## The reference ran out of fuel on long groups (2026-12-24)
+
+`Sparql.Ref` had a fixed fuel of 4096, and a group uses one unit per element. A group of more than 4096 patterns fits in 64 KiB of source, and the reference then returned no rows. `evalFuel` now takes the query and is at least what it needs (`evL`). The translator was not affected. `DiffTests` has a group of 5000 patterns. This settles the choice left open above: the theorem needs no hypothesis about fuel.

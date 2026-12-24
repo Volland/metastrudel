@@ -186,4 +186,13 @@ import Metastrudel.Frontend.Sparql.Low
 import Metastrudel.Frontend.Sparql.SemSep
 import Metastrudel.Frontend.Sparql.SemElt
 import Metastrudel.Frontend.Sparql.SemMinus
+import Metastrudel.Frontend.Sparql.SemFuel
+import Metastrudel.Frontend.Sparql.SemOptional
+import Metastrudel.Frontend.Sparql.SemOptElt
+import Metastrudel.Frontend.Sparql.SemRefExists
+import Metastrudel.Frontend.Sparql.SemExists
+import Metastrudel.Frontend.Sparql.SemGraph
+import Metastrudel.Frontend.Sparql.SemGroup
+import Metastrudel.Frontend.Sparql.SemQuery
+import Metastrudel.Frontend.Sparql.SemOrder
 

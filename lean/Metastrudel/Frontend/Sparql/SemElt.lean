@@ -19,26 +19,6 @@ open Metastrudel.Query (Goal Slot)
 /-! ## What the query must satisfy -/
 
 mutual
-/-- The fuel the reference evaluator needs for a filter, an element, the elements of a group. -/
-def evE : Expr → Nat
-  | .or a b | .and a b => max (evE a) (evE b) + 1
-  | .not e => evE e + 1
-  | .cmp _ _ _ _ | .bound _ _ => 1
-  | .exists _ g _ => evL g + 1
-def evElt : Elt → Nat
-  | .triple _ _ _ => 1
-  | .union gs => evGs gs + 1
-  | .optional g _ | .minus g _ | .graph _ g _ => evL g + 2
-  | .filter e => evE e + 1
-def evL : List Elt → Nat
-  | [] => 1
-  | e :: es => max (evElt e) (evL es) + 1
-def evGs : List (List Elt) → Nat
-  | [] => 0
-  | g :: gs => max (evL g + 1) (evGs gs) + 1
-end
-
-mutual
 /-- The names of a filter, an element and a group resolve, and no `GRAPH` is inside another
 (`inG`: inside one already). -/
 def NmE (nt : Query.NameTable) (cl : List Id) (inG : Bool) : Expr → Prop
@@ -138,21 +118,28 @@ theorem triple_run (hD : DefEq V D F) (hf : ∀ s ts, ¬ D Eval.Builtin.fail s t
     refine Run.bind pr.exact fun w3 gs h3 le3 q => Run.pure h3 _ ?_
     exact ⟨w2.s.next, _, le02.grows.next, rfl, all le3 (by simp [verbVars]), fun hF sc hsc => goals_path hD hf hsc hc h2 np hs ho q.2 hF⟩
 
-/-- What an element promises, with its meaning in every scope. -/
-def ES (V : List Element) (D : Den) (F : List PDef) (c : Ctx) (classes : List Id) (w : W) (fe : FEnv) (acc : List Goal) (e : Elt) (w1 : W) (r : List Goal × FEnv) : Prop :=
-  EP w w1 [] fe (certE e) (scopeE e) r ∧ (w1.s.defs.toList <+: F → ∀ sc, isContextB V sc = true → ∀ G, GS V D sc w acc fe G →
+/-- A scope a group may be read in: a Context, and outside a `GRAPH` (`inG` false) the scope whose
+member Contexts are the named graphs of the dataset. -/
+structure ScOk (V : List Element) (c : Ctx) (classes : List Id) (inG : Bool) (sc : Scope) : Prop where
+  ctx : isContextB V sc = true
+  ds : inG = false → c.ds.named = (rdfProj V sc classes).named
+  typed : inG = false → ∀ x, PS.isContext V x = true → Metastrudel.inScope V sc x = true → ofBV V sc (.ref x) metaContext = true
+
+/-- What an element promises, with its meaning in every scope it may be read in. -/
+def ES (V : List Element) (D : Den) (F : List PDef) (c : Ctx) (classes : List Id) (inG : Bool) (w : W) (fe : FEnv) (acc : List Goal) (e : Elt) (w1 : W) (r : List Goal × FEnv) : Prop :=
+  EP w w1 [] fe (certE e) (scopeE e) r ∧ (w1.s.defs.toList <+: F → ∀ sc, ScOk V c classes inG sc → ∀ G, GS V D sc w acc fe G →
     ∀ m, evElt e ≤ m → GS V D sc w1 r.1 r.2 (evalElt m c (Metastrudel.Frontend.triples V sc classes) G e))
 
 theorem triple_sem (hD : DefEq V D F) (hf : ∀ s ts, ¬ D Eval.Builtin.fail s ts) (hc : CtxOk V env c) (n : Nat) {w : W} (hw : w.Ok) {fe : FEnv}
-    {acc : List Goal} (gi : GI w [] acc fe) {s : Node} {p : Verb} {o : Node} (hn : TripleOk env.nt classes s p o) (cl : Clear fe (scopeE (.triple s p o))) :
-    Run env w (trElt (n + 1) fe acc (.triple s p o)) (ES V D F c classes w fe acc (.triple s p o)) := by
+    {acc : List Goal} (gi : GI w [] acc fe) {s : Node} {p : Verb} {o : Node} (hn : TripleOk env.nt classes s p o) (cl : Clear fe (scopeE (.triple s p o))) {inG : Bool} :
+    Run env w (trElt (n + 1) fe acc (.triple s p o)) (ES V D F c classes inG w fe acc (.triple s p o)) := by
   have es : scopeE (.triple s p o) = nodeVars s ++ verbVars p ++ nodeVars o := by simp [scopeE, patElt, inScope]
   have ec : certE (.triple s p o) = nodeVars s ++ verbVars p ++ nodeVars o := by simp [certE, patElt, Pat.certain]
   rw [es] at cl
   refine ((trElt_triple_guard n s p o hw gi cl).both (triple_run (F := F) (classes := classes) hD hf hc n hw fe acc hn)).post fun w1 r h1 le1 q => ?_
   obtain ⟨ep, w2, e2, h2, le2, N, gs, hN, rfl, nm, sem⟩ := q
   refine ⟨by rw [es, ec]; exact ep, fun hF sc hsc G hG m hm => ?_⟩
-  have := hG.triple hw h2 le2 gi.eo gi hN cl nm (sem (by rw [e2]; exact hF) sc hsc)
+  have := hG.triple hw h2 le2 gi.eo gi hN cl nm (sem (by rw [e2]; exact hF) sc hsc.ctx)
   cases m with
   | zero => simp [evElt] at hm
   | succ m =>
@@ -161,29 +148,29 @@ theorem triple_sem (hD : DefEq V D F) (hf : ∀ s ts, ¬ D Eval.Builtin.fail s t
 
 /-! ## `UNION` -/
 
-/-- A group translated alone has the reference's solutions, in every scope. -/
+/-- A group translated alone has the reference's solutions, in every scope it may be read in. -/
 def AloneSem (env : Sparql.Env) (V : List Element) (D : Den) (F : List PDef) (c : Ctx) (classes : List Id) (n : Nat) : Prop :=
   ∀ (w : W) (es : List Elt) (mu : List String) (inG : Bool), w.Ok → needG es ≤ n → AbsOk mu (patG es) → NmG env.nt classes inG es →
     Run env w (trElts n [] [] es) fun w1 r => TP w w1 [] (es.flatMap certE) (es.flatMap scopeE) r ∧
-      (w1.s.defs.toList <+: F → ∀ sc, isContextB V sc = true → ∀ m, evL es + 1 ≤ m →
+      (w1.s.defs.toList <+: F → ∀ sc, ScOk V c classes inG sc → ∀ m, evL es + 1 ≤ m →
         GS V D sc w1 r.1 r.2 (evalGroup m c (Metastrudel.Frontend.triples V sc classes) es))
 
 /-- A branch `r` of the group `g`. -/
-structure Br (V : List Element) (D : Den) (F : List PDef) (c : Ctx) (classes : List Id) (N : Nat) (w1 : W) (g : List Elt) (r : List Goal × FEnv) : Prop where
+structure Br (V : List Element) (D : Den) (F : List PDef) (c : Ctx) (classes : List Id) (inG : Bool) (N : Nat) (w1 : W) (g : List Elt) (r : List Goal × FEnv) : Prop where
   gr : GR w1 [] r.1 r.2
   low : KR (From N) w1.s r
   cert : ∀ v ∈ g.flatMap certE, List.lookup v r.2 = some tt
   scope : ∀ v, r.2.has v = true → v ∈ g.flatMap scopeE
-  sem : w1.s.defs.toList <+: F → ∀ sc, isContextB V sc = true → ∀ m, evL g + 1 ≤ m →
+  sem : w1.s.defs.toList <+: F → ∀ sc, ScOk V c classes inG sc → ∀ m, evL g + 1 ≤ m →
     GS V D sc w1 r.1 r.2 (evalGroup m c (Metastrudel.Frontend.triples V sc classes) g)
 
-theorem Br.le {N : Nat} {w1 w2 : W} (h1 : w1.Ok) (h2 : w2.Ok) (le : W.Le w1 w2) {g : List Elt} {r : List Goal × FEnv} (b : Br V D F c classes N w1 g r) :
-    Br V D F c classes N w2 g r :=
+theorem Br.le {inG : Bool} {N : Nat} {w1 w2 : W} (h1 : w1.Ok) (h2 : w2.Ok) (le : W.Le w1 w2) {g : List Elt} {r : List Goal × FEnv} (b : Br V D F c classes inG N w1 g r) :
+    Br V D F c classes inG N w2 g r :=
   ⟨b.gr.le h1 h2 le, b.low.up le.grows, b.cert, b.scope, fun hF sc hsc m hm => (b.sem (le.grows.defs.trans hF) sc hsc m hm).le le⟩
 
 theorem alone_br {n : Nat} (ih : AloneSem env V D F c classes n) {w : W} (hw : w.Ok) {es : List Elt} {mu : List String} {inG : Bool} (hn : needG es ≤ n)
     (ho : AbsOk mu (patG es)) (nm : NmG env.nt classes inG es) {N : Nat} (hN : N ≤ w.s.next) :
-    Run env w (trElts n [] [] es) fun w1 r => Br V D F c classes N w1 es r :=
+    Run env w (trElts n [] [] es) fun w1 r => Br V D F c classes inG N w1 es r :=
   ((ih w es mu inG hw hn ho nm).low (elts_alone n es w.s)).post fun w1 r _ _ ⟨⟨t, s⟩, l⟩ =>
     ⟨t.gr, ⟨fun g hg x hx => (l.1 g hg x hx).imp (Nat.le_trans hN) id, fun p hp x hx => (l.2 p hp x hx).imp (Nat.le_trans hN) id⟩,
       t.cert, fun v hv => (t.new v hv).resolve_left (by simp [FEnv.has]), s⟩
@@ -252,17 +239,17 @@ theorem All2.flip {α β : Type} {R : α → β → Prop} {as : List α} {bs : L
 theorem union_sem {n : Nat} (hD : DefEq V D F) (ih : AloneSem env V D F c classes n) {w : W} (hw : w.Ok) {brs : List (List Elt)} {mu : List String} {inG : Bool}
     (hn : needGs brs ≤ n) (ho : ∀ g ∈ brs, AbsOk mu (patG g)) (nm : NmGs env.nt classes inG brs) {acc : List Goal} {fe : FEnv} (g : GI w [] acc fe)
     (hc : Clear fe (scopeE (.union brs))) :
-    Run env w (trElt (n + 1) fe acc (.union brs)) (ES V D F c classes w fe acc (.union brs)) := by
+    Run env w (trElt (n + 1) fe acc (.union brs)) (ES V D F c classes inG w fe acc (.union brs)) := by
   have ec : certE (.union brs) = (patU brs).certain := by simp [certE, patElt, Pat.certain]
   have es : scopeE (.union brs) = inScope (patU brs) := by simp [scopeE, patElt, inScope]
   simp only [trElt]
-  refine Run.bind (Q := fun w1 (rs : List (List Goal × FEnv)) => All2 (Br V D F c classes w.s.next w1) brs rs) ?_ fun w1 rs h1 le1 q => ?_
-  · refine Run.forIn _ (fun d w1 (rs : List (List Goal × FEnv)) => All2 (Br V D F c classes w.s.next w1) d rs) brs [] w _ hw .nil ?_
+  refine Run.bind (Q := fun w1 (rs : List (List Goal × FEnv)) => All2 (Br V D F c classes inG w.s.next w1) brs rs) ?_ fun w1 rs h1 le1 q => ?_
+  · refine Run.forIn _ (fun d w1 (rs : List (List Goal × FEnv)) => All2 (Br V D F c classes inG w.s.next w1) d rs) brs [] w _ hw .nil ?_
     intro w1 d br rs h1 le1 hd hi
     have hb : br ∈ brs := by obtain ⟨tl, h⟩ := hd; rw [show brs = [] ++ brs from rfl, h]; simp
     exact Run.bind (alone_br ih h1 (Nat.le_trans (needG_le hb) hn) (ho br hb) (nm.mem br hb) le1.grows.next) fun w2 r h2 le2 t =>
       Run.pure h2 _ ⟨_, rfl, .snoc (hi.imp fun _ _ b => b.le h1 h2 le2) t⟩
-  · have of : ∀ r ∈ rs, ∃ b ∈ brs, Br V D F c classes w.s.next w1 b r := q.right
+  · have of : ∀ r ∈ rs, ∃ b ∈ brs, Br V D F c classes inG w.s.next w1 b r := q.right
     have sc : ∀ r ∈ rs, ∀ v, r.2.has v = true → v ∈ scopeE (.union brs) := fun r hr v hv => by
       obtain ⟨b, hb, k⟩ := of r hr
       rw [es, mem_patU_scope]; exact ⟨b, hb, by rw [patG_scope']; exact k.scope v hv⟩
@@ -286,11 +273,11 @@ theorem union_sem {n : Nat} (hD : DefEq V D F) (ih : AloneSem env V D F c classe
       | succ m =>
         simp only [evElt, Nat.add_le_add_iff_right] at hm
         have hF1 := le2.grows.defs.trans hF
-        have q' : All2 (Br V D F c classes w.s.next w1) ((fuels brs m).map (·.1)) rs := by rw [fuels_fst]; exact q
-        have hb := ((All2.mapL _ q').impMem fun p r hp (b : Br V D F c classes w.s.next w1 p.1 r) => b.sem hF1 s hs p.2 (fuels_ok brs m hm p hp)).flip
-        have := UShape.sem hD hs h1 h2 le2 g1 (fun r hr => (of r hr).elim fun _ k => k.2.gr) (fun r hr v f hv l => hc v (sc r hr v hv) f l) sh hF (hG.le le1)
-          (WrapS.id hs) (fun _ => ⟨rfl, fun _ _ => rfl⟩)
-          (All2.mapR (fun (p : List Elt × Nat) => fun _ : Sol => evalGroup p.2 c (Metastrudel.Frontend.triples V s classes) p.1) (hb.imp fun _ _ k _ _ => k))
+        have q' : All2 (Br V D F c classes inG w.s.next w1) ((fuels brs m).map (·.1)) rs := by rw [fuels_fst]; exact q
+        have hb := ((All2.mapL _ q').impMem fun p r hp (b : Br V D F c classes inG w.s.next w1 p.1 r) => b.sem hF1 s hs p.2 (fuels_ok brs m hm p hp)).flip
+        have := UShape.sem hD hs.ctx h1 h2 le2 g1 (fun r hr => (of r hr).elim fun _ k => k.2.gr) (fun r hr v f hv l => hc v (sc r hr v hv) f l) sh hF (hG.le le1)
+          (WrapS.id hs.ctx) (fun _ => ⟨rfl, fun _ _ => rfl⟩)
+          (All2.mapR (fun (p : List Elt × Nat) => fun _ : Sol => evalGroup p.2 c (Metastrudel.Frontend.triples V s classes) p.1) (hb.imp fun _ _ k _ _ => GS.inS hs.ctx k))
           (fun r hr => (of r hr).elim fun _ k => Sep.later hw h1 le1 g.eo (fun _ h => g.uses hw h) (Nat.le_refl _) k.2.gr k.2.low)
         simp only [evalElt]
         rw [evalGroups_eq brs m hm, ← joinD_const]

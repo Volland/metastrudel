@@ -276,14 +276,54 @@ theorem mem_startWith (c : Goal) (gs : List Goal) : c ∈ startWith c gs := by
   · rename_i h; simpa using h
   · simp
 
-theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP feQ : FEnv} {left N : Nat} {newVs scope : List String}
+/-- A run together with the state it ends in. -/
+theorem Run.exact {α : Type} {w : W} {m : TM α} {Q : W → α → Prop} (h : Run env w m Q) :
+    Run env w m fun w1 a => Q w1 a ∧ ((m.run env).run w.s) = (a, w1.s) := by
+  obtain ⟨U, Sg, h1, h2, h3⟩ := h; exact ⟨U, Sg, h1, h2, h3, rfl⟩
+
+/-- What another reading of an exact run says of its result. -/
+theorem Run.at_ {α : Type} {w : W} {m : TM α} {Q : W → α → Prop} (h : Run env w m Q) {a : α} {t : TS} (e : ((m.run env).run w.s) = (a, t)) :
+    ∃ w1 : W, w1.s = t ∧ w1.Ok ∧ W.Le w w1 ∧ Q w1 a := by
+  obtain ⟨U, Sg, h1, h2, h3⟩ := h
+  rw [e] at h1 h2 h3
+  exact ⟨_, rfl, h1, h2, h3⟩
+
+theorem Run.newDefIs {w : W} (hw : w.Ok) (σ : Sig) (hσ : σ.Wf) (cs : List (List QTerm × List Goal)) (n : Nat)
+    (h : ∀ c ∈ cs, ClauseG w.sig σ c.1 c.2) : Run env w (Sparql.newDef cs n) fun w1 j => Def w1 j σ ∧ w1.s.defs[j]? = some ⟨cs, n⟩ := by
+  obtain ⟨U, Sg, h1, h2, h3⟩ := Run.newDef (env := env) hw σ hσ cs n h
+  exact ⟨U, Sg, h1, h2, h3, by show (w.s.defs.push ⟨cs, n⟩)[w.s.defs.size]? = _; simp⟩
+
+theorem defs_grow {w w' : W} (h : W.Le w w') {j : Nat} {d : PDef} (e : w.s.defs[j]? = some d) : w'.s.defs[j]? = some d := by
+  obtain ⟨l, hl⟩ := h.grows.defs
+  rw [← Array.getElem?_toList] at e ⊢
+  rw [← hl, List.getElem?_append_left (List.getElem?_eq_some_iff.mp e).1]; exact e
+
+theorem newZ_le {w1 w2 : W} (le : W.Le w1 w2) {feQ : FEnv} (hf : FeOk w1 feQ) (bi : Nat) (d : List String) :
+    d.flatMap (newZ w2.s bi feQ) = d.flatMap (newZ w1.s bi feQ) := by
+  congr 1; funext v
+  unfold newZ
+  cases l : List.lookup v feQ with
+  | none => rfl
+  | some f => obtain ⟨x, n, _⟩ := hf.look l; rw [n.val, (n.le le).val]
+
+/-- What `optionalCore` builds from the goals `qg` of the part: a definition that a row has a match,
+and one with a clause for a match and a clause for none. -/
+def OptShape (w w4 : W) (fe feQ : FEnv) (acc qg : List Goal) (sArgs : List QTerm) (left : Nat) (newVs : List String) (r : List Goal × FEnv) : Prop :=
+  ∃ (bi ex opt n1 n2 : Nat) (nZ : List QTerm), w.s.next ≤ bi ∧ nm w4.s bi = none ∧ nZ = (newVs.flatMap (newZ w4.s bi feQ)).map (·.2) ∧
+    w4.s.defs[ex]? = some ⟨[(sArgs, orderGoals qg)], n1⟩ ∧
+    w4.s.defs[opt]? = some ⟨[(sArgs ++ [tt] ++ nZ, orderGoals qg),
+      (sArgs ++ [ff] ++ nZ.map (fun _ => ff), [callDef left sArgs, .not [callDef ex sArgs]])], n2⟩ ∧
+    r = (acc ++ [callDef opt (sArgs ++ [.var bi] ++ nZ)], fe ++ newVs.flatMap (newF bi feQ))
+
+theorem optionalCore_shape {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP feQ : FEnv} {left N : Nat} {newVs scope : List String}
     (g : GI w pre acc fe) (hP : FeOk w feP) (hPe : ∀ v f, List.lookup v feP = some f → List.lookup v fe = some f)
     (d : Def w left ((pairs w.s feP).map (·.1)))
     (r : GR w [] qg feQ) (hl : callDef left ((pairs w.s feP).map (·.2)) ∈ qg) (hk : Keep feP feQ)
     (hv : newVs.Nodup) (hn : ∀ v ∈ newVs, fe.has v = false) (hs : ∀ v ∈ newVs, v ∈ scope)
     (lo : ∀ v b, List.lookup v fe = some (.var b) → b < N)
     (hi : ∀ v ∈ newVs, ∀ b, List.lookup v feQ = some (.var b) → N ≤ b) (hN : N ≤ w.s.next) {w0 : W} (h0 : w0.s.next ≤ N) :
-    Run env w (optionalCore fe acc ((pairs w.s feP).map (·.2)) left newVs qg feQ) fun w1 q => EP w0 w1 pre fe [] scope q := by
+    Run env w (optionalCore fe acc ((pairs w.s feP).map (·.2)) left newVs qg feQ) fun w1 q => EP w0 w1 pre fe [] scope q ∧
+      OptShape w w1 fe feQ acc qg ((pairs w.s feP).map (·.2)) left newVs q := by
   unfold optionalCore
   refine Run.bind (Run.fresh hw .flag) fun w1 bi h1 le1 fb => ?_
   dsimp only
@@ -328,13 +368,14 @@ theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP 
       ∀ l t, (Pos.flag l, t) ∈ extra → ∀ v, List.lookup v feP ≠ some (.var l) := fun extra h l t hm v e => by
     have := ltP v l e; have := h l t hm; omega
   -- `ex`
-  refine Run.bind (Run.newDef h2 _ (pairs_fits hP2 hP2.self).wf _ _ fun c hc => ?_) fun w3 ex h3 le3 dx => ?_
+  refine Run.bind (Run.newDefIs h2 _ (pairs_fits hP2 hP2.self).wf _ _ fun c hc => ?_) fun w3 ex h3 le3 dx' => ?_
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; subst hc
     dsimp only
     rw [← hsA]
     refine ClauseG.of (kap w2 feQ) _ (fun z hz => ?_) onQ.order
     have := pairs_head h2 hP2 hk covQ (extra := []) (by simp) z hz
     rwa [List.append_nil] at this
+  obtain ⟨dx, exIs⟩ := dx'
   have le03 := le02.trans le3
   have hP3 := hP2.le h2 h3 le3
   have r3 := r2.le h2 h3 le3
@@ -376,7 +417,7 @@ theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP 
     · cases e; exact bN
     · obtain ⟨⟨k, u⟩, hz, e⟩ := List.mem_map.mp hm
       cases e; exact (zflag _ _ hz).2.1
-  refine Run.bind (Run.newDef h3 (zs.map (·.1)) (fit w3 h3 (W.Le.refl _)).wf _ _ fun c hc => ?_) fun w4 opt h4 le4 dopt => Run.pure h4 _ ?_
+  refine Run.bind (Run.newDefIs h3 (zs.map (·.1)) (fit w3 h3 (W.Le.refl _)).wf _ _ fun c hc => ?_) fun w4 opt h4 le4 dopt' => Run.pure h4 _ ?_
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl
     · -- the part has a match
@@ -441,7 +482,8 @@ theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP 
         refine ⟨_, _, rfl, ?_⟩
         rw [← hsA3]
         exact callG_def dx3 (pairs_args h3 hP3 (Ext.refl _).keep _ fun _ hx => Or.inl hx)
-  · have le04 := le03.trans le4
+  · obtain ⟨dopt, optIs⟩ := dopt'
+    have le04 := le03.trans le4
     have g4 := g3.le h3 h4 le4
     have r4 := r3.le h3 h4 le4
     have fb4 := fb3.le h3 h4 le4
@@ -468,6 +510,8 @@ theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP 
         split at h
         · rename_i hm; exact Or.inr ⟨rfl, hm, h⟩
         · cases h
+    refine ⟨?_, bi, ex, opt, _, _, nZ.map (·.2), fb.2, fb4.un, by rw [newZ_le (le3.trans le4) r2.eo, hnZ],
+      defs_grow le4 exIs, by rw [List.map_map]; exact optIs, rfl⟩
     rw [ez]
     exact {
       gi := g4.call h4 (Ext.append _ _) hout (fit w4 h4 le4) dopt fun v b h => by
@@ -498,5 +542,15 @@ theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP 
         · rcases lookup_newF' h with ⟨b', l, e⟩ | ⟨_, e⟩
           · cases e; exact Nat.le_trans h0 (hi v hv' _ l)
           · cases e; exact Nat.le_trans h0 bN }
+
+theorem optionalCore_guard {w : W} (hw : w.Ok) {pre acc qg : List Goal} {fe feP feQ : FEnv} {left N : Nat} {newVs scope : List String}
+    (g : GI w pre acc fe) (hP : FeOk w feP) (hPe : ∀ v f, List.lookup v feP = some f → List.lookup v fe = some f)
+    (d : Def w left ((pairs w.s feP).map (·.1)))
+    (r : GR w [] qg feQ) (hl : callDef left ((pairs w.s feP).map (·.2)) ∈ qg) (hk : Keep feP feQ)
+    (hv : newVs.Nodup) (hn : ∀ v ∈ newVs, fe.has v = false) (hs : ∀ v ∈ newVs, v ∈ scope)
+    (lo : ∀ v b, List.lookup v fe = some (.var b) → b < N)
+    (hi : ∀ v ∈ newVs, ∀ b, List.lookup v feQ = some (.var b) → N ≤ b) (hN : N ≤ w.s.next) {w0 : W} (h0 : w0.s.next ≤ N) :
+    Run env w (optionalCore fe acc ((pairs w.s feP).map (·.2)) left newVs qg feQ) fun w1 q => EP w0 w1 pre fe [] scope q :=
+  (optionalCore_shape hw g hP hPe d r hl hk hv hn hs lo hi hN h0).post fun _ _ _ _ h => h.1
 
 end Metastrudel.Frontend.Sparql

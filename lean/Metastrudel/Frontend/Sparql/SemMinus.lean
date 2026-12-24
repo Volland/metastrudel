@@ -133,8 +133,8 @@ theorem defs_look {w : W} {j : Nat} {d : PDef} (hF : w.s.defs.toList <+: F) (h :
 theorem minus_sem {n : Nat} (hD : DefEq V D F) (ih : AloneSem env V D F c classes n) {w : W} (hw : w.Ok) {g : List Elt} {sp : Span} {M : List String} {inG : Bool}
     (hn : needG g ≤ n) (ho : (∀ v ∈ (patG g).allVars, v ∉ M) ∧ AbsOk M (patG g)) (nm : NmG env.nt classes inG g) {acc : List Goal} {fe : FEnv}
     (gi : GI w [] acc fe) (hM : FlagsIn fe M) :
-    Run env w (trElt (n + 1) fe acc (.minus g sp)) (ES V D F c classes w fe acc (.minus g sp)) := by
-  refine (elt_minus_shape (X := fun _ w2 q => w2.s.defs.toList <+: F → ∀ sc, isContextB V sc = true → ∀ m, evL g + 1 ≤ m →
+    Run env w (trElt (n + 1) fe acc (.minus g sp)) (ES V D F c classes inG w fe acc (.minus g sp)) := by
+  refine (elt_minus_shape (X := fun _ w2 q => w2.s.defs.toList <+: F → ∀ sc, ScOk V c classes inG sc → ∀ m, evL g + 1 ≤ m →
       GS V D sc w2 q.1 q.2 (evalGroup m c (Metastrudel.Frontend.triples V sc classes) g)) hw (fun w1 h1 _ => ih w1 g M inG h1 hn ho.2 nm) ho.1 gi hM).post
     fun w4 r h4 le4 ⟨ep, sh⟩ => ⟨ep, fun hF sc hs G hG m hm => ?_⟩
   cases m with
@@ -191,7 +191,7 @@ theorem minus_sem {n : Nat} (hD : DefEq V D F) (ih : AloneSem env V D F c classe
     obtain ⟨n', hd⟩ := md.def_
     have aArg : ∀ t ∈ args, Arg t := fun t ht => by
       rw [md.args_] at ht; obtain ⟨_, _, rfl⟩ := List.mem_map.mp ht; trivial
-    rw [callDef_sat hD hs (defs_look hF hd) aArg (by simpa using aArg)]
+    rw [callDef_sat hD hs.ctx (defs_look hF hd) aArg (by simpa using aArg)]
     simp only [List.mem_singleton, exists_eq_left]
     have row : ∀ {ρ' ν}, Rep w2 feQ ρ' ν → (args.map (tval ρ') = args.map (tval ρ) ↔ ∀ v ∈ minusVars s feQ y, hold ν v = hold μ v) := by
       intro ρ' ν r'

@@ -112,11 +112,6 @@ theorem defs_le {w w' : W} (h : W.Le w w') {j : Nat} {d : PDef} (hj : w.s.defs[j
   obtain ⟨t, e⟩ := h.grows.defs
   rw [← e, List.getElem?_append_left (List.getElem?_eq_some_iff.mp hj).1]; exact hj
 
-theorem Run.newDefIs {w : W} (hw : w.Ok) (σ : Sig) (hσ : σ.Wf) (cs : List (List QTerm × List Goal)) (n : Nat)
-    (h : ∀ c ∈ cs, ClauseG w.sig σ c.1 c.2) : Run env w (Sparql.newDef cs n) fun w1 j => Def w1 j σ ∧ w1.s.defs[j]? = some ⟨cs, n⟩ := by
-  obtain ⟨U, Sg, h1, h2, h3⟩ := Run.newDef (env := env) hw σ hσ cs n h
-  exact ⟨U, Sg, h1, h2, h3, by show (w.s.defs.push ⟨cs, n⟩)[w.s.defs.size]? = _; simp⟩
-
 theorem Run.withFreshNew {w : W} (hw : w.Ok) (fe : FEnv) : Run env w (Sparql.withFresh fe) fun w1 ps => FreshOf w1 fe ps ∧ ∀ p ∈ ps, w.s.next ≤ p.2.1 := by
   unfold Sparql.withFresh
   have := Run.mapM (env := env) (fun (p : String × QTerm) => (do return (p.1, (← Sparql.fresh), p.2) : TM (String × Nat × QTerm)))

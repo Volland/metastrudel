@@ -29,11 +29,6 @@ def TripleOk (nt : Query.NameTable) (classes : List Id) (s : Node) (vb : Verb) (
 
 variable {env : Sparql.Env}
 
-/-- A run together with the state it ends in. -/
-theorem Run.exact {α : Type} {w : W} {m : TM α} {Q : W → α → Prop} (h : Run env w m Q) :
-    Run env w m fun w1 a => Q w1 a ∧ ((m.run env).run w.s) = (a, w1.s) := by
-  obtain ⟨U, Sg, h1, h2, h3⟩ := h; exact ⟨U, Sg, h1, h2, h3, rfl⟩
-
 theorem trPath_names (env : Sparql.Env) : ∀ (p : Path) (a b : QTerm) (st : TS), (((trPath p a b).run env).run st).2.vars = st.vars
   | .iri n _, a, b, st => by
     simp only [trPath, run_bind, run_pure, iriId]

@@ -143,7 +143,7 @@ theorem UShape.sem (hD : DefEq V D F) (hs : isContextB V s = true) (hw : w.Ok) (
     {wrap : List Goal → List Goal} {d : Bool} {L : UL} {flagged : List String} {cls : List (List QTerm × List Goal)} {j n : Nat} {q : List Goal × FEnv}
     (u : UShape w w4 wrap fe acc rs d L flagged cls j n q) (hF : w4.s.defs.toList <+: F) {G : List Sol} (ha : GS V D s w acc fe G)
     {sc : Sol → Scope} (hwr : WrapS V D s w fe G wrap sc) (hid : d = false → wrap = id ∧ ∀ μ ∈ G, sc μ = s)
-    {Ts : List (Sol → List Sol)} (hb : All2 (fun r t => ∀ μ ∈ G, GS V D (sc μ) w r.1 r.2 (t μ)) rs Ts)
+    {Ts : List (Sol → List Sol)} (hb : All2 (fun r t => ∀ μ ∈ G, InS V D (sc μ) w r.1 r.2 (t μ)) rs Ts)
     (hsep : ∀ r ∈ rs, Sep w acc fe r.1 r.2) :
     GS V D s w4 q.1 q.2 (joinD G fun μ => Ts.flatMap fun t => t μ) := by
   have look : ∀ {j : Nat} {d : PDef}, w4.s.defs[j]? = some d → F[j]? = some d := fun {j d} h => by
@@ -152,17 +152,17 @@ theorem UShape.sem (hD : DefEq V D F) (hs : isContextB V s = true) (hw : w.Ok) (
     rw [← e, List.getElem?_append_left (List.getElem?_eq_some_iff.mp h).1]; exact h
   have hf4 := g.eo.le hw hw4 le
   have ha4 := ha.le le
-  have hwr4 : WrapS V D s w4 fe G wrap sc := fun μ hm => ⟨(hwr μ hm).1, fun ρ r => (hwr μ hm).2 ρ (by
+  have hwr4 : WrapS V D s w4 fe G wrap sc := fun μ hm ρ r => hwr μ hm ρ (by
     refine ⟨r.out, fun v f l => ?_⟩
     obtain ⟨x, n, k⟩ := r.ent v f l
-    exact ⟨x, n.old' le g.eo (has_iff.mpr ⟨_, l⟩), k⟩)⟩
+    exact ⟨x, n.old' le g.eo (has_iff.mpr ⟨_, l⟩), k⟩)
   have below : ∀ x, Uses w4 acc fe x → x < w.s.next := fun x h => (g.uses hw (h.old le g.eo)).1
   -- what a branch says about its solutions
   have member : ∀ {μ ν}, μ ∈ G → ν ∈ (Ts.flatMap fun t => t μ) → ∃ r ∈ rs, ∃ T, ν ∈ T ∧ GS V D (sc μ) w r.1 r.2 T := by
     intro μ ν hm hν
     obtain ⟨t, ht, hν⟩ := List.mem_flatMap.mp hν
     obtain ⟨r, hr, k⟩ := hb.right t ht
-    exact ⟨r, hr, _, hν, k μ hm⟩
+    exact ⟨r, hr, _, hν, ((k μ hm).of hν).2⟩
   have outL : ∀ {μ ν}, μ ∈ G → ν ∈ (Ts.flatMap fun t => t μ) → ∀ v, (d = true → fe.has v = false) → (ulEnv L).has v = false → at_ ν v = none := by
     intro μ ν hm hν v h1 h2
     obtain ⟨r, hr, T, hν, k⟩ := member hm hν
@@ -208,6 +208,7 @@ theorem UShape.sem (hD : DefEq V D F) (hs : isContextB V s = true) (hw : w.Ok) (
         refine (Rows.all (M := fun t m => m ∈ t μ) (zipped.imp fun cs t ⟨r, hr, c, k⟩ => ?_)).congr fun m => by simp only [List.mem_flatMap]
         have k := (k μ hm).le le
         rw [hsc μ hm] at k
+        have k := k.1 hs
         rcases c with ⟨_, rfl⟩ | ⟨e, _⟩
         · simp only [hd, Bool.false_eq_true, ite_false, List.map_nil, List.nil_append]
           exact Rows.alone k hu fun e he ho => has_iff.mpr ⟨_, u.unf e he ho r hr⟩
@@ -220,7 +221,7 @@ theorem UShape.sem (hD : DefEq V D F) (hs : isContextB V s = true) (hw : w.Ok) (
     have eq : q.1 = acc ++ id [callDef j ((pairs w4.s (ulEnv L)).map (·.2))] := by
       rw [u.goals, pL]; simp [hd]
     rw [eq, u.env]
-    refine GS.join ha4 (WrapS.id hs) call (fun x h1 h2 => ?_) ⟨fun v h1 h2 => ?_, fun v f l => ?_, fun v h => ?_⟩
+    refine GS.join ha4 (WrapS.id hs) (fun μ hm => (call μ hm).inS hs) (fun x h1 h2 => ?_) ⟨fun v h1 h2 => ?_, fun v f l => ?_, fun v h => ?_⟩
     · have lt := below x h1
       have : (∃ v, Named w4 v x ∧ (ulEnv L).has v = true) ∨ ∃ e ∈ L, e.2.2 = some x := by
         rcases h2 with h2 | h2 | ⟨v, l⟩
@@ -285,7 +286,7 @@ theorem UShape.sem (hD : DefEq V D F) (hs : isContextB V s = true) (hw : w.Ok) (
       have each : All2 (fun cs t => Rows V D s (fe ++ ulEnv L) cs (· ∈ joinD G t)) css Ts := by
         refine (hcss.zip hb).imp fun cs t h => ?_
         obtain ⟨r, hr, c, k⟩ := h
-        have hb4 : ∀ μ ∈ G, GS V D (sc μ) w4 r.1 r.2 (t μ) := fun μ hm => (k μ hm).le le
+        have hb4 : ∀ μ ∈ G, InS V D (sc μ) w4 r.1 r.2 (t μ) := fun μ hm => (k μ hm).le le
         have hr4 := (gr r hr).eo.le hw hw4 le
         have sep := (hsep r hr).le le g.eo (gr r hr).eo
         have unf : ∀ e ∈ L, e.2.2 = none → r.2.has e.1 = true := fun e he ho => has_iff.mpr ⟨_, u.unf e he ho r hr⟩

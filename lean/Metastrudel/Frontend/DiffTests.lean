@@ -120,6 +120,15 @@ def sparqlQueries : List String := [
 -- @tg: verifies:: [[openspec:frontends#SPARQL semantic preservation]] {level: differential}
 #guard sparqlQueries.all sparqlAgrees
 
+/-- The reference's fuel grows with the query: a group of 5000 patterns has the rows of one. -/
+def longGroupKept : Bool :=
+  match Sparql.check env "SELECT ?x WHERE { ?x a ms:Person }" with
+  | .ok q => sparqlRef { q with where_ := (List.replicate 5000 q.where_).flatten } [person] == sparqlRef q [person] &&
+      (sparqlRef q [person]).length == 3
+  | .error _ => false
+
+#guard longGroupKept
+
 /-! ## Nested groups, with named graphs -/
 
 /-- The view with two Contexts, each with its own Links. -/

@@ -480,16 +480,33 @@ theorem GI.left {w : W} (hw : w.Ok) {feP : FEnv} (hP : FeOk w feP) {left : Nat} 
 theorem needG_sub {g g' : List Elt} (h : ∀ e ∈ g', e ∈ g) : needG g' ≤ needG g :=
   needG_bound (needG_pos g) _ fun e he => needG_mem (h e he)
 
-theorem elt_optional {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List Elt} {sp : Span} {M : List String}
+/-- What the translator builds for an optional part: the rows on the left (`left`), the patterns alone
+(`r`), their join with the left (`jg`, `feJ`), the filters over it (`qg`, `feQ`) and `OptShape`. -/
+def OptionalShape (env : Sparql.Env) (n : Nat) (w : W) (fe : FEnv) (g : List Elt) (M : List String) (acc : List Goal) (w6 : W) (q : List Goal × FEnv) : Prop :=
+  ∃ (w2 w3 w4 w5 : W) (left k : Nat) (r : List Goal × FEnv) (jg : List Goal) (feJ : FEnv) (qg : List Goal) (feQ : FEnv),
+    (w2.Ok ∧ w3.Ok ∧ w4.Ok ∧ w5.Ok) ∧ (W.Le w w2 ∧ W.Le w2 w3 ∧ W.Le w3 w4 ∧ W.Le w4 w5 ∧ W.Le w5 w6) ∧
+    w2.s.defs[left]? = some ⟨[((pairs w2.s (fe.pick (sharedVars fe g))).map (·.2), orderGoals acc)], k⟩ ∧
+    GI w2 [] [callDef left ((pairs w2.s (fe.pick (sharedVars fe g))).map (·.2))] (fe.pick (sharedVars fe g)) ∧
+    (((trElts n [] [] (g.filter (!·.isFilter))).run env).run w2.s) = (r, w3.s) ∧
+    TP w2 w3 [] (g.flatMap certE) (g.flatMap scopeE) r ∧
+    (((joinLeft (fe.pick (sharedVars fe g)) (callDef left ((pairs w2.s (fe.pick (sharedVars fe g))).map (·.2))) r).run env).run w3.s) = ((jg, feJ), w4.s) ∧
+    EP w2 w4 [] (fe.pick (sharedVars fe g)) (g.flatMap certE) (g.flatMap scopeE) (jg, feJ) ∧ FlagsIn feJ (maybeSeq M g) ∧
+    (((trElts n feJ jg (g.filter (·.isFilter))).run env).run w4.s) = ((qg, feQ), w5.s) ∧ FeOk w5 feQ ∧
+    (∀ v ∈ ((inScope (patG g)).eraseDups).filter (fun v => !fe.has v), ∀ b, List.lookup v feQ = some (.var b) → w2.s.next ≤ b) ∧
+    OptShape w5 w6 fe feQ acc (startWith (callDef left ((pairs w5.s (fe.pick (sharedVars fe g))).map (·.2))) qg)
+      ((pairs w5.s (fe.pick (sharedVars fe g))).map (·.2)) left (((inScope (patG g)).eraseDups).filter fun v => !fe.has v) q
+
+theorem elt_optional_shape {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List Elt} {sp : Span} {M : List String}
     (hn : needG g ≤ n) (ho : AbsOk M (patG g)) {acc : List Goal} {fe : FEnv} (gi : GI w [] acc fe)
     (hc : Clear fe (scopeE (.optional g sp))) (hM : FlagsIn fe M) :
     Run env w (trElt (n + 1) fe acc (.optional g sp)) fun w1 r =>
-      EP w w1 [] fe (certE (.optional g sp)) (scopeE (.optional g sp)) r := by
+      EP w w1 [] fe (certE (.optional g sp)) (scopeE (.optional g sp)) r ∧ OptionalShape env n w fe g M acc w1 r := by
   have hf := gi.eo
   have ec : certE (.optional g sp) = [] := by simp [certE, patElt, Pat.certain]
   have es : scopeE (.optional g sp) = inScope (patG g) := by simp [scopeE, patElt, inScope, patG]
   rw [ec]
   rw [es] at hc ⊢
+  unfold OptionalShape
   simp only [trElt]
   generalize hs : sharedVars fe g = s
   have sF : ∀ v ∈ s, fe.has v = true := fun v hv => by rw [← hs, sharedVars_mem] at hv; exact hv.1
@@ -506,16 +523,16 @@ theorem elt_optional {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List 
   have ep1 := pairs_le le1 hP
   have fit : Fits w1 fe (pairs w1.s (fe.pick s)) := pairs_fits hP1 fun p hp => hPe _ _ (hP.self p hp)
   rw [← ep1]
-  refine Run.bind (Run.newDef h1 _ fit.wf _ _ fun c hcm => ?_) fun w2 left h2 le2 dl => ?_
+  refine Run.bind (Run.newDefIs h1 _ fit.wf _ _ fun c hcm => ?_) fun w2 left h2 le2 ⟨dl, dis⟩ => ?_
   · rw [List.mem_singleton] at hcm; subst hcm; exact g1.closeNil h1 fit
   have hP2 := hP1.le h1 h2 le2
   have ep2 := pairs_le le2 hP1
-  rw [← ep2] at dl ⊢
+  rw [← ep2] at dl dis ⊢
   obtain ⟨o1, o2⟩ := split_ok ho
   have cP : Clear (fe.pick s) (g.flatMap scopeE) := fun v hv f l => hc v (by rw [patG_scope']; exact hv) f (hPe v f l)
-  refine Run.bind (ih.alone h2 (Nat.le_trans (needG_sub fun e he => (List.mem_filter.mp he).1) hn) o1) fun w3 r h3 le3 t => ?_
+  refine Run.bind (ih.alone h2 (Nat.le_trans (needG_sub fun e he => (List.mem_filter.mp he).1) hn) o1).exact fun w3 r h3 le3 ⟨t, x3⟩ => ?_
   rw [flatMap_pats _ (fun e h => (scope_filter e h).1), flatMap_pats _ (fun e h => (scope_filter e h).2)] at t
-  refine Run.bind (joinLeft_guard h3 le3.grows.next ((GI.left h2 hP2 dl).le h2 h3 le3) t cP) fun w4 jq h4 le4 u => ?_
+  refine Run.bind (joinLeft_guard h3 le3.grows.next ((GI.left h2 hP2 dl).le h2 h3 le3) t cP).exact fun w4 jq h4 le4 ⟨u, x4⟩ => ?_
   obtain ⟨jg, feJ⟩ := jq
   dsimp only
   have mJ : FlagsIn feJ (maybeSeq M g) := fun v b l => by
@@ -525,7 +542,7 @@ theorem elt_optional {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List 
     have := u.ext v f l0; dsimp only at this; rw [l] at this; cases this
     exact hM v b (hPe v _ l0)
   refine Run.bind (ih w4 feJ jg (g.filter (·.isFilter)) (maybeSeq M g) h4 (Nat.le_trans (needG_sub fun e he => (List.mem_filter.mp he).1) hn)
-    u.gi mJ o2) fun w5 q h5 le5 t' => ?_
+    u.gi mJ o2).exact fun w5 q h5 le5 ⟨t', x5⟩ => ?_
   obtain ⟨qg, feQ⟩ := q
   dsimp only
   have le25 := (le3.trans le4).trans le5
@@ -540,14 +557,19 @@ theorem elt_optional {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List 
     rcases hP.flag l with rfl | ⟨b, rfl⟩
     · exact has_iff.mpr ⟨_, kQ.tt v l⟩
     · obtain ⟨b', l'⟩ := kQ.fl v b l; exact has_iff.mpr ⟨_, l'⟩
-  refine optionalCore_guard (N := w2.s.next) h5 (gi.le hw h5 (le12.trans le25)) hP5 hPe d5 (GR.startWith h5 hP5 kQ eQ d5 t'.gr)
+  have hi : ∀ v ∈ ((inScope (patG g)).eraseDups).filter (fun v => !fe.has v), ∀ b, List.lookup v feQ = some (.var b) → w2.s.next ≤ b := ?_
+  refine (optionalCore_shape (N := w2.s.next) h5 (gi.le hw h5 (le12.trans le25)) hP5 hPe d5 (GR.startWith h5 hP5 kQ eQ d5 t'.gr)
     (mem_startWith _ _) kQ ((eraseDups_nodup _ _ (Nat.le_refl _)).filter _)
     (fun v hv => by simpa using (List.mem_filter.mp hv).2) (fun v hv => List.mem_eraseDups.mp (List.mem_filter.mp hv).1) (fun v b l => ?_)
-    (fun v hv b l => ?_) le25.grows.next le12.grows.next
+    hi le25.grows.next le12.grows.next).post fun w6 q h6 le6 ⟨ep, sh⟩ => ⟨ep, ?_⟩
   · obtain ⟨_, _, e | ⟨b', e, k⟩⟩ := hf.look l
     · simp [tt] at e
     · cases e; exact Nat.lt_of_lt_of_le k.lt le12.grows.next
-  · rcases t'.lo v b l with l' | h
+  · rw [ep5] at sh
+    exact ⟨w2, w3, w4, w5, left, _, r, jg, feJ, qg, feQ, ⟨h2, h3, h4, h5⟩, ⟨le12, le3, le4, le5, le6⟩, dis, GI.left h2 hP2 dl, x3, t, x4,
+      u, mJ, x5, t'.gr.eo, hi, by rw [ep5]; exact sh⟩
+  · intro v hv b l
+    rcases t'.lo v b l with l' | h
     · refine u.fl v b l' ?_
       cases e : List.lookup v (fe.pick s) with
       | none => rfl
@@ -556,5 +578,12 @@ theorem elt_optional {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List 
         have := hPe v f e
         rw [has_false.mp h] at this; cases this
     · exact Nat.le_trans (le3.trans le4).grows.next h
+
+theorem elt_optional {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {g : List Elt} {sp : Span} {M : List String}
+    (hn : needG g ≤ n) (ho : AbsOk M (patG g)) {acc : List Goal} {fe : FEnv} (gi : GI w [] acc fe)
+    (hc : Clear fe (scopeE (.optional g sp))) (hM : FlagsIn fe M) :
+    Run env w (trElt (n + 1) fe acc (.optional g sp)) fun w1 r =>
+      EP w w1 [] fe (certE (.optional g sp)) (scopeE (.optional g sp)) r :=
+  (elt_optional_shape ih hw hn ho gi hc hM).post fun _ _ _ _ h => h.1
 
 end Metastrudel.Frontend.Sparql

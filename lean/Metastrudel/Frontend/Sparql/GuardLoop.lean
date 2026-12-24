@@ -111,15 +111,16 @@ structure WR (w : W) (fe : FEnv) (e : Elt) (r : List Goal × FEnv) : Prop where
   cert : ∀ v ∈ certE e, List.lookup v r.2 = some tt
   new : ∀ v, r.2.has v = true → fe.has v = true ∨ v ∈ scopeE e
 
-theorem way_guard {n : Nat} (he : ESpec env n) {w : W} (hw : w.Ok) {fe : FEnv} (hf : FeOk w fe) {e : Elt} {mu M : List String}
-    (hn : needElt e ≤ n) (hM : FlagsIn fe M) (ho : EltOk mu M e) {aj : Nat} (d : Def w aj ((pairs w.s fe).map (·.1)))
+/-- A way starts the element from a Call of the goals so far and the tests of the way. -/
+theorem way_start {w : W} (hw : w.Ok) {fe : FEnv} (hf : FeOk w fe) {e : Elt} {M : List String} (hM : FlagsIn fe M) {aj : Nat} (d : Def w aj ((pairs w.s fe).map (·.1)))
     {ps : List (String × Nat × QTerm)} (hp : FreshOf w (maybeBefore fe e) ps) {y : Way} (hy : WayOk ps y) :
-    Run env w (do let a ← envArgsSub y.1 fe
-                  trElt n (wayEnv (maybeBefore fe e) (y.1.map (·.1)) fe) (callDef aj a :: y.2) e)
-      fun w1 r => WR w1 fe e r := by
+    Run env w (envArgsSub y.1 fe) fun w1 a => a = (subPairs w.s y.1 fe).map (·.2) ∧
+      GI w1 [] (callDef aj a :: y.2) (wayEnv (maybeBefore fe e) (y.1.map (·.1)) fe) ∧
+      Clear (wayEnv (maybeBefore fe e) (y.1.map (·.1)) fe) (scopeE e) ∧ FlagsIn (wayEnv (maybeBefore fe e) (y.1.map (·.1)) fe) M ∧
+      ∀ w2 r, EP w1 w2 [] (wayEnv (maybeBefore fe e) (y.1.map (·.1)) fe) (certE e) (scopeE e) r → WR w2 fe e r := by
   obtain ⟨sub, gs⟩ := y
   dsimp only
-  refine Run.bind (Run.envArgsSub hw sub hf) fun w1 a h1 le1 ea => ?_
+  refine (Run.envArgsSub hw sub hf).post fun w1 a h1 le1 ea => ?_
   subst ea
   have hf1 := hf.le hw h1 le1
   have hp1 := hp.le hw h1 le1
@@ -222,8 +223,8 @@ theorem way_guard {n : Nat} (he : ESpec env n) {w : W} (hw : w.Ok) {fe : FEnv} (
     obtain ⟨l1, l2, _⟩ := flT v b l
     have c := (sub_carries d1 l1 n l2).mono (fun _ _ h => h) (sub_left _ gs)
     exact ⟨fun _ => c, Or.inl c⟩
-  refine (he w1 T _ e mu M h1 hn gT (fun v hv f l => ?_) (fun v b l => hM v b (flT v b l).1) ho).post fun w2 r _ _ p =>
-    ⟨p.gi.done, fun v f h l => p.ext v f (keepT v f h l), p.cert, fun v hv => (p.new v hv).imp (fun h => ?_) id⟩
+  refine ⟨rfl, gT, fun v hv f l => ?_, fun v b l => hM v b (flT v b l).1, fun w2 r p =>
+    ⟨p.gi.done, fun v f h l => p.ext v f (keepT v f h l), p.cert, fun v hv => (p.new v hv).imp (fun h => ?_) id⟩⟩
   · rcases fT.flag l with rfl | ⟨b, rfl⟩
     · rfl
     · obtain ⟨l1, _, h⟩ := flT v b l
@@ -237,6 +238,14 @@ theorem way_guard {n : Nat} (he : ESpec env n) {w : W} (hw : w.Ok) {fe : FEnv} (
       | none => rw [h] at l; cases l
       | some f => exact has_iff.mpr ⟨_, h⟩
     · exact has_iff.mpr ⟨_, l⟩
+
+theorem way_guard {n : Nat} (he : ESpec env n) {w : W} (hw : w.Ok) {fe : FEnv} (hf : FeOk w fe) {e : Elt} {mu M : List String}
+    (hn : needElt e ≤ n) (hM : FlagsIn fe M) (ho : EltOk mu M e) {aj : Nat} (d : Def w aj ((pairs w.s fe).map (·.1)))
+    {ps : List (String × Nat × QTerm)} (hp : FreshOf w (maybeBefore fe e) ps) {y : Way} (hy : WayOk ps y) :
+    Run env w (do let a ← envArgsSub y.1 fe
+                  trElt n (wayEnv (maybeBefore fe e) (y.1.map (·.1)) fe) (callDef aj a :: y.2) e)
+      fun w1 r => WR w1 fe e r :=
+  Run.bind (way_start hw hf hM d hp hy) fun w1 _ h1 _ ⟨_, g, cl, fl, k⟩ => (he w1 _ _ e mu M h1 hn g cl fl ho).post fun w2 r _ _ p => k w2 r p
 
 /-! ## The loop over the elements -/
 

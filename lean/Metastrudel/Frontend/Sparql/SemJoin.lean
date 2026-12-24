@@ -115,32 +115,48 @@ theorem mem_joinD {G : List Sol} {T : Sol → List Sol} {m : Sol} :
 
 theorem joinD_const (G T : List Sol) : joinD G (fun _ => T) = joinS G T := rfl
 
-/-- `wrap` evaluates the goals in the scope `sc μ`. -/
+/-- `wrap` evaluates the goals in the scope `sc μ`, and holds of nothing when that is no Context. -/
 def WrapS (V : List Element) (D : Den) (s : Scope) (w : W) (fe : FEnv) (G : List Sol) (wrap : List Goal → List Goal) (sc : Sol → Scope) : Prop :=
-  ∀ μ ∈ G, isContextB V (sc μ) = true ∧ ∀ ρ, Rep w fe ρ μ → ∀ gs, GSatL V D s ρ (wrap gs) ↔ GSatL V D (sc μ) ρ gs
+  ∀ μ ∈ G, ∀ ρ, Rep w fe ρ μ → ∀ gs, GSatL V D s ρ (wrap gs) ↔ isContextB V (sc μ) = true ∧ GSatL V D (sc μ) ρ gs
 
-theorem WrapS.id (hs : isContextB V s = true) {G : List Sol} : WrapS V D s w fe G id fun _ => s := fun _ _ => ⟨hs, fun _ _ _ => Iff.rfl⟩
+theorem WrapS.id (hs : isContextB V s = true) {G : List Sol} : WrapS V D s w fe G id fun _ => s :=
+  fun _ _ _ _ _ => ⟨fun h => ⟨hs, h⟩, fun h => h.2⟩
+
+/-- The solutions of goals in a scope that may be no Context: then there are none. -/
+def InS (V : List Element) (D : Den) (s : Scope) (w : W) (gs : List Goal) (fe : FEnv) (T : List Sol) : Prop :=
+  (isContextB V s = true → GS V D s w gs fe T) ∧ (isContextB V s = false → T = [])
+
+theorem InS.of {gs : List Goal} {T : List Sol} (h : InS V D s w gs fe T) {ν : Sol} (hν : ν ∈ T) : isContextB V s = true ∧ GS V D s w gs fe T := by
+  cases hc : isContextB V s with
+  | true => exact ⟨rfl, h.1 hc⟩
+  | false => rw [h.2 hc] at hν; cases hν
+
+theorem InS.le {w' : W} {gs : List Goal} {T : List Sol} (hl : W.Le w w') (h : InS V D s w gs fe T) : InS V D s w' gs fe T := ⟨fun k => (h.1 k).le hl, h.2⟩
+
+theorem GS.inS {gs : List Goal} {T : List Sol} (hs : isContextB V s = true) (h : GS V D s w gs fe T) : InS V D s w gs fe T :=
+  ⟨fun _ => h, fun k => by rw [hs] at k; cases k⟩
 
 /-- **Goals of two groups in one clause** have the joined solutions. -/
 theorem GS.join {a b : List Goal} {feO : FEnv} {G : List Sol} {T : Sol → List Sol} {wrap : List Goal → List Goal} {sc : Sol → Scope}
-    (ha : GS V D s w a fe G) (hw : WrapS V D s w fe G wrap sc) (hb : ∀ μ ∈ G, GS V D (sc μ) w b fe' (T μ)) (hs : Sep w a fe b fe')
+    (ha : GS V D s w a fe G) (hw : WrapS V D s w fe G wrap sc) (hb : ∀ μ ∈ G, InS V D (sc μ) w b fe' (T μ)) (hs : Sep w a fe b fe')
     (bo : Both fe fe' feO) : GS V D s w (a ++ wrap b) feO (joinD G T) where
   sound := fun ρ hρ => by
     rw [gsatL_append] at hρ
     obtain ⟨μ, hm, r⟩ := ha.sound ρ hρ.1
-    obtain ⟨ν, hn, r'⟩ := (hb μ hm).sound ρ (((hw μ hm).2 ρ r b).mp hρ.2)
+    obtain ⟨k1, k2⟩ := (hw μ hm ρ r b).mp hρ.2
+    obtain ⟨ν, hn, r'⟩ := ((hb μ hm).1 k1).sound ρ k2
     exact ⟨_, mem_joinD.mpr ⟨μ, hm, ν, hn, Rep.compat (ha.func μ hm) bo.sure r r', rfl⟩, r.merge bo r'⟩
   compl := fun m h => by
     obtain ⟨μ, hm, ν, hn, c, rfl⟩ := mem_joinD.mp h
     obtain ⟨ρ, h1, r⟩ := ha.compl μ hm
-    obtain ⟨ρ', h2, r'⟩ := (hb μ hm).compl ν hn
+    obtain ⟨ρ', h2, r'⟩ := ((hb μ hm).of hn).2.compl ν hn
     obtain ⟨τ, t1, t2⟩ := hs.glue r r' fun v e e' =>
       compat_eq (ha.func μ hm) c (r.sure (bo.sure v e e').1) (r'.sure (bo.sure v e e').2)
     have q := r.uses t1
-    exact ⟨τ, (gsatL_append _ _).mpr ⟨h1.uses t1, ((hw μ hm).2 τ q b).mpr (h2.uses t2)⟩, q.merge bo (r'.uses t2)⟩
+    exact ⟨τ, (gsatL_append _ _).mpr ⟨h1.uses t1, (hw μ hm τ q b).mpr ⟨((hb μ hm).of hn).1, h2.uses t2⟩⟩, q.merge bo (r'.uses t2)⟩
   func := fun m h => by
     obtain ⟨μ, hm, ν, hn, _, rfl⟩ := mem_joinD.mp h
-    exact (ha.func μ hm).merge ((hb μ hm).func ν hn)
+    exact (ha.func μ hm).merge (((hb μ hm).of hn).2.func ν hn)
 
 /-- Only membership counts. -/
 theorem GS.mem {gs : List Goal} {G G' : List Sol} (g : GS V D s w gs fe G) (h : ∀ μ, μ ∈ G' ↔ μ ∈ G) : GS V D s w gs fe G' where

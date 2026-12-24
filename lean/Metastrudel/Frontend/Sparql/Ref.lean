@@ -106,7 +106,7 @@ def filtersOf (g : List Elt) : List Sparql.Expr :=
 
 mutual
 /-- A filter under `μ`, three-valued (an error is unknown). All of these recurse on a fuel,
-which `evalFuel` makes far larger than any query within the depth limit needs. -/
+which `evalFuel` makes as large as the query needs. -/
 def evalExpr : Nat → Ctx → List Triple → Sol → Sparql.Expr → Tri
   | 0, _, _, _, _ => .unknown
   | n + 1, c, g, μ, e =>
@@ -173,13 +173,34 @@ def evalGroups : Nat → Ctx → List Triple → List (List Elt) → List Sol
   | n + 1, c, g, gp :: gps => evalGroup n c g gp ++ evalGroups n c g gps
 end
 
-/-- Fuel for the recursion over groups: far above the depth limit of `Limits`. -/
-def evalFuel : Nat := 4096
+mutual
+/-- The fuel the reference evaluator needs for a filter, an element, the elements of a group. -/
+def evE : Sparql.Expr → Nat
+  | .or a b | .and a b => max (evE a) (evE b) + 1
+  | .not e => evE e + 1
+  | .cmp _ _ _ _ | .bound _ _ => 1
+  | .exists _ g _ => evL g + 1
+def evElt : Elt → Nat
+  | .triple _ _ _ => 1
+  | .union gs => evGs gs + 1
+  | .optional g _ | .minus g _ | .graph _ g _ => evL g + 2
+  | .filter e => evE e + 1
+def evL : List Elt → Nat
+  | [] => 1
+  | e :: es => max (evElt e) (evL es) + 1
+def evGs : List (List Elt) → Nat
+  | [] => 0
+  | g :: gs => max (evL g + 1) (evGs gs) + 1
+end
+
+/-- Fuel for the recursion over groups: at least 4096, and as much as the query needs. A group
+takes one unit for each of its elements, so a long query can need more than 4096. -/
+def evalFuel (q : Sparql.Query) : Nat := max 4096 (evL q.where_ + 1)
 
 -- @tg: implements:: [[openspec:frontends#Reference evaluators]]
 /-- The solutions of the query's pattern over the default graph, before projection and
 modifiers (`Sparql.Ref.evalUnmodified`, design D7). -/
-def evalUnmodified (c : Ctx) (q : Sparql.Query) : List Sol := evalGroup evalFuel c c.ds.default q.where_
+def evalUnmodified (c : Ctx) (q : Sparql.Query) : List Sol := evalGroup (evalFuel q) c c.ds.default q.where_
 
 /-- The rows: each solution restricted to the projected variables, in order. -/
 def evalRows (c : Ctx) (q : Sparql.Query) : List ResultRow :=

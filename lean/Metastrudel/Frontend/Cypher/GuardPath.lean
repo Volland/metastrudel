@@ -347,7 +347,7 @@ theorem expr_guard (fe : FEnv) : ∀ (e : Expr) {w : W}, w.Ok → (∀ p ∈ exp
       refine ClauseG.real (kap w2 (addCertain fe (pathNames' p))) (fun t ht => ?_) (On.order ((q2.1.append (uniqueness_guard _ q2.2.1)).any _))
       obtain ⟨v, x, rfl, n, hv, _⟩ := ofA t ht
       exact ⟨by simp [ff], Or.inl (kap_tt h2 n (look v hv))⟩
-    · refine Run.bind (Run.atom h3 d fun t ht => ?_) fun w4 a h4 _ ha => Run.pure h4 _ ha
+    · refine Run.bind (Run.atom h3 d fun t ht => ?_) fun w4 a h4 _ ha => Run.pure h4 _ ha.1
       obtain ⟨v, x, rfl, n, _, l⟩ := ofA t ht
       exact ⟨v, x, rfl, n.le le3, l⟩
 

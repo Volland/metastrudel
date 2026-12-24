@@ -16,12 +16,13 @@ variable {env : Env}
 /-- A new atom for a Call over variables that are always bound. -/
 theorem Run.atom {w : W} (hw : w.Ok) {fe : FEnv} {k : Nat} {args : List QTerm} (d : Def w k ((realZs args).map (·.1))) (h : Sure w fe args) :
     Run env w (modifyGet fun st : TS => (st.atoms.size, { st with atoms := st.atoms.push (callDef k args) }) : TM Nat)
-      fun w1 j => AtomG w1 fe j := by
+      fun w1 j => AtomG w1 fe j ∧ w1.s.atoms[j]? = some (callDef k args) := by
   refine ⟨w.U, w.Sg, ⟨hw.tab, hw.bnd, hw.inj, hw.defs⟩, ⟨⟨List.prefix_refl _, Nat.le_refl _, ?_, List.prefix_refl _, id⟩,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ h _ => h⟩, k, args, ?_, d, h⟩
+    fun _ _ => rfl, fun _ _ => rfl, fun _ _ h _ => h⟩, ⟨k, args, ?_, d, h⟩, ?_⟩
   · show w.s.atoms.toList <+: (w.s.atoms.push _).toList
     simp
-  · show (w.s.atoms.push _)[w.s.atoms.size]? = _
+  all_goals
+    show (w.s.atoms.push _)[w.s.atoms.size]? = _
     rw [Array.getElem?_push_size]
 
 theorem needG_drop (g : List Elt) : needG (dropOptionals g) ≤ needG g :=
@@ -49,16 +50,37 @@ theorem pairs_real {w : W} {fe : FEnv} (hf : FeOk w fe) : ∀ l : FEnv, (∀ p �
       · exact ⟨v, x, rfl, n, hf.self _ h1⟩
       · exact i2 t ht
 
-theorem expr_exists {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv} {base : List Goal} {neg : Bool} {g0 : List Elt} {sp : Span}
+/-- What the translator builds for `EXISTS`, `g` being the group without the parts it drops: an atom
+that calls a definition of the group, started from the rows on the left or evaluated alone. -/
+def ExistsShape (env : Env) (n : Nat) (w : W) (fe : FEnv) (base : List Goal) (neg : Bool) (g : List Elt) (w' : W) (φ : Frontend.Expr) : Prop :=
+  ∃ (j k nk : Nat) (args : List QTerm), φ = (if neg = true then (Frontend.Expr.atom j).not else Frontend.Expr.atom j) ∧
+    w'.s.atoms[j]? = some (callDef k args) ∧
+    ((∃ (w2 w3 : W) (left nl : Nat) (qg : List Goal) (feQ : FEnv), (w2.Ok ∧ w3.Ok) ∧ (W.Le w w2 ∧ W.Le w2 w3 ∧ W.Le w3 w') ∧
+        w2.s.defs[left]? = some ⟨[((pairs w2.s (fe.pick (sharedVars fe g))).map (·.2), orderGoals base)], nl⟩ ∧
+        GI w2 [] [callDef left ((pairs w2.s (fe.pick (sharedVars fe g))).map (·.2))] (fe.pick (sharedVars fe g)) ∧
+        (((trElts n (fe.pick (sharedVars fe g)) [callDef left ((pairs w2.s (fe.pick (sharedVars fe g))).map (·.2))] g).run env).run w2.s) = ((qg, feQ), w3.s) ∧
+        Ext (fe.pick (sharedVars fe g)) feQ ∧ (∀ v f, List.lookup v (fe.pick (sharedVars fe g)) = some f → List.lookup v fe = some f ∧ f = tt) ∧
+        args = (pairs w3.s (fe.pick (sharedVars fe g))).map (·.2) ∧
+        w'.s.defs[k]? = some ⟨[(args, orderGoals (startWith (callDef left args) qg))], nk⟩) ∨
+      (readsOuter fe g = false ∧ (∀ v ∈ sharedVars fe g, List.lookup v fe = some tt) ∧
+        ∃ (w1 w2 : W) (qg : List Goal) (feQ : FEnv), (w1.Ok ∧ w2.Ok) ∧ (W.Le w w1 ∧ W.Le w1 w2 ∧ W.Le w2 w') ∧
+          (((trElts n [] [] g).run env).run w.s) = ((qg, feQ), w1.s) ∧ (∀ v ∈ g.flatMap certE, List.lookup v feQ = some tt) ∧
+          args = ((sharedBound fe g).filter feQ.has).map (fun v => .var (valOf w2.s v)) ∧
+          (∀ v ∈ (sharedBound fe g).filter feQ.has, ∃ x, Named w2 v x) ∧
+          w'.s.defs[k]? = some ⟨[(args, orderGoals qg)], nk⟩))
+
+theorem expr_exists_shape {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv} {base : List Goal} {neg : Bool} {g0 : List Elt} {sp : Span}
     {M : List String} (hn : needG g0 ≤ n) (gi : GI w [] base fe) (hM : FlagsIn fe M)
     (ho : (∀ v ∈ (patG g0).allVars, v ∉ M) ∧ AbsOk M (patG g0)) :
-    Run env w (trExpr (n + 1) fe base (.exists neg g0 sp)) fun w1 φ => φ.atomsAll (AtomG w1 fe) := by
+    Run env w (trExpr (n + 1) fe base (.exists neg g0 sp)) fun w1 φ => φ.atomsAll (AtomG w1 fe) ∧
+      ExistsShape env n w fe base neg (dropOptionals g0) w1 φ := by
   have hf := gi.eo
   have tail : ∀ (w1 : W) (k : Nat) (args : List QTerm), w1.Ok → Def w1 k ((realZs args).map (·.1)) → Sure w1 fe args →
       Run env w1 (do let a ← modifyGet fun st : TS => (st.atoms.size, { st with atoms := st.atoms.push (callDef k args) })
                      pure (if neg = true then (Frontend.Expr.atom a).not else Frontend.Expr.atom a) : TM Frontend.Expr)
-        fun w2 φ => φ.atomsAll (AtomG w2 fe) := fun w1 k args h1 d s => by
-    refine Run.bind (Run.atom h1 d s) fun w2 j h2 _ a => Run.pure h2 _ ?_
+        fun w2 φ => φ.atomsAll (AtomG w2 fe) ∧ W.Le w1 w2 ∧ ∃ j, φ = (if neg = true then (Frontend.Expr.atom j).not else Frontend.Expr.atom j) ∧
+          w2.s.atoms[j]? = some (callDef k args) := fun w1 k args h1 d s => by
+    refine Run.bind (Run.atom h1 d s) fun w2 j h2 le2 ⟨a, e⟩ => Run.pure h2 _ ⟨?_, le2, j, rfl, e⟩
     cases neg <;> exact a
   have hn' := Nat.le_trans (needG_drop g0) hn
   have ho' : AbsOk M (patG (dropOptionals g0)) := dropOptionals_ok ho.2
@@ -68,10 +90,12 @@ theorem expr_exists {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv}
     rcases hf.flag l with rfl | ⟨b, rfl⟩
     · exact l
     · exact absurd (hM v b l) (ho.1 v (groupVars_all (dropOptionals_vars hv.2)))
+  unfold ExistsShape
   simp only [trExpr]
   generalize dropOptionals g0 = g at *
   split
-  · have nd : (sharedVars fe g).Nodup := by unfold sharedVars; exact hf.nd.filter _
+  · rename_i hr
+    have nd : (sharedVars fe g).Nodup := by unfold sharedVars; exact hf.nd.filter _
     generalize sharedVars fe g = s at *
     have sF : ∀ v ∈ s, fe.has v = true := fun v hv => has_iff.mpr ⟨_, sT v hv⟩
     have hP := hf.pick sF nd
@@ -85,11 +109,11 @@ theorem expr_exists {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv}
     have g1 := gi.le hw h1 le1
     rw [← pairs_le le1 hP]
     have fit : Fits w1 fe (pairs w1.s (fe.pick s)) := pairs_fits hP1 fun p hp => (hPe _ _ (hP.self p hp)).1
-    refine Run.bind (Run.newDef h1 _ fit.wf _ _ fun c hcm => ?_) fun w2 left h2 le2 dl => ?_
+    refine Run.bind (Run.newDefIs h1 _ fit.wf _ _ fun c hcm => ?_) fun w2 left h2 le2 ⟨dl, dis⟩ => ?_
     · rw [List.mem_singleton] at hcm; subst hcm; exact g1.closeNil h1 fit
     have hP2 := hP1.le h1 h2 le2
-    rw [← pairs_le le2 hP1] at dl ⊢
-    refine Run.bind (ih w2 (fe.pick s) _ g M h2 hn' (GI.left h2 hP2 dl) (fun v b l => by simpa [tt] using (hPe v _ l).2) ho') fun w3 q h3 le3 t => ?_
+    rw [← pairs_le le2 hP1] at dl dis ⊢
+    refine Run.bind (ih w2 (fe.pick s) _ g M h2 hn' (GI.left h2 hP2 dl) (fun v b l => by simpa [tt] using (hPe v _ l).2) ho').exact fun w3 q h3 le3 ⟨t, x3⟩ => ?_
     obtain ⟨qg, feQ⟩ := q
     dsimp only
     have hP3 := hP2.le h2 h3 le3
@@ -100,9 +124,11 @@ theorem expr_exists {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv}
     obtain ⟨rz, su⟩ := pairs_real (hf.le hw h3 ((le1.trans le2).trans le3)) (fe.pick s) fun p hp => by
       have := hPe _ _ (hP.self p hp); exact ⟨lookup_mem _ _ _ this.1, this.2⟩
     have fit3 : Fits w3 (fe.pick s) (pairs w3.s (fe.pick s)) := pairs_fits hP3 hP3.self
-    generalize pairs w3.s (fe.pick s) = zs at *
-    refine Run.bind (Run.newDef h3 ((realZs (zs.map (·.2))).map (·.1)) (realZs_wf _) _ _ fun c hcm => ?_) fun w4 j h4 le4 dj =>
-      tail w4 j _ h4 dj (su.le le4 fun _ h => h)
+    generalize hzs : pairs w3.s (fe.pick s) = zs at *
+    refine Run.bind (Run.newDefIs h3 ((realZs (zs.map (·.2))).map (·.1)) (realZs_wf _) _ _ fun c hcm => ?_) fun w4 j h4 le4 ⟨dj, dks⟩ =>
+      (tail w4 j _ h4 dj (su.le le4 fun _ h => h)).post fun w5 φ _ _ ⟨a, le5, i, e1, e2⟩ =>
+        ⟨a, i, j, _, _, e1, e2, Or.inl ⟨w2, w3, left, _, qg, feQ, ⟨h2, h3⟩, ⟨le1.trans le2, le3, le4.trans le5⟩, dis, GI.left h2 hP2 dl, x3, xQ, hPe,
+          by rw [hzs], defs_grow le5 dks⟩⟩
     rw [List.mem_singleton] at hcm; subst hcm
     refine ClauseG.real (kap w3 feQ) (fun u hu => ?_) ?_
     · obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hu
@@ -130,7 +156,7 @@ theorem expr_exists {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv}
       unfold readsOuter at hr
       simp only [Bool.not_eq_true, Bool.or_eq_false_iff] at hr
       simpa using List.any_eq_false.mp hr.1 v hs
-    refine Run.bind (ih.alone hw hn' ho') fun w1 q h1 le1 t => ?_
+    refine Run.bind (ih.alone hw hn' ho').exact fun w1 q h1 le1 ⟨t, x1⟩ => ?_
     obtain ⟨qg, feQ⟩ := q
     dsimp only
     refine Run.bind (Run.valArgs h1 _) fun w2 args h2 le2 ha => ?_
@@ -140,13 +166,21 @@ theorem expr_exists {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv}
       obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hu
       obtain ⟨x, n⟩ := ha.2 v hv
       exact ⟨v, x, by rw [n.val], n, (List.mem_filter.mp hv).1⟩
-    refine Run.bind (Run.newDef h2 _ (realZs_wf args) _ _ fun c hcm => ?_) fun w3 j h3 le3 dj => tail w3 j _ h3 dj fun u hu => ?_
+    refine Run.bind (Run.newDefIs h2 _ (realZs_wf args) _ _ fun c hcm => ?_) fun w3 j h3 le3 ⟨dj, dks⟩ => (tail w3 j _ h3 dj fun u hu => ?_).post
+      fun w5 φ _ _ ⟨a, le5, i, e1, e2⟩ => ⟨a, i, j, _, _, e1, e2, Or.inr ⟨by simpa using hr, sT, w1, w2, qg, feQ, ⟨h1, h2⟩, ⟨le1, le2, le3.trans le5⟩, x1, t.cert, ha.1, ha.2,
+        defs_grow le5 dks⟩⟩
     · rw [List.mem_singleton] at hcm; subst hcm
       refine ClauseG.real (kap w2 feQ) (fun u hu => ?_) q2.nilOn.order
       obtain ⟨v, x, rfl, n, hv⟩ := ofA u hu
       exact ⟨by simp [ff], Or.inl (kap_tt h2 n (t.cert v (by rw [← patG_cert]; exact (cT v hv).2)))⟩
     · obtain ⟨v, x, rfl, n, hv⟩ := ofA u hu
       exact ⟨v, x, rfl, n.le le3, (cT v hv).1⟩
+
+theorem expr_exists {n : Nat} (ih : TSpec env n) {w : W} (hw : w.Ok) {fe : FEnv} {base : List Goal} {neg : Bool} {g0 : List Elt} {sp : Span}
+    {M : List String} (hn : needG g0 ≤ n) (gi : GI w [] base fe) (hM : FlagsIn fe M)
+    (ho : (∀ v ∈ (patG g0).allVars, v ∉ M) ∧ AbsOk M (patG g0)) :
+    Run env w (trExpr (n + 1) fe base (.exists neg g0 sp)) fun w1 φ => φ.atomsAll (AtomG w1 fe) :=
+  (expr_exists_shape ih hw hn gi hM ho).post fun _ _ _ _ h => h.1
 
 theorem atomsAll_mono' {A B : Nat → Prop} (h : ∀ j, A j → B j) : ∀ e : Frontend.Expr, e.atomsAll A → e.atomsAll B
   | .cmp .., _ | .bound _, _ | .lit _, _ => trivial

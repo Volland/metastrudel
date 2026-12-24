@@ -180,7 +180,7 @@ theorem Rows.joined {gs : List Goal} {T : List Sol} {feJ : FEnv} (h : GS V D s w
 
 /-- **A clause per way**: together the rows of the join. -/
 theorem Rows.ways (hD : DefEq V D F) {acc gr : List Goal} {G : List Sol} {T : Sol → List Sol} {wrap : List Goal → List Goal} {sc : Sol → Scope}
-    (hw : w.Ok) (ha : GS V D s w acc fe G) (hwr : WrapS V D s w fe G wrap sc) (hb : ∀ μ ∈ G, GS V D (sc μ) w gr feR (T μ)) (hs : Sep w acc fe gr feR)
+    (hw : w.Ok) (ha : GS V D s w acc fe G) (hwr : WrapS V D s w fe G wrap sc) (hb : ∀ μ ∈ G, InS V D (sc μ) w gr feR (T μ)) (hs : Sep w acc fe gr feR)
     (hf : FeOk w fe) (hr : FeOk w feR) (cl : ∀ v f, feR.has v = true → List.lookup v fe = some f → f = tt)
     {mb : FEnv} (hmb : mb = feR.filter fun p => fe.has p.1 && !(p.2 == tt)) {ps : List (String × Nat × QTerm)} (hps : FreshOf w mb ps)
     (hnew : ∀ p ∈ ps, ¬ Uses w acc fe p.2.1)
@@ -216,7 +216,7 @@ theorem Rows.ways (hD : DefEq V D F) {acc gr : List Goal} {G : List Sol} {T : So
   have left : ∀ {μ ν}, μ ∈ G → ν ∈ T μ → ∀ v, fe.has v = true → at_ (Ref.merge μ ν) v = at_ μ v := fun {μ ν} hm hν v hv => by
     rw [at_merge]
     cases h : feR.has v with
-    | false => rw [(hb μ hm).out hν h, Option.or_none]
+    | false => rw [((hb μ hm).of hν).2.out hν h, Option.or_none]
     | true =>
       obtain ⟨f, l⟩ := has_iff.mp hv
       have := cl v f h l; subst this
@@ -228,7 +228,7 @@ theorem Rows.ways (hD : DefEq V D F) {acc gr : List Goal} {G : List Sol} {T : So
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp hv
     have h0 := hn e he
     have em : at_ (Ref.merge μ ν) e.1 = at_ ν e.1 := by rw [at_merge, r.out _ h0, Option.none_or]
-    refine ⟨fun f l x n => ?_, fun h => by rw [em]; exact (hb μ hm).out hν h⟩
+    refine ⟨fun f l x n => ?_, fun h => by rw [em]; exact ((hb μ hm).of hν).2.out hν h⟩
     obtain ⟨k1, k2⟩ := h _ f h0 l x n
     exact ⟨by rw [k1]; simp only [hold, em], by rw [k2]; simp only [mark, em]⟩
   have body : ∀ (y : Way) ρ, GSatL V D s ρ (orderGoals (acc ++ wrap [callDef rj ((subPairs w.s y.1 feR).map (·.2))] ++ y.2)) ↔
@@ -236,10 +236,14 @@ theorem Rows.ways (hD : DefEq V D F) {acc gr : List Goal} {G : List Sol} {T : So
     rw [gsatL_order, gsatL_append, gsatL_append]
   have call : ∀ μ ∈ G, ∀ ρ, Rep w fe ρ μ → ∀ y : Way, GSatL V D s ρ (wrap [callDef rj ((subPairs w.s y.1 feR).map (·.2))]) ↔
       ∃ ν ∈ T μ, ∀ p ∈ feR, ρ ((List.lookup p.1 y.1).getD (valOf w.s p.1)) = hold ν p.1 ∧ (p.2 ≠ tt → tval ρ p.2 = mark ν p.1) := fun μ hm ρ r y => by
-    rw [(hwr μ hm).2 ρ r]
+    rw [hwr μ hm ρ r]
     simp only [GSatL, and_true]
-    rw [close_sat hD (hwr μ hm).1 hr (fun _ _ h => h) (hb μ hm) hj (sargs y)]
-    exact exists_congr fun ν => and_congr_right fun _ => sub_row kinds
+    cases hc : isContextB V (sc μ) with
+    | false => simp [(hb μ hm).2 hc]
+    | true =>
+      simp only [true_and]
+      rw [close_sat hD hc hr (fun _ _ h => h) ((hb μ hm).1 hc) hj (sargs y)]
+      exact exists_congr fun ν => and_congr_right fun _ => sub_row kinds
   constructor
   · intro c hc ρ hρ
     obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hc
@@ -259,7 +263,7 @@ theorem Rows.ways (hD : DefEq V D F) {acc gr : List Goal} {G : List Sol} {T : So
       have k2 : feR.has v = true := by
         cases h : feR.has v with
         | true => rfl
-        | false => rw [(hb μ hm).out hν h] at e2; cases e2
+        | false => rw [((hb μ hm).of hν).2.out hν h] at e2; cases e2
       obtain ⟨f, l⟩ := has_iff.mp k2
       obtain ⟨x, n, _⟩ := hr.look l
       have ls : List.lookup v y.1 = none := by
@@ -283,12 +287,12 @@ theorem Rows.ways (hD : DefEq V D F) {acc gr : List Goal} {G : List Sol} {T : So
         | some x' => obtain ⟨f', hp⟩ := subIn y hy v x' e; have := (psIn _ hp).2.1; dsimp only at this; rw [h0] at this; cases this
       refine ⟨val v f l ls x n, ?_⟩
       by_cases e : f = tt
-      · subst e; exact mark_tt.mpr ((hb μ hm).certain hν v l)
+      · subst e; exact mark_tt.mpr (((hb μ hm).of hν).2.certain hν v l)
       · exact (h2 _ (lookup_mem _ _ _ l)).2 e
   · intro m hmJ
     obtain ⟨μ, hm, ν, hν, c, rfl⟩ := mem_joinD.mp hmJ
     obtain ⟨ρ1, s1, r1⟩ := ha.compl μ hm
-    obtain ⟨ρ2, _, r2⟩ := (hb μ hm).compl ν hν
+    obtain ⟨ρ2, _, r2⟩ := ((hb μ hm).of hν).2.compl ν hν
     obtain ⟨y, hy, hP⟩ := way_all (fun v => (at_ ν v).isSome) ps nd
     let ρ : Nat → Term := fun x => if Uses w acc fe x then ρ1 x else if ∃ p ∈ ps, p.2.1 = x then filler else ρ2 x
     have u1 : ∀ x, Uses w acc fe x → ρ x = ρ1 x := fun x h => ite_eq_left h
