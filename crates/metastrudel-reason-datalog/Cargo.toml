@@ -5,19 +5,22 @@ description = "The semi-naive, stratified Datalog reasoner of add-reasoning (des
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 metastrudel-core.workspace = true
 
 [dev-dependencies]
 # Tests only: M1's Typer over a view (`of`) and the External-under-negation check.
-metastrudel-types.workspace = true
+metastrudel-types = { path = "../metastrudel-types" }
 # The differential against metastrudel-ref (task 5.2): a store, the codec, the bridge.
-metastrudel-store-mem.workspace = true
-metastrudel-store-conformance.workspace = true
-metastrudel-codec.workspace = true
-metastrudel-ref-bridge.workspace = true
+metastrudel-store-mem = { path = "../metastrudel-store-mem" }
+metastrudel-store-conformance = { path = "../metastrudel-store-conformance" }
+metastrudel-codec = { path = "../metastrudel-codec" }
+metastrudel-ref-bridge = { path = "../metastrudel-ref-bridge" }
 proptest.workspace = true
 serde_json.workspace = true
 

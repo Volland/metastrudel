@@ -4,7 +4,7 @@ description = "Store-agnostic conformance suite: run_all over any S: Store."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+publish = false
 
 [dependencies]
 metastrudel-core.workspace = true

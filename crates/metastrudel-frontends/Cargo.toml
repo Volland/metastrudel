@@ -4,7 +4,10 @@ description = "The SPARQL and Cypher front-ends of add-query-frontends (design D
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 # The crate dependency rule (design D2): core, codec and lean-sys only; no
@@ -17,6 +20,6 @@ base64.workspace = true
 smol_str.workspace = true
 
 [dev-dependencies]
-metastrudel-store-mem.workspace = true
-metastrudel-id.workspace = true
+metastrudel-store-mem = { path = "../metastrudel-store-mem" }
+metastrudel-id = { path = "../metastrudel-id" }
 proptest.workspace = true

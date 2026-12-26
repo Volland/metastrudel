@@ -4,7 +4,10 @@ description = "The `metastrudel` command line: `metastrudel query --lang sparql|
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [[bin]]
 name = "metastrudel"
@@ -14,11 +17,11 @@ path = "src/main.rs"
 metastrudel-core.workspace = true
 metastrudel-engine.workspace = true
 metastrudel-frontends.workspace = true
-metastrudel-store-redb = { path = "../metastrudel-store-redb" }
+metastrudel-store-redb.workspace = true
 metastrudel-id.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-metastrudel-codec.workspace = true
+metastrudel-codec = { path = "../metastrudel-codec" }
 tempfile.workspace = true
 smol_str.workspace = true

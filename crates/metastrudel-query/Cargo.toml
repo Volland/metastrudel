@@ -4,17 +4,20 @@ description = "Metastrudel query engine: safety check, planner and executor (des
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 metastrudel-core.workspace = true
 
 [dev-dependencies]
-metastrudel-store-mem.workspace = true
-metastrudel-store-conformance.workspace = true
+metastrudel-store-mem = { path = "../metastrudel-store-mem" }
+metastrudel-store-conformance = { path = "../metastrudel-store-conformance" }
 # Tests of Calls only (add-reasoning task 7.7): the Datalog reasoner, M1's
 # Typer over a view, and the codec that encodes rule texts into q: Elements.
-metastrudel-reason-datalog.workspace = true
-metastrudel-types.workspace = true
-metastrudel-codec.workspace = true
+metastrudel-reason-datalog = { path = "../metastrudel-reason-datalog" }
+metastrudel-types = { path = "../metastrudel-types" }
+metastrudel-codec = { path = "../metastrudel-codec" }
 smol_str.workspace = true

@@ -1,7 +1,24 @@
 # Changelog
 
 All notable changes to Metastrudel. Versions follow [Semantic Versioning](https://semver.org/);
-before 1.0 a minor version may change any interface. Crates are not published (`publish = false`).
+before 1.0 a minor version may change any interface.
+
+## [0.2.1] — 2026-12-26
+
+The first release on crates.io. Nothing changes in how the crates behave.
+
+### Added
+
+- Sixteen crates are published: the core, stores, query engine, reasoners, checker, front ends
+  and `metastrudel-cli`. The conformance suites, the reference bridge and `xtask` are not.
+- `metastrudel-lean-sys` carries the Lean sources and builds them in the crate that uses it.
+  That build needs `elan`, a C compiler and network access (lean-elpi comes from GitHub).
+- `LICENSE` (Apache-2.0) and `PUBLISHING.md`.
+
+### Fixed
+
+- Linux: programs that use `metastrudel-lean-sys` link again. They linked GNU's C++ library,
+  while the Lean runtime needs the LLVM one that comes with the Lean toolchain.
 
 ## [0.2.0] — 2026-12-26
 
@@ -67,7 +84,7 @@ Found while proving or fuzzing the code of this release:
 - A front-end query is solved in full before its first row is returned.
 - The two row-preservation theorems have hypotheses, such as that no two definitions of one
   program share a hashed id; see `notes.md` of `add-query-frontends-proofs`.
-- Crates are not published, and the on-disk format may change before 1.0.
+- The on-disk format may change before 1.0.
 
 ## [0.1.0] — 2026-12-02
 

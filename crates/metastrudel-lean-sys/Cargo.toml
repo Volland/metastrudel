@@ -4,9 +4,13 @@ description = "Links the Lean codec (lean/, `lake build metastrudel_lean`) and t
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 links = "metastrudel_lean"
 build = "build.rs"
+include = ["/src/**", "/build.rs", "/lean/**", "/testvectors/**", "/LICENSE"]
 
 [dependencies]
 

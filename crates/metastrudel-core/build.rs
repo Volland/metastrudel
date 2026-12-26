@@ -31,7 +31,7 @@ fn b64(s: &str) -> Vec<u8> {
 
 /// The shipped `q:` vocabulary from `testvectors/v1/q-vocab.json` (design D1).
 fn vocab() {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v1/q-vocab.json");
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/q-vocab.json");
     println!("cargo:rerun-if-changed={}", src.display());
     let j: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&src).expect("q-vocab.json")).unwrap();
@@ -87,7 +87,7 @@ fn vocab() {
 /// The shipped `chk:` vocabulary from `testvectors/v1/chk-vocabulary.json` (add-certified-checking
 /// design D6): atoms only, so a row is `(id, home, type)`.
 fn chk() {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v1/chk-vocabulary.json");
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/chk-vocabulary.json");
     println!("cargo:rerun-if-changed={}", src.display());
     let j: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&src).expect("chk-vocabulary.json")).unwrap();
@@ -118,7 +118,7 @@ fn chk() {
 fn main() {
     vocab();
     chk();
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testvectors/v1/prelude.json");
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/prelude.json");
     println!("cargo:rerun-if-changed={}", src.display());
     let j: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&src).expect("prelude.json")).unwrap();

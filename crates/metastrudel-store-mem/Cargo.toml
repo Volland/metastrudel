@@ -4,7 +4,10 @@ description = "In-memory Metastrudel store."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 metastrudel-core.workspace = true
@@ -16,14 +19,14 @@ loom.workspace = true
 loom.workspace = true
 
 [dev-dependencies]
-metastrudel-ref-bridge.workspace = true
+metastrudel-ref-bridge = { path = "../metastrudel-ref-bridge" }
 serde_json.workspace = true
-metastrudel-store-conformance = { workspace = true, features = ["bench"] }
+metastrudel-store-conformance = { path = "../metastrudel-store-conformance", features = ["bench"] }
 criterion.workspace = true
-metastrudel-query-conformance.workspace = true
-metastrudel-query.workspace = true
-metastrudel-id.workspace = true
-metastrudel-types.workspace = true
+metastrudel-query-conformance = { path = "../metastrudel-query-conformance" }
+metastrudel-query = { path = "../metastrudel-query" }
+metastrudel-id = { path = "../metastrudel-id" }
+metastrudel-types = { path = "../metastrudel-types" }
 proptest.workspace = true
 stateright.workspace = true
 

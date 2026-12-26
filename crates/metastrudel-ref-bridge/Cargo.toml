@@ -4,7 +4,7 @@ description = "Dev-only bridge to the Lean reference metastrudel-ref (serve mode
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+publish = false
 
 [dependencies]
 metastrudel-core.workspace = true
@@ -15,18 +15,18 @@ smol_str.workspace = true
 metastrudel-store-conformance.workspace = true
 
 [dev-dependencies]
-metastrudel-codec.workspace = true
-metastrudel-store-mem.workspace = true
-metastrudel-id.workspace = true
+metastrudel-codec = { path = "../metastrudel-codec" }
+metastrudel-store-mem = { path = "../metastrudel-store-mem" }
+metastrudel-id = { path = "../metastrudel-id" }
 proptest.workspace = true
 # The reasoning vector replay and the `of` differential (add-reasoning 7.5, 7.6).
-metastrudel-engine.workspace = true
-metastrudel-frontends.workspace = true
-metastrudel-lean-sys.workspace = true
-metastrudel-reason-datalog.workspace = true
-metastrudel-reason-elpi.workspace = true
-metastrudel-query.workspace = true
-metastrudel-types.workspace = true
+metastrudel-engine = { path = "../metastrudel-engine" }
+metastrudel-frontends = { path = "../metastrudel-frontends" }
+metastrudel-lean-sys = { path = "../metastrudel-lean-sys" }
+metastrudel-reason-datalog = { path = "../metastrudel-reason-datalog" }
+metastrudel-reason-elpi = { path = "../metastrudel-reason-elpi" }
+metastrudel-query = { path = "../metastrudel-query" }
+metastrudel-types = { path = "../metastrudel-types" }
 
 [features]
 differential = []

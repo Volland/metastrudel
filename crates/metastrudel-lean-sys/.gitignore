@@ -1,0 +1,4 @@
+# Links to ../../lean and ../../testvectors, tracked on purpose (git add -f) and packaged by the `include` list of
+# Cargo.toml. Ignored so that tools reading .gitignore, tg among them, do not read lean/ twice.
+/lean/
+/testvectors/

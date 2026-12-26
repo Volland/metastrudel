@@ -4,7 +4,10 @@ description = "The query codec over the Lean exports: the wire format, LeanCodec
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 metastrudel-core.workspace = true
@@ -12,8 +15,8 @@ metastrudel-lean-sys.workspace = true
 smol_str.workspace = true
 
 [dev-dependencies]
-metastrudel-store-mem.workspace = true
+metastrudel-store-mem = { path = "../metastrudel-store-mem" }
 serde_json.workspace = true
 base64.workspace = true
-metastrudel-id.workspace = true
+metastrudel-id = { path = "../metastrudel-id" }
 proptest.workspace = true

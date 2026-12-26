@@ -4,7 +4,10 @@ description = "RoutedReasoner (add-reasoning design D5): routes each SCC of a ru
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 metastrudel-core.workspace = true
@@ -18,9 +21,9 @@ serde_json.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
-metastrudel-store-mem.workspace = true
+metastrudel-store-mem = { path = "../metastrudel-store-mem" }
 metastrudel-store-redb = { path = "../metastrudel-store-redb" }
-metastrudel-store-conformance.workspace = true
-metastrudel-id.workspace = true
+metastrudel-store-conformance = { path = "../metastrudel-store-conformance" }
+metastrudel-id = { path = "../metastrudel-id" }
 smol_str.workspace = true
 tempfile.workspace = true

@@ -1,0 +1,1 @@
+../../../../../../testvectors/frontends/cypher/grammar/accepted.cypher

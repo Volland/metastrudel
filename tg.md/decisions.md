@@ -2308,3 +2308,15 @@ Rejected: moving the rules into scenarios, which are examples and would leave no
 The accessed keys are read from the Compiled program (`accessed_keys`): in a Cypher query, a Match of constant type k whose object K is compared by `K =< K` and is not a node. A list of keys in `Compiled` would change the Lean type and the wire format for facts the program already holds. A property map and a SPARQL query access no key.
 
 A front-end query is one Call of its entry predicate, and the executor solves a Call in full before its first Answer, so streaming saves the memory of the rows and not the time to the first one. The scenario "Rows stream without ORDER BY" was reworded to say so; an early first row would need engines that give the Answers of a Call as they derive them.
+
+## Crates are published with their outside files linked in
+
+Sixteen workspace crates go to crates.io from 0.2.1; files a crate needs from outside its folder are symbolic links inside it, which cargo packages as files (2026-12-26). `PUBLISHING.md` has the routine.
+
+- motivated_by:: [[constraints#Constraints#lean-elpi platform]]
+
+`metastrudel-core/data/` links three vocabulary tables of `testvectors/v1`, and `metastrudel-lean-sys/lean/` links the Lean package, with the query corpora its `#guard` tests embed in `testvectors/` beside it. In a published crate the build script copies those sources to `OUT_DIR` and runs Lake there, because a build may not write to its own crate. Internal dev-dependencies have a path and no version, so cargo drops them and the crates do not depend on each other in a circle. The conformance suites, the reference bridge and `xtask` stay unpublished: they read this repository's test vectors.
+
+On Linux the build script links the static `libc++` and `libc++abi` of the Lean toolchain, because Lean's runtime there is built with them; `libstdc++` lacks their symbols, and every front-end conformance job failed to link with it.
+
+Rejected: copying the files into the crates, which could drift from their source; and shipping a prebuilt Lean library, one per platform and over the 10 MB limit of crates.io.
