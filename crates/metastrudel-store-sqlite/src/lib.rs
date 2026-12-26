@@ -27,11 +27,10 @@ use metastrudel_core::store::compaction::{clock_ahead, retention_target};
 use metastrudel_core::store::durable::*;
 use metastrudel_core::*;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
-use std::cell::Cell;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, RwLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
 use std::time::Duration;
 
 /// Key/value pairs read from a table.
@@ -1066,7 +1065,7 @@ impl StoreInner {
                 Ok(()) => {
                     let reg = Registration { reg: self.registry.clone(), readers: self.readers.clone(), t };
                     let conn = self.reader()?;
-                    return Ok(SqliteView { store: self, at, conn: Some(conn), broken: Cell::new(false), _reg: reg });
+                    return Ok(SqliteView { store: self, at, conn: Some(Mutex::new(conn)), broken: AtomicBool::new(false), _reg: reg });
                 }
                 Err(StoreError::CompactedView { .. }) if asked == AsOf::Now => {
                     self.readers.fetch_sub(1, Ordering::SeqCst);
@@ -1091,16 +1090,19 @@ impl StoreInner {
 pub struct SqliteView<'a> {
     store: &'a StoreInner,
     at: AsOf,
-    conn: Option<Connection>,
+    /// Behind a lock, so that threads can share the view: the engine asks for a `Sync` one.
+    /// Held for one read at a time, never while calling another method of the view.
+    conn: Option<Mutex<Connection>>,
     /// A storage error was seen: the connection is closed, not pooled.
-    broken: Cell<bool>,
+    broken: AtomicBool,
     _reg: Registration,
 }
 
 impl Drop for SqliteView<'_> {
     fn drop(&mut self) {
         if let Some(c) = self.conn.take() {
-            self.store.release(c, self.broken.get());
+            let broken = self.broken.load(Ordering::SeqCst) || c.is_poisoned();
+            self.store.release(c.into_inner().unwrap_or_else(|e| e.into_inner()), broken);
         }
     }
 }
@@ -1398,13 +1400,13 @@ impl SqliteView<'_> {
     fn touch(&self, n: usize) {
         self.store.touched.fetch_add(n as u64, Ordering::SeqCst);
     }
-    fn c(&self) -> &Connection {
-        self.conn.as_ref().expect("the view's connection")
+    fn c(&self) -> MutexGuard<'_, Connection> {
+        self.conn.as_ref().expect("the view's connection").lock().unwrap()
     }
     /// Note a storage error: the connection is not pooled again.
     fn mark<T>(&self, r: Result<T, StoreError>) -> Result<T, StoreError> {
         if let Err(StoreError::Storage { .. }) = &r {
-            self.broken.set(true);
+            self.broken.store(true, Ordering::SeqCst);
         }
         r
     }
@@ -1415,12 +1417,12 @@ impl SqliteView<'_> {
         let mut stack = vec![t];
         while let Some(x) = stack.pop() {
             let prefix = keys::K::new().term(&Term::Ref(x)).id(p::SUB_OF).done();
-            let rows = self.mark(rows(self.c(), OPS, &prefix, None, usize::MAX))?;
+            let rows = self.mark(rows(&self.c(), OPS, &prefix, None, usize::MAX))?;
             self.touch(rows.len());
             for (k, _) in rows {
                 let n = k.len();
                 let sub = keys::read_id(&k[n - 2 * keys::ID - keys::TS..]);
-                let v = self.mark(get_version(self.c(), keys::tail(&k)))?;
+                let v = self.mark(get_version(&self.c(), keys::tail(&k)))?;
                 if self.at.visible(&v) && seen.insert(sub) {
                     stack.push(sub);
                 }
@@ -1433,12 +1435,12 @@ impl SqliteView<'_> {
         if e.home == m {
             return Ok(true);
         }
-        let rows = self.mark(rows(self.c(), SPO, &keys::id(m), None, usize::MAX))?;
+        let rows = self.mark(rows(&self.c(), SPO, &keys::id(m), None, usize::MAX))?;
         self.touch(rows.len());
         for (k, _) in rows {
             let ty = keys::read_id(&k[keys::ID..]);
             if memb.contains(&ty) {
-                let l = self.mark(get_version(self.c(), keys::tail(&k)))?;
+                let l = self.mark(get_version(&self.c(), keys::tail(&k)))?;
                 if self.at.visible(&l) && l.object_ref() == Some(e.id) {
                     return Ok(true);
                 }
@@ -1449,11 +1451,11 @@ impl SqliteView<'_> {
 
     /// A planner statistic as of this view's snapshot (0 if it cannot be read).
     fn count_of(&self, slot: usize) -> u64 {
-        read_count(self.c(), slot).unwrap_or(0)
+        read_count(&self.c(), slot).unwrap_or(0)
     }
 
     fn count(&self, table: &'static str, prefix: &[u8]) -> Result<u64, StoreError> {
-        self.mark(count(self.c(), table, prefix))
+        self.mark(count(&self.c(), table, prefix))
     }
 
     /// The index a scan reads: the least entry count among the pattern's indexed constraints.
@@ -1562,7 +1564,7 @@ impl ScanIter<'_> {
         let mut read = 0;
         while read < BATCH && self.idx < self.source.prefixes.len() {
             let want = BATCH - read;
-            let rows = rows(c, self.source.table, &self.source.prefixes[self.idx], self.after.as_deref(), want)?;
+            let rows = rows(&c, self.source.table, &self.source.prefixes[self.idx], self.after.as_deref(), want)?;
             read += rows.len();
             if rows.len() < want {
                 self.idx += 1;
@@ -1575,21 +1577,23 @@ impl ScanIter<'_> {
                     let member = keys::read_id(&k[keys::ID..]);
                     let row = keys::tail(&k);
                     let counts = row.0 == member || {
-                        let r = get_version(c, row)?;
+                        let r = get_version(&c, row)?;
                         self.view.at.visible(&r) && self.memb.as_ref().unwrap().contains(&r.ty)
                     };
                     if counts && self.seen.insert(member) {
-                        let vs = versions_of(c, member)?;
+                        let vs = versions_of(&c, member)?;
                         self.view.touch(vs.len());
                         cands.extend(vs);
                     }
                 } else if self.source.primary {
                     cands.push(keys::read_record(keys::tail(&k), &v)?);
                 } else {
-                    cands.push(get_version(c, keys::tail(&k))?);
+                    cands.push(get_version(&c, keys::tail(&k))?);
                 }
             }
         }
+        // `accepts` reads through the view, which takes the lock again
+        drop(c);
         self.view.touch(read);
         if self.idx >= self.source.prefixes.len() {
             self.done = true;
@@ -1647,7 +1651,7 @@ impl ReadView for SqliteView<'_> {
     }
 
     fn get(&self, id: Id) -> Result<Option<Element>, StoreError> {
-        let vs = self.mark(versions_of(self.c(), id))?;
+        let vs = self.mark(versions_of(&self.c(), id))?;
         self.touch(vs.len());
         Ok(vs.into_iter().find(|e| self.at.visible(e)))
     }

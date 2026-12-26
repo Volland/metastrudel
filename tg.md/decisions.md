@@ -2320,3 +2320,15 @@ Sixteen workspace crates go to crates.io from 0.2.1; files a crate needs from ou
 On Linux the build script links the static `libc++` and `libc++abi` of the Lean toolchain, because Lean's runtime there is built with them; `libstdc++` lacks their symbols, and every front-end conformance job failed to link with it.
 
 Rejected: copying the files into the crates, which could drift from their source; and shipping a prebuilt Lean library, one per platform and over the 10 MB limit of crates.io.
+
+## The metastrudel command line creates stores and reads both engines
+
+`metastrudel create --engine redb|sqlite --store PATH` makes an empty durable store, and `metastrudel query` reads either engine without being told which (2026-12-26).
+
+- motivated_by:: [[tg.md/adr/0047-query-time-is-a-run-parameter]]
+
+A query looks at the first 16 bytes of the file: SQLite's fixed header selects the SQLite store, and anything else goes to redb, whose open reports a file that is not a store. The file's name decides nothing. `create` has no default engine, because the choice is permanent for that file, and it refuses a path that exists, whatever it holds. Creating is a separate command, so a mistyped path in a query still never makes a store.
+
+The engine reads a view from several threads, so it takes a `Sync` one. The SQLite view was not, and no front-end query compiled against that store; its connection is now behind a lock held for one read at a time. Reads of one view therefore take turns, while separate views still read in parallel.
+
+The command cannot load data: a store it creates is filled through the Rust API. `crates/metastrudel-cli/tests/cli.rs` creates, fills and queries a store on each engine.

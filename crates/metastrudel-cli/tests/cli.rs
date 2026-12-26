@@ -3,11 +3,12 @@
 use metastrudel_codec::q;
 use metastrudel_core::identity::{blake3, content_id, key_link_id, KeyEntry};
 use metastrudel_core::prelude;
-use metastrudel_core::store::{NoopChecker, OpenDurable, Store, WriteTx};
+use metastrudel_core::store::{NoopChecker, OpenDurable, WriteTx};
 use metastrudel_core::types::{Id, NewElement, Term, Value};
 use metastrudel_core::vocab::{Q_LIBRARY, Q_NAME};
 use metastrudel_id::SystemClock;
 use metastrudel_store_redb::RedbStore;
+use metastrudel_store_sqlite::SqliteStore;
 use std::path::Path;
 use std::process::{Command, Output};
 use std::sync::Arc;
@@ -44,7 +45,11 @@ fn qname(home: Id, symbol: &str, target: Id) -> Vec<NewElement> {
 
 /// A store where alice knows bob at `t1`, and that link retracted at a later commit. Returns `t1`.
 fn build(path: &Path) -> i64 {
-    let (store, _) = RedbStore::open(path, Arc::new(SystemClock), blake3).unwrap();
+    build_on::<RedbStore>(path)
+}
+
+fn build_on<S: OpenDurable>(path: &Path) -> i64 {
+    let (store, _) = S::open(path, Arc::new(SystemClock), blake3).unwrap();
     let mut tx = store.write().unwrap();
     for e in [
         atom(LIB, prelude::ROOT, Q_LIBRARY),
@@ -144,4 +149,52 @@ fn bad_requests_fail_with_a_message() {
     let o = cli(&["query", "--lang", "cypher", "--store", missing.to_str().unwrap(), "--home", &home, "MATCH (p) RETURN p"]);
     assert_eq!(o.status.code(), Some(1));
     assert!(!missing.exists());
+}
+
+/// A store the command creates is one the library opens and fills, and the command then
+/// queries with no engine named.
+fn create_fill_query<S: OpenDurable>(engine: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    // the name says nothing about the engine: the file's content decides
+    let path = dir.path().join("graph.db");
+    let (store, home) = (path.to_str().unwrap(), LIB.to_string());
+    let o = cli(&["create", "--engine", engine, "--store", store]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let is_sqlite = std::fs::read(&path).unwrap().starts_with(b"SQLite format 3\0");
+    assert_eq!(is_sqlite, engine == "sqlite");
+    let t = build_on::<S>(&path).to_string();
+    let q = "MATCH (a:Person)-[:knows]->(b:Person) RETURN a";
+    let past = ["query", "--lang", "cypher", "--store", store, "--home", &home, "--as-of-tx", &t, q];
+    assert_eq!(rows(&cli(&past)), 1);
+    assert_eq!(rows(&cli(&["query", "--lang", "cypher", "--store", store, "--home", &home, q])), 0);
+    // a second create refuses the path and leaves the store as it was
+    let o = cli(&["create", "--engine", engine, "--store", store]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(rows(&cli(&past)), 1);
+}
+
+#[test]
+fn a_created_sqlite_store_is_filled_and_queried() {
+    create_fill_query::<SqliteStore>("sqlite");
+}
+
+#[test]
+fn a_created_redb_store_is_filled_and_queried() {
+    create_fill_query::<RedbStore>("redb");
+}
+
+#[test]
+fn create_refuses_bad_requests_and_leaves_other_files_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("new.db");
+    let p = path.to_str().unwrap();
+    for args in [&["create", "--store", p][..], &["create", "--engine", "sqlite"], &["create", "--engine", "mysql", "--store", p]] {
+        assert_eq!(cli(args).status.code(), Some(2), "{args:?}");
+    }
+    assert!(!path.exists());
+    std::fs::write(&path, "my notes").unwrap();
+    assert_eq!(cli(&["create", "--engine", "sqlite", "--store", p]).status.code(), Some(1));
+    let o = cli(&["query", "--lang", "cypher", "--store", p, "--home", "1", "MATCH (p) RETURN p"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(std::fs::read(&path).unwrap(), b"my notes");
 }

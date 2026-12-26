@@ -18,6 +18,7 @@ metastrudel-core.workspace = true
 metastrudel-engine.workspace = true
 metastrudel-frontends.workspace = true
 metastrudel-store-redb.workspace = true
+metastrudel-store-sqlite.workspace = true
 metastrudel-id.workspace = true
 serde_json.workspace = true
 

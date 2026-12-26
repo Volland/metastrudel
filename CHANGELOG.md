@@ -3,6 +3,18 @@
 All notable changes to Metastrudel. Versions follow [Semantic Versioning](https://semver.org/);
 before 1.0 a minor version may change any interface.
 
+## [Unreleased]
+
+### Added
+
+- `metastrudel create --engine redb|sqlite --store PATH` makes an empty store.
+- `metastrudel query` reads SQLite stores as well as redb ones, and finds out which from the file.
+
+### Fixed
+
+- A view of `metastrudel-store-sqlite` can be shared between threads. The engine requires that,
+  so SPARQL, Cypher and the reasoners could not run on SQLite before.
+
 ## [0.2.1] — 2026-12-26
 
 The first release on crates.io. Nothing changes in how the crates behave.
