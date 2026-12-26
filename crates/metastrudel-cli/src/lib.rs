@@ -3,8 +3,10 @@
 //! SPARQL Results JSON or Cypher row JSON. The query text never selects a time
 //! ([[tg.md/adr/0047-query-time-is-a-run-parameter]]).
 //!
-//! `metastrudel create` makes a new, empty store on redb or SQLite. A query needs no engine
-//! option: the first bytes of the file say which one wrote it.
+//! `metastrudel import` loads a file of JSON lines ([`import`]). `metastrudel create` makes a new, empty store on redb or SQLite. No other
+//! command takes an engine: the first bytes of the file say which one wrote it.
+
+pub mod import;
 
 use metastrudel_core::identity::blake3;
 use metastrudel_core::store::{OpenDurable, ReadView, Store};
@@ -21,7 +23,8 @@ use std::sync::Arc;
 
 pub const USAGE: &str = "usage: metastrudel query [--lang sparql|cypher] [--config FILE] \
 --store PATH --home ID [--scope all|ID] [--as-of-tx T [--valid V]] [--explain] (QUERY | --file FILE)
-       metastrudel create --engine redb|sqlite --store PATH";
+       metastrudel create --engine redb|sqlite --store PATH
+       metastrudel import --store PATH [--home ID] (FILE | -)";
 
 /// A failed command: the message for stderr and the process exit code.
 #[derive(Debug)]
@@ -61,6 +64,7 @@ impl StoreEngine {
         }
     }
 
+    // @tg: implements:: [[openspec:command-line#The engine is read from the file]]
     /// The engine that wrote the file at `path`, from its first bytes. Anything that is not
     /// SQLite goes to redb, whose open reports a file that is not a store.
     pub fn of_file(path: &Path) -> std::io::Result<StoreEngine> {
@@ -166,17 +170,19 @@ pub fn resolve_lang(a: &QueryArgs) -> Result<Lang, CliError> {
     Err(usage("no language: give --lang or a config with `[frontend] impl`"))
 }
 
+// @tg: implements:: [[openspec:command-line#Exit codes]]
 /// Run the whole command line (without the program name) and return what to print.
 pub fn run(args: &[String]) -> Result<String, CliError> {
     match args.first().map(String::as_str) {
         Some("query") => run_query(&parse_query_args(&args[1..])?),
         Some("create") => run_create(&args[1..]),
+        Some("import") => run_import(&args[1..]),
         _ => Err(usage("unknown command")),
     }
 }
 
 /// Create an empty store. A path that exists is refused, whatever it holds.
-// @tg: implements:: [[decisions#The metastrudel command line creates stores and reads both engines]]
+// @tg: implements:: [[openspec:command-line#Stores are created explicitly]]
 pub fn run_create(args: &[String]) -> Result<String, CliError> {
     let (mut engine, mut path) = (None, None);
     let mut it = args.iter();
@@ -200,6 +206,40 @@ pub fn run_create(args: &[String]) -> Result<String, CliError> {
     Ok(format!("created {} ({})", path.display(), engine.name()))
 }
 
+/// Import a file, or standard input for `-`, and return the report.
+pub fn run_import(args: &[String]) -> Result<String, CliError> {
+    let (mut store, mut home, mut file) = (None, None, None);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut value = || it.next().ok_or_else(|| usage(format!("{a} needs a value")));
+        match a.as_str() {
+            "--store" => store = Some(PathBuf::from(value()?)),
+            "--home" => home = Some(parse_id(value()?)?),
+            s if s.starts_with("--") => return Err(usage(format!("unknown option `{s}`"))),
+            _ if file.is_some() => return Err(usage("more than one file")),
+            _ => file = Some(a),
+        }
+    }
+    let store = store.ok_or_else(|| usage("--store is required"))?;
+    let file = file.ok_or_else(|| usage("no file (`-` reads standard input)"))?;
+    let engine = engine_at(&store)?;
+    let text = if file == "-" { std::io::read_to_string(std::io::stdin()) } else { std::fs::read_to_string(file) }
+        .map_err(|e| fail(format!("{file}: {e}")))?;
+    let report = match engine {
+        StoreEngine::Redb => import::import_into(&open::<RedbStore>(&store)?, &text, home),
+        StoreEngine::Sqlite => import::import_into(&open::<SqliteStore>(&store)?, &text, home),
+    };
+    report.map(|r| r.to_string())
+}
+
+/// The engine of the store at `path`, which must exist: only `create` makes one.
+fn engine_at(path: &Path) -> Result<StoreEngine, CliError> {
+    if !path.exists() {
+        return Err(fail(format!("{}: no such store", path.display())));
+    }
+    StoreEngine::of_file(path).map_err(|e| fail(format!("{}: {e}", path.display())))
+}
+
 fn open<S: OpenDurable>(path: &Path) -> Result<S, CliError> {
     S::open(path, Arc::new(SystemClock), blake3).map(|(s, _)| s).map_err(|e| fail(format!("{}: {e}", path.display())))
 }
@@ -207,11 +247,8 @@ fn open<S: OpenDurable>(path: &Path) -> Result<S, CliError> {
 // @tg: implements:: [[openspec:frontends#Requests carry scope and time]]
 pub fn run_query(a: &QueryArgs) -> Result<String, CliError> {
     let lang = resolve_lang(a)?;
-    if !a.store.exists() {
-        return Err(fail(format!("{}: no such store", a.store.display())));
-    }
     let no_view = |e| fail(format!("view: {e:?}"));
-    match StoreEngine::of_file(&a.store).map_err(|e| fail(format!("{}: {e}", a.store.display())))? {
+    match engine_at(&a.store)? {
         StoreEngine::Redb => {
             let store: RedbStore = open(&a.store)?;
             let view = store.view(a.as_of).map_err(no_view)?;

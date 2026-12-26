@@ -173,6 +173,7 @@ fn create_fill_query<S: OpenDurable>(engine: &str) {
     assert_eq!(rows(&cli(&past)), 1);
 }
 
+// @tg: verifies:: [[openspec:command-line#Stores are created explicitly#A created store is usable]] {level: e2e}
 #[test]
 fn a_created_sqlite_store_is_filled_and_queried() {
     create_fill_query::<SqliteStore>("sqlite");
@@ -183,6 +184,7 @@ fn a_created_redb_store_is_filled_and_queried() {
     create_fill_query::<RedbStore>("redb");
 }
 
+// @tg: verifies:: [[openspec:command-line#Stores are created explicitly#An existing path is refused]] {level: e2e}
 #[test]
 fn create_refuses_bad_requests_and_leaves_other_files_alone() {
     let dir = tempfile::tempdir().unwrap();

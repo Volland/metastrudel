@@ -2,7 +2,7 @@
 type: Decision
 status: accepted
 date: 2026-12-01
-openspec: [kernel, store, typing, query-codec, persistence, certified-checking, reasoning]
+openspec: [kernel, store, typing, query-codec, persistence, certified-checking, reasoning, command-line]
 ---
 # Decisions
 
@@ -2331,4 +2331,32 @@ A query looks at the first 16 bytes of the file: SQLite's fixed header selects t
 
 The engine reads a view from several threads, so it takes a `Sync` one. The SQLite view was not, and no front-end query compiled against that store; its connection is now behind a lock held for one read at a time. Reads of one view therefore take turns, while separate views still read in parallel.
 
-The command cannot load data: a store it creates is filled through the Rust API. `crates/metastrudel-cli/tests/cli.rs` creates, fills and queries a store on each engine.
+`metastrudel import` fills a store ([[decisions#Decisions#An import file is JSON lines with names]]). `crates/metastrudel-cli/tests/cli.rs` creates, fills and queries a store on each engine.
+
+## An import file is JSON lines with names
+
+`metastrudel import` reads one JSON object per line, each with a `kind`; lines refer to each other by name and never by id (add-cli-import D1, D2, 2026-12-26).
+
+- motivated_by:: [[tg.md/adr/0041-surface-names-resolve-through-q-name-atoms]]
+- motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]]
+- motivated_by:: [[tg.md/adr/0030-id-kinds-are-tagged]]
+
+A name is the library's element or a fresh ULID, and is stored as a `q:Name` of the library, so queries find it at once. Unknown fields, repeated fields and inexact numbers are errors, which leaves room to extend the format. An element is homed in the library unless `in` names a context (D4).
+
+Rejected: the Metastrudel DSL, which has no form for data; CSV, which needs a file and a mapping per type; RDF, which has no contexts as homes; Cypher `CREATE`, since front ends are read-only; ids in the file, which collide between stores; and ids hashed from names, which the top bit keeps for content-addressed atoms.
+
+## Repeating an import is found by reading
+
+A declared name the library has stands for its element, and a link is left out when a live one has the same type, subject, object and home (add-cli-import D3, 2026-12-26).
+
+- motivated_by:: [[tg.md/adr/0018-versions-and-reassertion]]
+
+Only subjects that were there before are read, so a first import reads nothing. Two equal links in one home therefore cannot be imported; queries could not tell them apart, since answers are sets. A property test imports generated files twice. Without `--home` each import makes a new library, so repeating one then adds a second copy.
+
+## An import is one commit under the FastChecker
+
+An import asserts everything in one commit that the FastChecker judges, with no option to skip it or to split the file (add-cli-import D5, 2026-12-26).
+
+- motivated_by:: [[tg.md/adr/0080-checker-lifetime-per-store]]
+
+Splitting would give up all or nothing. The price is time: the kernel's checks compare each new element with the whole graph, so a commit costs the square of its size. In release mode on an Apple silicon laptop, 10,000 links between 1,000 atoms took 0.8 s on redb and 1.0 s on SQLite, with 65 MB and 47 MB of memory; 100,000 between 10,000 took 90 s and 101 s, with 544 MB and 352 MB. A profile puts the time in `kernel::Cand::violations` and `entries_f`, not in the import.

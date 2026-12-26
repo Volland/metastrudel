@@ -10,6 +10,42 @@ This repository is the reference implementation described in Part Four of the bo
 
 Research software under active development. Milestones M0–M7 are built; [`CHANGELOG.md`](CHANGELOG.md) lists what each release contains. The book was run against commit `224ced1`. No Lean proof is open: the build counts the `sorry` placeholders against `lean/.sorry-baseline`, now 0, and fails if the count grows. There were 14 at `224ced1`; Appendix C of the book lists those.
 
+## Try the command line
+
+You need Rust, a C compiler and [elan](https://github.com/leanprover/elan). The first install compiles the Lean sources, which takes several minutes.
+
+Save this as `people.jsonl` (it is also in `examples/`). An import file has one JSON object on each line, and lines refer to each other by name, in any order:
+
+```json
+{"kind": "type", "name": "Person"}
+{"kind": "attribute", "name": "age"}
+{"kind": "link_type", "name": "knows"}
+{"kind": "context", "name": "team42"}
+{"kind": "atom", "name": "alice", "type": "Person", "in": "team42", "attributes": {"age": 30}}
+{"kind": "atom", "name": "bob", "type": "Person", "attributes": {"age": 25}}
+{"kind": "link", "type": "knows", "from": "alice", "to": "bob"}
+```
+
+```sh
+cargo install metastrudel-cli
+metastrudel create --engine sqlite --store graph.db      # or --engine redb
+metastrudel import --store graph.db people.jsonl
+```
+
+`import` prints the id of the library it made, where the names of the file live. Give it to a query as `--home`:
+
+```sh
+metastrudel query --lang cypher --store graph.db --home 0x... \
+  "MATCH (a:Person)-[:knows]->(b:Person) RETURN a.age, b.age"
+```
+
+In an import file:
+
+- `type`, `link_type` and `attribute` take an optional `sub_of`; a `link` takes `to` or `value`; `in` puts an element in a context, which a query selects with `--scope`.
+- A value is a string, a boolean or an integer, or one of `{"dec": "1.5"}`, `{"time": microseconds}`, `{"duration": microseconds}`, `{"iri": "..."}` and `{"bytes": "hex"}`. A bare `1.5` is an error, so nothing is rounded.
+- A fault on any line, or a violation, leaves the store as it was.
+- To add to a library, or to repeat an import safely, pass its id with `--home`. Without it, every import makes a new library.
+
 ## Build the reference executable
 
 You need `git`, a C compiler (`cc`) and [elan](https://github.com/leanprover/elan), the Lean toolchain manager. `lean/lean-toolchain` pins Lean 4.35.0; elan installs it the first time you run `lake` in `lean/`.

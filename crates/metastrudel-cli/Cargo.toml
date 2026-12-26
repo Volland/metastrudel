@@ -1,6 +1,6 @@
 [package]
 name = "metastrudel-cli"
-description = "The `metastrudel` command line: `metastrudel query --lang sparql|cypher` runs a front-end query over a durable store (add-query-frontends task 7.4)."
+description = "The `metastrudel` command line: create a typed metagraph store on redb or SQLite, import JSON lines, and query it with SPARQL or Cypher."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -20,9 +20,13 @@ metastrudel-frontends.workspace = true
 metastrudel-store-redb.workspace = true
 metastrudel-store-sqlite.workspace = true
 metastrudel-id.workspace = true
+metastrudel-codec.workspace = true
+metastrudel-types.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-metastrudel-codec = { path = "../metastrudel-codec" }
+metastrudel-store-mem = { path = "../metastrudel-store-mem" }
+proptest.workspace = true
 tempfile.workspace = true
 smol_str.workspace = true

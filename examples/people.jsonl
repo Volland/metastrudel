@@ -1,0 +1,7 @@
+{"kind": "type", "name": "Person"}
+{"kind": "attribute", "name": "age"}
+{"kind": "link_type", "name": "knows"}
+{"kind": "context", "name": "team42"}
+{"kind": "atom", "name": "alice", "type": "Person", "in": "team42", "attributes": {"age": 30}}
+{"kind": "atom", "name": "bob", "type": "Person", "attributes": {"age": 25}}
+{"kind": "link", "type": "knows", "from": "alice", "to": "bob"}
