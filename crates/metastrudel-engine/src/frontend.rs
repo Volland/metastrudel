@@ -66,6 +66,7 @@ impl From<RunError> for FrontendRunError {
     }
 }
 
+// @tg: implements:: [[openspec:frontends#Requests carry run budgets]] {confidence: partial, note: "no deadline and no cancellation token"}
 /// Options for running a front-end query.
 #[derive(Clone, Debug, Default)]
 pub struct FrontendRunOptions {
@@ -81,6 +82,7 @@ pub struct FrontendRunOptions {
 // @tg: implements:: [[openspec:frontends#Front-end queries run unstored]]
 // @tg: implements:: [[openspec:frontends#Results carry the run outcome]]
 // @tg: implements:: [[openspec:frontends#Requests carry scope and time]]
+// @tg: implements:: [[openspec:frontends#Default graph and dataset clauses]]
 /// Compile `src` in `lang` against `view` (using `home` as the name-resolution library)
 /// and run it unstored over `view` in `scope`, applying request modifiers and checking
 /// the run outcome. Nothing is committed.

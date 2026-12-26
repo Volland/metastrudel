@@ -461,6 +461,7 @@ def constraint : Nat → P Expr
       return e
     else primary n
 
+-- @tg: implements:: [[openspec:frontends#SPARQL operator precedence]]
 def orE : Nat → P Expr
   | 0 => outOfFuel
   | n + 1 => do orRest n (← andE n)

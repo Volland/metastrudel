@@ -40,6 +40,7 @@ impl Lang {
 }
 
 // @tg: implements:: [[openspec:frontends#Compile errors]]
+// @tg: implements:: [[openspec:frontends#Compile error kinds]]
 /// The fourteen kinds of a compile failure (Lean `Frontend.ErrorKind`, in `ErrorKind.all` order).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ErrorKind {

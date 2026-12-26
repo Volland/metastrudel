@@ -395,6 +395,8 @@ def withFresh (fe : FEnv) : TM (List (String × Nat × QTerm)) :=
 /-! ## Patterns -/
 
 -- @tg: implements:: [[openspec:frontends#Optional patterns compile to presence masks]]
+-- @tg: implements:: [[openspec:frontends#Filters inside optional parts]]
+-- @tg: implements:: [[openspec:frontends#Possibly unbound variables are guarded]]
 /-- An optional part over the goals `acc` (design D5): `S` the shared variables, `newVs` the
 variables the part binds, `qg` its goals (with its filter, over the rows of `left`) and `feQ` their flags. Adds
 `left_i`, `ex_i` and `opt_i`, and gives each new variable the flag of the part. -/

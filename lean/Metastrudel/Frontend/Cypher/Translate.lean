@@ -84,6 +84,7 @@ def atomGoal (x : QTerm) : Goal :=
 /-! ## Patterns -/
 
 -- @tg: implements:: [[openspec:frontends#Class and label patterns are derived typing]]
+-- @tg: implements:: [[openspec:frontends#Cypher node patterns]]
 def trNode (n : NodePat) : TM (List Goal) := do
   let x ← varOf (nodeName n)
   let mut gs : List Goal := [atomGoal (.var x)]
@@ -246,6 +247,8 @@ def trMatchPlain (fe : FEnv) (pre acc : List Goal) (m : MatchClause) : TM (List 
   | none => return (orderGoals acc', fe')
 
 -- @tg: implements:: [[openspec:frontends#Optional patterns compile to presence masks]]
+-- @tg: implements:: [[openspec:frontends#Filters inside optional parts]]
+-- @tg: implements:: [[openspec:frontends#Possibly unbound variables are guarded]]
 def trClause (fe : FEnv) (acc : List Goal) (m : MatchClause) : TM (List Goal × FEnv) := do
   if !m.optional then trMatchPlain fe [] acc m
   else

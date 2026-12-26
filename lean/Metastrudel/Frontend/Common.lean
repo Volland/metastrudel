@@ -25,6 +25,7 @@ inductive Lang
 /-! ## Compile errors -/
 
 -- @tg: implements:: [[openspec:frontends#Compile errors]]
+-- @tg: implements:: [[openspec:frontends#Compile error kinds]]
 /-- The fourteen kinds of a compile failure. -/
 inductive ErrorKind
   | syntax

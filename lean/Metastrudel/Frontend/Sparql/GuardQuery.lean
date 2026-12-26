@@ -163,7 +163,7 @@ theorem nameDefs_entry (H : Bytes → Bytes) (h : Id) (display : List (Nat × St
   rw [Array.getElem?_toList, Array.back?_eq_getElem?, hl, Nat.add_sub_cancel, Array.getElem?_eq_getElem (by omega)]
   rfl
 
--- @tg: verifies:: [[openspec:frontends#Optional patterns compile to presence masks]] {level: proof}
+-- @tg: verifies:: [[openspec:frontends#Possibly unbound variables are guarded]] {level: proof}
 /-- **Every use of a maybe-unbound variable is guarded.** The program of a translated query has
 layouts all its clauses keep, and the entry gives each projected column beside its flag. The query
 passes the checker's test on maybe-unbound variables, and no two different definitions of it share

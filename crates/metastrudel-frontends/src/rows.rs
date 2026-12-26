@@ -140,6 +140,7 @@ pub fn apply_modifiers(
 }
 
 // @tg: implements:: [[openspec:frontends#Results carry the run outcome]]
+// @tg: implements:: [[openspec:frontends#Other outcomes are run errors]]
 /// Check whether a run outcome may be serialised as rows / an `ASK` boolean.
 /// Only `Complete`, or `Truncated` when the front-end itself set the answer limit
 /// (`o + k` or `1` for `ASK`), succeeds; everything else is a `RunError` of kind `Outcome`.
@@ -174,7 +175,7 @@ pub fn check_outcome(outcome: &Outcome, frontend_set_limit: bool) -> Result<(), 
     }
 }
 
-// @tg: implements:: [[openspec:frontends#Front-end limits]]
+// @tg: implements:: [[openspec:frontends#Result rows are streamed]] {confidence: partial, note: "run_compiled collects the rows and does not use the stream"}
 /// Streaming row assembler for runs without `ORDER BY` (design D2, D6):
 /// pulls Answers one at a time from `inner`, drops `offset`, stops after `limit`,
 /// and yields each assembled [`ResultRow`] before the underlying iterator finishes.
@@ -213,6 +214,7 @@ where
     }
 }
 
+// @tg: implements:: [[openspec:frontends#Multi-valued properties are noted]] {confidence: partial, note: "no run attaches the note to its result"}
 // @tg: implements:: [[openspec:frontends#Cypher properties are Attribute links]]
 /// An advisory note attached to a front-end run.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -221,6 +223,7 @@ pub enum FrontendNote {
     MultiValuedProperty { subject: Id, attr: Id, count: usize },
 }
 
+// @tg: implements:: [[openspec:frontends#Multi-valued properties are noted]] {confidence: partial, note: "no run attaches the note to its result"}
 // @tg: implements:: [[openspec:frontends#Cypher properties are Attribute links]]
 /// Inspect `view` (within `scope`) for any subject that carries multiple distinct
 /// Values on any of `attr_types`, producing `multi-valued-property` notes.

@@ -218,6 +218,7 @@ impl Reasoner for RoutedReasoner {
         }
     }
 
+    // @tg: implements:: [[openspec:frontends#Classes with External refinements]]
     /// The errors of `solveError` first (`unknown-predicate`, `arity`,
     /// `external-under-negation`), then the goal's SCC decides the engine.
     fn solve(

@@ -3,45 +3,67 @@
 All notable changes to Metastrudel. Versions follow [Semantic Versioning](https://semver.org/);
 before 1.0 a minor version may change any interface. Crates are not published (`publish = false`).
 
-## [0.2.0] — unreleased
+## [0.2.0] — 2026-12-25
 
-Milestones M2 (query codec) and M3 (query engine), both in progress.
+Milestones M2 to M7: stored queries, a query engine, reasoning, durable stores, certified
+checking, and SPARQL and Cypher front ends. The Lean specification has no open proof: the
+`sorry` count is 0.
 
 ### Added
 
-- **Query codec (M2, `add-query-codec`, 26/34 tasks).** The shipped `q:` vocabulary and base
-  initial graph; the canonical query AST and its wire format; codec encode, decode, clauses,
-  normalize, surface parse and print, present, retract and echo behind a C ABI with a runtime
-  lifecycle; the link to lean-elpi through `Elpi.Host`; `ElpiFrontend`; codec test vectors and
-  differential commits of stored queries.
-- **Query engine (M3, `add-query-engine`, 22/37 tasks).**
-  - Lean: query semantics (`Eval`), plans with `planOk` (`Plan`), history scans (`History`),
-    the front door of a query (instantiate, then refuse a Call, an unsafe variable or an
-    unsupported goal, in that order) and format 2 query and store vectors
-    (`testvectors/v2/query/`, `testvectors/v2/store/`).
-  - Store read contract: advisory statistics (`Stats`: versions, estimates, distinct counts),
-    fallible `get`, streaming `scan`, history scans with cursors and the future-view check,
-    on the in-memory store and in the store conformance suite (new `query_store` tests with a
-    fault-injecting view).
-  - `metastrudel-query`: the safety check, the cost-based planner (filters as soon as
-    eligible, then the cheapest eligible Match; lookups for known ids) and the streaming
-    executor (cursor stack, negation as a first-witness probe, answer sets, answer and version
-    limits, deadline, cancellation, `Failed` on a store fault, outcome precedence).
-  - `metastrudel-query-conformance`: `run_all::<S>()` replays every `queries` and `planChecks`
-    vector entry through the engine and runs the query requirement tests against any store;
-    the in-memory store passes it.
+- **Query codec (M2, `add-query-codec`).** The shipped `q:` vocabulary; queries and rules as
+  stored, content-addressed Elements; the canonical query AST and its wire format; encode,
+  decode, parse and print in Lean behind a C ABI, linked in-process through lean-elpi's
+  `Elpi.Host`; `ElpiFrontend` for the Metastrudel DSL.
+- **Query engine (M3, `add-query-engine`).** Query semantics and plans in Lean; the safety
+  check, cost-based planner and streaming executor in `metastrudel-query`; scoped goals
+  (`M |- G`), bitemporal as-of runs and history scans; limits, deadlines and cancellation;
+  a query conformance suite for any store.
+- **Reasoning (M4, `add-reasoning`, `add-reasoning-proofs`).** Calls of rule-defined predicates,
+  with stratified negation. `metastrudel-engine` routes each group of rules that call each
+  other to the semi-naive Datalog engine or to lean-elpi, under one Budget.
+- **Durable stores (M5, `add-persistent-stores`).** `metastrudel-store-redb` and
+  `metastrudel-store-sqlite`: durability on commit, one process per database, a versioned
+  on-disk format with checksums, compaction with a retention policy, and offline verify,
+  index rebuild and export. A durable conformance suite with crash and fault injection.
+- **Certified checking (M6, `add-certified-checking`).** User-written External predicates,
+  judged by lean-elpi at commit or offline; a Ledger of Verdicts that go stale when the data
+  they describe changes; LF rules whose proofs export as Certificates for the Lean kernel.
+- **Front ends (M7, `add-query-frontends`).** Read-only SPARQL and Cypher subsets that compile
+  to the Metastrudel DSL, and `metastrudel query --lang sparql|cypher` over a durable store.
+  Checked against reference evaluators in Lean and corpora taken from the W3C SPARQL 1.1
+  tests and the openCypher TCK.
+- **Proofs (`add-query-frontends-proofs`, `prove-checker-invariants`).** Translated SPARQL and
+  Cypher queries are safe, non-recursive Datalog and have the rows of the reference
+  evaluators; Ledger commits keep typing and the obligations of other Contexts.
+- **Agent memory.** A runnable case study and a paper draft in `docs/paper/agent-memory/`.
 
 ### Changed
 
 - Workspace version 0.1.0 → 0.2.0.
-- `metastrudel-store-conformance` exposes its vector parsing helpers and replays history
-  entries; `Target::history` returns a `HistoryPage`.
+- `ReadView::get` and `scan` are fallible, and history is a stream with a limit and a cursor.
+- lean-elpi is a dependency of the Lean package, pinned to release 0.4.6.
+- Test vectors have formats 1 to 3; the harness fails on a format it does not know.
 
-### Not yet done
+### Fixed
 
-- M3 Lean proofs (tasks 3.1–3.6; 22 tracked `sorry`, target 14), differential tests against
-  `metastrudel-ref` (10.1, 10.2), and the trace, docs and final sweeps (12–14).
-- M2 task 0.2 (lean-elpi upstream requests) and its remaining tasks.
+Found while proving or fuzzing the code of this release:
+
+- The mode of an External predicate is read only from its one `chk:mode` Link. Before, another
+  Link with a mode-like text could turn an offline check into a commit check that nothing had
+  judged. None or several mode Links now give `commit 0`, which fails closed.
+- A Ledger commit may assert only Verdicts and their own Links.
+- An incomplete Verdict no longer counts as settling its obligation.
+- Accepted SPARQL and Cypher queries with nested groups no longer return wrong rows.
+
+### Known limits
+
+- Some translated queries, such as SPARQL ones with nested unions, cannot be printed back as
+  text and are refused. Every text that is returned is proved to compile to the same query.
+- The front ends have no writes, aggregation, sub-queries or recursive paths.
+- The two row-preservation theorems have hypotheses, such as that no two definitions of one
+  program share a hashed id; see `notes.md` of `add-query-frontends-proofs`.
+- Crates are not published, and the on-disk format may change before 1.0.
 
 ## [0.1.0] — 2026-12-02
 

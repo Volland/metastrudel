@@ -55,9 +55,12 @@ def rejectedOk (line : String) : Bool :=
 
 -- @tg: verifies:: [[openspec:frontends#SPARQL subset#Every listed form is accepted]] {level: unit}
 #guard (lines acceptedCorpus).length == 40
+-- @tg: verifies:: [[openspec:frontends#SPARQL terminals#Keywords, strings and signed numbers]] {level: unit}
 #guard (lines acceptedCorpus).all fun src => (run src).toBool
 
 #guard (lines rejectedCorpus).length == 56
+-- @tg: verifies:: [[openspec:frontends#Default graph and dataset clauses#Dataset clauses are rejected]] {level: unit}
+-- @tg: verifies:: [[openspec:frontends#Possibly unbound variables stay out of absence patterns#Optional variable in a MINUS pattern]] {level: unit}
 #guard (lines rejectedCorpus).all rejectedOk
 
 -- @tg: verifies:: [[openspec:frontends#SPARQL subset#A recursive property path is rejected]] {level: unit}
@@ -76,6 +79,10 @@ def rejectedOk (line : String) : Bool :=
     | some (.filter (.or (.cmp .eq (.var "a" _) _ _) (.and (.cmp .eq (.var "b" _) _ _) (.cmp .eq (.var "c" _) _ _)))) => true
     | _ => false
   | .error _ => false
+
+-- @tg: verifies:: [[openspec:frontends#SPARQL operator precedence#Minus on a SPARQL variable is rejected]] {level: unit}
+#guard (errOf "SELECT ?x WHERE { ?x ms:p ?y FILTER(-?y < 2) }").any fun e =>
+  e.kind == .unsupported && e.construct.map Construct.name == some "unary-minus"
 
 -- @tg: verifies:: [[openspec:frontends#SPARQL subset#xsd and rdf are predeclared]] {level: unit}
 #guard (run "SELECT ?x WHERE { ?x rdf:type ms:Person ; ms:born \"2000-01-01T00:00:00Z\"^^xsd:dateTime }").toBool
@@ -128,6 +135,7 @@ def nested (k : Nat) : String :=
 #guard (run (nested 64)).toBool
 
 -- the source-size limit is checked before phase 1
+-- @tg: verifies:: [[openspec:frontends#Compile phases#Source size comes before syntax]] {level: unit}
 #guard (errOf (String.join (List.replicate 70000 " "))).any fun e =>
   e.kind == .limit && e.limit == some ("source-size", 65536)
 

@@ -695,6 +695,7 @@ fn email_view() -> TestView {
 
 // @tg: verifies:: [[openspec:reasoning#Reasoning errors]] {level: unit}
 // @tg: verifies:: [[openspec:reasoning#External refinements under negation are refused#External refinement under negation is refused]] {level: unit}
+// @tg: verifies:: [[openspec:frontends#Classes with External refinements#External class under absence is refused]] {level: unit}
 #[test]
 fn external_under_negation_is_refused() {
     let view = email_view();

@@ -357,6 +357,7 @@ def cmpOp? : P (Option SrcCmp) := do
   | _ => return none
 
 mutual
+-- @tg: implements:: [[openspec:frontends#Cypher operator precedence]]
 /-- `OR`, loosest. -/
 def orP : Nat → P Expr
   | 0 => outOfFuel

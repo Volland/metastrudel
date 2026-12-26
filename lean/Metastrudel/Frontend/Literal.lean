@@ -313,6 +313,7 @@ def sparqlLiteral (l : LitForm) : LitM Value := (sparqlRaw l).bind bounded
 
 -- @tg: implements:: [[openspec:frontends#Literals map to Primitives]]
 -- @tg: implements:: [[openspec:frontends#Unsupported literals are rejected]]
+-- @tg: implements:: [[openspec:frontends#Cypher literal forms]]
 /-- The Cypher literal table of ADR 0068. -/
 def cypherLiteral (l : LitForm) : LitM Value := (cypherRaw l).bind bounded
 
@@ -494,6 +495,7 @@ def fault? (r : LitM Value) (f : LitFault) : Bool := match r with | .error g => 
 #guard ok? (cypherLiteral (.bool false)) (.bool false)
 -- @tg: verifies:: [[openspec:frontends#Literals map to Primitives#Cypher datetime literal]] {level: unit}
 #guard ok? (cypherLiteral (.call "datetime" "2026-01-01T00:00:00Z")) (.time 1767225600000000)
+-- @tg: verifies:: [[openspec:frontends#Cypher literal forms#Cypher duration literal]] {level: unit}
 #guard ok? (cypherLiteral (.call "duration" "PT1H")) (.duration 3600000000)
 -- Decimal literal is exact: Cypher `1.50` is the DSL's `metastrudel.dec "1.50"`.
 -- @tg: verifies:: [[openspec:frontends#Literals map to Primitives#Decimal literal is exact]] {level: unit}

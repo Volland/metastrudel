@@ -143,7 +143,7 @@ fn cypher_properties_are_attribute_links() {
     run(CY, ALL, "MATCH (p:Person) RETURN p.age", &[&[I(30)], &[I(15)], &[Null], &[I(40)]]);
 }
 
-// @tg: verifies:: [[openspec:frontends#Cypher properties are Attribute links]] {level: differential}
+// @tg: verifies:: [[openspec:frontends#Multi-valued properties are noted#Single-valued keys give no note]] {level: differential}
 #[test]
 fn multi_valued_property_note_appears_exactly_when_single_valued_fails() {
     use metastrudel_frontends::rows::{multi_valued_properties, FrontendNote};
@@ -189,6 +189,7 @@ fn optional_patterns_compile_to_presence_masks() {
 
 // @tg: verifies:: [[openspec:frontends#Optional patterns are well-designed]] {level: differential}
 // @tg: verifies:: [[openspec:frontends#Optional patterns are well-designed#Unbound test after OPTIONAL is accepted]] {level: differential}
+// @tg: verifies:: [[openspec:frontends#Filters inside optional parts#Filter inside OPTIONAL on the outer variable alone]] {level: differential}
 #[test]
 fn well_designed_cases() {
     run(SP, ALL, "SELECT ?x WHERE { ?x a ms:Person OPTIONAL { ?x ms:age ?a } FILTER(!BOUND(?a)) }", &[&[R(CAROL)]]);
@@ -409,6 +410,7 @@ fn optional_without_a_match_or_failing_its_filter_leaves_the_variable_unbound() 
 // the row is dropped. Found by mutation checking of add-query-frontends 8.2: without the
 // flag guards the two unbound values compare equal.
 // @tg: verifies:: [[openspec:frontends#Filters use three-valued logic#Unknown under OR]] {level: differential}
+// @tg: verifies:: [[openspec:frontends#Possibly unbound variables are guarded#Two unbound variables are not equal]] {level: differential}
 #[test]
 fn two_unbound_variables_are_not_equal() {
     let mut b = B::new();

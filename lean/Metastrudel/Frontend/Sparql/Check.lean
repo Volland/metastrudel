@@ -222,6 +222,7 @@ def wdError (f : WdFault) : FrontendError :=
   { lang := .sparql, kind := f.kind, span := f.span, subject := some f.var,
     message := s!"{f.kind.name} ?{f.var}" }
 
+-- @tg: implements:: [[openspec:frontends#Sort keys are projected columns]]
 def structFaults (env : Env) (q : Query) : List FrontendError :=
   let wd := (wdAllFaults (patG q.where_)).map wdError
   let proj := projected q
@@ -268,6 +269,7 @@ def faults (env : Env) (src : String) : Phase → List FrontendError
     | .ok ⟨some q, _⟩ => structFaults env q
     | _ => []
 
+-- @tg: implements:: [[openspec:frontends#Compile phases]]
 /-- The first phase that finds a fault (the last phase when none does). -/
 def firstFaultyPhase (env : Env) (src : String) : Phase :=
   (phases.find? fun ph => !(faults env src ph).isEmpty).getD .structure_

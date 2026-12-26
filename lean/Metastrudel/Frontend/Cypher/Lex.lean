@@ -114,6 +114,7 @@ def lexGo : Nat → PChars → Array PTok → Except FrontendError (Array PTok)
         if oneSyms.contains c then emit (.sym (String.singleton c)) [] cs
         else .error (lexErr p s!"unexpected character '{c}'")
 
+-- @tg: implements:: [[openspec:frontends#Cypher terminals]]
 /-- The tokens of a source text, with spans. -/
 def lex (src : String) : Except FrontendError (List PTok) :=
   let cs := withPos src.toList ⟨1, 1⟩

@@ -458,6 +458,7 @@ const EXCLUSIONS: [&str; 6] = [
 ];
 
 // @tg: verifies:: [[openspec:frontends#SPARQL conformance corpus#SPARQL manifest is enforced]] {level: integration}
+// @tg: verifies:: [[openspec:frontends#Conformance manifests follow fixed rules#A changed count fails the job]] {level: integration}
 #[test]
 fn w3c_sparql_manifest_is_enforced() {
     let only = std::env::var("CONF_ONLY").ok();

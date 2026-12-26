@@ -8,7 +8,7 @@ This repository is the reference implementation described in Part Four of the bo
 
 ## Status
 
-Research software under active development. The book was run against commit `224ced1`. No Lean proof is open: the build counts the `sorry` placeholders against `lean/.sorry-baseline`, now 0, and fails if the count grows. There were 14 at `224ced1`; Appendix C of the book lists those.
+Research software under active development. Milestones M0–M7 are built; [`CHANGELOG.md`](CHANGELOG.md) lists what each release contains. The book was run against commit `224ced1`. No Lean proof is open: the build counts the `sorry` placeholders against `lean/.sorry-baseline`, now 0, and fails if the count grows. There were 14 at `224ced1`; Appendix C of the book lists those.
 
 ## Build the reference executable
 
@@ -24,14 +24,14 @@ lake build                      # the library (default targets)
 cd ..
 ```
 
-On the first build, Lake fetches [lean-elpi](https://github.com/Volland/lean-elpi), pinned in `lean/lakefile.lean` to commit `b8f861a`. The executable is written to `lean/.lake/build/bin/metastrudel-ref`. It is not a default target, so a plain `lake build` does not produce it. Run the book's commands from the repository root.
+On the first build, Lake fetches [lean-elpi](https://github.com/Volland/lean-elpi) at the version pinned in `lean/lakefile.lean` (release `v0.4.6` on `main`, commit `b8f861a` at `224ced1`). The executable is written to `lean/.lake/build/bin/metastrudel-ref`. It is not a default target, so a plain `lake build` does not produce it. Run the book's commands from the repository root.
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
 | `lean/Metastrudel/` | the Lean 4 specification and reference implementation: elements, typing rules, the FastChecker, queries, the codec and their proofs |
-| `crates/` | Rust crates: core model, identity, types, query engine, codec, an in-memory store, the λProlog (ELPI) front end, conformance suites, and the bridge to the Lean reference |
+| `crates/` | Rust crates: core model, identity, types, query engine, codec, the Datalog and λProlog (ELPI) reasoners, certified checking, the in-memory, redb and SQLite stores, the DSL, SPARQL and Cypher front ends, the `metastrudel` command line, conformance suites, and the bridge to the Lean reference |
 | `docs/paper/` | the working papers: *Metastrudel: A Dependently Typed Metagraph Database*, and *Type-Checked Agent Memory* with its runnable case study in `docs/paper/agent-memory/` |
 | `CONTEXT.md` | the project's vocabulary: element, link, type, context, signature, layers |
 | `testvectors/` | test vectors shared by the Lean and Rust sides |

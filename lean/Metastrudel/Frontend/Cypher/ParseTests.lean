@@ -81,6 +81,7 @@ def spanOfConstruct (src : String) : Option (Pos × Pos) :=
 #guard constructsOf "LOAD CSV FROM 'f' AS r RETURN r" == some ["LOAD CSV"]
 #guard constructsOf "UNWIND [1] AS x RETURN x" == some ["UNWIND"]
 #guard constructsOf "CALL db.labels()" == some ["CALL"]
+-- @tg: verifies:: [[openspec:frontends#Default graph and dataset clauses#Dataset clauses are rejected]] {level: unit}
 #guard constructsOf "USE g MATCH (a) RETURN a" == some ["USE"]
 #guard kindsOf "MATCH (a) WITH a RETURN a" == some [.unsupported]
 
@@ -101,6 +102,7 @@ def spanOfConstruct (src : String) : Option (Pos × Pos) :=
 #guard constructsOf "MATCH (a) WHERE a.x IN [1] RETURN a" == some ["IN"]
 #guard constructsOf "MATCH (a) WHERE a.x + 1 = 2 RETURN a" == some ["arithmetic"]
 #guard constructsOf "MATCH (a) WHERE a.x - 1 = 2 RETURN a" == some ["arithmetic"]
+-- @tg: verifies:: [[openspec:frontends#Cypher operator precedence#Minus on a Cypher property is rejected]] {level: unit}
 #guard constructsOf "MATCH (a) WHERE a.x = -a.y RETURN a" == some ["unary-minus"]
 #guard constructsOf "MATCH (a) WHERE a.x =~ 'q' RETURN a" == some ["regex"]
 #guard constructsOf "MATCH (a) WHERE a.x STARTS WITH 'q' RETURN a" == some ["string-predicate"]
@@ -126,6 +128,7 @@ def spanOfConstruct (src : String) : Option (Pos × Pos) :=
 #guard accepts "MATCH (a) RETURN a ORDER BY a.x DESC, a ASC SKIP 2 LIMIT 3"
 #guard accepts "MATCH (a) RETURN a UNION MATCH (a) RETURN a"
 #guard accepts "MATCH (a) RETURN a UNION ALL MATCH (a) RETURN a;"
+-- @tg: verifies:: [[openspec:frontends#Cypher terminals#Lower-case keywords, quoted names and comments]] {level: unit}
 #guard accepts "match (a) return a"
 #guard accepts "MATCH (`my node`) RETURN `my node` // c"
 #guard accepts "MATCH (a)\n  /* c */ RETURN a"

@@ -107,7 +107,7 @@ theorem query_guard (env : Sparql.Env) (q : Query) (hp : ∀ p ∈ q.first :: q.
   obtain ⟨U', Sg', ok', _, d⟩ := this
   exact ⟨_, ok', rfl, _, by show (Array.push _ _).size = _; rw [Array.size_push]; rfl, d⟩
 
--- @tg: verifies:: [[openspec:frontends#Optional patterns compile to presence masks]] {level: proof}
+-- @tg: verifies:: [[openspec:frontends#Possibly unbound variables are guarded]] {level: proof}
 /-- **Every use of a maybe-null variable is guarded.** The program of a translated Cypher query has
 layouts all its clauses keep, and the entry gives each column beside its flag. Every part passes
 the checker's test on maybe-unbound variables and has anonymous elements at places of their own,

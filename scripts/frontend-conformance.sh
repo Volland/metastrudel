@@ -5,6 +5,7 @@
 # Usage: scripts/frontend-conformance.sh
 # @tg: verifies:: [[openspec:frontends#SPARQL conformance corpus#SPARQL manifest is enforced]] {level: integration}
 # @tg: verifies:: [[openspec:frontends#Cypher conformance corpus#TCK manifest is enforced]] {level: integration}
+# @tg: implements:: [[openspec:frontends#Conformance manifests follow fixed rules]]
 set -euo pipefail
 S=testvectors/frontends/sparql/w3c
 T=testvectors/frontends/cypher/tck

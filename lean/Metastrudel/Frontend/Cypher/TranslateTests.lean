@@ -79,6 +79,11 @@ def safeProgram (c : Compiled) : Bool :=
          "MATCH (a) OPTIONAL MATCH (a)-[:t]->(b) WHERE (a.y = 2 OR b.z = 3) AND NOT (b)-[:u]->(a) RETURN a, b" ].all fun s =>
   (okOf s).all safeProgram && (okOf s).isSome
 
+-- @tg: verifies:: [[openspec:frontends#Cypher node patterns#A lone node is an Atom]] {level: unit}
+#guard (okOf "MATCH (a) RETURN a").any fun c => c.program.clauses.any fun | .mk _ _ b => b.any fun
+  | .match_ ⟨some _, none, none, none, none, false, some .atom⟩ => true
+  | _ => false
+
 -- Columns and modifiers.
 #guard (okOf "MATCH (p:Person) RETURN p, p.age ORDER BY p.age LIMIT 1").all fun c =>
   c.shape.columns.map (·.1) == ["p", "p.age"] && c.modifiers == { order := [(1, .asc)], offset := 0, limit := some 1 }

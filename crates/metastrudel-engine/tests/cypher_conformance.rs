@@ -367,6 +367,7 @@ fn run_all(only: &Option<String>) -> BTreeMap<String, Verdict> {
 }
 
 // @tg: verifies:: [[openspec:frontends#Cypher conformance corpus#TCK manifest is enforced]] {level: integration}
+// @tg: verifies:: [[openspec:frontends#Conformance manifests follow fixed rules#A changed count fails the job]] {level: integration}
 #[test]
 fn tck_manifest_is_enforced() {
     let only = std::env::var("CONF_ONLY").ok();

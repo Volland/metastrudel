@@ -199,6 +199,7 @@ def projectedKey (s : Single) (bound : List String) (k : Operand) : Bool :=
       | _ => false)
   | .lit .. => false
 
+-- @tg: implements:: [[openspec:frontends#Sort keys are projected columns]]
 def singleStructFaults (s : Single) : List FrontendError :=
   let (bound, undefs) := boundAfter s
   let wd := (wdAllFaults (patOfSingle s)).map wdError
@@ -278,6 +279,7 @@ def faults (env : Env) (src : String) : Phase → List FrontendError
     | .ok ⟨some q, _⟩ => structFaults env q
     | _ => []
 
+-- @tg: implements:: [[openspec:frontends#Compile phases]]
 /-- The first phase that finds a fault (the last phase when none does). -/
 def firstFaultyPhase (env : Env) (src : String) : Phase :=
   (phases.find? fun ph => !(faults env src ph).isEmpty).getD .structure_

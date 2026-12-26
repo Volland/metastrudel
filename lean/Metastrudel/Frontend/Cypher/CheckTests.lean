@@ -78,6 +78,7 @@ def rejectedOk (line : String) : Bool :=
 #guard (errOf "MATCH (a {k: 1}) WHERE a.x = 0x1F AND a.y = 1.5e3 RETURN a").any fun e =>
   e.kind == .unsupportedLiteral && e.span.start == ⟨1, 30⟩
 
+-- @tg: verifies:: [[openspec:frontends#Compile phases#Names come before structure]] {level: unit}
 #guard (errOf "MATCH (a:Unicorn) RETURN b").any fun e => e.kind == .unknownName
 -- names (phase 4) come before undefined variables (phase 5)
 #guard (errOf "MATCH (a:Unicorn) RETURN b").any fun e => e.span.start == ⟨1, 10⟩
@@ -96,11 +97,13 @@ def rejectedOk (line : String) : Bool :=
 -- @tg: verifies:: [[openspec:frontends#Result order#Sort key not projected]] {level: unit}
 #guard kindIs "MATCH (p:Person) RETURN p ORDER BY p.age" .orderByUnprojected
 #guard (run "MATCH (p:Person) RETURN p, p.age ORDER BY p.age").toBool
+-- @tg: verifies:: [[openspec:frontends#Sort keys are projected columns#An alias is a sort key]] {level: unit}
 #guard (run "MATCH (a) RETURN a.k AS z ORDER BY z").toBool
 #guard (run "MATCH (a) RETURN * ORDER BY a").toBool
 #guard kindIs "MATCH (a) RETURN a ORDER BY zz" .undefinedVariable
 
 -- @tg: verifies:: [[openspec:frontends#Optional patterns are well-designed#Not well-designed]] {level: unit}
+-- @tg: verifies:: [[openspec:frontends#Occurrences that count#Cypher pattern on an optional variable]] {level: unit}
 #guard (errOf "MATCH (a)-[:p]->(b) OPTIONAL MATCH (b)-[:q]->(c) OPTIONAL MATCH (c)-[:r]->(d) RETURN a").any fun e =>
   e.kind == .notWellDesigned && e.subject == some "c"
 
@@ -119,6 +122,7 @@ def nestedParens (k : Nat) : String :=
 #guard (run (nestedParens 64)).toBool
 
 -- the source-size limit is checked before phase 1
+-- @tg: verifies:: [[openspec:frontends#Compile phases#Source size comes before syntax]] {level: unit}
 #guard (errOf (String.join (List.replicate 70000 " "))).any fun e =>
   e.kind == .limit && e.limit == some ("source-size", 65536)
 

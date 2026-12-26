@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-query-codec. Update Purpose after archive.
+Defines how queries and rules are stored as data: the shipped `q:` vocabulary, the canonical query AST, the surface syntax and its name resolution, the encoding into content-addressed Elements and the decoding that inverts it, how a stored query is validated, read and retracted, and the C ABI and Lean runtime through which Rust reaches the one codec, written in Lean.
 
 ## Requirements
 

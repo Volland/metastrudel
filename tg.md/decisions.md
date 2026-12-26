@@ -2287,3 +2287,13 @@ The naming half of `sparql_translate_sound` is proved (`query_model`, `SemDefs.l
 The open proofs, and printing back beyond flat SPARQL queries, moved to the change `add-query-frontends-proofs` on 2026-12-23, when `add-query-frontends` was archived.
 
 Task 3.4 stage 1 (2026-12-22): `lift` (`Frontend/Sparql/Lift.lean`) reads back the flat image of `translate`: a single entry clause of link patterns, typing pairs, variable predicates and comparisons with certain flags. Ids print as literal id IRIs, which `resolveIri` reads back to the same Element, and variables take the shape's column names. `renderFor` prints a lifted query; everything else stays `not-expressible` until later stages. `LiftTests.lean` checks `translate (lift c) = c` over the corpus.
+
+## A long requirement is split by behaviour, and a partial implementation is marked
+
+A `frontends` requirement over OpenSpec's 500 characters keeps its name for its main behaviour, and each other behaviour becomes a requirement of its own (`tighten-frontends-requirements`, 2026-12-25).
+
+- motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {weight: secondary}
+
+A link to a requirement with several behaviours does not say which one the code implements. Splitting showed three that the front-end run meets only in part: a request has no deadline and no cancellation token, `run_compiled` collects its rows instead of using `RowStream`, and no run attaches the `multi-valued-property` note. The spec keeps these sentences, and the `implements` edges carry `confidence: partial` with a note, so `tg cypher` lists them.
+
+Rejected: moving the rules into scenarios, which are examples and would leave no normative sentence; and fenced prose, which the length check does not count.

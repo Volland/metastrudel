@@ -111,6 +111,7 @@ fn expect_fe(res: Result<Compiled, CompileError>) -> metastrudel_frontends::Fron
     }
 }
 
+// @tg: verifies:: [[openspec:frontends#Compile error kinds#Every kind is produced]] {level: unit}
 // @tg: verifies:: [[openspec:frontends#Compile errors#Undefined Cypher variable]] {level: unit}
 // @tg: verifies:: [[openspec:frontends#Rendering outside the image#A recursive rule is not expressible]] {level: unit}
 #[test]
@@ -238,6 +239,7 @@ fn read_only_rejections_leave_commit_count_unchanged() {
 
 // @tg: verifies:: [[openspec:frontends#Front-end queries run unstored#Compile and run commit nothing]] {level: unit}
 // @tg: verifies:: [[openspec:frontends#Front-end queries run unstored#Storing is an explicit request]] {level: unit}
+// @tg: verifies:: [[openspec:frontends#Storing a Compiled query is explicit#Compiling leaves the store unchanged]] {level: unit}
 #[test]
 fn compile_request_commits_nothing_and_store_compiled_commits_once() {
     let (store, lib) = fixture_store();
@@ -351,6 +353,7 @@ fn result_order_and_null_placement_match_spec() {
     assert_eq!(err.limit, Some(("sorted-rows".to_string(), 1)));
 }
 
+// @tg: verifies:: [[openspec:frontends#Result rows are streamed]] {level: differential}
 #[test]
 fn streaming_row_assembly_agrees_with_lean_oracle() {
     let pool = metastrudel_lean_sys::pool().unwrap();
@@ -445,6 +448,7 @@ fn sparql_and_cypher_json_serialisers_cover_all_primitives_and_unbound() {
 // @tg: verifies:: [[openspec:frontends#Results carry the run outcome#Exhausted solve is an error, not false]] {level: unit}
 // @tg: verifies:: [[openspec:frontends#Results carry the run outcome#Store fault ends the run]] {level: unit}
 // @tg: verifies:: [[openspec:frontends#Results carry the run outcome#Truncation the front-end asked for is success]] {level: unit}
+// @tg: verifies:: [[openspec:frontends#Other outcomes are run errors#Truncation at the caller's limit is an error]] {level: unit}
 #[test]
 fn outcome_checks_enforce_adr_0075() {
     assert!(check_outcome(&Outcome::Complete, false).is_ok());
@@ -578,6 +582,7 @@ fn multi_valued_property_note_is_reported() {
 }
 
 // @tg: verifies:: [[openspec:frontends#Front-end limits#Rows stream without ORDER BY]] {level: unit}
+// @tg: verifies:: [[openspec:frontends#Result rows are streamed#A stream stops after its slice]] {level: unit}
 #[test]
 fn rows_stream_yields_first_row_before_underlying_run_ends() {
     use std::cell::Cell;

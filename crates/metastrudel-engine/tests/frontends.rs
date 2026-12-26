@@ -213,6 +213,7 @@ fn unstored_sparql_and_cypher_run_with_time_travel_and_zero_commits() {
 }
 
 // @tg: verifies:: [[openspec:frontends#Results carry the run outcome#Exhausted solve is an error, not false]] {level: integration}
+// @tg: verifies:: [[openspec:frontends#Requests carry run budgets#Step limit of the request ends the run]] {level: integration}
 #[test]
 fn exhausted_budget_returns_outcome_error_not_ask_false() {
     let f = build_fixture();
@@ -240,6 +241,7 @@ fn exhausted_budget_returns_outcome_error_not_ask_false() {
 }
 
 // @tg: verifies:: [[openspec:frontends#Results carry the run outcome]] {level: integration}
+// @tg: verifies:: [[openspec:frontends#Requests carry run budgets#Step limit of the request ends the run]] {level: integration}
 #[test]
 fn exhausted_budget_returns_outcome_error_on_lean_elpi_too() {
     let f = build_fixture();

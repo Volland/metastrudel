@@ -95,6 +95,7 @@ def maybeAfter (mu : List Var) (p : Pat) : List Var :=
   (mu ++ names p.occ).filter (· ∉ p.certain)
 
 -- @tg: implements:: [[openspec:frontends#Optional patterns are well-designed]]
+-- @tg: implements:: [[openspec:frontends#Occurrences that count]]
 /-- Pérez et al. with safe filters; `o` holds the counted occurrences outside
 the current sub-pattern. -/
 def WD : List (Var × Span) → Pat → Prop
@@ -110,6 +111,7 @@ def WD : List (Var × Span) → Pat → Prop
   | o, .filter p _ => WD o p
   | o, .exists p q _ => WD o p ∧ WD (o ++ p.occ) q
 
+-- @tg: implements:: [[openspec:frontends#Possibly unbound variables stay out of absence patterns]]
 /-- No variable that may be unbound reaches an existence or `MINUS` pattern. -/
 def AbsOk : List Var → Pat → Prop
   | _, .triple _ _ => True
@@ -244,6 +246,8 @@ theorem absFaults_nil_iff : ∀ (mu : List Var) (p : Pat), absFaults mu p = [] �
       absHits_nil_iff, absFaults_nil_iff (maybeAfter mu p) q, and_assoc]
 
 -- @tg: verifies:: [[openspec:frontends#Optional patterns are well-designed]] {level: proof}
+-- @tg: verifies:: [[openspec:frontends#Occurrences that count]] {level: proof}
+-- @tg: verifies:: [[openspec:frontends#Possibly unbound variables stay out of absence patterns]] {level: proof}
 /-- The check finds no fault exactly when the pattern is well-designed and no
 possibly unbound variable reaches an absence or existence pattern. -/
 theorem wellDesigned_check_iff (p : Pat) : wellDesigned.check p = true ↔ WellDesigned p := by

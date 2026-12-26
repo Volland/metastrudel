@@ -178,7 +178,7 @@ def safeProgram (c : Compiled) : Bool :=
 #guard queries.all fun s => (okOf s).all safeProgram
 #guard (lines acceptedCorpus).all fun s => match compileSrc s with | .ok c => safeProgram c | .error _ => false
 
--- @tg: verifies:: [[openspec:frontends#Optional patterns compile to presence masks]] {level: unit}
+-- @tg: verifies:: [[openspec:frontends#Possibly unbound variables are guarded]] {level: unit}
 #guard queries.all fun s => (okOf s).all (guardedProgram ·.program.clauses)
 #guard (lines acceptedCorpus).all fun s => (okOf s).all (guardedProgram ·.program.clauses)
 

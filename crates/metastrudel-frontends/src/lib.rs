@@ -97,7 +97,7 @@ impl InnerFrontend {
         ffi::compile(self.pool, self.lang, home, &name_table, &vcs, src)
     }
 
-    // @tg: implements:: [[openspec:frontends#Front-end queries run unstored]]
+    // @tg: implements:: [[openspec:frontends#Storing a Compiled query is explicit]]
     /// Encode a [`Compiled`] query into `q:` Elements in `home` ready for one commit
     /// (storing is always an explicit request, ADR 0089).
     fn store_compiled(
