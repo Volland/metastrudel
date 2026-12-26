@@ -3,7 +3,7 @@
 All notable changes to Metastrudel. Versions follow [Semantic Versioning](https://semver.org/);
 before 1.0 a minor version may change any interface. Crates are not published (`publish = false`).
 
-## [0.2.0] — 2026-12-25
+## [0.2.0] — 2026-12-26
 
 Milestones M2 to M7: stored queries, a query engine, reasoning, durable stores, certified
 checking, and SPARQL and Cypher front ends. The Lean specification has no open proof: the
