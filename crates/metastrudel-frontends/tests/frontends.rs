@@ -574,7 +574,7 @@ fn multi_valued_property_note_is_reported() {
         ],
     );
     let view = store.view(AsOf::Now).unwrap();
-    let notes = multi_valued_properties(&view, metastrudel_core::types::Scope::All, &[name_ty]).unwrap();
+    let notes = multi_valued_properties(&view, metastrudel_core::types::Scope::All, &[name_ty], &mut || Ok(())).unwrap();
     assert_eq!(
         notes,
         vec![FrontendNote::MultiValuedProperty { subject: alice, attr: name_ty, count: 2 }]

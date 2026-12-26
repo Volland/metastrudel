@@ -2,11 +2,12 @@
 //! (design D6 of `add-query-frontends`).
 
 use crate::types::{Compiled, Dir, Lang, Modifiers, ResultRow, ResultShape, RunError, RunErrorKind};
-use metastrudel_core::query::engine::Outcome;
-use metastrudel_core::store::{ReadView, StoreError};
+use metastrudel_core::query::engine::{builtin, Outcome};
+use metastrudel_core::query::{Goal, MatchPat, Shape as QShape, Slot, Term as QTerm};
+use metastrudel_core::store::ReadView;
 use metastrudel_core::types::{Id, ScanPattern, Scope, Shape as ElShape, Term as ElTerm, TyFilter, Value};
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 // @tg: implements:: [[openspec:frontends#Optional patterns compile to presence masks]]
 /// Assemble one [`ResultRow`] from one Answer of the entry predicate
@@ -175,7 +176,7 @@ pub fn check_outcome(outcome: &Outcome, frontend_set_limit: bool) -> Result<(), 
     }
 }
 
-// @tg: implements:: [[openspec:frontends#Result rows are streamed]] {confidence: partial, note: "run_compiled collects the rows and does not use the stream"}
+// @tg: implements:: [[openspec:frontends#Result rows are streamed]]
 /// Streaming row assembler for runs without `ORDER BY` (design D2, D6):
 /// pulls Answers one at a time from `inner`, drops `offset`, stops after `limit`,
 /// and yields each assembled [`ResultRow`] before the underlying iterator finishes.
@@ -214,50 +215,103 @@ where
     }
 }
 
-// @tg: implements:: [[openspec:frontends#Multi-valued properties are noted]] {confidence: partial, note: "no run attaches the note to its result"}
+// @tg: implements:: [[openspec:frontends#Multi-valued properties are noted]]
 // @tg: implements:: [[openspec:frontends#Cypher properties are Attribute links]]
 /// An advisory note attached to a front-end run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FrontendNote {
-    /// A node has more than one distinct Value for a Cypher property Attribute link.
+    /// `multi-valued-property`: `subject` is the first Element by id with several
+    /// Values (`count`) for the accessed property key `attr`.
     MultiValuedProperty { subject: Id, attr: Id, count: usize },
 }
 
-// @tg: implements:: [[openspec:frontends#Multi-valued properties are noted]] {confidence: partial, note: "no run attaches the note to its result"}
-// @tg: implements:: [[openspec:frontends#Cypher properties are Attribute links]]
-/// Inspect `view` (within `scope`) for any subject that carries multiple distinct
-/// Values on any of `attr_types`, producing `multi-valued-property` notes.
+impl FrontendNote {
+    /// The spec name of the note.
+    pub fn name(&self) -> &'static str {
+        match self {
+            FrontendNote::MultiValuedProperty { .. } => "multi-valued-property",
+        }
+    }
+}
+
+/// The property keys a Cypher query accesses as `v.k`, in id order. The translator writes
+/// an access as `k V K, K =< K` in one clause, so a key is accessed where a Match of
+/// constant type k has a variable object K, the clause has the goal `K =< K`, and no Atom
+/// Match makes K a node (`MATCH (a)-[:k]->(b) WHERE b <= b`). A property map fixes the
+/// Value, and SPARQL has no property access: neither gives a key.
+pub fn accessed_keys(compiled: &Compiled) -> Vec<Id> {
+    let mut keys = BTreeSet::new();
+    if compiled.shape.lang == Lang::Cypher {
+        for clause in &compiled.program.clauses {
+            keys_of(&clause.body, &mut keys);
+        }
+    }
+    keys.into_iter().collect()
+}
+
+fn keys_of(goals: &[Goal], keys: &mut BTreeSet<Id>) {
+    let is_value = |k: u32| {
+        goals.iter().any(|g| {
+            matches!(g, Goal::Call(p, args)
+                if *p == builtin::LE && matches!(args[..], [QTerm::Var(a), QTerm::Var(b)] if a == k && b == k))
+        })
+    };
+    let is_node = |k: u32| {
+        goals.iter().any(|g| {
+            matches!(g, Goal::Match(m) if m.shape == Some(QShape::Atom) && m.id == Some(Slot::Var(k)))
+        })
+    };
+    for g in goals {
+        match g {
+            Goal::Match(MatchPat { ty: Some(Slot::Const(key)), object: Some(Slot::Var(k)), with_subtypes: true, .. })
+                if is_value(*k) && !is_node(*k) =>
+            {
+                keys.insert(*key);
+            }
+            Goal::Not(gs) | Goal::Within(_, gs) | Goal::Pi(_, gs) | Goal::Sigma(_, gs) | Goal::Hyp(_, gs) => {
+                keys_of(gs, keys)
+            }
+            Goal::Or(l, r) => {
+                keys_of(l, keys);
+                keys_of(r, keys);
+            }
+            _ => {}
+        }
+    }
+}
+
+// @tg: implements:: [[openspec:frontends#Multi-valued properties are noted]]
+/// For each of `keys`, the note on the first Element by id with several distinct Values
+/// for it in `view` and `scope`; a Link of a subtype of the key counts, as it does for an
+/// access. `receive` is called for each version read and may end the scan.
 pub fn multi_valued_properties(
-    view: &impl ReadView,
+    view: &dyn ReadView,
     scope: Scope,
-    attr_types: &[Id],
-) -> Result<Vec<FrontendNote>, StoreError> {
+    keys: &[Id],
+    receive: &mut dyn FnMut() -> Result<(), Outcome>,
+) -> Result<Vec<FrontendNote>, Outcome> {
     let member_of = match scope {
         Scope::All => None,
         Scope::Ctx(c) => Some(c),
     };
     let mut notes = Vec::new();
-    for &attr in attr_types {
+    for &attr in keys {
         let pat = ScanPattern {
             shape: Some(ElShape::Link),
-            ty: Some(TyFilter::Exact(attr)),
+            ty: Some(TyFilter::WithSubtypes(attr)),
             member_of,
             ..Default::default()
         };
         let mut by_subj: BTreeMap<Id, HashSet<Value>> = BTreeMap::new();
-        for el in view.scan_all(&pat)? {
+        for el in view.scan(&pat) {
+            let el = el.map_err(Outcome::Failed)?;
+            receive()?;
             if let Some((subj, ElTerm::Val(v))) = el.link {
                 by_subj.entry(subj).or_default().insert(v);
             }
         }
-        for (subject, vals) in by_subj {
-            if vals.len() > 1 {
-                notes.push(FrontendNote::MultiValuedProperty {
-                    subject,
-                    attr,
-                    count: vals.len(),
-                });
-            }
+        if let Some((subject, vals)) = by_subj.into_iter().find(|(_, vals)| vals.len() > 1) {
+            notes.push(FrontendNote::MultiValuedProperty { subject, attr, count: vals.len() });
         }
     }
     Ok(notes)

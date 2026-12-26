@@ -33,6 +33,9 @@ checking, and SPARQL and Cypher front ends. The Lean specification has no open p
   to the Metastrudel DSL, and `metastrudel query --lang sparql|cypher` over a durable store.
   Checked against reference evaluators in Lean and corpora taken from the W3C SPARQL 1.1
   tests and the openCypher TCK.
+- **Front-end runs (`complete-frontend-runs`).** A request may carry a deadline and a
+  cancellation token; `stream_compiled` hands over rows one at a time; a Cypher result notes
+  a property with several values on one Element (`multi-valued-property`).
 - **Proofs (`add-query-frontends-proofs`, `prove-checker-invariants`).** Translated SPARQL and
   Cypher queries are safe, non-recursive Datalog and have the rows of the reference
   evaluators; Ledger commits keep typing and the obligations of other Contexts.
@@ -61,6 +64,7 @@ Found while proving or fuzzing the code of this release:
 - Some translated queries, such as SPARQL ones with nested unions, cannot be printed back as
   text and are refused. Every text that is returned is proved to compile to the same query.
 - The front ends have no writes, aggregation, sub-queries or recursive paths.
+- A front-end query is solved in full before its first row is returned.
 - The two row-preservation theorems have hypotheses, such as that no two definitions of one
   program share a hashed id; see `notes.md` of `add-query-frontends-proofs`.
 - Crates are not published, and the on-disk format may change before 1.0.

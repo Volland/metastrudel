@@ -1520,7 +1520,7 @@ The rows of a front-end query are the Answers of its entry predicate as a set; o
 - motivated_by:: [[tg.md/adr/0067-front-end-answers-are-sets]] {weight: primary}
 - motivated_by:: [[tg.md/adr/0045-query-answers-are-sets]] {weight: secondary}
 
-`resultOrder` compares the sort keys, then every column in order, with `none < ref < value` for SPARQL and `ref < value < none` for Cypher, ids as unsigned integers and Values by the kernel order; `resultOrder_total` makes sorting and slicing deterministic. Without `ORDER BY`, `OFFSET` o with `LIMIT` k sets the run's answer limit to o + k. Only a complete run, or one truncated at a limit the front-end set, returns rows; any other outcome is a run error.
+`resultOrder` compares the sort keys, then every column in order, with `none < ref < value` for SPARQL and `ref < value < none` for Cypher, ids as unsigned integers and Values by the kernel order; `resultOrder_total` makes sorting and slicing deterministic. Without `ORDER BY`, `OFFSET` o with `LIMIT` k sets the run's answer limit to o + k, and the slice is taken as the Answers arrive; `run_compiled` then returns the kept rows in whole-row order. Only a complete run, or one truncated at a limit the front-end set, returns rows; any other outcome is a run error.
 
 <option id="modifiers-in-request" outcome="chosen">
 
@@ -1565,7 +1565,7 @@ A run passes the Compiled program as supplied clauses to the engines and runs on
 
 The query clause `q(B1, V1, …, Bn, Vn) :- entry(B1, V1, …, Bn, Vn)` has only variables in its head, so M3's accepted query form holds; union branches put constants in the heads of supplied clauses. `store_compiled(compiled, home)` commits the `q:` metagraph through the M2 encoder, with the auxiliary predicates homed with the entry. Hashed predicate names keep them private, the requirement "Auxiliary predicates are private to their query".
 
-The run runs on the router's choice by default. `FrontendRunOptions::lean_elpi` forces every component onto lean-elpi (`RoutedReasoner::forced_lean_elpi`; the supplied clauses travel as the fifth payload of the solve, and only `of` and stored predicates are reached through `metastrudel.call`), so the outcome rules of ADR 0075 (budgets, store faults) are tested on both engines.
+The run runs on the router's choice by default. `FrontendRunOptions::lean_elpi` forces every component onto lean-elpi (`RoutedReasoner::forced_lean_elpi`; the supplied clauses travel as the fifth payload of the solve, and only `of` and stored predicates are reached through `metastrudel.call`), so the outcome rules of ADR 0075 (budgets, store faults) are tested on both engines. The options also carry the request's step, version and answer limits, its `deadline` and its `cancel` token, passed on to the run.
 
 <option id="run-unstored" outcome="chosen">
 
@@ -1716,7 +1716,7 @@ The error strings are NUL-separated like the columns, so the Lean side shows a N
 
 The language is `--lang sparql|cypher`, else `[frontend] impl` of the file given by `--config` (`metastrudel-engine::frontend_config`), else a usage error. `--home` names the library that resolves names, `--scope` is `all` or a Context id, and `--as-of-tx T` with an optional `--valid V` gives the view, defaulting to now. Ids are decimal or `0x` hex.
 
-`--explain` prints the clause count, the engine each strongly connected component routes to and the planner notes (`metastrudel-engine::frontend::explain`), and runs nothing. A missing store is never created. Usage errors exit 2, compile or run errors exit 1 with nothing on stdout, so a run error never looks like an empty result.
+`--explain` prints the clause count, the engine each strongly connected component routes to and the planner notes (`metastrudel-engine::frontend::explain`), and runs nothing. A missing store is never created. Usage errors exit 2, compile or run errors exit 1 with nothing on stdout, so a run error never looks like an empty result. The command sets no budget beyond the defaults and does not print the notes of a result.
 
 `crates/metastrudel-cli/tests/cli.rs` drives the real binary: a link retracted at a later commit is returned as of its first commit and not as of now, the language comes from the configuration, and the error exits.
 
@@ -2294,6 +2294,17 @@ A `frontends` requirement over OpenSpec's 500 characters keeps its name for its 
 
 - motivated_by:: [[tg.md/adr/0065-query-front-ends-are-translators]] {weight: secondary}
 
-A link to a requirement with several behaviours does not say which one the code implements. Splitting showed three that the front-end run meets only in part: a request has no deadline and no cancellation token, `run_compiled` collects its rows instead of using `RowStream`, and no run attaches the `multi-valued-property` note. The spec keeps these sentences, and the `implements` edges carry `confidence: partial` with a note, so `tg cypher` lists them.
+A link to a requirement with several behaviours does not say which one the code implements. Splitting showed three that the front-end run met only in part: a request had no deadline and no cancellation token, `run_compiled` collected its rows instead of using `RowStream`, and no run attached the `multi-valued-property` note. The spec kept these sentences, and the `implements` edges carried `confidence: partial` with a note, so `tg cypher` listed them. [[decisions#A front-end run streams its rows and looks for the note last]] closes them.
 
 Rejected: moving the rules into scenarios, which are examples and would leave no normative sentence; and fenced prose, which the length check does not count.
+
+## A front-end run streams its rows and looks for the note last
+
+`stream_compiled` hands each row to a sink as its Answer arrives, and `run_compiled` collects them; the `multi-valued-property` note comes from a scan after the last row, on the budget the run left (`complete-frontend-runs`, 2026-12-26).
+
+- motivated_by:: [[tg.md/adr/0074-budgets-across-engines]] {weight: primary, note: "the scan for the note draws on the run's version limit, deadline and token"}
+- motivated_by:: [[tg.md/adr/0075-outcomes-compose-and-faults-end-runs]] {weight: primary, note: "rows a sink got before a run error are not a result"}
+
+The accessed keys are read from the Compiled program (`accessed_keys`): in a Cypher query, a Match of constant type k whose object K is compared by `K =< K` and is not a node. A list of keys in `Compiled` would change the Lean type and the wire format for facts the program already holds. A property map and a SPARQL query access no key.
+
+A front-end query is one Call of its entry predicate, and the executor solves a Call in full before its first Answer, so streaming saves the memory of the rows and not the time to the first one. The scenario "Rows stream without ORDER BY" was reworded to say so; an early first row would need engines that give the Answers of a Call as they derive them.

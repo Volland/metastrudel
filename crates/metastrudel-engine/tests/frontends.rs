@@ -10,14 +10,19 @@ use metastrudel_store_redb::RedbStore;
 use metastrudel_core::types::{AsOf, Id, NewElement, Scope, Term, Value};
 use metastrudel_core::vocab::{Q_LIBRARY, Q_NAME};
 use metastrudel_engine::frontend::{
-    run_compiled, run_frontend, FrontendOutput, FrontendRunError, FrontendRunOptions,
+    run_compiled, run_frontend, stream_compiled, FrontendOutput, FrontendRunError, FrontendRunOptions, StreamEnd,
 };
-use metastrudel_frontends::{Lang, RunErrorKind, SparqlFrontend};
+use metastrudel_frontends::rows::{accessed_keys, FrontendNote};
+use metastrudel_query::Outcome;
+use metastrudel_frontends::{Compiled, Lang, RunErrorKind, SparqlFrontend};
 use metastrudel_id::SystemClock;
 use metastrudel_store_mem::{commit, MemStore};
 use serde_json::json;
 use smol_str::SmolStr;
+use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 
 fn atom(id: u128, home: Id, ty: Id) -> NewElement {
     NewElement { id: Id(id), home, ty, link: None, valid: None }
@@ -542,4 +547,256 @@ fn names_resolve_in_the_home_library_only() {
     .expect("no ambiguous-name error");
     let FrontendOutput::Rows { rows, .. } = out else { panic!("expected rows") };
     assert_eq!(rows, vec![vec![Some(Term::Ref(a1))]], "the label resolves to P1");
+}
+
+/* ---------- budgets, streaming and notes of a front-end run (complete-frontend-runs) ---------- */
+
+/// A view that counts the versions its scans give, and fails once it gave `fail_after`.
+struct CountingView<V> {
+    inner: V,
+    given: AtomicUsize,
+    fail_after: usize,
+}
+
+impl<V> CountingView<V> {
+    fn new(inner: V, fail_after: usize) -> Self {
+        CountingView { inner, given: AtomicUsize::new(0), fail_after }
+    }
+    fn given(&self) -> usize {
+        self.given.load(Ordering::SeqCst)
+    }
+}
+
+impl<V: metastrudel_core::ReadView> metastrudel_core::Stats for CountingView<V> {
+    fn versions(&self) -> u64 {
+        self.inner.versions()
+    }
+    fn estimate(&self, p: &metastrudel_core::ScanPattern) -> u64 {
+        self.inner.estimate(p)
+    }
+    fn distinct(&self, key: metastrudel_core::IndexKey) -> u64 {
+        self.inner.distinct(key)
+    }
+}
+
+impl<V: metastrudel_core::ReadView> metastrudel_core::ReadView for CountingView<V> {
+    fn as_of(&self) -> AsOf {
+        self.inner.as_of()
+    }
+    fn get(&self, id: Id) -> Result<Option<metastrudel_core::Element>, metastrudel_core::StoreError> {
+        self.inner.get(id)
+    }
+    fn scan<'a>(&'a self, p: &metastrudel_core::ScanPattern) -> metastrudel_core::Scan<'a> {
+        Box::new(self.inner.scan(p).map(|r| {
+            if self.given.fetch_add(1, Ordering::SeqCst) >= self.fail_after {
+                return Err(injected());
+            }
+            r
+        }))
+    }
+}
+
+fn compile(lang: Lang, q: &str, lib: Id, view: &impl metastrudel_core::ReadView) -> Compiled {
+    match lang {
+        Lang::Sparql => SparqlFrontend::new().unwrap().compile_request(q, lib, view),
+        Lang::Cypher => metastrudel_frontends::CypherFrontend::new().unwrap().compile_request(q, lib, view),
+    }
+    .unwrap()
+}
+
+/// The outcome of a run error of kind `outcome`.
+fn outcome_of<T: std::fmt::Debug>(r: Result<T, FrontendRunError>) -> String {
+    match r {
+        Err(FrontendRunError::Run(e)) if e.kind == RunErrorKind::Outcome => e.outcome.unwrap(),
+        other => panic!("expected a run error of kind outcome, got {other:?}"),
+    }
+}
+
+/// The fixture, with Attribute `nick` a subtype of `name`: alice has a name and a nick,
+/// bob two names, carol neither.
+fn nick_fixture() -> (GraphFixture, Id) {
+    let f = build_fixture();
+    let (name_ty, nick) = (Id(80_202), Id(80_204));
+    let s = |s: &str| Term::Val(Value::Str(SmolStr::new(s)));
+    let mut ops = vec![
+        Op::Assert(atom(nick.0, prelude::ROOT, prelude::ATTRIBUTE)),
+        Op::Assert(link(82_100, prelude::ROOT, prelude::SUB_OF, nick, Term::Ref(name_ty))),
+        Op::Assert(link(82_101, prelude::ROOT, nick, f.alice, s("Ali"))),
+        Op::Assert(link(82_102, prelude::ROOT, name_ty, f.bob, s("Robert"))),
+    ];
+    ops.extend(qname(f.lib, "nick", nick).into_iter().map(Op::Assert));
+    commit_ops(&f.store, ops);
+    (f, name_ty)
+}
+
+// @tg: verifies:: [[openspec:frontends#Requests carry run budgets#Passed deadline ends the run]] {level: integration}
+// @tg: verifies:: [[openspec:frontends#Requests carry run budgets#Cancelled request ends the run]] {level: integration}
+#[test]
+fn a_passed_deadline_and_a_set_token_end_the_run_on_both_engines() {
+    let f = build_fixture();
+    let view = f.store.view(AsOf::Now).unwrap();
+    for lean_elpi in [false, true] {
+        for (lang, q) in [
+            (Lang::Sparql, "ASK { ?x a ms:Person . ?x ms:knows ?y }"),
+            (Lang::Cypher, "MATCH (p:Person) RETURN p.name"),
+        ] {
+            let run = |o| run_frontend(lang, q, f.lib, Scope::All, &view, o);
+            let late = FrontendRunOptions { lean_elpi, deadline: Some(Instant::now()), ..Default::default() };
+            assert_eq!(outcome_of(run(late)), "exhausted", "{q} (lean_elpi {lean_elpi})");
+            let set = FrontendRunOptions { lean_elpi, cancel: Arc::new(AtomicBool::new(true)), ..Default::default() };
+            assert_eq!(outcome_of(run(set)), "cancelled", "{q} (lean_elpi {lean_elpi})");
+            let ahead = Instant::now() + std::time::Duration::from_secs(600);
+            let open = FrontendRunOptions { lean_elpi, deadline: Some(ahead), ..Default::default() };
+            run(open).unwrap_or_else(|e| panic!("{q} within its deadline (lean_elpi {lean_elpi}): {e:?}"));
+        }
+    }
+}
+
+// @tg: verifies:: [[openspec:frontends#Front-end limits#Rows stream without ORDER BY]] {level: integration}
+#[test]
+fn rows_without_order_by_stream_past_the_sort_limit() {
+    let f = build_fixture();
+    let view = f.store.view(AsOf::Now).unwrap();
+    for (q, sorted) in [("MATCH (p:Person) RETURN p", false), ("MATCH (p:Person) RETURN p ORDER BY p", true)] {
+        let c = compile(Lang::Cypher, q, f.lib, &view);
+        let mut o = FrontendRunOptions::default();
+        o.limits.sorted_rows = 1;
+        let mut rows = 0;
+        let r = stream_compiled(&c, f.lib, Scope::All, &view, o, &mut |_| {
+            rows += 1;
+            ControlFlow::Continue(())
+        });
+        match r {
+            Ok(_) => assert_eq!((sorted, rows), (false, 3), "{q}"),
+            Err(FrontendRunError::Run(e)) => {
+                assert_eq!((sorted, rows, e.kind), (true, 0, RunErrorKind::Limit), "{q}")
+            }
+            Err(e) => panic!("{q}: {e:?}"),
+        }
+    }
+}
+
+// @tg: verifies:: [[openspec:frontends#Result rows are streamed#A sink stops the run]] {level: integration}
+#[test]
+fn a_sink_gets_each_row_and_may_stop_the_run() {
+    let (f, _) = nick_fixture();
+    let view = f.store.view(AsOf::Now).unwrap();
+    let c = compile(Lang::Cypher, "MATCH (p:Person) RETURN p.name", f.lib, &view);
+    let mut rows = Vec::new();
+    let end = stream_compiled(&c, f.lib, Scope::All, &view, Default::default(), &mut |r| {
+        rows.push(r);
+        ControlFlow::Break(())
+    })
+    .unwrap();
+    assert_eq!(rows.len(), 1, "the sink stopped the run at its first row");
+    assert_eq!(end, StreamEnd { outcome: Outcome::Truncated, notes: vec![] });
+
+    // the slice of a stream, and a true and a false ASK
+    for (lang, q, n) in [
+        (Lang::Sparql, "SELECT ?x WHERE { ?x a ms:Person } LIMIT 5 OFFSET 1", 2),
+        (Lang::Sparql, "SELECT ?x WHERE { ?x a ms:Person } LIMIT 1 OFFSET 1", 1),
+        (Lang::Sparql, "SELECT ?x WHERE { ?x a ms:Person } LIMIT 0 OFFSET 1", 0),
+        (Lang::Sparql, "SELECT ?x WHERE { ?x a ms:Person } ORDER BY ?x LIMIT 2", 2),
+        (Lang::Sparql, "ASK { ms:alice ms:knows ms:bob }", 1),
+        (Lang::Sparql, "ASK { ms:bob ms:knows ms:alice }", 0),
+    ] {
+        let c = compile(lang, q, f.lib, &view);
+        let mut got = 0;
+        stream_compiled(&c, f.lib, Scope::All, &view, Default::default(), &mut |_| {
+            got += 1;
+            ControlFlow::Continue(())
+        })
+        .unwrap();
+        assert_eq!(got, n, "{q}");
+    }
+}
+
+// @tg: verifies:: [[openspec:frontends#Result rows are streamed#A fault after some rows is a run error]] {level: integration}
+#[test]
+fn a_fault_after_some_rows_is_a_run_error() {
+    let (f, _) = nick_fixture();
+    let c = compile(Lang::Cypher, "MATCH (p:Person) RETURN p.name", f.lib, &f.store.view(AsOf::Now).unwrap());
+    let go = |view: &CountingView<_>| {
+        let mut at = Vec::new();
+        let r = stream_compiled(&c, f.lib, Scope::All, view, Default::default(), &mut |_| {
+            at.push(view.given());
+            ControlFlow::Continue(())
+        });
+        (at, r)
+    };
+    let healthy = CountingView::new(f.store.view(AsOf::Now).unwrap(), usize::MAX);
+    let (at, r) = go(&healthy);
+    r.unwrap();
+    assert_eq!(at.len(), 5);
+    eprintln!("versions given at each row: {at:?}; in all: {}", healthy.given());
+    assert!(at[0] < healthy.given(), "rows reach the sink before the scan for notes");
+
+    let faulty = CountingView::new(f.store.view(AsOf::Now).unwrap(), at[4]);
+    let (rows, r) = go(&faulty);
+    assert_eq!(rows.len(), 5, "every row was handed out before the fault");
+    assert_eq!(outcome_of(r), "failed");
+}
+
+// @tg: verifies:: [[openspec:frontends#Multi-valued properties are noted#Only property accesses are inspected]] {level: integration}
+#[test]
+fn accessed_keys_are_the_property_accesses_of_a_cypher_query() {
+    let (f, name_ty) = nick_fixture();
+    let view = f.store.view(AsOf::Now).unwrap();
+    for (lang, q, keys) in [
+        (Lang::Cypher, "MATCH (p:Person) RETURN p.name", vec![name_ty]),
+        (Lang::Cypher, "MATCH (p:Person) WHERE NOT p.name = \"Bob\" RETURN p.age, p.name", vec![name_ty, f.age_ty]),
+        (Lang::Cypher, "MATCH (p:Person) OPTIONAL MATCH (p)-[:knows]->(q) RETURN p, q.name", vec![name_ty]),
+        (Lang::Cypher, "MATCH (p:Person {name: \"Alice\"}) RETURN p", vec![]),
+        (Lang::Cypher, "MATCH (a)-[:knows]->(b) WHERE b <= b RETURN a", vec![]),
+        (Lang::Sparql, "SELECT ?x WHERE { ?x ms:age ?a FILTER(?a <= ?a) }", vec![]),
+    ] {
+        assert_eq!(accessed_keys(&compile(lang, q, f.lib, &view)), keys, "{q}");
+    }
+}
+
+// @tg: verifies:: [[openspec:frontends#Multi-valued properties are noted]] {level: integration}
+// @tg: verifies:: [[openspec:frontends#Multi-valued properties are noted#A subtype of the key counts]] {level: integration}
+// @tg: verifies:: [[openspec:frontends#Cypher properties are Attribute links#Multi-valued property is reported]] {level: integration}
+#[test]
+fn a_run_over_a_multi_valued_key_carries_the_note() {
+    let (f, name_ty) = nick_fixture();
+    let view = f.store.view(AsOf::Now).unwrap();
+    for lean_elpi in [false, true] {
+        let notes_of = |q: &str| {
+            let o = FrontendRunOptions { lean_elpi, ..Default::default() };
+            match run_frontend(Lang::Cypher, q, f.lib, Scope::All, &view, o).unwrap() {
+                FrontendOutput::Rows { rows, notes, .. } => (rows.len(), notes),
+                other => panic!("expected rows, got {other:?}"),
+            }
+        };
+        // alice's second value is her nick; bob, a later Element, has two names
+        let note = FrontendNote::MultiValuedProperty { subject: f.alice, attr: name_ty, count: 2 };
+        assert_eq!(note.name(), "multi-valued-property");
+        assert_eq!(notes_of("MATCH (p:Person) RETURN p, p.name"), (5, vec![note]));
+        assert_eq!(notes_of("MATCH (p:Person) RETURN p, p.age"), (3, vec![]));
+    }
+}
+
+// @tg: verifies:: [[openspec:frontends#Multi-valued properties are noted#The scan for the note draws on the run's budget]] {level: integration}
+#[test]
+fn the_scan_for_the_note_draws_on_the_version_limit() {
+    let (f, _) = nick_fixture();
+    let view = f.store.view(AsOf::Now).unwrap();
+    let c = compile(Lang::Cypher, "MATCH (p:Person) RETURN p.name", f.lib, &view);
+    let mut ended_in_scan = 0;
+    for limit in 1..10_000 {
+        let mut rows = 0;
+        let o = FrontendRunOptions { version_limit: Some(limit), ..Default::default() };
+        let r = stream_compiled(&c, f.lib, Scope::All, &view, o, &mut |_| {
+            rows += 1;
+            ControlFlow::Continue(())
+        });
+        if r.is_ok() {
+            assert_eq!(ended_in_scan, 4, "the scan reads the four Links of name and its subtype");
+            return;
+        }
+        assert_eq!(outcome_of(r), "exhausted", "limit {limit}");
+        ended_in_scan += usize::from(rows == 5);
+    }
+    panic!("no version limit was enough");
 }

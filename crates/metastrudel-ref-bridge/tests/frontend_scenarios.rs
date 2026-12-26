@@ -157,10 +157,10 @@ fn multi_valued_property_note_appears_exactly_when_single_valued_fails() {
     }
     commit(tx, &NoopChecker).unwrap();
     let v = store.view(AsOf::Now).unwrap();
-    let notes = multi_valued_properties(&v, ALL, &[g::NICK]).unwrap();
+    let notes = multi_valued_properties(&v, ALL, &[g::NICK], &mut || Ok(())).unwrap();
     assert_eq!(notes, vec![FrontendNote::MultiValuedProperty { subject: ALICE, attr: g::NICK, count: 2 }]);
     for single in [g::AGE, g::NAME] {
-        assert!(multi_valued_properties(&v, ALL, &[single]).unwrap().is_empty());
+        assert!(multi_valued_properties(&v, ALL, &[single], &mut || Ok(())).unwrap().is_empty());
     }
 }
 
