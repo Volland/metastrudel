@@ -19,8 +19,8 @@
 - [x] 4.1 Add a worked example to `README.md`, from `cargo install` to a query, and a file `examples/people.jsonl`. Verify with a test that runs the commands of the example.
 - [x] 4.2 Measure time and memory of importing 10,000 and 100,000 Links on both engines, in release mode, and write the figures in the docs.
 - [x] 4.3 Record D1 to D5 in `tg.md/decisions.md` as typed sections, correct the sentence that says the command cannot load data, and update `CHANGELOG.md`.
-- [ ] 4.4 Run the workspace tests, clippy, `openspec validate --all --strict`, `tg check`, `tg ontology check` and `tg trace command-line --gaps`. Verify that all pass and that the `sorry` count is still 0; no Lean file changes.
-- [ ] 4.5 Set the version to 0.2.2 and date the changelog. Verify with `cargo publish --workspace --dry-run --locked` on the committed tree.
+- [x] 4.4 Run the workspace tests, clippy, `openspec validate --all --strict`, `tg check`, `tg ontology check` and `tg trace command-line --gaps`. Verify that all pass and that the `sorry` count is still 0; no Lean file changes.
+- [x] 4.5 Set the version to 0.2.2 and date the changelog. Verify with `cargo publish --workspace --dry-run --locked` on the committed tree.
 
 ## Workflow follow-up
 
