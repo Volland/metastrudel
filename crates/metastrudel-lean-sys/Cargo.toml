@@ -10,7 +10,7 @@ keywords.workspace = true
 categories.workspace = true
 links = "metastrudel_lean"
 build = "build.rs"
-include = ["/src/**", "/build.rs", "/lean/**", "/testvectors/**", "/LICENSE"]
+include = ["/src/**", "/build.rs", "/lean/**/*.lean", "/lean/ffi/*.c", "/lean/lake-manifest.json", "/lean/lean-toolchain", "/testvectors/**", "/LICENSE"]
 
 [dependencies]
 

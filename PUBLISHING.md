@@ -15,7 +15,8 @@ they serve this repository's tests and read its test vectors.
 - Files from outside a crate are linked into it, and cargo packages what a link points to:
   `metastrudel-core/data/` (three vocabulary tables) and `metastrudel-lean-sys/lean/` (the Lean
   sources) with `testvectors/` (the corpora its `include_str` tests read). A new top-level file of `lean/` that the build needs is linked there too, with `git add -f`: the links are in `.gitignore` so
-  that tools which read it do not see the Lean sources twice.
+  that tools which read it do not see the Lean sources twice. The `include`
+  list of that crate names the kinds of file to ship, so local tool state under `lean/` stays out.
 - Users of any crate that depends on `metastrudel-lean-sys` need `elan`, a C compiler and
   network access: the build script copies the Lean sources to `OUT_DIR` and runs Lake there.
   `metastrudel-core`, `-id`, `-types`, `-query`, `-reason-datalog` and the three stores need
