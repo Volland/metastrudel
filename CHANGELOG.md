@@ -19,6 +19,8 @@ The first release on crates.io. Nothing changes in how the crates behave.
 
 - Linux: programs that use `metastrudel-lean-sys` link again. They linked GNU's C++ library,
   while the Lean runtime needs the LLVM one that comes with the Lean toolchain.
+- The front-end conformance job passes on GitHub, and runs on pushes to `main` and on pull
+  requests again.
 
 ## [0.2.0] — 2026-12-26
 

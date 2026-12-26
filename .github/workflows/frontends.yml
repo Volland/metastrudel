@@ -3,9 +3,14 @@ name: Front-end conformance
 # The W3C SPARQL 1.1 query evaluation tests and the openCypher TCK, classified in manifests
 # (add-query-frontends 9.3). The front-ends are Lean code, so the job installs the toolchain
 # the repository pins. The commands are in scripts/frontend-conformance.sh.
-# Credit-saving shape: manual only while the corpora fail on every run; add a push or
-# pull_request trigger back when the manifests pass again.
+# Credit-saving shape: runs on pushes to main, on pull requests and by hand, never on
+# every branch push. Docs-only changes skip it; Lean changes do not, since they are what it tests.
 on:
+  push:
+    branches: [main]
+    paths-ignore: ["tg.md/**", "openspec/**", "site/**", "docs/**", "**/*.md"]
+  pull_request:
+    paths-ignore: ["tg.md/**", "openspec/**", "site/**", "docs/**", "**/*.md"]
   workflow_dispatch:
 
 permissions:
