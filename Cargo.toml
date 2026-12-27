@@ -25,7 +25,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.3.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/Volland/metastrudel"
@@ -34,23 +34,23 @@ keywords = ["metagraph", "graph-database", "knowledge-graph", "datalog", "lean4"
 categories = ["database-implementations", "data-structures"]
 
 [workspace.dependencies]
-metastrudel-core = { path = "crates/metastrudel-core", version = "0.2.2" }
-metastrudel-id = { path = "crates/metastrudel-id", version = "0.2.2" }
+metastrudel-core = { path = "crates/metastrudel-core", version = "0.3.0" }
+metastrudel-id = { path = "crates/metastrudel-id", version = "0.3.0" }
 metastrudel-store-conformance = { path = "crates/metastrudel-store-conformance" }
-metastrudel-store-mem = { path = "crates/metastrudel-store-mem", version = "0.2.2" }
+metastrudel-store-mem = { path = "crates/metastrudel-store-mem", version = "0.3.0" }
 metastrudel-ref-bridge = { path = "crates/metastrudel-ref-bridge" }
-metastrudel-types = { path = "crates/metastrudel-types", version = "0.2.2" }
-metastrudel-lean-sys = { path = "crates/metastrudel-lean-sys", version = "0.2.2" }
-metastrudel-codec = { path = "crates/metastrudel-codec", version = "0.2.2" }
-metastrudel-dsl-elpi = { path = "crates/metastrudel-dsl-elpi", version = "0.2.2" }
-metastrudel-query = { path = "crates/metastrudel-query", version = "0.2.2" }
+metastrudel-types = { path = "crates/metastrudel-types", version = "0.3.0" }
+metastrudel-lean-sys = { path = "crates/metastrudel-lean-sys", version = "0.3.0" }
+metastrudel-codec = { path = "crates/metastrudel-codec", version = "0.3.0" }
+metastrudel-dsl-elpi = { path = "crates/metastrudel-dsl-elpi", version = "0.3.0" }
+metastrudel-query = { path = "crates/metastrudel-query", version = "0.3.0" }
 metastrudel-query-conformance = { path = "crates/metastrudel-query-conformance" }
-metastrudel-reason-datalog = { path = "crates/metastrudel-reason-datalog", version = "0.2.2" }
-metastrudel-reason-elpi = { path = "crates/metastrudel-reason-elpi", version = "0.2.2" }
-metastrudel-engine = { path = "crates/metastrudel-engine", version = "0.2.2" }
-metastrudel-frontends = { path = "crates/metastrudel-frontends", version = "0.2.2" }
-metastrudel-store-redb = { path = "crates/metastrudel-store-redb", version = "0.2.2" }
-metastrudel-store-sqlite = { path = "crates/metastrudel-store-sqlite", version = "0.2.2" }
+metastrudel-reason-datalog = { path = "crates/metastrudel-reason-datalog", version = "0.3.0" }
+metastrudel-reason-elpi = { path = "crates/metastrudel-reason-elpi", version = "0.3.0" }
+metastrudel-engine = { path = "crates/metastrudel-engine", version = "0.3.0" }
+metastrudel-frontends = { path = "crates/metastrudel-frontends", version = "0.3.0" }
+metastrudel-store-redb = { path = "crates/metastrudel-store-redb", version = "0.3.0" }
+metastrudel-store-sqlite = { path = "crates/metastrudel-store-sqlite", version = "0.3.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 blake3 = "1"

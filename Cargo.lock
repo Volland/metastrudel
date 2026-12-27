@@ -643,7 +643,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "metastrudel-cli"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "metastrudel-codec",
  "metastrudel-core",
@@ -663,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-codec"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "base64",
  "metastrudel-core",
@@ -677,7 +677,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-core"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "proptest",
@@ -689,7 +689,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-dsl-elpi"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "metastrudel-codec",
  "metastrudel-core",
@@ -700,7 +700,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-engine"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "metastrudel-codec",
  "metastrudel-core",
@@ -721,7 +721,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-frontends"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "base64",
  "metastrudel-codec",
@@ -736,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-id"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "metastrudel-core",
  "proptest",
@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-lean-sys"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "base64",
  "serde_json",
@@ -753,7 +753,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-query"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "metastrudel-codec",
  "metastrudel-core",
@@ -766,7 +766,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-query-conformance"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "metastrudel-core",
  "metastrudel-query",
@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-reason-datalog"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "metastrudel-codec",
  "metastrudel-core",
@@ -790,7 +790,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-reason-elpi"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "metastrudel-codec",
  "metastrudel-core",
@@ -802,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-ref-bridge"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "base64",
  "metastrudel-codec",
@@ -825,7 +825,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-store-conformance"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "base64",
  "criterion",
@@ -837,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-store-mem"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "criterion",
  "loom",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-store-redb"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "criterion",
  "fs4",
@@ -872,7 +872,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-store-sqlite"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "criterion",
  "fs4",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-tx"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "metastrudel-codec",
  "metastrudel-core",
@@ -906,7 +906,7 @@ dependencies = [
 
 [[package]]
 name = "metastrudel-types"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "metastrudel-core",
 ]
@@ -2023,7 +2023,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "xtask"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "metastrudel-core",
  "metastrudel-store-sqlite",

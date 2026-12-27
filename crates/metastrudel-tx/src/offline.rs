@@ -5,7 +5,7 @@
 
 use crate::checker::{TxChecker, Writer};
 use crate::ledger::{ledger_delta, pending, verdict_for, Judgement, VOutcome};
-use metastrudel_core::check::{Obligation, Outcome};
+use metastrudel_core::check::{FrameView, Obligation, Outcome};
 use metastrudel_core::kernel::{self, Op, Present};
 use metastrudel_core::query::Codec;
 use metastrudel_core::store::{CheckError, CommitError, Store, StoreError, WriteTx};
@@ -122,12 +122,46 @@ impl CertFns {
     }
 }
 
+/// The Elements a Certificate of `o` is built from and checked against: its Frame in `live`, so
+/// that a request grows with the judging view and not with the store (a request may hold 64 MiB).
+/// `None` when the Frame does not give itself back, because a Member of a rule home is one through
+/// a Link outside the Frame; the Lean side, which computes the Frame again, then needs `live`.
+// @tg: implements:: [[decisions#Certificate requests carry the Frame]]
+fn frame_input(
+    live: &Present,
+    codec: &dyn Codec,
+    o: &Obligation,
+    as_of: AsOf,
+) -> Result<Option<Present>, CheckError> {
+    let frame = Present::new(FrameView::build(live, codec, o, as_of)?.elements().to_vec());
+    let same = gives(&frame, &frame.elems, codec, o, as_of)?;
+    Ok(same.then_some(frame))
+}
+
+/// Whether the Frame of `o` in `live` is `frame`.
+fn gives(
+    live: &Present,
+    frame: &[Element],
+    codec: &dyn Codec,
+    o: &Obligation,
+    as_of: AsOf,
+) -> Result<bool, CheckError> {
+    Ok(FrameView::build(live, codec, o, as_of)?.elements() == frame)
+}
+
 /// The LF source stored on the checking predicate's Atom (`chk:lfSource`).
 fn lf_source(live: &Present, pred: metastrudel_core::Id) -> Option<String> {
     live.elems.iter().find_map(|e| match (&e.ty, &e.link) {
         (&CHK_LF_SOURCE, Some((s, Term::Val(Value::Str(t))))) if *s == pred => Some(t.to_string()),
         _ => None,
     })
+}
+
+/// The versions of `a`, then those of `b` that `a` has not.
+fn union(a: &Present, b: Option<&Present>) -> Vec<Element> {
+    let seen: HashSet<&Element> = a.elems.iter().collect();
+    let more = b.into_iter().flat_map(|b| &b.elems).filter(|e| !seen.contains(e));
+    a.elems.iter().chain(more).cloned().collect()
 }
 
 /// How an obligation is judged: over the live Elements read as of a time, its outcome and the steps
@@ -232,6 +266,8 @@ impl<S: Store + 'static> OfflineChecker<S> {
             cert,
             note,
         };
+        let frame = frame_input(live, &*self.codec, o, AsOf::Tx(last))?;
+        let live = frame.as_ref().unwrap_or(live);
         let bytes = match (c.build)(
             live,
             o,
@@ -276,19 +312,51 @@ impl<S: Store + 'static> OfflineChecker<S> {
         let (Some(cert), Some(c)) = (&v.cert, &self.certs) else {
             return Ok(None);
         };
-        let (live, _) = self.snapshot()?;
+        let (live, last) = self.snapshot()?;
         let horizon = self.store.horizon();
-        let mut versions = live.elems.clone();
+        let mut old = None;
         if v.judged_at >= horizon {
-            if let Ok(old) = self.store.view(AsOf::Tx(v.judged_at)) {
-                for e in old.scan_all(&ScanPattern::default())? {
-                    if !versions.contains(&e) {
-                        versions.push(e);
-                    }
-                }
+            if let Ok(view) = self.store.view(AsOf::Tx(v.judged_at)) {
+                let mut es = view.scan_all(&ScanPattern::default())?;
+                es.sort_by_key(|e| e.id);
+                old = Some(Present::new(es));
             }
         }
+        let versions = match self.recheck_input(&v.ob, &live, last, old.as_ref(), v.judged_at)? {
+            Some(vs) => vs,
+            None => union(&live, old.as_ref()),
+        };
         Ok(Some((c.check)(&versions, horizon, cert)?))
+    }
+
+    /// The Frames of `o` in the live set and as of `t`, together, if each is the Frame its
+    /// part of them gives; `None`: the check needs both views whole.
+    fn recheck_input(
+        &self,
+        o: &Obligation,
+        live: &Present,
+        last: i64,
+        old: Option<&Present>,
+        t: i64,
+    ) -> Result<Option<Vec<Element>>, CheckError> {
+        let codec = &*self.codec;
+        let Some(now) = frame_input(live, codec, o, AsOf::Tx(last))? else {
+            return Ok(None);
+        };
+        let Some(old) = old else {
+            return Ok(Some(now.elems));
+        };
+        let at = AsOf::Tx(t);
+        let Some(then) = frame_input(old, codec, o, at)? else {
+            return Ok(None);
+        };
+        let both = union(&now, Some(&then));
+        let part = |f: &dyn Fn(&Element) -> bool| {
+            Present::new(both.iter().filter(|e| f(e)).cloned().collect())
+        };
+        let same = gives(&part(&|e| e.live()), &now.elems, codec, o, AsOf::Tx(last))?
+            && gives(&part(&|e| at.visible(e)), &then.elems, codec, o, at)?;
+        Ok(same.then_some(both))
     }
 
     /// One pass: judge pending obligations in batches, each batch judged outside the write transaction

@@ -801,6 +801,61 @@ fn a_passing_certificate_is_recorded_as_a_certified_verdict() {
     let _ = codec;
 }
 
+/// A request to the Lean side carries the obligation's Frame, so Elements outside every judging view
+/// add nothing to it, at judgment and when a stored Certificate, then stale, is checked again.
+// @tg: verifies:: [[openspec:certified-checking#Certificate frame]] {level: integration}
+#[test]
+fn certificate_requests_do_not_grow_with_the_store() {
+    ensure_lean_path();
+    let (store, clock) = mem();
+    load_lf(&*store, &clock);
+    let outside: Delta = (0..500u128)
+        .map(|i| {
+            Op::Assert(NewElement {
+                id: Id(80_000 + i),
+                home: p::ROOT,
+                ty: Id(REPORT_TYPE),
+                link: None,
+                valid: None,
+            })
+        })
+        .collect();
+    commit(&*store, &clock, &outside, 460, &metastrudel_core::store::NoopChecker);
+    clock.set(10_000);
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let measured = || {
+        let (_, real) = real_fns(LeanCodec::new().unwrap());
+        let (b, c) = (sent.clone(), sent.clone());
+        CertFns {
+            build: Box::new(move |live, o, t, rules, steps| {
+                b.lock().unwrap().push(live.elems.len());
+                (real.build)(live, o, t, rules, steps)
+            }),
+            check: Box::new(move |vs, h, cert| {
+                c.lock().unwrap().push(vs.len());
+                (real.check)(vs, h, cert)
+            }),
+        }
+    };
+    checker(&store, 8).with_cert_fns(measured()).pass().unwrap();
+    let vs = live_verdicts(&live(&*store));
+    assert!(!vs.is_empty() && vs.iter().all(|v| v.outcome == VOutcome::Certified), "{vs:?}");
+    // a new Member makes the Verdict stale: the check needs the old Frame as well
+    let member = NewElement {
+        id: Id(81_000),
+        home: vs[0].ob.ctx,
+        ty: Id(11),
+        link: Some((vs[0].ob.ctx, Term::Ref(Id(80_000)))),
+        valid: None,
+    };
+    commit(&*store, &clock, &vec![Op::Assert(member)], 11_000, &metastrudel_core::store::NoopChecker);
+    let again = checker(&store, 8).with_cert_fns(measured()).recheck(&vs[0]).unwrap();
+    assert_eq!(again, Some(CertCheck::Passed));
+    let total = live(&*store).elems.len();
+    let sent = sent.lock().unwrap();
+    assert!(sent.len() >= 3 && sent.iter().all(|n| n + 450 < total), "{sent:?} of {total}");
+}
+
 // @tg: verifies:: [[openspec:certified-checking#Certified outcome#Failing check is recorded]] {level: integration}
 #[test]
 fn a_certificate_the_kernel_rejects_is_recorded_as_cert_rejected_with_the_step() {

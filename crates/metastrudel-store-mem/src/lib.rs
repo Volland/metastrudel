@@ -85,14 +85,18 @@ impl State {
             self.ops.insert((o.clone(), e.ty, *s, e.id, e.tx.start));
             bump(&mut self.counts.subject, *s);
             bump(&mut self.counts.object, o.clone());
-            if let Term::Ref(x) = o {
-                if self.is_membership_type_live(e.ty) {
-                    self.members.insert((*s, *x, e.id, e.tx.start));
-                    bump(&mut self.counts.member, *s);
-                }
-            }
+            self.index_membership(&e);
         }
         self.versions.push(e);
+    }
+
+    /// The member-index row of a Link of a Membership type, made once.
+    fn index_membership(&mut self, e: &Element) {
+        if let Some((s, Term::Ref(x))) = &e.link {
+            if self.is_membership_type_live(e.ty) && self.members.insert((*s, *x, e.id, e.tx.start)) {
+                bump(&mut self.counts.member, *s);
+            }
+        }
     }
 
     /// Membership family of a link type among live `sub_of` links
@@ -543,6 +547,12 @@ impl WriteTx for MemTx<'_> {
         for e in d.versions() {
             st.insert(e.clone());
         }
+        if d.versions().iter().any(|e| e.ty == p::SUB_OF) {
+            // a Link of a type that only this commit made a Membership subtype
+            for e in d.versions() {
+                st.index_membership(e);
+            }
+        }
         st.last = t;
         st.last_checker = Some(d.checker().to_string());
         Ok(())
@@ -592,23 +602,26 @@ impl MemView<'_> {
         ks
     }
 
+    // @tg: implements:: [[openspec:store#Member filters read the candidate's membership]]
     fn member_ok(&self, st: &State, m: Id, e: &Element, memb: &HashSet<Id>) -> bool {
         if e.home == m {
             return true;
         }
         let r = st
-            .spo
-            .range((m, Id(0), Id(0), i64::MIN)..=(m, Id(u128::MAX), Id(u128::MAX), i64::MAX));
+            .members
+            .range((m, e.id, Id(0), i64::MIN)..=(m, e.id, Id(u128::MAX), i64::MAX));
         let mut n = 0;
         let mut ok = false;
-        for (_, ty, id, start) in r {
+        for (_, _, id, start) in r {
             n += 1;
-            if memb.contains(ty) {
-                let l = st.get(&(*id, *start));
-                if self.at.visible(l) && l.object_ref() == Some(e.id) {
-                    ok = true;
-                    break;
-                }
+            let l = st.get(&(*id, *start));
+            if memb.contains(&l.ty)
+                && self.at.visible(l)
+                && l.subject() == Some(m)
+                && l.object_ref() == Some(e.id)
+            {
+                ok = true;
+                break;
             }
         }
         self.touch(n);

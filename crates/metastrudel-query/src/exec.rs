@@ -17,6 +17,7 @@ use metastrudel_core::reason::{
     rule_base_with, Budget, BudgetMeter, CancelToken, CollectFailure, Goal as RGoal, RClause, Reasoner, RuleBase, GOAL_HEAD,
 };
 use metastrudel_core::{Element, Id, ReadView, Scan, ScanPattern, Scope, Shape, StoreError, Term, TyFilter};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -211,8 +212,40 @@ fn restrict(s: &Subst, answer: &[Var]) -> Option<Answer> {
 
 /* ---------- the run context ---------- */
 
-/// The answers of one solve, each a tuple over the Call's arguments.
-type Relation = Rc<Vec<Vec<Term>>>;
+/// The positions of the answers that hold the same Terms at some argument positions.
+type AnswerIndex = HashMap<Vec<Term>, Vec<usize>>;
+
+/// The answers of one solve, each a tuple over the Call's arguments, with an
+/// index per set of argument positions a run had bound when it joined them.
+struct Solved {
+    tuples: Vec<Vec<Term>>,
+    /// Every answer has one Term per argument, so columns are argument positions.
+    by_argument: bool,
+    indexes: RefCell<HashMap<Vec<usize>, AnswerIndex>>,
+}
+
+type Relation = Rc<Solved>;
+
+impl Solved {
+    /// The joins of `s` with the answers that agree with it, in their order.
+    // @tg: implements:: [[decisions#Calls join through an index on their bound arguments]]
+    fn joins(&self, s: &Subst, args: &[Slot]) -> Vec<Subst> {
+        let (cols, key): (Vec<usize>, Vec<Term>) =
+            args.iter().enumerate().filter_map(|(i, a)| slot_get(s, a).map(|t| (i, t.clone()))).unzip();
+        if cols.is_empty() || !self.by_argument {
+            return self.tuples.iter().filter_map(|t| join(s, args, t)).collect();
+        }
+        let mut indexes = self.indexes.borrow_mut();
+        let ix = indexes.entry(cols).or_insert_with_key(|cols| {
+            let mut ix = AnswerIndex::new();
+            for (i, t) in self.tuples.iter().enumerate() {
+                ix.entry(cols.iter().map(|&c| t[c].clone()).collect()).or_default().push(i);
+            }
+            ix
+        });
+        ix.get(&key).into_iter().flatten().filter_map(|&i| join(s, args, &self.tuples[i])).collect()
+    }
+}
 
 /// What a run shares between its steps and its negation probes: the view
 /// (and, for Calls, the same view as `Sync`), the outer scope, the budget
@@ -361,7 +394,8 @@ impl<'v> Ctx<'v> {
             let own = self.interrupt().unwrap_or(Outcome::Complete);
             return Err(Halt::Outcome(own.compose(sol.outcome)));
         }
-        let r: Relation = Rc::new(sol.answers);
+        let by_argument = sol.answers.iter().all(|t| t.len() == args.len());
+        let r: Relation = Rc::new(Solved { tuples: sol.answers, by_argument, indexes: RefCell::default() });
         self.solved.insert((goal, scope), r.clone());
         Ok(r)
     }
@@ -549,7 +583,7 @@ impl<'p, 'v> Machine<'p, 'v> {
                 None => (None, Source::Lookup(None)),
                 Some(sc) => {
                     let rel = ctx.solve(*pred, args, sc)?;
-                    let joins: Vec<Subst> = rel.iter().filter_map(|t| join(&sigma, args, t)).collect();
+                    let joins = rel.joins(&sigma, args);
                     (None, Source::Many(joins.into_iter()))
                 }
             },

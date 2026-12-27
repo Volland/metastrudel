@@ -147,7 +147,7 @@ Verification: integration (the header read back after create, commits, compactio
 
 #### Scenario: Header is written on create
 - **WHEN** a redb store is created with the BLAKE3 hash
-- **THEN** its header reads store kind `redb`, format version 1, storage encoding `0x01`, identity encoding `metastrudel/v1`, hash `blake3`, index set 1 and the binary's base version
+- **THEN** its header reads store kind `redb`, format version 1, storage encoding `0x01`, identity encoding `metastrudel/v1`, hash `blake3`, index set 2 and the binary's base version
 
 ### Requirement: Incompatible databases are refused
 Opening SHALL fail when the header's magic or store kind is not the store's, when its format version, storage encoding or identity encoding is not supported, when its index-set version is newer than the store's, or when its hash name differs from the hash given. The error SHALL name the path, the field, the value found and the values supported.
@@ -163,9 +163,9 @@ Verification: integration (doctored headers, one per field). No proof: the requi
 - **THEN** each opening fails with an error naming the store kind found, and the database files are unchanged
 
 #### Scenario: Newer index set is refused
-- **GIVEN** a database whose header says index-set version 2
-- **WHEN** a store whose index-set version is 1 opens it
-- **THEN** opening fails with an error naming index-set versions 2 and 1, and no index is dropped
+- **GIVEN** a database whose header says index-set version 3
+- **WHEN** a store whose index-set version is 2 opens it
+- **THEN** opening fails with an error naming index-set versions 3 and 2, and no index is dropped
 
 #### Scenario: Different hash is refused
 - **GIVEN** a database created with the BLAKE3 hash
@@ -505,3 +505,11 @@ Verification: integration (reopen), because the requirement is about files.
 #### Scenario: New database has no last checker
 - **WHEN** a durable store is created
 - **THEN** it reports the last checker as unknown
+
+### Requirement: Store identities are drawn at random
+A durable store SHALL draw its store identity at random when the database is created, so that databases created by different processes differ, and no database shares an identity with an in-memory store ([[tg.md/adr/0080-checker-lifetime-per-store]]).
+Verification: integration.
+
+#### Scenario: Identity is not a process counter
+- **WHEN** a database is the first one its process creates
+- **THEN** its store identity is at least 2^62, which no in-memory store's is

@@ -99,6 +99,10 @@ Verification: differential (results equal the Lean filter as sets, for all 64 co
 - **WHEN** a scan asks for declared type Person with its subtype closure
 - **THEN** it returns alice and bob
 
+#### Scenario: Membership subtype made in the same commit
+- **WHEN** one commit makes link type staff, its `sub_of` Link to Membership and a staff Link from team42 to bob whose id is below the `sub_of` Link's, and a scan asks for the Members of team42
+- **THEN** it returns bob
+
 ### Requirement: Logical indexes
 A store SHALL answer lookups by id, by subject, by object, by home, by declared type and by member Context from an index. For such a lookup the number of versions the store reads SHALL be at most twice the number of versions, visible or not, that match the pattern, plus 64. Index layout is the store's choice.
 Verification: integration (a conformance test reads the versions-touched counter from the store's `Counters` on a 100,000-Element graph, with and without retracted versions).
@@ -640,3 +644,12 @@ Verification: integration (a test checker that returns an error, on every durabl
 - **GIVEN** a durable store and a test checker that fails with an error on any delta
 - **WHEN** a commit of alice is made with that checker, and then the same commit is made with no checker
 - **THEN** the first commit fails with the checker's error and no violation set, alice is not readable, and the second commit succeeds
+
+### Requirement: Member filters read the candidate's membership
+When a scan constrains member-of and takes its candidates from another index, the store SHALL decide membership from the versions that make each candidate a Member, and SHALL NOT read the other Members of the Context.
+Verification: integration (the versions-touched counter).
+
+#### Scenario: Member filter on another index
+- **GIVEN** a Context with about 2,000 Members, and 10 Elements of type Rare, 5 of them Members
+- **WHEN** a scan asks for the Members of the Context with type Rare
+- **THEN** it returns 5 Elements and the store reads at most 84 versions

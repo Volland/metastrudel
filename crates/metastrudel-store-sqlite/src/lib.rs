@@ -67,7 +67,9 @@ pub const KIND: &str = "sqlite";
 pub const FORMAT: &str = "1";
 pub const STORAGE: &str = "0x01";
 pub const IDENTITY: &str = "metastrudel/v1";
-pub const INDEX_SET: u32 = 1;
+/// 2: `members` holds the Links of a Membership subtype made in the same
+/// commit as its `sub_of` Link; a database of set 1 may miss them.
+pub const INDEX_SET: u32 = 2;
 
 /// The redb file signature.
 const REDB_MAGIC: [u8; 9] = [b'r', b'e', b'd', b'b', 0x1A, 0x0A, 0xA9, 0x0D, 0x0A];
@@ -430,6 +432,20 @@ fn count(c: &Connection, table: &str, prefix: &[u8]) -> Result<u64, StoreError> 
     Ok(n as u64)
 }
 
+/// The number of keys of `table` with prefix `prefix`, counted up to `cap`.
+fn count_up_to(c: &Connection, table: &str, prefix: &[u8], cap: u64) -> Result<u64, StoreError> {
+    let end = keys::prefix_end(prefix);
+    let sql = match &end {
+        Some(_) => format!("SELECT count(*) FROM (SELECT 1 FROM {table} WHERE k >= ?1 AND k < ?2 LIMIT ?3)"),
+        None => format!("SELECT count(*) FROM (SELECT 1 FROM {table} WHERE k >= ?1 AND ?2 IS NOT NULL LIMIT ?3)"),
+    };
+    let e = |e| read_err("scan", e);
+    let mut st = c.prepare_cached(&sql).map_err(e)?;
+    let cap = cap.min(i64::MAX as u64) as i64;
+    let n: i64 = st.query_row(rusqlite::params![prefix, end.unwrap_or_default(), cap], |r| r.get(0)).map_err(e)?;
+    Ok(n as u64)
+}
+
 /// Every key of `table`.
 fn all_keys(c: &Connection, table: &str) -> Result<Vec<Vec<u8>>, StoreError> {
     let e = |e| read_err("scan", e);
@@ -502,6 +518,15 @@ fn is_membership_type_live(c: &Connection, t: Id) -> Result<bool, StoreError> {
         }
     }
     Ok(false)
+}
+
+/// The versions of a commit in the order their index entries are made:
+/// `sub_of` Links first, so that a Link of a Membership subtype made in the
+/// same commit finds its type in the family and gets its `members` row.
+// @tg: implements:: [[decisions#The member index sees types made in the same commit]]
+fn sub_of_first(vs: &[Element]) -> impl Iterator<Item = &Element> {
+    let (subs, rest): (Vec<&Element>, Vec<&Element>) = vs.iter().partition(|e| e.ty == p::SUB_OF);
+    subs.into_iter().chain(rest)
 }
 
 /// Insert a new version and its index entries, counting them in `n`.
@@ -752,6 +777,21 @@ impl std::fmt::Debug for StoreInner {
     }
 }
 
+/// The identity of a new database: 62 random bits, above any value of the
+/// per-process counter of `StoreId::fresh`, so that databases made by
+/// different processes, and in-memory stores, differ (ADR 0080). It fits the
+/// header's signed integer.
+// @tg: implements:: [[openspec:persistence#Store identities are drawn at random]]
+// @tg: implements:: [[decisions#A database draws its identity at random]]
+fn new_store_id() -> StoreId {
+    use std::hash::{BuildHasher, Hasher};
+    // `RandomState` is keyed from the operating system's random source
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u32(std::process::id());
+    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+    StoreId::from_raw((h.finish() >> 2) | (1 << 62))
+}
+
 impl StoreInner {
     /// The transaction time of the last commit.
     pub fn last_commit(&self) -> Timestamp {
@@ -893,7 +933,7 @@ impl StoreInner {
         let tmp = dir.join(format!("{name}.creating-{}-{nanos}", std::process::id()));
         std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&tmp).map_err(io_err)?;
         let lock = backend::lock(&tmp).map_err(io_err)?.ok_or_else(|| OpenError::Locked { path: tmp.clone() })?;
-        let id = StoreId::fresh();
+        let id = new_store_id();
         let base = metastrudel_core::vocab::base();
         let last = kernel::last_tx(&base);
         {
@@ -907,9 +947,8 @@ impl StoreInner {
             c.execute_batch(SCHEMA).map_err(io_err)?;
             c.execute_batch("BEGIN IMMEDIATE").map_err(io_err)?;
             // sub_of links first, so membership rows see the type family
-            let (subs, rest): (Vec<&Element>, Vec<&Element>) = base.iter().partition(|e| e.ty == p::SUB_OF);
             let mut n = Counts::default();
-            for e in subs.into_iter().chain(rest) {
+            for e in sub_of_first(&base) {
                 insert(&c, e, &mut n).map_err(io_err)?;
                 put(&c, COMMITS, &keys::ts(e.tx.start), EMPTY, "create").map_err(io_err)?;
             }
@@ -947,6 +986,14 @@ impl StoreInner {
             }
             Err(e) => return Err(io_err(e)),
         }
+        // Where the lock is named by the path (`backend::lock_file`), the
+        // temporary name's lock is not the database's.
+        #[cfg(not(unix))]
+        let lock = {
+            let own = backend::lock(path).map_err(io_err)?.ok_or_else(|| OpenError::Locked { path: path.to_path_buf() })?;
+            drop(lock);
+            own
+        };
         std::fs::remove_file(&tmp).map_err(io_err)?;
         #[cfg(unix)]
         std::fs::File::open(dir).and_then(|d| d.sync_all()).map_err(io_err)?;
@@ -1376,7 +1423,7 @@ impl WriteTx for SqliteTx<'_> {
                 }
             }
             let mut n = Counts::default();
-            for e in d.versions() {
+            for e in sub_of_first(d.versions()) {
                 insert(c, e, &mut n)?;
             }
             flush_counts(c, n)?;
@@ -1431,19 +1478,19 @@ impl SqliteView<'_> {
         Ok(seen)
     }
 
+    /// Whether `e` is a member of `m` beyond its home: a visible Membership
+    /// Link from `m` to it, found by the `members` rows of the two.
+    // @tg: implements:: [[openspec:store#Member filters read the candidate's membership]]
     fn member_ok(&self, m: Id, e: &Element, memb: &HashSet<Id>) -> Result<bool, StoreError> {
         if e.home == m {
             return Ok(true);
         }
-        let rows = self.mark(rows(&self.c(), SPO, &keys::id(m), None, usize::MAX))?;
+        let rows = self.mark(rows(&self.c(), MEMBERS, &keys::members_of(m, e.id), None, usize::MAX))?;
         self.touch(rows.len());
         for (k, _) in rows {
-            let ty = keys::read_id(&k[keys::ID..]);
-            if memb.contains(&ty) {
-                let l = self.mark(get_version(&self.c(), keys::tail(&k)))?;
-                if self.at.visible(&l) && l.object_ref() == Some(e.id) {
-                    return Ok(true);
-                }
+            let l = self.mark(get_version(&self.c(), keys::tail(&k)))?;
+            if memb.contains(&l.ty) && self.at.visible(&l) && l.subject() == Some(m) && l.object_ref() == Some(e.id) {
+                return Ok(true);
             }
         }
         Ok(false)
@@ -1454,8 +1501,16 @@ impl SqliteView<'_> {
         read_count(&self.c(), slot).unwrap_or(0)
     }
 
-    fn count(&self, table: &'static str, prefix: &[u8]) -> Result<u64, StoreError> {
-        self.mark(count(&self.c(), table, prefix))
+    /// The entries of an offered source, counted up to `cap`.
+    fn count(&self, o: &Offer, cap: u64) -> Result<u64, StoreError> {
+        let mut n = 0;
+        for prefix in &o.counted {
+            if n >= cap {
+                break;
+            }
+            n += self.mark(count_up_to(&self.c(), o.source.table, prefix, cap - n))?;
+        }
+        Ok(n)
     }
 
     /// The index a scan reads: the least entry count among the pattern's indexed constraints.
@@ -1468,43 +1523,32 @@ impl SqliteView<'_> {
             Some(t) => k.id(t).done(),
             None => k.done(),
         };
-        // An index never holds more entries than there are versions, so the
-        // primary table, which counting would read whole, is needed only
-        // when the pattern constrains no index.
-        let mut best: Option<(Source, u64)> = None;
-        let mut offer = |src: Source, n: u64| {
-            if best.as_ref().is_none_or(|b| n < b.1) {
-                best = Some((src, n));
-            }
+        let mut offers: Vec<Offer> = Vec::new();
+        let mut offer = |table: &'static str, counted: Vec<Vec<u8>>, prefixes: Vec<Vec<u8>>, members: bool| {
+            offers.push(Offer { counted, source: Source { table, prefixes, members, primary: false } })
         };
         if let Some(s) = pat.subject {
-            let n = self.count(SPO, &keys::id(s))?;
-            offer(Source { table: SPO, prefixes: vec![with_ty(keys::K::new().id(s))], members: false, primary: false }, n);
+            offer(SPO, vec![keys::id(s).to_vec()], vec![with_ty(keys::K::new().id(s))], false);
         }
         if let Some(o) = &pat.object {
-            let n = self.count(OPS, &keys::K::new().term(o).done())?;
-            offer(Source { table: OPS, prefixes: vec![with_ty(keys::K::new().term(o))], members: false, primary: false }, n);
+            offer(OPS, vec![keys::K::new().term(o).done()], vec![with_ty(keys::K::new().term(o))], false);
         }
         if let Some(m) = pat.member_of {
-            let n = self.count(MEMBERS, &keys::id(m))?;
-            offer(Source { table: MEMBERS, prefixes: vec![keys::id(m).to_vec()], members: true, primary: false }, n);
+            offer(MEMBERS, vec![keys::id(m).to_vec()], vec![keys::id(m).to_vec()], true);
         }
         if let Some(h) = pat.home {
-            let n = self.count(BY_HOME, &keys::id(h))?;
-            offer(Source { table: BY_HOME, prefixes: vec![with_ty(keys::K::new().id(h))], members: false, primary: false }, n);
+            offer(BY_HOME, vec![keys::id(h).to_vec()], vec![with_ty(keys::K::new().id(h))], false);
         }
         if let Some(t) = exact {
-            let n = self.count(BY_TYPE, &keys::id(t))?;
-            offer(Source { table: BY_TYPE, prefixes: vec![keys::id(t).to_vec()], members: false, primary: false }, n);
+            offer(BY_TYPE, vec![keys::id(t).to_vec()], vec![keys::id(t).to_vec()], false);
         }
         if let Some(ts) = subs {
-            let mut n = 0;
-            for t in ts {
-                n += self.count(BY_TYPE, &keys::id(*t))?;
-            }
-            offer(Source { table: BY_TYPE, prefixes: ts.iter().map(|t| keys::id(*t).to_vec()).collect(), members: false, primary: false }, n);
+            let ts: Vec<Vec<u8>> = ts.iter().map(|t| keys::id(*t).to_vec()).collect();
+            offer(BY_TYPE, ts.clone(), ts, false);
         }
-        match best {
+        // An index never holds more entries than there are versions, so the
+        // primary table is needed only when the pattern constrains no index.
+        match least(offers, |o, cap| self.count(o, cap))? {
             Some(b) => Ok(b),
             None => Ok((Source { table: VERSIONS, prefixes: vec![vec![]], members: false, primary: true }, self.count_of(0))),
         }
@@ -1540,6 +1584,39 @@ struct Source {
     members: bool,
     /// The primary `versions` table: rows are the records themselves.
     primary: bool,
+}
+
+/// An index a scan could read, and the prefixes whose entries count for it.
+struct Offer {
+    counted: Vec<Vec<u8>>,
+    source: Source,
+}
+
+/// The cap a count starts with when a scan chooses its index.
+const FIRST_CAP: u64 = 64;
+
+/// The first source with the fewest entries, and that number. The sources are
+/// counted under a cap that grows until one of them is below it, so choosing
+/// costs in proportion to the smallest source, not to the largest.
+// @tg: implements:: [[decisions#A scan counts its indexes under a growing cap]]
+fn least(mut offers: Vec<Offer>, count: impl Fn(&Offer, u64) -> Result<u64, StoreError>) -> Result<Option<(Source, u64)>, StoreError> {
+    if offers.is_empty() {
+        return Ok(None);
+    }
+    let mut cap = FIRST_CAP;
+    loop {
+        let mut best: Option<(usize, u64)> = None;
+        for (i, o) in offers.iter().enumerate() {
+            let n = count(o, cap)?;
+            if n < cap && best.is_none_or(|b| n < b.1) {
+                best = Some((i, n));
+            }
+        }
+        if let Some((i, n)) = best {
+            return Ok(Some((offers.swap_remove(i).source, n)));
+        }
+        cap = cap.saturating_mul(8);
+    }
 }
 
 /// A streaming scan: batches of 64 index entries from the view's read transaction.

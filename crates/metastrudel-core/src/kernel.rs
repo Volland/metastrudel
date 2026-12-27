@@ -477,12 +477,14 @@ impl Present {
     pub fn is_content_addressed(&self, e: &Element) -> bool {
         (e.is_atom() && !self.marks(e.ty).is_empty()) || self.is_key_link(e)
     }
+    fn links(&self) -> Links<'_> {
+        Links {
+            elems: &self.elems,
+            by_subject: &self.by_subject,
+        }
+    }
     fn links_on(&self, x: Id) -> impl Iterator<Item = &Element> {
-        self.by_subject
-            .get(&x)
-            .into_iter()
-            .flatten()
-            .map(|&i| &self.elems[i])
+        self.links().on(x)
     }
 }
 
@@ -513,15 +515,10 @@ pub fn parse_card(v: &Value) -> Option<(u128, Option<u128>)> {
 
 fn mark_card(s: &Present, t: Id, l: Id) -> (u128, Option<u128>) {
     let k = s
-        .elems
-        .iter()
-        .find(|e| e.ty == p::KEY && e.link == Some((t, Term::Ref(l))));
+        .links_on(t)
+        .find(|e| e.ty == p::KEY && e.object_ref() == Some(l));
     let Some(k) = k else { return (1, Some(1)) };
-    match s
-        .elems
-        .iter()
-        .find(|e| e.ty == p::CARD && e.subject() == Some(k.id))
-    {
+    match s.links_on(k.id).find(|e| e.ty == p::CARD) {
         Some(c) => match c.object() {
             Some(Term::Val(v)) => parse_card(v).unwrap_or((1, Some(1))),
             _ => (1, Some(1)),
@@ -532,9 +529,28 @@ fn mark_card(s: &Present, t: Id, l: Id) -> (u128, Option<u128>) {
 
 /* ---------- key entries ---------- */
 
+// @tg: implements:: [[decisions#The kernel looks Links up by subject]]
+/// A list of versions with the positions of the Links on each subject, in
+/// list order, so that reading the Links of one Element does not walk the list.
+#[derive(Clone, Copy)]
+struct Links<'a> {
+    elems: &'a [Element],
+    by_subject: &'a HashMap<Id, Vec<usize>>,
+}
+
+impl<'a> Links<'a> {
+    fn on(self, x: Id) -> impl Iterator<Item = &'a Element> {
+        self.by_subject
+            .get(&x)
+            .into_iter()
+            .flatten()
+            .map(move |&i| &self.elems[i])
+    }
+}
+
 /// Key entries of `x` (of type `xt`) among the selected links of `s`, with marks `m`.
 fn entries_f(
-    s: &[Element],
+    s: Links<'_>,
     m: &dyn Fn(Id) -> Vec<Id>,
     sel: &dyn Fn(&Element) -> bool,
     fuel: usize,
@@ -545,8 +561,8 @@ fn entries_f(
         return vec![];
     }
     let ms = m(xt);
-    s.iter()
-        .filter(|l| sel(l) && l.subject() == Some(x) && ms.contains(&l.ty))
+    s.on(x)
+        .filter(|l| sel(l) && ms.contains(&l.ty))
         .map(|l| KeyEntry {
             ty: l.ty,
             object: l.object().cloned().unwrap_or(Term::Ref(Id(0))),
@@ -556,7 +572,7 @@ fn entries_f(
 }
 
 fn key_entry_of(
-    s: &[Element],
+    s: Links<'_>,
     m: &dyn Fn(Id) -> Vec<Id>,
     sel: &dyn Fn(&Element) -> bool,
     l: &Element,
@@ -564,19 +580,19 @@ fn key_entry_of(
     KeyEntry {
         ty: l.ty,
         object: l.object().cloned().unwrap_or(Term::Ref(Id(0))),
-        subs: entries_f(s, m, sel, s.len() + 1, l.id, l.ty),
+        subs: entries_f(s, m, sel, s.elems.len() + 1, l.id, l.ty),
     }
 }
 
 type KeyContent = (Id, Id, Option<(Id, Term)>, Vec<u8>);
 
 fn key_content(
-    s: &[Element],
+    s: Links<'_>,
     m: &dyn Fn(Id) -> Vec<Id>,
     sel: &dyn Fn(&Element) -> bool,
     e: &Element,
 ) -> KeyContent {
-    let es = canon_entries(&entries_f(s, m, sel, s.len() + 1, e.id, e.ty));
+    let es = canon_entries(&entries_f(s, m, sel, s.elems.len() + 1, e.id, e.ty));
     let mut b = Vec::new();
     for k in &es {
         enc_ke(&mut b, k);
@@ -1013,6 +1029,9 @@ pub struct Cand {
     /// Positions of every version of an id in `g` and in `post`.
     g_by_id: HashMap<Id, Vec<usize>>,
     post_by_id: HashMap<Id, Vec<usize>>,
+    /// Positions of every Link version on a subject in `g` and in `post`.
+    g_by_subject: HashMap<Id, Vec<usize>>,
+    post_by_subject: HashMap<Id, Vec<usize>>,
     /// Types with an instance in some version of `g`.
     g_types: HashSet<Id>,
 }
@@ -1021,6 +1040,16 @@ fn index_by_id(g: &[Element]) -> HashMap<Id, Vec<usize>> {
     let mut m: HashMap<Id, Vec<usize>> = HashMap::new();
     for (i, e) in g.iter().enumerate() {
         m.entry(e.id).or_default().push(i);
+    }
+    m
+}
+
+fn index_by_subject(g: &[Element]) -> HashMap<Id, Vec<usize>> {
+    let mut m: HashMap<Id, Vec<usize>> = HashMap::new();
+    for (i, e) in g.iter().enumerate() {
+        if let Some(s) = e.subject() {
+            m.entry(s).or_default().push(i);
+        }
     }
     m
 }
@@ -1097,8 +1126,8 @@ pub fn mk_cand(h: HashFn, g: &[Element], d: &[Op], t: Timestamp) -> Cand {
                         && old.ty == e.ty
                         && old.link == e.link
                         && old.valid == e.valid
-                        && key_content(&gg.elems, &m0, &|_| true, old)
-                            == key_content(&s0.elems, &m0, &|l: &Element| l.tx.start == t, e)
+                        && key_content(gg.links(), &m0, &|_| true, old)
+                            == key_content(s0.links(), &m0, &|l: &Element| l.tx.start == t, e)
                 }
                 None => false,
             }
@@ -1115,6 +1144,8 @@ pub fn mk_cand(h: HashFn, g: &[Element], d: &[Op], t: Timestamp) -> Cand {
     let pp = Present::new(live_set(&post));
     let g_by_id = index_by_id(g);
     let post_by_id = index_by_id(&post);
+    let g_by_subject = index_by_subject(g);
+    let post_by_subject = index_by_subject(&post);
     let g_types = g.iter().map(|e| e.ty).collect();
     Cand {
         h,
@@ -1131,6 +1162,8 @@ pub fn mk_cand(h: HashFn, g: &[Element], d: &[Op], t: Timestamp) -> Cand {
         c_set,
         g_by_id,
         post_by_id,
+        g_by_subject,
+        post_by_subject,
         g_types,
     }
 }
@@ -1268,7 +1301,7 @@ fn key_hash_ok(h: HashFn, s: &Present, e: &Element) -> bool {
                     h,
                     e.home,
                     e.ty,
-                    &entries_f(&s.elems, &m, &|_| true, s.len() + 1, e.id, e.ty),
+                    &entries_f(s.links(), &m, &|_| true, s.len() + 1, e.id, e.ty),
                 )
     } else if s.is_key_link(e) {
         e.valid == Interval::ALWAYS
@@ -1279,7 +1312,7 @@ fn key_hash_ok(h: HashFn, s: &Present, e: &Element) -> bool {
                             == identity::key_link_id(
                                 h,
                                 sub,
-                                &key_entry_of(&s.elems, &m, &|_| true, e),
+                                &key_entry_of(s.links(), &m, &|_| true, e),
                             )
                 }
                 None => false,
@@ -1539,18 +1572,20 @@ impl Cand {
         // @tg: implements:: [[openspec:kernel#Content id collisions are detected]]
         {
             let marks = |x: Id| pp.marks(x).to_vec();
+            let g = Links {
+                elems: &self.g,
+                by_subject: &self.g_by_subject,
+            };
+            let post = Links {
+                elems: &self.post,
+                by_subject: &self.post_by_subject,
+            };
             for e in &n1 {
-                if pp.is_content_addressed(e) {
-                    let mine =
-                        key_content(&self.post, &marks, &|l: &Element| l.tx.start == self.t, e);
-                    let clash = self.g.iter().any(|old| {
-                        old.id == e.id
-                            && key_content(
-                                &self.g,
-                                &marks,
-                                &|l: &Element| l.tx.start == old.tx.start,
-                                old,
-                            ) != mine
+                if pp.is_content_addressed(e) && self.g_by_id.contains_key(&e.id) {
+                    let mine = key_content(post, &marks, &|l: &Element| l.tx.start == self.t, e);
+                    let clash = g_versions(e.id).any(|old| {
+                        key_content(g, &marks, &|l: &Element| l.tx.start == old.tx.start, old)
+                            != mine
                     });
                     if clash {
                         v.push(kv(RuleId::IdCollision, e.id, [], None));
@@ -1581,10 +1616,12 @@ impl Cand {
         // duplicate-id
         // @tg: implements:: [[kernel-invariants#^duplicate-id]]
         // @tg: implements:: [[openspec:kernel#Id uniqueness]]
+        let mut asserted: HashMap<Id, usize> = HashMap::new();
+        for e in &n1 {
+            *asserted.entry(e.id).or_default() += 1;
+        }
         for x in dedup_ids(n1.iter().map(|e| e.id)) {
-            if (g_live(x) && !self.c_set.contains(&x))
-                || n1.iter().filter(|e| e.id == x).count() > 1
-            {
+            if (g_live(x) && !self.c_set.contains(&x)) || asserted[&x] > 1 {
                 v.push(kv(RuleId::DuplicateId, x, [], None));
             }
         }
@@ -1592,9 +1629,9 @@ impl Cand {
         // @tg: implements:: [[kernel-invariants#^no-update]]
         // @tg: implements:: [[openspec:kernel#Re-assertion creates a version]]
         for e in &n1 {
-            if self.g.iter().any(|old| {
-                old.id == e.id && !(old.home == e.home && old.ty == e.ty && old.link == e.link)
-            }) {
+            if g_versions(e.id)
+                .any(|old| !(old.home == e.home && old.ty == e.ty && old.link == e.link))
+            {
                 v.push(kv(RuleId::NoUpdate, e.id, [], None));
             }
         }
@@ -1609,8 +1646,9 @@ impl Cand {
     /// The delta handed to a checker: the normalised delta plus the cascaded retracts.
     pub fn checker_delta(&self) -> Delta {
         let mut d = self.d.clone();
+        let asked: HashSet<Id> = self.r.iter().copied().collect();
         for x in &self.c {
-            if !self.r.contains(x) {
+            if !asked.contains(x) {
                 d.push(Op::Retract(*x));
             }
         }

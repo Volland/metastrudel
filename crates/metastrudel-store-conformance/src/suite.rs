@@ -427,6 +427,72 @@ pub fn scan_member_scoped<S: Store>(make: Make<S>) {
     assert_eq!(ids(&h.scan(AsOf::Tx(200), &pat)), vec![ALICE, BOB]);
 }
 
+/// A Membership subtype and a Link of it made in one commit, the Link's id
+/// below the `sub_of` Link's: the member index must hold the Link all the same.
+// @tg: verifies:: [[openspec:store#Pattern scans#Membership subtype made in the same commit]] {level: integration}
+pub fn scan_member_of_a_type_made_in_the_same_commit<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    let (team42, staff) = (Id(70004), Id(70030));
+    h.commit(
+        &[
+            atom(PERSON, p::ROOT, p::TYPE),
+            atom(team42, p::ROOT, p::CONTEXT),
+            atom(BOB, p::ROOT, PERSON),
+        ],
+        100,
+    )
+    .unwrap();
+    h.commit(
+        &[
+            atom(staff, p::ROOT, p::LINK_TYPE),
+            link(Id(71610), staff, team42, Term::Ref(BOB), None),
+            link(Id(71620), p::SUB_OF, staff, Term::Ref(p::MEMBERSHIP), None),
+        ],
+        200,
+    )
+    .unwrap();
+    // through the member index, and as a filter on the type index
+    for ty in [None, Some(TyFilter::Exact(PERSON))] {
+        let pat = ScanPattern {
+            ty,
+            shape: Some(Shape::Atom),
+            member_of: Some(team42),
+            ..Default::default()
+        };
+        assert_eq!(ids(&h.scan(AsOf::Tx(200), &pat)), vec![BOB], "{pat:?}");
+    }
+}
+
+/// A member-of filter on candidates another index gives reads the
+/// candidates' own membership, not every member of the Context.
+// @tg: verifies:: [[openspec:store#Member filters read the candidate's membership#Member filter on another index]] {level: integration}
+pub fn member_filter_reads_only_its_candidates<S: Store>(make: Make<S>) {
+    let h = Harness::new(make);
+    let (team42, rare) = (Id(70004), Id(70030));
+    let mut d = vec![
+        atom(PERSON, p::ROOT, p::TYPE),
+        atom(rare, p::ROOT, p::TYPE),
+        atom(team42, p::ROOT, p::CONTEXT),
+    ];
+    for i in 0..2_000u128 {
+        let x = Id(1_000_000 + i);
+        d.push(atom(x, p::ROOT, if i % 200 == 0 { rare } else { PERSON }));
+        // half of the rare Elements are no members
+        if i % 400 != 0 {
+            d.push(link(Id(2_000_000 + i), p::MEMBERSHIP, team42, Term::Ref(x), None));
+        }
+    }
+    h.commit(&d, 100).unwrap();
+    let pat = ScanPattern {
+        ty: Some(TyFilter::Exact(rare)),
+        member_of: Some(team42),
+        ..Default::default()
+    };
+    let (n, read) = touched(&h, || h.scan(AsOf::Tx(100), &pat).len());
+    assert_eq!(n, 5);
+    assert!(read <= 84, "read {read} versions");
+}
+
 // @tg: verifies:: [[openspec:store#Pattern scans#Subtype closure]] {level: integration}
 pub fn scan_subtype_closure<S: Store>(make: Make<S>) {
     let h = Harness::new(make);
@@ -1115,6 +1181,14 @@ pub fn run_store_tests<S: Store>(make: Make<S>) -> Vec<&'static str> {
         ("scan_outgoing_links", scan_outgoing_links::<S>),
         ("scan_value_lookup", scan_value_lookup::<S>),
         ("scan_member_scoped", scan_member_scoped::<S>),
+        (
+            "scan_member_of_a_type_made_in_the_same_commit",
+            scan_member_of_a_type_made_in_the_same_commit::<S>,
+        ),
+        (
+            "member_filter_reads_only_its_candidates",
+            member_filter_reads_only_its_candidates::<S>,
+        ),
         ("scan_subtype_closure", scan_subtype_closure::<S>),
         ("index_reverse_adjacency", index_reverse_adjacency::<S>),
         ("index_history_counts", index_history_counts::<S>),

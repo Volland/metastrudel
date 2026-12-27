@@ -3,6 +3,30 @@
 All notable changes to Metastrudel. Versions follow [Semantic Versioning](https://semver.org/);
 before 1.0 a minor version may change any interface.
 
+## [0.3.0] — 2026-12-27
+
+### Fixed
+
+- Scans by member-of missed a Member when one commit made both a subtype of Membership and a Link of
+  it, and the Link's id was the lower one. All three stores were affected.
+- Every database that was the first one its process created had the same store identity. New ones
+  draw it at random; existing databases keep theirs.
+- On systems other than Unix, creating a SQLite store left it locked under its temporary name only.
+  Not tested: there is no Windows build.
+
+### Changed
+
+- The time of a commit no longer grows with the square of its size: importing 100,000 links takes
+  about 4 s on redb and 6 s on SQLite, down from 90 s and 101 s.
+- The index-set version of a database is 2. A database made by an earlier version rebuilds its
+  indexes when it is next opened, **and earlier versions then refuse to open it**.
+- Member-of filters, the choice of an index for a scan, and joins on the answers of rules read only
+  what they need. Certificate requests carry the obligation's Frame, not the whole store.
+
+### Known limits
+
+- A commit and a compaction read every retained version, so both grow with the size of the store.
+
 ## [0.2.2] — 2026-12-26
 
 ### Added

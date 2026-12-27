@@ -32,6 +32,7 @@ pub fn tests<F: DurableFixture>() -> Vec<(&'static str, DurableTest<F>)> {
         ("header_is_written_on_create", header_is_written_on_create::<F>),
         ("newer_format_is_refused", newer_format_is_refused::<F>),
         ("other_store_kind_is_refused", other_store_kind_is_refused::<F>),
+        ("identity_is_drawn_at_random", identity_is_drawn_at_random::<F>),
         ("newer_index_set_is_refused", newer_index_set_is_refused::<F>),
         ("different_hash_is_refused", different_hash_is_refused::<F>),
         ("different_base_is_refused", different_base_is_refused::<F>),
@@ -410,7 +411,7 @@ pub fn header_is_written_on_create<F: DurableFixture>(f: &F, scratch: &Scratch) 
         ("storage", "0x01".into()),
         ("identity", "metastrudel/v1".into()),
         ("hash", "blake3".into()),
-        ("index_set", "1".into()),
+        ("index_set", "2".into()),
         ("base", base),
     ] {
         assert_eq!(h.get(k), Some(&v), "header field {k}: {h:?}");
@@ -463,10 +464,10 @@ pub fn newer_index_set_is_refused<F: DurableFixture>(f: &F, scratch: &Scratch) {
         return;
     }
     let dir = closed_db(f, scratch);
-    f.set_header(&dir, "index_set", "2");
+    f.set_header(&dir, "index_set", "3");
     let (field, found, supported) = incompatible(refused(f, &dir, blake3));
-    assert_eq!((field.as_str(), found.as_str()), ("index_set", "2"));
-    assert!(supported.contains('1'), "{supported}");
+    assert_eq!((field.as_str(), found.as_str()), ("index_set", "3"));
+    assert!(supported.contains('2'), "{supported}");
 }
 
 // @tg: verifies:: [[openspec:persistence#Incompatible databases are refused#Different hash is refused]] {level: integration}
@@ -557,7 +558,7 @@ pub fn stale_indexes_are_rebuilt_on_open<F: DurableFixture>(f: &F, scratch: &Scr
     assert!(report.rebuilt_indexes, "opening reports a rebuild");
     assert_eq!(scans(&s), before);
     s.close().unwrap();
-    assert_eq!(f.header(&dir).get("index_set").map(String::as_str), Some("1"));
+    assert_eq!(f.header(&dir).get("index_set").map(String::as_str), Some("2"));
 }
 
 /* ---------- Base upgrade, offline verification and recovery ---------- */
@@ -892,6 +893,23 @@ pub fn last_checker_after_reopen<F: DurableFixture>(f: &F, scratch: &Scratch) {
     assert_eq!(s.last_checker().as_deref(), Some(store::NoopChecker.name()));
     assert_eq!(s.write().unwrap().store_id(), id, "the store identity is fixed at create");
     s.close().unwrap();
+}
+
+/// A per-process counter would give the first database of every process the same identity.
+// @tg: verifies:: [[openspec:persistence#Store identities are drawn at random#Identity is not a process counter]] {level: integration}
+pub fn identity_is_drawn_at_random<F: DurableFixture>(f: &F, scratch: &Scratch) {
+    if !needs_files(f, "identity_is_drawn_at_random") {
+        return;
+    }
+    let ids: Vec<u64> = (0..2)
+        .map(|_| {
+            let (s, _) = open(f, &scratch.dir(), &ScriptedClock::new(0));
+            let id = s.write().unwrap().store_id().raw();
+            s.close().unwrap();
+            id
+        })
+        .collect();
+    assert!(ids.iter().all(|i| *i >= 1 << 62) && ids[0] != ids[1], "{ids:?}");
 }
 
 // @tg: verifies:: [[openspec:persistence#Last checker survives reopen#New database has no last checker]] {level: integration}

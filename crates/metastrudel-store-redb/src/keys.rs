@@ -85,6 +85,11 @@ pub fn members(ctx: Id, member: Id, row: Id, start: Timestamp) -> Vec<u8> {
     K::new().id(ctx).id(member).id(row).ts(start).done()
 }
 
+/// The prefix of the `members` rows that make `member` a member of `ctx`.
+pub fn members_of(ctx: Id, member: Id) -> Vec<u8> {
+    K::new().id(ctx).id(member).done()
+}
+
 pub fn kind_byte(k: EventKind) -> u8 {
     match k {
         EventKind::Retract => 0,

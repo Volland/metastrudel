@@ -2359,4 +2359,54 @@ An import asserts everything in one commit that the FastChecker judges, with no 
 
 - motivated_by:: [[tg.md/adr/0080-checker-lifetime-per-store]]
 
-Splitting would give up all or nothing. The price is time: the kernel's checks compare each new element with the whole graph, so a commit costs the square of its size. In release mode on an Apple silicon laptop, 10,000 links between 1,000 atoms took 0.8 s on redb and 1.0 s on SQLite, with 65 MB and 47 MB of memory; 100,000 between 10,000 took 90 s and 101 s, with 544 MB and 352 MB. A profile puts the time in `kernel::Cand::violations` and `entries_f`, not in the import.
+Splitting would give up all or nothing. The price is memory and one long commit: the kernel holds the whole delta and the whole graph. In release mode on an Apple silicon laptop, 10,000 links between 1,000 atoms take 0.3 s on redb and 0.6 s on SQLite, and 100,000 between 10,000 take 3.9 s and 6.3 s, with 590 MB and 362 MB (2026-12-27). Until [[decisions#Decisions#The kernel looks Links up by subject]] a commit cost the square of its size, and the larger file took 90 s and 101 s.
+
+## The kernel looks Links up by subject
+
+`Cand` indexes the versions of the graph before and after a delta by id and by subject, so each kernel rule reads the versions of the Elements it judges and not the whole graph (cut-physical-costs, 2026-12-27).
+
+- motivated_by:: [[constraints#Constraints#Decidable write-time checking]]
+
+The lists keep the graph's order, so key entries, content ids and violations are the same as before. A commit still reads and indexes every retained version once. That is not only a cost: [[tg.md/adr/0086-corruption-detection-and-recovery]] promises that a commit fails while any retained record is corrupt, and a kernel that read only what the delta reaches would give that promise up.
+
+## The member index sees types made in the same commit
+
+A commit's `sub_of` Links are indexed before its other versions, so a Link of a Membership subtype made in the same commit gets its member-index row (cut-physical-costs D1, 2026-12-27).
+
+- motivated_by:: [[tg.md/adr/0022-membership-by-subtype]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0059-on-disk-format-versioning]] {weight: secondary, note: "index set 2 rebuilds databases that may miss rows"}
+
+A commit's versions are in id order. Before this, a Link whose id was below its type's `sub_of` Link got no row, and a member-of scan missed the Member in all three stores. The index-set version is now 2: a database of set 1 rebuilds its indexes at its next open, and a binary older than that then refuses it.
+
+## A scan counts its indexes under a growing cap
+
+A scan reads the index with the fewest entries for its pattern; it counts all of them up to 64 entries, then 512 and so on, until one is below the cap (cut-physical-costs D2, 2026-12-27).
+
+- motivated_by:: [[tg.md/adr/0048-statistics-are-advisory]]
+
+The estimate is still the exact smallest count, and choosing costs in proportion to it instead of to the largest index. Rejected: stored counts per key, which add writes to every commit, and samples, which could break the bound of an estimate on its scan.
+
+## A database draws its identity at random
+
+A durable store's identity is 62 random bits drawn at create, at least 2^62; it was a per-process counter, so the first database of every process had identity 1 (cut-physical-costs D3, 2026-12-27).
+
+- motivated_by:: [[tg.md/adr/0080-checker-lifetime-per-store]] {weight: primary, note: "the FastChecker's cache tells stores apart by identity"}
+
+`metastrudel-core` has no randomness, so the stores draw it, from the standard library's `RandomState`. In-memory stores keep the counter, which stays below 2^62. Databases made earlier keep the identity they have, and a copied file shares its original's.
+
+## Calls join through an index on their bound arguments
+
+The Datalog engine and the query executor find the tuples of a relation that agree with a Call's bound arguments in a hash index, made on first use (cut-physical-costs, 2026-12-27).
+
+- motivated_by:: [[decisions#Decisions#Semi-naive Datalog engine returns no partial relation]]
+
+Positions stay in insertion order, so answers come in the same order and use the same steps. Relations of fewer than 16 tuples are read whole in the Datalog engine. The Datalog differential passed with that limit at 16 and with it at 0, where every Call with a bound argument uses an index.
+
+## Certificate requests carry the Frame
+
+`OfflineChecker` sends the Lean side the obligation's Frame, not the live graph, so a request grows with the judging view and the 64 MiB request limit no longer bounds the store (cut-physical-costs D4, 2026-12-27).
+
+- motivated_by:: [[tg.md/adr/0062-external-rules-read-a-judging-view]] {weight: primary}
+- motivated_by:: [[tg.md/adr/0070-verdict-currency-by-frame-digest]] {weight: secondary, note: "the digest must come out the same"}
+
+The Lean side computes the Frame again from what it gets. A Member of a rule home may be one through a Link outside the Frame, and the Frame of the Frame then lacks it. Rust checks for that, and sends the whole view in that case. Checking a stale Certificate again sends the current Frame and the one as of its time.

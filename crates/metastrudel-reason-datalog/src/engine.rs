@@ -41,11 +41,25 @@ type Subst = Vec<Option<Term>>;
 
 /* ---------- relations ---------- */
 
+/// Relations with fewer tuples are read whole: an index would cost more.
+const INDEX_FROM: usize = 16;
+
+/// The positions of the tuples that hold the same Terms in some columns.
+type Index = HashMap<Vec<Term>, Rc<Vec<usize>>>;
+
 /// A relation: its tuples in insertion order, and the same as a set.
 #[derive(Default, Debug)]
 pub struct Rel {
     pub tuples: Vec<Vec<Term>>,
     set: HashSet<Vec<Term>>,
+    /// An index per arity and set of bound columns that a Call asked for,
+    /// made on first use and kept up to date by `insert`.
+    indexes: RefCell<HashMap<(usize, Vec<usize>), Index>>,
+}
+
+/// The Terms of `t` in the columns `cols`.
+fn project(t: &[Term], cols: &[usize]) -> Vec<Term> {
+    cols.iter().map(|&c| t[c].clone()).collect()
 }
 
 impl Rel {
@@ -54,8 +68,37 @@ impl Rel {
             return false;
         }
         self.set.insert(t.clone());
+        for ((arity, cols), ix) in self.indexes.get_mut() {
+            if *arity == t.len() {
+                Rc::make_mut(ix.entry(project(&t, cols)).or_default()).push(self.tuples.len());
+            }
+        }
         self.tuples.push(t);
         true
+    }
+
+    /// The positions, ascending, of the tuples that agree with the bound
+    /// arguments of a Call; `None`: every tuple is a candidate. The caller
+    /// still binds each tuple, which checks repeated variables.
+    // @tg: implements:: [[decisions#Calls join through an index on their bound arguments]]
+    fn candidates(&self, s: Scope, args: &[DTerm], sg: &Subst) -> Option<Rc<Vec<usize>>> {
+        if self.tuples.len() < INDEX_FROM {
+            return None;
+        }
+        let (cols, key): (Vec<usize>, Vec<Term>) =
+            args.iter().enumerate().filter_map(|(i, a)| get(s, sg, a).map(|t| (i, t))).unzip();
+        if cols.is_empty() {
+            return None;
+        }
+        let mut indexes = self.indexes.borrow_mut();
+        let ix = indexes.entry((args.len(), cols)).or_insert_with_key(|(arity, cols)| {
+            let mut ix = Index::new();
+            for (i, t) in self.tuples.iter().enumerate().filter(|(_, t)| t.len() == *arity) {
+                Rc::make_mut(ix.entry(project(t, cols)).or_default()).push(i);
+            }
+            ix
+        });
+        Some(ix.get(&key).cloned().unwrap_or_default())
     }
 
     fn contains(&self, t: &[Term]) -> bool {
@@ -624,21 +667,33 @@ impl<'a> Session<'a> {
                     run.demand.borrow_mut().push(pair);
                 }
                 let Some(rel) = src else { return Ok(true) };
-                for t in &rel.tuples {
-                    if let Some(sg2) = bind_args(s, args, t, &sg) {
-                        if !k(self, sg2)? {
-                            return Ok(false);
-                        }
-                    }
-                }
-                return Ok(true);
+                return self.join(s, args, rel, &sg, k);
             }
         }
         let rel = self.relation(pair)?;
-        for t in &rel.tuples {
-            if let Some(sg2) = bind_args(s, args, t, &sg) {
-                if !k(self, sg2)? {
-                    return Ok(false);
+        self.join(s, args, &rel, &sg, k)
+    }
+
+    /// Each extension of `sg` by a tuple of `rel` that agrees with it, in the
+    /// relation's order.
+    fn join(&mut self, s: Scope, args: &[DTerm], rel: &Rel, sg: &Subst, k: &mut K<'_>) -> Res {
+        let mut each = |t: &[Term]| match bind_args(s, args, t, sg) {
+            Some(sg2) => k(self, sg2),
+            None => Ok(true),
+        };
+        match rel.candidates(s, args, sg) {
+            Some(at) => {
+                for &i in at.iter() {
+                    if !each(&rel.tuples[i])? {
+                        return Ok(false);
+                    }
+                }
+            }
+            None => {
+                for t in &rel.tuples {
+                    if !each(t)? {
+                        return Ok(false);
+                    }
                 }
             }
         }
@@ -835,5 +890,59 @@ fn cmp_lit(s: Scope, sg: &Subst, op: CmpOp, a: &DTerm, b: &DTerm) -> Option<Subs
             _ => None,
         },
         (None, None) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn t(xs: &[u128]) -> Vec<Term> {
+        xs.iter().map(|&x| Term::Ref(Id(x))).collect()
+    }
+
+    /// The tuples a Call reads through the index bind exactly as all tuples
+    /// do, in the same order, also after the relation grew under an index.
+    #[test]
+    fn indexed_candidates_bind_as_the_whole_relation_does() {
+        let v = DTerm::Var;
+        let c = |x| DTerm::Ref(Id(x));
+        let calls: Vec<Vec<DTerm>> = vec![
+            vec![v(0), v(1)],
+            vec![c(3), v(1)],
+            vec![v(0), c(2)],
+            vec![c(3), c(2)],
+            vec![v(0), v(0)],
+            vec![DTerm::Here, v(1)],
+            vec![v(2), v(1)],
+            vec![c(99), v(1)],
+            vec![c(3)],
+        ];
+        let mut rel = Rel::default();
+        let mut next = 0u128;
+        for round in 0..4 {
+            for _ in 0..20 {
+                rel.insert(t(&[next % 7, next % 5]));
+                rel.insert(t(&[next % 7, next % 5 + next / 35]));
+                rel.insert(t(&[next % 7]));
+                next += 1;
+            }
+            assert!(rel.tuples.len() >= INDEX_FROM);
+            for args in &calls {
+                for s in [Scope::Ctx(Id(3)), Scope::All] {
+                    // variable 2 is bound before the Call
+                    let sg: Subst = vec![None, None, Some(Term::Ref(Id(4)))];
+                    let all: Vec<Subst> = rel.tuples.iter().filter_map(|x| bind_args(s, args, x, &sg)).collect();
+                    let got: Vec<Subst> = match rel.candidates(s, args, &sg) {
+                        Some(at) => at.iter().filter_map(|&i| bind_args(s, args, &rel.tuples[i], &sg)).collect(),
+                        None => all.clone(),
+                    };
+                    assert_eq!(got, all, "round {round}, {args:?} in {s:?}");
+                }
+            }
+        }
+        let sg: Subst = vec![None, None, None];
+        let one = rel.candidates(Scope::All, &[c(3), c(2)], &sg).expect("bound columns are indexed");
+        assert!(one.len() < rel.tuples.len() / 7, "{} of {}", one.len(), rel.tuples.len());
     }
 }
