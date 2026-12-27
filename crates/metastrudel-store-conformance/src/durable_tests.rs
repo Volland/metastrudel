@@ -42,6 +42,7 @@ pub fn tests<F: DurableFixture>() -> Vec<(&'static str, DurableTest<F>)> {
         ("unknown_base_cannot_be_upgraded", unknown_base_cannot_be_upgraded::<F>),
         ("verify_finds_a_stale_index_entry", verify_finds_a_stale_index_entry::<F>),
         ("export_salvages_intact_versions", export_salvages_intact_versions::<F>),
+        ("export_of_a_compacted_database_verifies", export_of_a_compacted_database_verifies::<F>),
         ("second_process_is_refused", second_process_is_refused::<F>),
         ("symlinked_path_is_refused", symlinked_path_is_refused::<F>),
         ("killed_holder_leaves_no_stale_lock", killed_holder_leaves_no_stale_lock::<F>),
@@ -50,7 +51,8 @@ pub fn tests<F: DurableFixture>() -> Vec<(&'static str, DurableTest<F>)> {
         ("reverse_adjacency_after_reopen", reverse_adjacency_after_reopen::<F>),
         ("history_scan_after_reopen", history_scan_after_reopen::<F>),
         ("compacted_history_no_longer_counts", compacted_history_no_longer_counts::<F>),
-        ("corrupt_record_blocks_commits_but_not_other_reads", corrupt_record_blocks_commits::<F>),
+        ("corrupt_record_blocks_the_commits_that_read_it", corrupt_record_blocks_its_readers::<F>),
+        ("compaction_reads_what_it_removes", compaction_reads_what_it_removes::<F>),
         ("reader_pool_exhausted", reader_pool_exhausted::<F>),
         ("last_checker_after_reopen", last_checker_after_reopen::<F>),
         ("new_database_has_no_last_checker", new_database_has_no_last_checker::<F>),
@@ -656,6 +658,29 @@ pub fn export_salvages_intact_versions<F: DurableFixture>(f: &F, scratch: &Scrat
     s.close().unwrap();
 }
 
+/// The derived tables of an export follow the exported horizon, not the one the target was created with.
+// @tg: verifies:: [[openspec:persistence#Offline recovery#Export of a compacted database verifies]] {level: integration}
+pub fn export_of_a_compacted_database_verifies<F: DurableFixture>(f: &F, scratch: &Scratch) {
+    if !needs_files(f, "export_of_a_compacted_database_verifies") {
+        return;
+    }
+    let dir = closed_db(f, scratch);
+    let clock = ScriptedClock::new(0);
+    let (s, _) = open(f, &dir, &clock);
+    let t = ok(&s, &clock, &[Op::Retract(BOB)], 30);
+    let last = ok(&s, &clock, &[atom(BOB, p::ROOT, PERSON)], t + 10);
+    s.compact(last).unwrap();
+    let horizon = s.horizon();
+    s.close().unwrap();
+    let out = scratch.dir();
+    F::S::export_retained(&f.file(&dir), blake3, &f.file(&out)).unwrap_or_else(|e| panic!("export: {e}"));
+    let report = F::S::verify(&f.file(&out), blake3).unwrap();
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    let (s, _) = open(f, &out, &ScriptedClock::new(0));
+    assert_eq!(s.horizon(), horizon);
+    s.close().unwrap();
+}
+
 /* ---------- One process per database ---------- */
 
 fn hold<F: DurableFixture>(f: &F, test: &str, dir: &Path) -> Option<Child> {
@@ -840,25 +865,61 @@ pub fn compacted_history_no_longer_counts<F: DurableFixture>(f: &F, scratch: &Sc
 
 /* ---------- Corruption ---------- */
 
-// @tg: verifies:: [[openspec:persistence#Corruption is detected#Corrupt record blocks commits but not other reads]] {level: integration}
-pub fn corrupt_record_blocks_commits<F: DurableFixture>(f: &F, scratch: &Scratch) {
-    if !needs_files(f, "corrupt_record_blocks_commits_but_not_other_reads") {
+/// Flip a bit in the record of the first stored version of `id`.
+fn corrupt<F: DurableFixture>(f: &F, dir: &Path, id: Id) {
+    let (_, start, mut raw) = f.primary_records(dir).into_iter().find(|r| r.0 == id).expect("the record");
+    let n = raw.len();
+    raw[n - 1] ^= 0x01;
+    f.set_record(dir, id, start, &raw);
+}
+
+fn names<T: std::fmt::Debug>(r: Result<T, CommitError>, want: Id) {
+    match r {
+        Err(CommitError::Storage(StoreError::Corrupt { id, .. })) => assert_eq!(id, want),
+        r => panic!("expected a corrupt-version error naming {want:?}, got {r:?}"),
+    }
+}
+
+// @tg: verifies:: [[openspec:persistence#Corruption stops what reads it#Corrupt record blocks the commits that read it]] {level: integration}
+pub fn corrupt_record_blocks_its_readers<F: DurableFixture>(f: &F, scratch: &Scratch) {
+    if !needs_files(f, "corrupt_record_blocks_the_commits_that_read_it") {
         return;
     }
     let dir = closed_db(f, scratch);
-    let (id, start, mut raw) = f.primary_records(&dir).into_iter().find(|r| r.0 == ALICE).expect("alice's record");
-    let n = raw.len();
-    raw[n - 1] ^= 0x01;
-    f.set_record(&dir, id, start, &raw);
+    corrupt(f, &dir, ALICE);
     let clock = ScriptedClock::new(0);
     let (s, _) = open(f, &dir, &clock);
     assert!(s.view(AsOf::Now).unwrap().get(BOB).unwrap().is_some(), "bob is still read");
-    match commit_ops(&s, &clock, &[atom(CAROL, p::ROOT, PERSON)], 30) {
-        Err(CommitError::Storage(StoreError::Corrupt { id, .. })) => assert_eq!(id, ALICE),
-        r => panic!("expected a corrupt-version error naming alice, got {r:?}"),
-    }
+    ok(&s, &clock, &[atom(CAROL, p::ROOT, PERSON)], 30);
+    names(commit_ops(&s, &clock, &[Op::Retract(ALICE)], 40), ALICE);
+    // a new type is judged on every version
+    names(commit_ops(&s, &clock, &[atom(Id(990_001), p::ROOT, p::TYPE)], 50), ALICE);
     assert!(s.write().is_ok(), "the store is not poisoned");
     s.close().unwrap();
+}
+
+// @tg: verifies:: [[openspec:persistence#Corruption stops what reads it#Compaction reads what it removes]] {level: integration}
+pub fn compaction_reads_what_it_removes<F: DurableFixture>(f: &F, scratch: &Scratch) {
+    if !needs_files(f, "compaction_reads_what_it_removes") {
+        return;
+    }
+    for (bad, blocked) in [(ALICE, false), (CAROL, true)] {
+        let dir = closed_db(f, scratch);
+        let clock = ScriptedClock::new(0);
+        let (s, _) = open(f, &dir, &clock);
+        ok(&s, &clock, &[atom(CAROL, p::ROOT, PERSON)], 30);
+        ok(&s, &clock, &[Op::Retract(CAROL)], 40);
+        ok(&s, &clock, &[atom(Id(990_002), p::ROOT, PERSON)], 50);
+        s.close().unwrap();
+        corrupt(f, &dir, bad);
+        let (s, _) = open(f, &dir, &clock);
+        match (s.compact(50), blocked) {
+            (Ok(c), false) => assert_eq!((c.horizon, c.removed), (50, 1)),
+            (Err(StoreError::Corrupt { id, .. }), true) => assert_eq!(id, CAROL),
+            (r, _) => panic!("{bad:?} corrupt: {r:?}"),
+        }
+        s.close().unwrap();
+    }
 }
 
 /* ---------- Readers, checker, clock, durability ---------- */

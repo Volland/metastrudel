@@ -309,6 +309,7 @@ pub struct DatalogCalls<'s> {
 impl<'s> DatalogCalls<'s> {
     /// Over the `datalog` part of a rule base ([`datalog_part`]).
     pub fn new(datalog: &'s DatalogReasoner, rules: &'s RuleBase) -> DatalogCalls<'s> {
+        datalog.begin_solve();
         let preds = rules.clauses.iter().map(|rc| rc.clause.pred).collect();
         DatalogCalls {
             datalog,

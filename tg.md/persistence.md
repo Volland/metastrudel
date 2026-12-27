@@ -13,7 +13,7 @@ A durable store is a store whose accepted commits survive a crash: `kernel::comm
 - decided_by:: [[tg.md/adr/0085-crash-model-and-synchronous-durability]] {aspect: "durable when commit returns"}
 - decided_by:: [[tg.md/adr/0058-store-reads-are-fallible]] {aspect: "reads and scans return StoreError"}
 
-Both follow the store contract of the in-memory store and pass the same conformance suite, plus the durable suite (`run_all_durable`) with its fault layer and kill harness. A store fault is classified by whether the commit's first sync happened: `Applied::No` before it, `Applied::Unknown` after it, which poisons the store until it is reopened.
+Both follow the store contract of the in-memory store and pass the same conformance suite, plus the durable suite (`run_all_durable`) with its fault layer and kill harness. A store fault is classified by whether the commit's first sync happened: `Applied::No` before it, `Applied::Unknown` after it, which poisons the store until it is reopened. What the two have in common and touches neither storage library is in `metastrudel-store-kv` ([[decisions#Decisions#Durable stores share what does not touch their storage]]).
 
 ## The database file
 
@@ -31,7 +31,7 @@ Compaction removes every version closed at or before a horizon h and moves the s
 - decided_by:: [[tg.md/adr/0055-compaction-horizon]] {aspect: "the horizon and refused views"}
 - decided_by:: [[tg.md/adr/0056-kernel-judges-retained-history]] {aspect: "the kernel reads retained versions only"}
 
-Only compaction removes versions; assert and retract only add and close them. The kernel's rules that speak of any version mean any retained version, so a commit after compaction is judged as it would have been before.
+Compaction finds the versions it removes by their end in `by_tx`, from the old horizon on, and reads no others. Only compaction removes versions; assert and retract only add and close them. The kernel's rules that speak of any version mean any retained version, so a commit after compaction is judged as it would have been before.
 
 ## The view registry
 
@@ -51,11 +51,12 @@ The fault layer of each store simulates exactly these losses, and the kill harne
 
 ## Corruption recovery
 
-Every decoded record checks its CRC32C; a record that fails is a `Corrupt` error naming its id, which blocks commits but not other reads and never poisons the store.
+Every decoded record checks its CRC32C; a record that fails is a `Corrupt` error naming its id, which fails the reads, commits and compactions that meet it and never poisons the store.
 
 - decided_by:: [[tg.md/adr/0086-corruption-detection-and-recovery]] {aspect: "detect on decode, repair offline"}
+- decided_by:: [[tg.md/adr/0092-commits-read-what-they-judge]] {aspect: "a commit fails only on corruption it reads"}
 
-Repair is offline: `verify` reports corrupt records, index entries out of step with the primary records, and well-formedness failures; `rebuild_indexes` recomputes the derived tables; `export_retained` copies every retained version that verifies into a new database and reports what it skipped.
+A corrupt record that no commit reads goes unnoticed until `verify` runs. Repair is offline: `verify` reports corrupt records, index entries out of step with the primary records, and well-formedness failures; `rebuild_indexes` recomputes the derived tables; `export_retained` copies every retained version that verifies into a new database and reports what it skipped. The new database takes the source's horizon before its indexes are rebuilt, so they hold no commit time below it.
 
 ## The base version
 
@@ -71,7 +72,7 @@ A durable store may be opened with a retention policy that compacts in the backg
 
 - decided_by:: [[tg.md/adr/0087-retention-policy]] {aspect: retention}
 
-The duration rule measures back from the earlier of the clock reading and the last commit, so a clock jump forward does not move the target; the commit-count rule takes the N-th newest commit time; the target never passes the last commit. A clock far ahead of the last commit skips the run. A policy thread runs after each commit and on an interval of the store's `Timer`. It takes the writer slot only when free, removes versions in batches, and hands the slot to a waiting writer between batches, so a writer waits for one batch at most. An open view holds the run back to its time. Runs are idempotent and survive crashes. `retention_status()` reports the policy, the horizon, the last run with its outcome (compacted, skipped while a writer was open, skipped for a clock ahead, held back by a view, failed) and the number of finished runs; the default policy keeps everything and never runs.
+The duration rule measures back from the earlier of the clock reading and the last commit, so a clock jump forward does not move the target; the commit-count rule takes the N-th newest commit time; the target never passes the last commit. A clock far ahead of the last commit skips the run. A policy thread runs after each commit and on an interval of the store's `Timer`, and sleeps in between. It takes the writer slot only when free, removes versions in batches, and hands the slot to a waiting writer between batches, so a writer waits for one batch at most. An open view holds the run back to its time. Runs are idempotent and survive crashes. `retention_status()` reports the policy, the horizon, the last run with its outcome (compacted, skipped while a writer was open, skipped for a clock ahead, held back by a view, failed) and the number of finished runs; the default policy keeps everything and never runs.
 
 ## Differential testing with maintenance steps
 
@@ -86,6 +87,8 @@ The `Store conformance` CI job runs `scripts/store-conformance.sh` for each stor
 
 ## Commit cost
 
-Commit latency grows with the store: the kernel reads every retained version for each commit. The benchmark of task 9.4 (`cargo bench`, numbers in `target/criterion`) measures it.
+A data commit costs what its delta reaches, not what the store holds. Only a commit that changes the schema, or runs under a Checker that needs it, reads every retained version.
 
-On one laptop, a one-Atom commit takes about 5 ms on the in-memory store, 12 ms on redb and 23 ms on SQLite at 10,000 Elements, and 51, 86 and 101 ms at 100,000. Opening takes 15 to 19 ms on redb and under 1 ms on SQLite at both sizes, because open does not scan.
+- decided_by:: [[tg.md/adr/0092-commits-read-what-they-judge]] {aspect: "what a commit reads"}
+
+The benchmark of add-persistent-stores 9.4 (`cargo bench --bench store`) measures it. On one laptop, a one-Atom commit takes 0.12 ms in memory at 10,000 and at 100,000 Elements, 5.0 and 5.8 ms on redb, and 19 and 21 ms on SQLite. Reading the whole store, it took 89, 140 and 104 ms at 100,000 (2026-12-27). Opening takes 15 to 19 ms on redb and under 1 ms on SQLite at both sizes, because open does not scan.

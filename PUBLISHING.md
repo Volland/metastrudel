@@ -4,7 +4,7 @@ How Metastrudel reaches crates.io, and what is ready for Python and Node.js bind
 
 ## Crates
 
-Sixteen crates share the workspace version. `metastrudel-store-conformance`,
+Seventeen crates share the workspace version. `metastrudel-store-conformance`,
 `metastrudel-query-conformance`, `metastrudel-ref-bridge` and `xtask` have `publish = false`:
 they serve this repository's tests and read its test vectors.
 
@@ -19,7 +19,7 @@ they serve this repository's tests and read its test vectors.
   list of that crate names the kinds of file to ship, so local tool state under `lean/` stays out.
 - Users of any crate that depends on `metastrudel-lean-sys` need `elan`, a C compiler and
   network access: the build script copies the Lean sources to `OUT_DIR` and runs Lake there.
-  `metastrudel-core`, `-id`, `-types`, `-query`, `-reason-datalog` and the three stores need
+  `metastrudel-core`, `-id`, `-types`, `-query`, `-reason-datalog` and the stores (with `-store-kv`, which the durable ones share) need
   only Rust.
 
 ### A release

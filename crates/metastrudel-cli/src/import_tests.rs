@@ -2,8 +2,8 @@ use super::*;
 use metastrudel_core::store::OpenStore;
 use metastrudel_id::SystemClock;
 use metastrudel_store_mem::MemStore;
+use metastrudel_types::FastChecker;
 use proptest::prelude::*;
-use std::sync::Arc;
 
 fn fault(text: &str) -> (usize, String) {
     let f = parse(text).unwrap_err();
@@ -179,6 +179,22 @@ fn an_ambiguous_library_name_is_an_error() {
     metastrudel_core::kernel::commit(tx, &FastChecker::new()).unwrap();
     let e = load(&s, r#"{"kind": "link", "type": "knows", "from": "alice", "to": "bob"}"#, Some(lib)).unwrap_err();
     assert!(e.contains("ambiguous"), "{e}");
+}
+
+// @tg: verifies:: [[openspec:command-line#Import is one checked commit#An import cannot write Verdicts]] {level: unit}
+#[test]
+fn an_import_cannot_write_to_the_ledger() {
+    let s = store();
+    let (lib, ..) = load(&s, PEOPLE, None).unwrap();
+    let mut tx = s.write().unwrap();
+    for e in name_elements(lib, "ledger", metastrudel_core::vocab::CHK_LEDGER) {
+        tx.put(e);
+    }
+    metastrudel_core::kernel::commit(tx, &FastChecker::new()).unwrap();
+    let before = s.last_commit();
+    let r = load(&s, r#"{"kind": "atom", "name": "mallory", "type": "Person", "in": "ledger"}"#, Some(lib));
+    assert!(r.as_ref().is_err_and(|e| e.contains("ledger-write")), "{r:?}");
+    assert_eq!(s.last_commit(), before);
 }
 
 // @tg: verifies:: [[openspec:command-line#Repeating an import changes nothing#A changed declaration is refused]] {level: unit}

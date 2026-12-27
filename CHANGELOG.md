@@ -3,6 +3,29 @@
 All notable changes to Metastrudel. Versions follow [Semantic Versioning](https://semver.org/);
 before 1.0 a minor version may change any interface.
 
+## [Unreleased]
+
+### Fixed
+
+- `metastrudel import` is judged as a client commit. It could write into the Verdict ledger, and it
+  took every External predicate to hold.
+- On redb, `export_retained` of a compacted database left index entries that `verify` reports.
+- A typer reused for a second solve could answer from the view of the first.
+- A Call handler that calls back into the Lean pool no longer waits for itself for ever.
+
+### Changed
+
+- New crate `metastrudel-store-kv`: the code the redb and SQLite stores had two copies of.
+- A solve reads the whole view for the External check only if a rule negates a typing goal.
+- A commit that leaves the schema alone no longer reads the whole store. With 100,000 Elements, a
+  one-Atom commit went from 89 to 0.12 ms in memory, from 140 to 5.8 ms on redb and from 104 to
+  21 ms on SQLite. Compaction reads only the versions it removes.
+- **A corrupt record now stops only the commits and compactions that read it.** Before, it stopped
+  all of them. Run `verify` to look for corruption (ADR 0092).
+- The retention thread sleeps between its checks.
+- `Typer` has `begin_solve`, `Timer` has `sleep_for`, `WriteTx` has `index` and `Checker` has
+  `reads`, all with defaults. A Checker that keeps the default still sees the whole graph.
+
 ## [0.3.0] — 2026-12-27
 
 ### Fixed

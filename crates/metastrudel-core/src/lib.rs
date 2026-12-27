@@ -7,6 +7,7 @@ pub mod check;
 pub mod codec;
 pub mod identity;
 pub mod kernel;
+mod nearby;
 pub mod pattern;
 pub mod prelude;
 pub mod query;

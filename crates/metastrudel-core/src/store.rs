@@ -476,6 +476,49 @@ pub trait WriteTx {
     /// storage commit can fail: the error says whether it may have applied
     /// (design D4); nothing is visible to views until it returns `Ok`.
     fn apply(self, d: CheckedDelta) -> Result<(), StoreError>;
+    /// The store's indexes, with which a commit reads only what its delta
+    /// reaches. `None`, the default, makes it read [`WriteTx::snapshot`].
+    // @tg: implements:: [[decisions#A commit reads what its delta reaches]]
+    fn index(&self) -> Option<&dyn VersionIndex> {
+        None
+    }
+}
+
+/// What a [`VersionIndex`] looks versions up by.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum VersionsBy {
+    Id(Id),
+    /// Links on this subject.
+    Subject(Id),
+    /// Links whose object is this Element.
+    Object(Id),
+    /// Elements of exactly this declared type.
+    Type(Id),
+    Home(Id),
+}
+
+/// The retained versions as of the last commit, live or closed, by index: the
+/// same versions [`WriteTx::snapshot`] lists.
+pub trait VersionIndex {
+    /// The retained versions with this key, each once, in any order; if there
+    /// are more than `limit`, any `limit` of them.
+    fn versions_by(&self, key: VersionsBy, limit: usize) -> Result<Vec<Element>, StoreError>;
+    /// The number of retained versions, or an estimate.
+    fn count(&self) -> u64;
+    /// The time of the last commit ([`kernel::last_tx`] of the snapshot).
+    fn last_tx(&self) -> Timestamp;
+}
+
+/// How much of the graph a Checker needs to judge one delta
+/// ([`Checker::reads`]).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Reads {
+    /// What the kernel read for the delta, with the whole schema.
+    Nearby,
+    /// That, and the Members of these Contexts with the ends of their Links.
+    Contexts(Vec<Id>),
+    /// Every Element.
+    Whole,
 }
 
 /// A storage engine (`openspec:store#Store conformance suite`).
@@ -534,6 +577,14 @@ pub trait Checker {
     /// version; never for a rejected or unchanged commit (ADR 0080).
     // @tg: implements:: [[openspec:store#Checker sees the commits it builds on]]
     fn committed(&self, _notice: &CommitNotice) {}
+    /// How much of the graph [`Checker::check`] needs for this delta. `view`
+    /// may hold only the Elements near the delta and the schema. The default
+    /// is safe for every Checker; one that answers less promises the same
+    /// violations as on the whole graph.
+    // @tg: implements:: [[decisions#A commit reads what its delta reaches]]
+    fn reads(&self, _view: &PostDeltaView<'_>) -> Reads {
+        Reads::Whole
+    }
 }
 
 /// The M0 checker: accepts everything. Commits record it as `none`.
@@ -545,6 +596,9 @@ impl Checker for NoopChecker {
     }
     fn check_delta(&self, _: &PostDeltaView<'_>, _: &Delta) -> Vec<Violation> {
         Vec::new()
+    }
+    fn reads(&self, _: &PostDeltaView<'_>) -> Reads {
+        Reads::Nearby
     }
 }
 

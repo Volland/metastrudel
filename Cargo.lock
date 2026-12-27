@@ -653,6 +653,7 @@ dependencies = [
  "metastrudel-store-mem",
  "metastrudel-store-redb",
  "metastrudel-store-sqlite",
+ "metastrudel-tx",
  "metastrudel-types",
  "proptest",
  "serde",
@@ -836,6 +837,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "metastrudel-store-kv"
+version = "0.3.0"
+dependencies = [
+ "metastrudel-core",
+]
+
+[[package]]
 name = "metastrudel-store-mem"
 version = "0.3.0"
 dependencies = [
@@ -863,6 +871,7 @@ dependencies = [
  "metastrudel-query-conformance",
  "metastrudel-ref-bridge",
  "metastrudel-store-conformance",
+ "metastrudel-store-kv",
  "nix",
  "proptest",
  "redb",
@@ -880,6 +889,7 @@ dependencies = [
  "metastrudel-query-conformance",
  "metastrudel-ref-bridge",
  "metastrudel-store-conformance",
+ "metastrudel-store-kv",
  "nix",
  "proptest",
  "rusqlite",

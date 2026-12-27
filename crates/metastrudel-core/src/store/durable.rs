@@ -112,6 +112,12 @@ pub struct RetentionStatus {
 /// jumps `max_clock_skew` guards against. Scripted in tests.
 pub trait Timer: Send + Sync {
     fn now(&self) -> std::time::Instant;
+
+    /// How long a thread may sleep that waits for `left` to pass on this timer.
+    /// By default it looks again soon, since a timer may move by itself.
+    fn sleep_for(&self, left: std::time::Duration) -> std::time::Duration {
+        left.min(std::time::Duration::from_millis(5))
+    }
 }
 
 /// The monotonic clock of the operating system.
@@ -121,6 +127,10 @@ pub struct MonotonicTimer;
 impl Timer for MonotonicTimer {
     fn now(&self) -> std::time::Instant {
         std::time::Instant::now()
+    }
+
+    fn sleep_for(&self, left: std::time::Duration) -> std::time::Duration {
+        left
     }
 }
 

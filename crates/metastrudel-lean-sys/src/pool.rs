@@ -12,13 +12,18 @@
 //! first call (`ensure_thread` in the C shim). A panic inside a job is caught on
 //! the worker and returned as [`CallError::Internal`], so it never unwinds into
 //! Lean or past the pool.
+//!
+//! A job may call the pool again: a host callback runs on the worker of its
+//! solve, and may need the codec. Such a call runs at once on that worker,
+//! whatever its lane, because the worker would otherwise wait for itself.
 
 use crate::{
     call_raw, metastrudel_init, EntryPoint, ABI_VERSION, STATUS_CODEC_ERROR, STATUS_FRONTEND_ERROR,
     STATUS_MALFORMED, STATUS_NOT_READY, STATUS_OK,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::cell::Cell;
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -94,8 +99,16 @@ impl Default for Config {
 
 type Job = Box<dyn FnOnce() + Send>;
 
+thread_local! {
+    /// The pool this thread is a worker of; 0 on every other thread.
+    static WORKER_OF: Cell<u64> = const { Cell::new(0) };
+}
+
+static NEXT_POOL: AtomicU64 = AtomicU64::new(1);
+
 /// The Lean worker pool. Dropping it closes the queues, and idle workers exit.
 pub struct Pool {
+    id: u64,
     reserved: Sender<Job>,
     offline: Sender<Job>,
     offline_workers: usize,
@@ -110,6 +123,7 @@ impl Pool {
             return Err(StartError::AbiMismatch { found });
         }
         let workers = config.workers.max(1);
+        let id = NEXT_POOL.fetch_add(1, Ordering::Relaxed);
         let (reserved_tx, reserved_rx) = channel::<Job>();
         let (offline_tx, offline_rx) = channel::<Job>();
         let offline_rx = Arc::new(Mutex::new(offline_rx));
@@ -118,7 +132,7 @@ impl Pool {
         // (and the offline lane too when it is the only worker).
         let (init_tx, init_rx) = sync_channel::<i32>(1);
         let shared = (workers == 1).then(|| offline_rx.clone());
-        spawn("metastrudel-lean-reserved", move || {
+        spawn(id, "metastrudel-lean-reserved", move || {
             // SAFETY: init is safe in every state; it serialises on the shim's mutex.
             let rc = unsafe { metastrudel_init() };
             let _ = init_tx.send(rc);
@@ -139,7 +153,7 @@ impl Pool {
         let offline_workers = workers - 1;
         for i in 0..offline_workers {
             let rx = offline_rx.clone();
-            spawn(&format!("metastrudel-lean-{i}"), move || loop {
+            spawn(id, &format!("metastrudel-lean-{i}"), move || loop {
                 let job = match rx.lock() {
                     Ok(r) => r.recv(),
                     Err(_) => return,
@@ -150,7 +164,7 @@ impl Pool {
                 }
             })?;
         }
-        Ok(Pool { reserved: reserved_tx, offline: offline_tx, offline_workers })
+        Ok(Pool { id, reserved: reserved_tx, offline: offline_tx, offline_workers })
     }
 
     /// Workers that serve the offline lane (the reserved one is not counted).
@@ -158,13 +172,22 @@ impl Pool {
         self.offline_workers
     }
 
+    /// Whether the calling thread is a worker of this pool: a job is calling back.
+    // @tg: implements:: [[decisions#A pool worker runs its own nested calls]]
+    fn on_worker(&self) -> bool {
+        WORKER_OF.get() == self.id
+    }
+
     /// Runs `f` on a worker of `lane` and blocks until it returns. A panic in `f`
-    /// is [`CallError::Internal`].
+    /// is [`CallError::Internal`]. Called from a job of this pool, it runs `f` there.
     pub fn run<R, F>(&self, lane: Lane, f: F) -> Result<R, CallError>
     where
         R: Send + 'static,
         F: FnOnce() -> R + Send + 'static,
     {
+        if self.on_worker() {
+            return catch_unwind(AssertUnwindSafe(f)).map_err(|_| CallError::Internal);
+        }
         let (tx, rx) = sync_channel::<Result<R, CallError>>(1);
         let job: Job = Box::new(move || {
             let r = catch_unwind(AssertUnwindSafe(f)).map_err(|_| CallError::Internal);
@@ -189,6 +212,9 @@ impl Pool {
         R: Send + 'static,
         F: FnOnce() -> R + Send + 'static,
     {
+        if self.on_worker() {
+            return self.run(lane, f).map(Some);
+        }
         const QUEUED: u8 = 0;
         const STARTED: u8 = 1;
         const WITHDRAWN: u8 = 2;
@@ -230,11 +256,14 @@ impl Pool {
     }
 }
 
-fn spawn(name: &str, f: impl FnOnce() + Send + 'static) -> Result<(), StartError> {
+fn spawn(pool: u64, name: &str, f: impl FnOnce() + Send + 'static) -> Result<(), StartError> {
     thread::Builder::new()
         .name(name.to_string())
         .stack_size(WORKER_STACK)
-        .spawn(f)
+        .spawn(move || {
+            WORKER_OF.set(pool);
+            f()
+        })
         .map(|_| ())
         .map_err(|_| StartError::Spawn)
 }

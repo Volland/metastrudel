@@ -2,7 +2,7 @@
 //!
 //! [`parse`] turns text into declarations and touches no store. [`resolve`] turns those, the
 //! names of the home library and a view into the elements to assert. [`import_into`] commits
-//! them in one transaction under the FastChecker.
+//! them in one transaction under the TxChecker.
 
 use crate::{fail, CliError};
 use metastrudel_codec::{names, q};
@@ -13,9 +13,12 @@ use metastrudel_core::types::{AsOf, Dec, Id, NewElement, ScanPattern, Term, Valu
 use metastrudel_core::vocab::{Q_LIBRARY, Q_NAME};
 use metastrudel_core::{prelude, IdGen, Source, Violation};
 use metastrudel_id::UlidGen;
-use metastrudel_types::{FastChecker, NameMap};
+use metastrudel_codec::LeanCodec;
+use metastrudel_tx::{TxChecker, Writer};
+use metastrudel_types::NameMap;
 use serde::de::{Deserialize, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 /// A fault in the file: the line it is on, counted from 1, and what is wrong.
 #[derive(Debug, PartialEq, Eq)]
@@ -586,11 +589,13 @@ pub fn import_into<S: Store>(store: &S, text: &str, home: Option<Id>) -> Result<
     }
     let mut at = None;
     if !r.delta.is_empty() {
+        let codec = LeanCodec::new().map_err(|e| fail(format!("the Lean codec does not start: {e:?}")))?;
+        let checker = TxChecker::new(Writer::Client, Arc::new(codec)).map_err(|e| fail(e.to_string()))?;
         let mut tx = store.write().map_err(storage)?;
         for e in &r.delta {
             tx.put(e.clone());
         }
-        metastrudel_core::kernel::commit(tx, &FastChecker::new()).map_err(|e| match e {
+        metastrudel_core::kernel::commit(tx, &checker).map_err(|e| match e {
             CommitError::Violations(vs) => {
                 let lines: Vec<String> = vs.iter().map(|v| describe(v, &r)).collect();
                 fail(format!("rejected with {} violation(s), nothing imported:\n{}", vs.len(), lines.join("\n")))

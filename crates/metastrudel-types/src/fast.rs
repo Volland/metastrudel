@@ -14,7 +14,7 @@ use crate::rules::{
 use crate::sig::{Policy, Ps};
 use crate::typed::{holds_all, ExtMode, Obligation};
 use metastrudel_core::kernel::{sort_ids, sort_violations, Cand, Delta, Present, Violation};
-use metastrudel_core::store::{Checker, CommitNotice, PostDeltaView};
+use metastrudel_core::store::{Checker, CommitNotice, PostDeltaView, Reads};
 use metastrudel_core::{Id, Term, Value};
 use std::cell::RefCell;
 use std::sync::Mutex;
@@ -281,6 +281,30 @@ impl Checker for FastChecker {
                 let mut cache = m.lock().unwrap_or_else(|e| e.into_inner());
                 self.check_cached(&mut cache, view)
             }
+        }
+    }
+
+    /// After a commit of its own it judges the affected closed Contexts and
+    /// Signatures, and the refinements if the delta touches them. The Contexts
+    /// need their Members; the other two are read as a whole.
+    // @tg: implements:: [[decisions#A commit reads what its delta reaches]]
+    fn reads(&self, view: &PostDeltaView<'_>) -> Reads {
+        if !view.last_checker().is_some_and(|l| self.own.contains(&l)) {
+            return Reads::Whole;
+        }
+        let c = Cv::of(view.candidate());
+        if ref_touched(&c) {
+            return Reads::Whole;
+        }
+        let aff = affected(&c);
+        if aff.iter().any(|m| is_signature_b(&c.g, *m) || is_signature_b(&c.p, *m)) {
+            return Reads::Whole;
+        }
+        let closed: Vec<Id> = aff.into_iter().filter(|m| closed_b(&c.p, *m)).collect();
+        if closed.is_empty() {
+            Reads::Nearby
+        } else {
+            Reads::Contexts(closed)
         }
     }
 

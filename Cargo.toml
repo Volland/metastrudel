@@ -19,6 +19,7 @@ members = [
   "crates/metastrudel-reason-elpi",
   "crates/metastrudel-engine",
   "crates/metastrudel-tx",
+  "crates/metastrudel-store-kv",
   "crates/metastrudel-frontends",
   "crates/metastrudel-cli",
   "crates/xtask",
@@ -40,6 +41,7 @@ metastrudel-store-conformance = { path = "crates/metastrudel-store-conformance" 
 metastrudel-store-mem = { path = "crates/metastrudel-store-mem", version = "0.3.0" }
 metastrudel-ref-bridge = { path = "crates/metastrudel-ref-bridge" }
 metastrudel-types = { path = "crates/metastrudel-types", version = "0.3.0" }
+metastrudel-tx = { path = "crates/metastrudel-tx", version = "0.3.0" }
 metastrudel-lean-sys = { path = "crates/metastrudel-lean-sys", version = "0.3.0" }
 metastrudel-codec = { path = "crates/metastrudel-codec", version = "0.3.0" }
 metastrudel-dsl-elpi = { path = "crates/metastrudel-dsl-elpi", version = "0.3.0" }
@@ -49,6 +51,7 @@ metastrudel-reason-datalog = { path = "crates/metastrudel-reason-datalog", versi
 metastrudel-reason-elpi = { path = "crates/metastrudel-reason-elpi", version = "0.3.0" }
 metastrudel-engine = { path = "crates/metastrudel-engine", version = "0.3.0" }
 metastrudel-frontends = { path = "crates/metastrudel-frontends", version = "0.3.0" }
+metastrudel-store-kv = { path = "crates/metastrudel-store-kv", version = "0.3.0" }
 metastrudel-store-redb = { path = "crates/metastrudel-store-redb", version = "0.3.0" }
 metastrudel-store-sqlite = { path = "crates/metastrudel-store-sqlite", version = "0.3.0" }
 serde = { version = "1", features = ["derive"] }

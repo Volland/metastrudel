@@ -9,9 +9,10 @@ use metastrudel_core::kernel::{sort_violations, Rule, TxRuleId, Violation};
 use metastrudel_core::query::{
     Clause, Codec, CodecFailure, Hints, Local, NameEntry, Program, QueryGraph,
 };
-use metastrudel_core::store::{CheckError, Checker, CommitNotice, PostDeltaView};
+use metastrudel_core::store::{CheckError, Checker, CommitNotice, PostDeltaView, Reads};
 use metastrudel_core::{AsOf, Delta, Element, Id, NewElement};
 use metastrudel_reason_elpi::checker::ElpiChecker;
+use metastrudel_types::typed::EXT_LINK_TYPE;
 use metastrudel_types::FastChecker;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -218,6 +219,19 @@ impl Checker for TxChecker {
             return Ok(fast);
         }
         self.elpi_part(view)
+    }
+
+    /// A live `external` Link raises obligations whose Frames can be anywhere;
+    /// without one the guard and the ElpiChecker read no more than the
+    /// FastChecker.
+    // @tg: implements:: [[decisions#A commit reads what its delta reaches]]
+    fn reads(&self, view: &PostDeltaView<'_>) -> Reads {
+        let c = view.candidate();
+        let external = |s: &metastrudel_core::kernel::Present| s.elems.iter().any(|e| e.ty == EXT_LINK_TYPE);
+        if external(&c.gg) || external(&c.pp) {
+            return Reads::Whole;
+        }
+        self.fast.reads(view)
     }
 
     fn committed(&self, notice: &CommitNotice) {

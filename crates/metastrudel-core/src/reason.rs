@@ -376,6 +376,11 @@ pub enum ExtJudgment {
 // @tg: implements:: [[openspec:reasoning#Typing predicate evaluation]] {confidence: partial}
 // @tg: implements:: [[openspec:reasoning#Typer takes an explicit External judgment]] {confidence: partial}
 pub trait Typer: Send + Sync {
+    /// A solve starts: forget what was read for another one. An implementation
+    /// that keeps Elements of a view between calls must drop them here, since a
+    /// later view may stand at the address of one that is gone.
+    fn begin_solve(&self) {}
+
     fn typed(
         &self,
         view: &(dyn ReadView + Sync),

@@ -1003,7 +1003,7 @@ A retention policy given at open turns into a horizon in a background run that c
 
 Runs compact in batches (equal to one compaction by `compact_compose`), never make a commit wait at its start, skip when the clock is more than `max_clock_skew` ahead, and are idempotent (`compact_idem`). The default policy keeps everything and starts no thread.
 
-In the redb store (task 7.3) the state lives in an `Arc` shared with one policy thread, which wakes on a one-slot channel each commit signals after `last` advances, and on the store's `Timer` (counted from open, never from the thread's start). The writer slot is free, held (a write transaction or an explicit compaction: a second request gets `WriteBusy`) or held by a policy batch (a request waits). Each batch compacts to the greatest horizon that removes at most `batch_versions` versions, read from the retract entries of `by_tx`, and between batches the run hands the slot to waiting writers. A failed run with `applied: Unknown` ends the thread. `RetentionStatus.runs` counts finished runs, so tests wait on it rather than sleep.
+In both durable stores the policy is the code of `metastrudel-store-kv` ([[decisions#Decisions#Durable stores share what does not touch their storage]]). The state lives in an `Arc` shared with one policy thread, which wakes on a one-slot channel each commit signals after `last` advances, and on the store's `Timer` (counted from open, never from the thread's start). The writer slot is free, held (a write transaction or an explicit compaction: a second request gets `WriteBusy`) or held by a policy batch (a request waits). Each batch compacts to the greatest horizon that removes at most `batch_versions` versions, read from the retract entries of `by_tx`, and between batches the run hands the slot to waiting writers. A failed run with `applied: Unknown` ends the thread. `RetentionStatus.runs` counts finished runs, so tests wait on it rather than sleep.
 
 <option id="policy-at-open" outcome="chosen">
 
@@ -1052,7 +1052,7 @@ Every decode checks a CRC32C and re-hashes content ids; corruption is `Corrupt`,
 
 - motivated_by:: [[tg.md/adr/0086-corruption-detection-and-recovery]] {weight: primary}
 
-A corrupt retained record stops commits, because the kernel reads every retained version, until it is repaired.
+A corrupt retained record stops the commits and compactions that read it until it is repaired ([[tg.md/adr/0092-commits-read-what-they-judge]]).
 
 In the redb store, `verify` recomputes every derived index entry from the primary records that decode and compares both ways, then runs the well-formedness check over the retained versions. `export_retained` creates the new file through the same atomic create, replaces its primary table and header with the source's, and rebuilds the indexes.
 
@@ -2311,11 +2311,11 @@ A front-end query is one Call of its entry predicate, and the executor solves a 
 
 ## Crates are published with their outside files linked in
 
-Sixteen workspace crates go to crates.io from 0.2.1; files a crate needs from outside its folder are symbolic links inside it, which cargo packages as files (2026-12-26). `PUBLISHING.md` has the routine.
+The workspace's library and command-line crates go to crates.io from 0.2.1; files a crate needs from outside its folder are symbolic links inside it, which cargo packages as files (2026-12-26). `PUBLISHING.md` has the routine.
 
 - motivated_by:: [[constraints#Constraints#lean-elpi platform]]
 
-`metastrudel-core/data/` links three vocabulary tables of `testvectors/v1`, and `metastrudel-lean-sys/lean/` links the Lean package, with the query corpora its `#guard` tests embed in `testvectors/` beside it. In a published crate the build script copies those sources to `OUT_DIR` and runs Lake there, because a build may not write to its own crate. Internal dev-dependencies have a path and no version, so cargo drops them and the crates do not depend on each other in a circle. The conformance suites, the reference bridge and `xtask` stay unpublished: they read this repository's test vectors.
+`metastrudel-core/data/` links three vocabulary tables of `testvectors/v1`, and `metastrudel-lean-sys/lean/` links the Lean package, with the query corpora its `#guard` tests embed in `testvectors/` beside it. In a published crate the build script copies those sources to `OUT_DIR` and runs Lake there, because a build may not write to its own crate. Internal dev-dependencies have a path and no version, so cargo drops them and the crates do not depend on each other in a circle. The conformance suites, the reference bridge and `xtask` stay unpublished: they read this repository's test vectors. Sixteen crates were published up to 0.3.0; `metastrudel-store-kv` is the seventeenth, and must go up before the redb and SQLite stores.
 
 On Linux the build script links the static `libc++` and `libc++abi` of the Lean toolchain, because Lean's runtime there is built with them; `libstdc++` lacks their symbols, and every front-end conformance job failed to link with it.
 
@@ -2353,11 +2353,13 @@ A declared name the library has stands for its element, and a link is left out w
 
 Only subjects that were there before are read, so a first import reads nothing. Two equal links in one home therefore cannot be imported; queries could not tell them apart, since answers are sets. A property test imports generated files twice. Without `--home` each import makes a new library, so repeating one then adds a second copy.
 
-## An import is one commit under the FastChecker
+## An import is one commit under the TxChecker
 
-An import asserts everything in one commit that the FastChecker judges, with no option to skip it or to split the file (add-cli-import D5, 2026-12-26).
+An import asserts everything in one client commit that the TxChecker judges, with no option to skip it or to split the file (add-cli-import D5, 2026-12-26; act-on-architecture-review, 2026-12-27).
 
 - motivated_by:: [[tg.md/adr/0080-checker-lifetime-per-store]]
+
+The FastChecker judged imports at first. It takes every External predicate to hold and knows no Ledger, so an import could store what a client commit may not. The TxChecker adds up to 0.2 s and 50 MB in the measured imports; the times below are those of the FastChecker.
 
 Splitting would give up all or nothing. The price is memory and one long commit: the kernel holds the whole delta and the whole graph. In release mode on an Apple silicon laptop, 10,000 links between 1,000 atoms take 0.3 s on redb and 0.6 s on SQLite, and 100,000 between 10,000 take 3.9 s and 6.3 s, with 590 MB and 362 MB (2026-12-27). Until [[decisions#Decisions#The kernel looks Links up by subject]] a commit cost the square of its size, and the larger file took 90 s and 101 s.
 
@@ -2367,7 +2369,7 @@ Splitting would give up all or nothing. The price is memory and one long commit:
 
 - motivated_by:: [[constraints#Constraints#Decidable write-time checking]]
 
-The lists keep the graph's order, so key entries, content ids and violations are the same as before. A commit still reads and indexes every retained version once. That is not only a cost: [[tg.md/adr/0086-corruption-detection-and-recovery]] promises that a commit fails while any retained record is corrupt, and a kernel that read only what the delta reaches would give that promise up.
+The lists keep the graph's order, so key entries, content ids and violations are the same as before. This holds for a commit that is judged on the whole store; most are judged on less ([[decisions#Decisions#A commit reads what its delta reaches]]).
 
 ## The member index sees types made in the same commit
 
@@ -2410,3 +2412,43 @@ Positions stay in insertion order, so answers come in the same order and use the
 - motivated_by:: [[tg.md/adr/0070-verdict-currency-by-frame-digest]] {weight: secondary, note: "the digest must come out the same"}
 
 The Lean side computes the Frame again from what it gets. A Member of a rule home may be one through a Link outside the Frame, and the Frame of the Frame then lacks it. Rust checks for that, and sends the whole view in that case. Checking a stale Certificate again sends the current Frame and the one as of its time.
+
+## A pool worker runs its own nested calls
+
+A call into the Lean pool from one of its own workers runs at once on that worker, whatever lane it names (act-on-architecture-review D1, 2026-12-27).
+
+- motivated_by:: [[tg.md/adr/0088-lean-pool-ownership-and-priority]] {weight: primary, note: "the reserved lane has one worker, which would wait for itself"}
+
+A host callback runs on the worker of its solve. A Call handler that needs the codec there queued a job behind the solve that waited for it. The handler of `metastrudel-engine` uses no codec, so only an embedder's own handler could meet this.
+
+## A typer keeps its reading for one solve
+
+`ViewTyper` keeps the Elements it read and typing's memo tables until `Typer::begin_solve` says that another solve starts (act-on-architecture-review D2, 2026-12-27).
+
+- motivated_by:: [[tg.md/adr/0071-of-is-fail-closed-after-m6]]
+
+It tells views apart by address and as-of, which is sound only while a solve borrows the view: a later view at the same address got the answers of the earlier one. The memo tables hold facts of the present set and no External judgment, so they serve both judgments.
+
+The check for External predicates under negation reads the view only if a rule negates a typing goal. Before, every solve read the whole view for it.
+
+## Durable stores share what does not touch their storage
+
+`metastrudel-store-kv` holds the keys, header check, view registry, writer slot, derived entries, index choice and retention policy of the redb and SQLite stores (act-on-architecture-review D3, 2026-12-27).
+
+- motivated_by:: [[tg.md/adr/0059-on-disk-format-versioning]] {weight: primary, note: "both stores write the same keys and header"}
+
+The copies had drifted: an export of a compacted database verified on SQLite and not on redb. Each store keeps its own transactions, crash handling and table reads. Rejected for now: one store over a key-value trait, because the transactions are where redb and SQLite differ, and the crash tests cover each as it is.
+
+The policy thread asks its `Timer` how long it may sleep. The system's timer answers with the time to the next check; a scripted one is looked at every 5 ms.
+
+## A commit reads what its delta reaches
+
+`kernel::commit` fetches the schema and the versions near the delta through `WriteTx::index`, and judges the delta on them with the kernel rules and Checker it uses on a whole graph (act-on-architecture-review D5, 2026-12-27).
+
+- motivated_by:: [[tg.md/adr/0092-commits-read-what-they-judge]] {weight: primary}
+
+`Nearby` (`metastrudel-core/src/nearby.rs`) takes every version of a schema kind, the versions of the ids the delta names with their type, home and subject chains, the key Links of what it asserts, and the cascade of what it retracts. It declines a delta of the schema, a retracted Context, and a fetch above a quarter of the store (at least 4,096 versions), where one pass is cheaper.
+
+`Checker::reads` says what the Checker needs beyond that. The default is the whole graph, so a Checker written before it stays right. The FastChecker needs the Members of the closed Contexts the delta affects, and the whole graph after another Checker's commit or for a Signature or a refinement. The TxChecker needs the whole graph while an `external` Link is live, because a Frame can reach anywhere.
+
+`dry_run` still reads the whole store: its view is for queries.

@@ -216,5 +216,27 @@ impl WriteTx for ListTx<'_> {
         v.extend(d.versions().iter().cloned());
         Ok(())
     }
+    fn index(&self) -> Option<&dyn VersionIndex> {
+        Some(self)
+    }
+}
+
+impl VersionIndex for ListTx<'_> {
+    fn versions_by(&self, key: VersionsBy, limit: usize) -> Result<Vec<Element>, StoreError> {
+        let hit = |e: &&Element| match key {
+            VersionsBy::Id(x) => e.id == x,
+            VersionsBy::Subject(x) => e.subject() == Some(x),
+            VersionsBy::Object(x) => e.object_ref() == Some(x),
+            VersionsBy::Type(x) => e.ty == x,
+            VersionsBy::Home(x) => e.home == x,
+        };
+        Ok(self.0.versions.read().unwrap().iter().filter(hit).take(limit).cloned().collect())
+    }
+    fn count(&self) -> u64 {
+        self.0.versions.read().unwrap().len() as u64
+    }
+    fn last_tx(&self) -> Timestamp {
+        kernel::last_tx(&self.0.versions.read().unwrap())
+    }
 }
 

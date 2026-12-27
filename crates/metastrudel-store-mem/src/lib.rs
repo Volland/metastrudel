@@ -557,6 +557,37 @@ impl WriteTx for MemTx<'_> {
         st.last_checker = Some(d.checker().to_string());
         Ok(())
     }
+    fn index(&self) -> Option<&dyn VersionIndex> {
+        Some(self)
+    }
+}
+
+// @tg: implements:: [[decisions#A commit reads what its delta reaches]]
+impl VersionIndex for MemTx<'_> {
+    fn versions_by(&self, key: VersionsBy, limit: usize) -> Result<Vec<Element>, StoreError> {
+        const LO: Id = Id(0);
+        const HI: Id = Id(u128::MAX);
+        const T0: Timestamp = i64::MIN;
+        const T1: Timestamp = i64::MAX;
+        let st = self.store.state.read().unwrap();
+        let of = |k: Key| st.get(&k).clone();
+        Ok(match key {
+            VersionsBy::Id(x) => st.by_id.range((x, T0)..=(x, T1)).take(limit).map(|(_, &i)| st.versions[i].clone()).collect(),
+            VersionsBy::Subject(x) => st.spo.range((x, LO, LO, T0)..=(x, HI, HI, T1)).take(limit).map(|r| of((r.2, r.3))).collect(),
+            VersionsBy::Object(x) => {
+                let o = Term::Ref(x);
+                st.ops.range((o.clone(), LO, LO, LO, T0)..=(o, HI, HI, HI, T1)).take(limit).map(|r| of((r.3, r.4))).collect()
+            }
+            VersionsBy::Type(x) => st.by_type.range((x, LO, T0)..=(x, HI, T1)).take(limit).map(|r| of((r.1, r.2))).collect(),
+            VersionsBy::Home(x) => st.by_home.range((x, LO, LO, T0)..=(x, HI, HI, T1)).take(limit).map(|r| of((r.2, r.3))).collect(),
+        })
+    }
+    fn count(&self) -> u64 {
+        self.store.state.read().unwrap().versions.len() as u64
+    }
+    fn last_tx(&self) -> Timestamp {
+        self.store.state.read().unwrap().last
+    }
 }
 
 impl MemView<'_> {

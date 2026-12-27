@@ -3,6 +3,7 @@
 //! `lean/Metastrudel/Graph.lean` (the Bool side, never the Prop); the
 //! differential tests compare this module with `metastrudel-ref`.
 
+use crate::nearby::Nearby;
 use crate::identity::{self, canon_entries, enc_ke, HashFn, KeyEntry};
 use crate::prelude::{self as p, is_meta_id, is_prelude_id};
 use crate::types::*;
@@ -1786,8 +1787,12 @@ pub fn evaluate(
     d: &[Op],
     clock: Timestamp,
 ) -> Result<(Cand, bool), Vec<Violation>> {
-    let t = tx_time(g, clock);
-    let c = mk_cand(h, g, d, t);
+    evaluate_after(h, g, last_tx(g), d, clock)
+}
+
+/// [`evaluate`] on a graph whose last commit was at `last`.
+fn evaluate_after(h: HashFn, g: &[Element], last: Timestamp, d: &[Op], clock: Timestamp) -> Result<(Cand, bool), Vec<Violation>> {
+    let c = mk_cand(h, g, d, clock.max(last + 1));
     let vs = c.violations();
     if !vs.is_empty() {
         return Err(vs);
@@ -1830,8 +1835,45 @@ pub fn commit_graph(
 /// The transaction time of the last commit of `g`, `None` for a graph that
 /// holds only the prelude (every commit's time is at least 1).
 pub fn last_commit(g: &[Element]) -> Option<Timestamp> {
-    let t = last_tx(g);
+    after_prelude(last_tx(g))
+}
+
+fn after_prelude(t: Timestamp) -> Option<Timestamp> {
     (t > p::PRELUDE_TX.start).then_some(t)
+}
+
+/// The candidate of `tx` with every kernel rule checked, whether it changes a
+/// version, and the time of the last commit. The candidate holds what the
+/// kernel and `checker` need to read, and the whole graph if either needs it.
+// @tg: implements:: [[decisions#A commit reads what its delta reaches]]
+fn candidate<T: crate::store::WriteTx>(
+    tx: &T,
+    checker: &dyn crate::store::Checker,
+) -> Result<(Cand, bool, Timestamp), crate::store::CommitError> {
+    use crate::store::{CommitError, PostDeltaView, Reads};
+    let (h, d, clock) = (tx.hash(), tx.delta(), tx.clock_now());
+    if let Some(ix) = tx.index() {
+        let last = ix.last_tx();
+        if let Some(mut near) = Nearby::of(ix, d).map_err(CommitError::Storage)? {
+            let (c, changes) = evaluate_after(h, &near.graph(), last, d, clock).map_err(CommitError::Violations)?;
+            let reads = checker.reads(&PostDeltaView::new(&c, tx.store_id(), after_prelude(last), tx.last_checker()));
+            match reads {
+                Reads::Nearby => return Ok((c, changes, last)),
+                Reads::Contexts(ms) => {
+                    if near.add_contexts(&ms).map_err(CommitError::Storage)? {
+                        let (c, changes) =
+                            evaluate_after(h, &near.graph(), last, d, clock).map_err(CommitError::Violations)?;
+                        return Ok((c, changes, last));
+                    }
+                }
+                Reads::Whole => {}
+            }
+        }
+    }
+    let g = tx.snapshot().map_err(CommitError::Storage)?;
+    let (c, changes) = evaluate(h, &g, d, clock).map_err(CommitError::Violations)?;
+    let last = last_tx(&g);
+    Ok((c, changes, last))
 }
 
 /// The outcome of a zero-commit dry run ([`dry_run`] or [`dry_run_view`]):
@@ -1980,9 +2022,9 @@ pub fn dry_run_view(
 /// rules over one post-delta view, run the checker over the same view, then
 /// let the store apply the checked delta. Nothing is written on any violation,
 /// on a failed read (`CommitError::Storage`) or on a checker error
-/// (`CommitError::Check`). The kernel reads the retained versions only, and
-/// the transaction time comes from `last_tx` over them (add-persistent-stores
-/// D3). After a commit that changed a version, the checker is notified
+/// (`CommitError::Check`). The kernel reads retained versions only, those near
+/// the delta where they decide it (`candidate`), and the transaction time comes
+/// from the last commit (add-persistent-stores D3). After a commit that changed a version, the checker is notified
 /// (`Checker::committed`); a rejected or unchanged commit is not.
 // @tg: implements:: [[openspec:store#Commit order is fixed by the kernel]]
 // @tg: implements:: [[openspec:store#Atomic commit]]
@@ -1996,11 +2038,9 @@ pub fn commit<T: crate::store::WriteTx>(
     checker: &dyn crate::store::Checker,
 ) -> Result<crate::store::CommitResult, crate::store::CommitError> {
     use crate::store::{CommitError, CommitNotice, CommitResult, PostDeltaView};
-    let g = tx.snapshot().map_err(CommitError::Storage)?;
-    let (c, changes) =
-        evaluate(tx.hash(), &g, tx.delta(), tx.clock_now()).map_err(CommitError::Violations)?;
+    let (c, changes, last) = candidate(&tx, checker)?;
     let store = tx.store_id();
-    let base = last_commit(&g);
+    let base = after_prelude(last);
     let last_checker = tx.last_checker();
     let checker_delta = c.checker_delta();
     let view = PostDeltaView::new(&c, store, base, last_checker);
@@ -2011,7 +2051,7 @@ pub fn commit<T: crate::store::WriteTx>(
     let name = checker.name().to_string();
     if !changes {
         return Ok(CommitResult {
-            tx: last_tx(&g),
+            tx: last,
             asserted: vec![],
             retracted: vec![],
             noops: c.noops,

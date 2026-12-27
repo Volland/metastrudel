@@ -22,6 +22,7 @@ metastrudel-store-sqlite.workspace = true
 metastrudel-id.workspace = true
 metastrudel-codec.workspace = true
 metastrudel-types.workspace = true
+metastrudel-tx.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

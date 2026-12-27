@@ -1,5 +1,6 @@
-//! Key and record encodings of design D5: fixed-width big-endian fields, so
-//! byte order is tuple order; timestamps with the sign bit flipped.
+//! Key and record encodings of design D5:
+//! fixed-width big-endian fields, so byte order is tuple order; timestamps
+//! with the sign bit flipped.
 use metastrudel_core::*;
 
 pub const ID: usize = 16;
@@ -110,20 +111,20 @@ pub fn read_by_tx(k: &[u8]) -> (Timestamp, EventKind, Id, Timestamp) {
 /// The record of a version: its canonical storage bytes, then their CRC32C.
 pub fn record(e: &Element) -> Vec<u8> {
     let mut b = metastrudel_core::codec::encode(e);
-    let c = crate::backend::crc32c(&b);
+    let c = metastrudel_core::codec::crc32c(&b);
     b.extend_from_slice(&c.to_be_bytes());
     b
 }
 
 /// Decode a record, checking its checksum and that it is the version its key names.
-// @tg: implements:: [[openspec:persistence#Corruption is detected]]
+// @tg: implements:: [[openspec:persistence#Corruption stops what reads it]]
 pub fn read_record(key: (Id, Timestamp), b: &[u8]) -> Result<Element, StoreError> {
     let bad = || StoreError::Corrupt { id: key.0, tx_start: key.1 };
     if b.len() < 4 {
         return Err(bad());
     }
     let (body, crc) = b.split_at(b.len() - 4);
-    if crate::backend::crc32c(body).to_be_bytes() != crc {
+    if metastrudel_core::codec::crc32c(body).to_be_bytes() != crc {
         return Err(bad());
     }
     let e = metastrudel_core::codec::decode(body).map_err(|_| bad())?;

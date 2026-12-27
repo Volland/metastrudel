@@ -93,3 +93,4 @@ Numbered decision records in MADR form, typed `Decision`. Cite one by its full n
 - [[0089-front-end-queries-run-unstored]] — Front-end queries run unstored, with private auxiliary predicates
 - [[0090-front-end-reference-semantics-by-projection]] — Front-end reference semantics by projection: one triple per Link, members only
 - [[0091-typing-in-scope-all-is-typing-in-root]] — In scope All, the typing predicate judges in Root
+- [[0092-commits-read-what-they-judge]] — A commit reads what its delta reaches, and fails only on corruption it reads

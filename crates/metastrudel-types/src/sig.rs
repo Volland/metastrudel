@@ -32,8 +32,9 @@ pub(crate) enum Policy {
     Except { skip: HashSet<Id>, order: bool },
 }
 
+/// What a [`Ps`] has derived from its present set, valid for that set only.
 #[derive(Default)]
-struct Memo {
+pub(crate) struct Memo {
     sub_of_edges: Option<Arc<Vec<(Id, Id)>>>,
     refines_edges: Option<Arc<Vec<(Id, Id)>>>,
     extends_edges: Option<Arc<Vec<(Id, Id)>>>,
@@ -69,6 +70,19 @@ impl<'a> Ps<'a> {
             shared: None,
             policy: RefCell::default(),
         }
+    }
+
+    /// A present set with the memo tables an earlier `Ps` over the same set
+    /// gave back ([`Ps::into_memo`]).
+    pub(crate) fn resume(s: &'a Present, memo: Memo) -> Ps<'a> {
+        Ps {
+            memo: RefCell::new(memo),
+            ..Ps::new(s)
+        }
+    }
+
+    pub(crate) fn into_memo(self) -> Memo {
+        self.memo.into_inner()
     }
 
     pub(crate) fn with_cache(

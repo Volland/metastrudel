@@ -99,6 +99,12 @@ impl DatalogReasoner {
         self
     }
 
+    /// A solve over a new view starts. [`Reasoner::solve`] calls it itself; who
+    /// reads [`DatalogReasoner::relation`]s calls it once before the first.
+    pub fn begin_solve(&self) {
+        self.typer.begin_solve();
+    }
+
     /// [`Reasoner::solve`], with what the evaluation counted.
     pub fn solve_stats(
         &self,
@@ -109,6 +115,7 @@ impl DatalogReasoner {
         budget: &BudgetMeter,
         cancel: &CancelToken,
     ) -> Result<(Solutions, Stats), ReasonError> {
+        self.begin_solve();
         self.solve_limited(rules, goal, scope, view, budget, cancel, budget.budget().max_answers)
     }
 

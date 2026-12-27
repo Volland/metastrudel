@@ -7,10 +7,10 @@
 //! the reasoners `hasExternalB` and `extUnderNegHit` of
 //! `lean/Metastrudel/Datalog/Route.lean` over a view.
 
-use crate::sig::Ps;
+use crate::sig::{Memo, Ps};
 use crate::typed::{holds_all, holds_none, preds, reach_refines, typed, ExtJudge, Pred};
 use metastrudel_core::kernel::Present;
-use metastrudel_core::reason::route::ext_under_neg_hit;
+use metastrudel_core::reason::route::{ext_under_neg_hit, neg_of_types};
 use metastrudel_core::reason::{ExtJudgment, RuleBase, Typer};
 use metastrudel_core::{AsOf, Element, Id, ReadView, ScanPattern, StoreError, Term};
 use std::sync::{Mutex, MutexGuard};
@@ -45,25 +45,32 @@ pub fn external_under_negation(
     rb: &RuleBase,
     view: &dyn ReadView,
 ) -> Result<Option<(Id, Id)>, StoreError> {
+    // no `not` reaches an `of`: no view can hold a hit, so none is read
+    if neg_of_types(rb).is_empty() {
+        return Ok(None);
+    }
     let present = Present::new(visible(view)?);
     let s = Ps::new(&present);
     let ids: Vec<Id> = present.elems.iter().map(|e| e.id).collect();
     Ok(ext_under_neg_hit(rb, &ids, &|t| has_external(&s, t)))
 }
 
-/// The Elements read from one view.
+/// The Elements read from one view, and what typing derived from them.
 struct Snapshot {
     view: (usize, AsOf),
     present: Present,
+    memo: Memo,
 }
 
 /// M1's `typed` over a read view, for one solve.
 ///
 /// It reads the view's visible Elements once, the first time it is called
-/// with that view, and keeps them: create one `ViewTyper` per solve (the
-/// view of a solve does not change while it runs). A call with another view
-/// (another address or as-of) reads that view instead. `metastrudel-engine`'s
+/// with that view, and keeps them, with typing's memo tables, until the next
+/// solve begins ([`Typer::begin_solve`]). A view does not change or move while
+/// a solve borrows it, so its address and as-of name it for that long; a call
+/// with another view reads that view instead. `metastrudel-engine`'s
 /// `RoutedReasoner` makes one per solve and hands it to the Datalog engine.
+// @tg: implements:: [[decisions#A typer keeps its reading for one solve]]
 // @tg: implements:: [[openspec:reasoning#Typing predicate evaluation]]
 // @tg: implements:: [[openspec:reasoning#Typer takes an explicit External judgment]]
 #[derive(Default)]
@@ -83,6 +90,10 @@ impl ViewTyper {
 
 // @tg: implements:: [[openspec:certified-checking#Typing in queries ignores Verdicts]]
 impl Typer for ViewTyper {
+    fn begin_solve(&self) {
+        *self.lock() = None;
+    }
+
     fn typed(
         &self,
         view: &(dyn ReadView + Sync),
@@ -100,11 +111,15 @@ impl Typer for ViewTyper {
             *g = Some(Snapshot {
                 view: key,
                 present: Present::new(visible(view)?),
+                memo: Memo::default(),
             });
         }
-        let snap = g.as_ref().expect("filled above");
-        let s = Ps::new(&snap.present);
-        Ok(typed(judge(ext), &s, ctx, ctx, t, ty))
+        let snap = g.as_mut().expect("filled above");
+        // the tables hold facts of the present set alone, never an External judgment
+        let s = Ps::resume(&snap.present, std::mem::take(&mut snap.memo));
+        let r = typed(judge(ext), &s, ctx, ctx, t, ty);
+        snap.memo = s.into_memo();
+        Ok(r)
     }
 }
 
@@ -153,6 +168,31 @@ mod tests {
         }
     }
 
+    /// A view whose every read faults.
+    struct Faulty;
+    impl Stats for Faulty {
+        fn versions(&self) -> u64 {
+            0
+        }
+        fn estimate(&self, _: &ScanPattern) -> u64 {
+            0
+        }
+        fn distinct(&self, _: IndexKey) -> u64 {
+            1
+        }
+    }
+    impl ReadView for Faulty {
+        fn as_of(&self) -> AsOf {
+            AsOf::Tx(0)
+        }
+        fn get(&self, _: Id) -> Result<Option<Element>, StoreError> {
+            Err(StoreError::Poisoned)
+        }
+        fn scan<'a>(&'a self, _: &ScanPattern) -> Scan<'a> {
+            Box::new(std::iter::once(Err(StoreError::Poisoned)))
+        }
+    }
+
     const TEAM42: Id = Id(70300);
     const EMAIL_T: Id = Id(70315);
     const VALID_EMAIL: Id = Id(70316);
@@ -196,6 +236,20 @@ mod tests {
         Term::Val(Value::Str("a@b.c".into()))
     }
 
+    /// A second solve may get a view at the address, and with the as-of, of a view that is gone.
+    // @tg: verifies:: [[openspec:reasoning#Typing predicate evaluation#A solve reads its own view]] {level: unit}
+    #[test]
+    fn a_new_solve_reads_its_own_view() {
+        let t = ViewTyper::new();
+        let mut view = email_view();
+        let ask = |v: &ListView| t.typed(v, TEAM42, &email(), EMAIL_T, ExtJudgment::HoldsAll).unwrap();
+        t.begin_solve();
+        assert!(ask(&view));
+        view.0.retain(|e| e.id != EMAIL_T && e.link.as_ref().is_none_or(|l| l.0 != EMAIL_T));
+        t.begin_solve();
+        assert!(!ask(&view), "the type is gone from the second view");
+    }
+
     // @tg: verifies:: [[openspec:reasoning#Typer takes an explicit External judgment#Rust Typer fails closed on an External predicate]] {level: unit}
     #[test]
     fn rust_typer_fails_closed_on_an_external_predicate() {
@@ -231,29 +285,6 @@ mod tests {
 
     #[test]
     fn a_store_fault_is_an_error_not_false() {
-        struct Faulty;
-        impl Stats for Faulty {
-            fn versions(&self) -> u64 {
-                0
-            }
-            fn estimate(&self, _: &ScanPattern) -> u64 {
-                0
-            }
-            fn distinct(&self, _: IndexKey) -> u64 {
-                1
-            }
-        }
-        impl ReadView for Faulty {
-            fn as_of(&self) -> AsOf {
-                AsOf::Tx(0)
-            }
-            fn get(&self, _: Id) -> Result<Option<Element>, StoreError> {
-                Err(StoreError::Poisoned)
-            }
-            fn scan<'a>(&'a self, _: &ScanPattern) -> Scan<'a> {
-                Box::new(std::iter::once(Err(StoreError::Poisoned)))
-            }
-        }
         let t = ViewTyper::new();
         assert_eq!(
             t.typed(&Faulty, TEAM42, &email(), EMAIL_T, ExtJudgment::HoldsNone),
@@ -289,9 +320,12 @@ mod tests {
             Ok(Some((SUSPICIOUS, EMAIL_T)))
         );
         assert_eq!(
-            external_under_negation(&RuleBase::from_clauses(goal, vec![]), &view),
+            external_under_negation(&RuleBase::from_clauses(goal.clone(), vec![]), &view),
             Ok(None)
         );
+        // without a `not` over `of` the view is not read, so its faults do not matter
+        assert_eq!(external_under_negation(&RuleBase::from_clauses(goal, vec![]), &Faulty), Ok(None));
+        assert!(external_under_negation(&rb, &Faulty).is_err());
         let present = Present::new(visible(&view).unwrap());
         let s = Ps::new(&present);
         assert!(has_external(&s, EMAIL_T) && !has_external(&s, crate::typed::STR));

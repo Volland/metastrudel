@@ -1,0 +1,13 @@
+[package]
+name = "metastrudel-store-kv"
+description = "The format, view registry and retention policy the durable Metastrudel stores share."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+metastrudel-core.workspace = true
